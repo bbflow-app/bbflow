@@ -79,20 +79,29 @@ test('Archive family submits only the sub-sessions of the list that the user saw
   assert.deepEqual(saved, [['b'], []]);
 });
 
-test('Stop keeps the dialog open during a request and shows the error for a retry', () => {
+test('Stop opens with Close focusable and keeps the dialog open during a stop request', () => {
   mountPage();
   const dialogs = new SessionDialogs();
   const text = { title: 'Stop this family?', summary: 'Group', lines: ['One', 'Two'], note: 'Three stays.', submit: 'Stop family' };
+  dialogs.controls(true);
   dialogs.show({ kind: 'stop', text, save: () => dialogs.controls(true) });
+  const close = node<HTMLButtonElement>('cancel-stop');
+  const submit = node<HTMLButtonElement>('stop-submit');
+  // happy-dom skips the browser's focus step in showModal().
+  assert.ok(!close.disabled && submit.disabled);
+  close.focus();
+  dialogs.controls(false);
+  assert.equal(document.activeElement, close);
   assert.equal(node('stop-members').children.length, 2);
   assert.equal(node('stop-note').textContent, text.note);
-  node('stop-submit').click();
-  node('cancel-stop').click();
+  submit.click();
+  assert.ok(close.disabled && submit.disabled);
+  close.click();
   assert.ok(node<HTMLDialogElement>('stop-dialog').open);
   dialogs.error('Could not stop');
   dialogs.controls(false);
   assert.equal(node('stop-error').textContent, 'Could not stop');
-  assert.ok(!node<HTMLButtonElement>('stop-submit').disabled);
-  node('cancel-stop').click();
+  assert.ok(!close.disabled && !submit.disabled);
+  close.click();
   assert.ok(!node<HTMLDialogElement>('stop-dialog').open);
 });

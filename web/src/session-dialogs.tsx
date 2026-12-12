@@ -18,6 +18,7 @@ export class SessionDialogs {
   private current: { dialog: HTMLDialogElement; form: Form; error: string } | undefined;
   private edits: DialogEdits<HTMLDialogElement> | undefined;
   private busy = false;
+  private stopping = false;
 
   show(form: Form, error = ''): void {
     const dialog = element(`${form.kind}-dialog`, HTMLDialogElement);
@@ -36,6 +37,7 @@ export class SessionDialogs {
   controls(busy: boolean): void {
     if (this.busy === busy) return;
     this.busy = busy;
+    if (!busy) this.stopping = false;
     if (this.current?.dialog.open) this.render();
   }
 
@@ -58,7 +60,7 @@ export class SessionDialogs {
         <div class="dialog-heading">
           <h2 id={`${kind}-title`}>{title}</h2>
           <button type="button" id={`cancel-${kind}`} class="text-button" aria-label={`Close ${kind.replace('-', ' ')}`}
-            disabled={kind === 'stop' && busy} onClick={() => dialog.close()}>✕</button>
+            disabled={this.stopping} onClick={() => dialog.close()}>✕</button>
         </div>
         {children}
         <p id={`${kind}-error`} class="form-error" role="alert" hidden={!error}>{error}</p>
@@ -105,7 +107,11 @@ export class SessionDialogs {
       }
       case 'stop': {
         const { text } = form;
-        show(text.title, text.submit, form.save, <>
+        // The page is already busy on open. Keep Close available for initial focus.
+        show(text.title, text.submit, () => {
+          this.stopping = true;
+          form.save();
+        }, <>
           <p id="stop-summary" class="form-help">{text.summary}</p>
           <ul id="stop-members" class="archive-members" hidden={!text.lines.length}>{text.lines.map(line => <li>{line}</li>)}</ul>
           <p id="stop-note" class="form-help" hidden={!text.note}>{text.note}</p>

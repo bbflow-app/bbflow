@@ -629,6 +629,8 @@ terminals continue and the history stays. See [Session stop](PROTOCOL.md#session
 - A dialog asks first when a session to stop is `running`, or when a member of the
   family creates its worktree. That member does not stop. When each session to stop is
   idle, the stop runs at once.
+- The dialog opens with focus on the close button. The button stays disabled while
+  the stop request runs.
 - An idle session can still work or wait for an answer. A stop from the sidebar ends it
   without a dialog. See [Session status](#session-status).
 
