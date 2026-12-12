@@ -1,3 +1,4 @@
+import { render } from 'preact';
 import { element } from './dom.js';
 import type { TerminalInfo } from './protocol.js';
 
@@ -68,11 +69,7 @@ export function earlierHint(terminal: TerminalInfo | undefined): string {
 // the session has more than one terminal. A choice asks the host to open that terminal.
 export class TerminalPicker {
   private readonly box = element('terminal-picker', HTMLElement);
-  private readonly menu = element('terminal-menu', HTMLButtonElement);
-  private readonly label = element('terminal-label', HTMLElement);
   private readonly list = element('terminal-list', HTMLElement);
-  private readonly previous = element('terminal-previous', HTMLButtonElement);
-  private readonly next = element('terminal-next', HTMLButtonElement);
   private readonly latest = element('terminal-latest', HTMLButtonElement);
   private terminals: TerminalInfo[] = [];
   private run = '';
@@ -82,18 +79,8 @@ export class TerminalPicker {
   private reserved = '';
 
   constructor(private readonly host: { select(run: string): void; refresh(): void }) {
-    this.menu.onclick = () => this.open(!this.expanded);
-    this.previous.onclick = () => this.step(-1);
-    this.next.onclick = () => this.step(1);
+    this.render();
     this.latest.onclick = () => this.host.select('');
-    this.list.onclick = event => {
-      const item = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-index]') : null;
-      const terminal = item ? this.terminals[Number(item.dataset.index)] : undefined;
-      if (!terminal) return;
-      this.open(false);
-      const run = requestRun(this.terminals, terminal);
-      if (run !== this.shownRun) this.host.select(run);
-    };
     this.list.onkeydown = event => {
       if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
       event.preventDefault();
@@ -105,7 +92,7 @@ export class TerminalPicker {
       if (event.key !== 'Escape' || !this.expanded) return;
       event.preventDefault();
       this.open(false);
-      this.menu.focus();
+      element('terminal-menu', HTMLButtonElement).focus();
     };
     // The list is outside the selector box, so both need the key.
     this.box.addEventListener('keydown', close);
@@ -157,10 +144,8 @@ export class TerminalPicker {
 
   private open(open: boolean): void {
     this.expanded = open;
-    this.list.hidden = !open;
-    this.menu.setAttribute('aria-expanded', String(open));
-    if (!open) return;
     this.render();
+    if (!this.expanded) return;
     this.list.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus();
     // Show the list now. Then read it again, because another view can start a terminal.
     this.host.refresh();
@@ -170,42 +155,39 @@ export class TerminalPicker {
     const shown = this.shown();
     const count = this.terminals.length;
     this.box.hidden = count < 2 && !this.reserved;
-    if (this.box.hidden) this.open(false);
-    this.label.textContent = shown ? terminalLabel(shown, count) : this.reserved || 'Terminal';
-    this.menu.title = this.label.textContent;
-    this.menu.disabled = this.blocked;
-    this.previous.disabled = this.blocked || stepRun(this.terminals, this.run, -1) === null;
-    this.next.disabled = this.blocked || stepRun(this.terminals, this.run, 1) === null;
+    if (this.box.hidden) this.expanded = false;
+    this.list.hidden = !this.expanded;
+    const label = shown ? terminalLabel(shown, count) : this.reserved || 'Terminal';
+    render(<>
+      <button type="button" id="terminal-previous" aria-label="Earlier terminal" title="Earlier terminal"
+        disabled={this.blocked || stepRun(this.terminals, this.run, -1) === null} onClick={() => this.step(-1)}>‹</button>
+      <button type="button" id="terminal-menu" aria-haspopup="true" aria-expanded={this.expanded} aria-controls="terminal-list"
+        title={label} disabled={this.blocked} onClick={() => this.open(!this.expanded)}>
+        <span id="terminal-label">{label}</span><span aria-hidden="true">▾</span>
+      </button>
+      <button type="button" id="terminal-next" aria-label="Later terminal" title="Later terminal"
+        disabled={this.blocked || stepRun(this.terminals, this.run, 1) === null} onClick={() => this.step(1)}>›</button>
+    </>, this.box);
     this.latest.hidden = !this.shownRun;
     this.latest.textContent = latestLabel(this.terminals);
     this.latest.disabled = this.blocked;
     if (!this.expanded) return;
-    const focused = this.list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.index : undefined;
-    // List the terminals in start order, so the latest terminal is last.
-    this.list.replaceChildren(...this.terminals.map((terminal, index) => {
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.className = 'terminal-item';
-      item.dataset.index = String(index);
-      item.disabled = this.blocked;
-      item.setAttribute('aria-current', String(terminal === shown));
-      const live = liveStatuses.includes(terminal.status);
-      const parts: [string, string][] = [
-        ['dot' + (live ? ' running' : ''), ''],
-        ['terminal-number', String(terminal.number)],
-        ['terminal-tool', terminal.tool || 'Unknown tool'],
-        ['terminal-status' + (['interrupted', 'failed'].includes(terminal.status) ? ' warning' : ''), terminal.status],
-        ['terminal-times', terminalTimes(terminal)],
-      ];
-      for (const [className, text] of parts) {
-        const span = document.createElement('span');
-        span.className = className;
-        span.textContent = text;
-        item.append(span);
-      }
-      item.title = `${terminalLabel(terminal, count)}\n${terminalTimes(terminal)}\n${terminal.run || 'No run yet'}`;
-      return item;
-    }));
-    if (focused !== undefined) this.list.querySelector<HTMLButtonElement>(`[data-index="${focused}"]`)?.focus();
+    render(<>{this.terminals.map(terminal => {
+      const times = terminalTimes(terminal);
+      const warning = terminal.status === 'interrupted' || terminal.status === 'failed';
+      return <button key={terminal.number} type="button" class="terminal-item" disabled={this.blocked}
+        aria-current={terminal === shown} title={`${terminalLabel(terminal, count)}\n${times}\n${terminal.run || 'No run yet'}`}
+        onClick={() => {
+          this.open(false);
+          const run = requestRun(this.terminals, terminal);
+          if (run !== this.shownRun) this.host.select(run);
+        }}>
+        <span class={isLive(terminal) ? 'dot running' : 'dot'} />
+        <span class="terminal-number">{terminal.number}</span>
+        <span class="terminal-tool">{terminal.tool || 'Unknown tool'}</span>
+        <span class={warning ? 'terminal-status warning' : 'terminal-status'}>{terminal.status}</span>
+        <span class="terminal-times">{times}</span>
+      </button>;
+    })}</>, this.list);
   }
 }

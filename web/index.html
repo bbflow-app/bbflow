@@ -51,7 +51,7 @@
     <section id="session-view" hidden>
       <div id="terminal-pane">
         <div class="view-heading">
-          <span id="terminal-picker" hidden><button id="terminal-previous" aria-label="Earlier terminal" title="Earlier terminal">‹</button><button id="terminal-menu" aria-haspopup="true" aria-expanded="false" aria-controls="terminal-list"><span id="terminal-label">Terminal</span><span aria-hidden="true">▾</span></button><button id="terminal-next" aria-label="Later terminal" title="Later terminal">›</button></span>
+          <span id="terminal-picker" hidden></span>
           <div id="terminal-list" role="group" aria-label="Terminals of this session" hidden></div>
           <div id="message-bar" role="group" aria-label="Sent messages in the terminal" hidden>
             <button id="message-open" aria-controls="workspace-pane"></button>
@@ -76,13 +76,7 @@
             <div id="launch-tool-cards" class="tool-cards" role="group" aria-label="Tool"></div>
             <div class="options-panel">
               <div id="launch-profiles" class="profile-row" hidden><span id="launch-profiles-label" class="profile-label">Profile</span><div id="launch-profile-chips" class="profile-chips" role="group" aria-labelledby="launch-profiles-label"></div></div>
-              <div id="launch-models" class="model-fields" hidden>
-                <div class="model-field"><label for="launch-model">Model</label><select id="launch-model"></select>
-                  <input id="launch-model-other" maxlength="200" spellcheck="false" autocomplete="off" placeholder="Type the full model name" aria-label="Model name" hidden>
-                  <p class="model-help"><span id="launch-model-help"></span> <button type="button" id="launch-model-refresh" class="link-button">Refresh list</button></p></div>
-                <div class="model-field"><label for="launch-effort">Thinking effort</label><select id="launch-effort"></select><p id="launch-effort-help" class="model-help"></p></div>
-                <div class="model-field"><label for="launch-permission">Permissions</label><select id="launch-permission"></select><p id="launch-chat-help" class="form-help chat-help" hidden>A chat shows no approval prompts. Choose the permissions before you send.</p></div>
-              </div>
+              <div id="launch-models" class="model-fields" hidden></div>
               <div id="launch-inputs" class="input-fields" hidden></div>
               <p class="form-help launch-command"><code id="launch-command"></code></p>
             </div>
@@ -99,13 +93,7 @@
             <div id="continue-tool-cards" class="tool-cards" role="group" aria-label="Tool"></div>
             <div class="options-panel">
               <div id="continue-profiles" class="profile-row" hidden><span id="continue-profiles-label" class="profile-label">Profile</span><div id="continue-profile-chips" class="profile-chips" role="group" aria-labelledby="continue-profiles-label"></div></div>
-              <div id="continue-models" class="model-fields" hidden>
-                <div class="model-field"><label for="continue-model">Model</label><select id="continue-model"></select>
-                  <input id="continue-model-other" maxlength="200" spellcheck="false" autocomplete="off" placeholder="Type the full model name" aria-label="Model name" hidden>
-                  <p class="model-help"><span id="continue-model-help"></span> <button type="button" id="continue-model-refresh" class="link-button">Refresh list</button></p></div>
-                <div class="model-field"><label for="continue-effort">Thinking effort</label><select id="continue-effort"></select><p id="continue-effort-help" class="model-help"></p></div>
-                <div class="model-field"><label for="continue-permission">Permissions</label><select id="continue-permission"></select><p id="continue-chat-help" class="form-help chat-help" hidden>A chat shows no approval prompts. Choose the permissions before you send.</p></div>
-              </div>
+              <div id="continue-models" class="model-fields" hidden></div>
               <div id="continue-inputs" class="input-fields" hidden></div>
               <p class="form-help launch-command"><code id="continue-command"></code></p>
             </div>
@@ -242,45 +230,10 @@
     </aside>
     </div>
   </main>
-  <dialog id="project-dialog" aria-labelledby="project-title">
-    <form id="project-form">
-      <div class="dialog-heading"><h2 id="project-title">Add project</h2><button type="button" id="cancel-project" class="text-button" aria-label="Close project">✕</button></div>
-      <label>Project name<input id="project-name" maxlength="200" placeholder="Folder name"></label>
-      <label id="project-folder">Folder<input id="project-workspace" placeholder="~/projects/my-project" required></label>
-      <div id="project-folder-view" class="folder-view" hidden><span>Folder</span><code id="project-folder-path"></code></div>
-      <p id="project-error" class="form-error" role="alert" hidden></p>
-      <button id="project-submit" type="submit" class="primary">Add project</button>
-    </form>
-  </dialog>
-  <dialog id="remove-project-dialog" aria-labelledby="remove-project-title" aria-describedby="remove-project-summary remove-project-keep">
-    <form id="remove-project-form">
-      <div class="dialog-heading"><h2 id="remove-project-title">Remove this project?</h2><button type="button" id="cancel-remove-project" class="text-button" aria-label="Close remove project">✕</button></div>
-      <p id="remove-project-summary" class="form-help"></p>
-      <p id="remove-project-keep" class="form-help">The folder and the session history stay.</p>
-      <p id="remove-project-error" class="form-error" role="alert" hidden></p>
-      <button id="remove-project-submit" type="submit" class="primary">Remove project</button>
-    </form>
-  </dialog>
-  <dialog id="archive-dialog" aria-labelledby="archive-title">
-    <form id="archive-form">
-      <div class="dialog-heading"><h2 id="archive-title">Archive this family?</h2><button type="button" id="cancel-archive" class="text-button" aria-label="Close archive">✕</button></div>
-      <p id="archive-summary" class="form-help"></p>
-      <ul id="archive-members" class="archive-members"></ul>
-      <p id="archive-error" class="form-error" role="alert" hidden></p>
-      <button id="archive-submit" type="submit" class="primary">Archive family</button>
-    </form>
-  </dialog>
-  <dialog id="stop-dialog" aria-labelledby="stop-title" aria-describedby="stop-summary stop-help">
-    <form id="stop-form">
-      <div class="dialog-heading"><h2 id="stop-title">Stop this session?</h2><button type="button" id="cancel-stop" class="text-button" aria-label="Close stop">✕</button></div>
-      <p id="stop-summary" class="form-help"></p>
-      <ul id="stop-members" class="archive-members" hidden></ul>
-      <p id="stop-note" class="form-help" hidden></p>
-      <p id="stop-help" class="form-help">The history stays, and side terminals continue.</p>
-      <p id="stop-error" class="form-error" role="alert" hidden></p>
-      <button id="stop-submit" type="submit" class="primary">Stop session</button>
-    </form>
-  </dialog>
+  <dialog id="project-dialog" aria-labelledby="project-title"></dialog>
+  <dialog id="remove-project-dialog" aria-labelledby="remove-project-title" aria-describedby="remove-project-summary remove-project-keep"></dialog>
+  <dialog id="archive-dialog" aria-labelledby="archive-title"></dialog>
+  <dialog id="stop-dialog" aria-labelledby="stop-title" aria-describedby="stop-summary stop-help"></dialog>
   <dialog id="tool-editor-dialog" class="tool-editor-dialog" aria-labelledby="tool-editor-title"></dialog>
   <dialog id="tool-remove-dialog" aria-labelledby="tool-remove-title"></dialog>
   <dialog id="prompt-editor-dialog" class="tool-editor-dialog" aria-labelledby="prompt-editor-title"></dialog>
@@ -289,14 +242,7 @@
   <dialog id="prompt-remove-dialog" aria-labelledby="prompt-remove-title"></dialog>
   <dialog id="prompt-group-dialog" aria-labelledby="prompt-group-title"></dialog>
   <dialog id="prompt-group-remove-dialog" aria-labelledby="prompt-group-remove-title"></dialog>
-  <dialog id="rename-dialog" aria-labelledby="rename-title">
-    <form id="rename-form">
-      <div class="dialog-heading"><h2 id="rename-title">Rename session</h2><button type="button" id="cancel-rename" class="text-button" aria-label="Close rename">✕</button></div>
-      <label>Session title<input id="rename-name" maxlength="200"></label>
-      <p id="rename-error" class="form-error" role="alert" hidden></p>
-      <button id="rename-submit" type="submit" class="primary">Save title</button>
-    </form>
-  </dialog>
+  <dialog id="rename-dialog" aria-labelledby="rename-title"></dialog>
   <dialog id="update-dialog" class="update-dialog" aria-labelledby="update-title">
     <form id="update-form">
       <div class="dialog-heading"><h2 id="update-title">Update bbflow</h2><button type="button" id="update-cancel" class="text-button" aria-label="Close update">✕</button></div>

@@ -478,8 +478,9 @@ data needs at 1 Mbit/s.
 
 The page has no general message banner. Each message shows next to the item that it is
 about, such as the [hint below the terminal](#session-toolbar). A failed action
-without such a place shows an error toast. A toast stays until the user closes it, and
-the page keeps the three newest toasts.
+without such a place shows an error toast. Preact renders the three newest
+[error toasts](../web/src/toasts.tsx). Each stays until the user closes it or a
+newer toast takes its place.
 
 - A start warning, such as a failed base fetch, shows in the subtitle line of the
   session until the page reloads. bbflow does not record it.
@@ -573,6 +574,8 @@ has Esc, Tab, Shift+Tab, Ctrl, the arrow keys, and Enter. A held arrow key repea
 
 Preact renders the [session list](../web/src/session-list.tsx) and its row menus.
 An open menu keeps its row while the status watch updates the available actions.
+Preact also renders the [project and session forms](../web/src/session-dialogs.tsx)
+inside native dialogs. An error leaves the edits in place for a retry.
 
 The sidebar lists the saved projects in name order, which ignores the case of ASCII
 letters only. Each project has a group of its most recent sessions.
@@ -626,6 +629,8 @@ terminals continue and the history stays. See [Session stop](PROTOCOL.md#session
 - A dialog asks first when a session to stop is `running`, or when a member of the
   family creates its worktree. That member does not stop. When each session to stop is
   idle, the stop runs at once.
+- The dialog opens with focus on the close button. The button stays disabled while
+  the stop request runs.
 - An idle session can still work or wait for an answer. A stop from the sidebar ends it
   without a dialog. See [Session status](#session-status).
 
@@ -1173,6 +1178,10 @@ same text. Antigravity uses the option for that session only, and it does not sa
 A chat turn of Antigravity gets no trust option. See [ACP turns](#acp-turns).
 
 #### Model lists
+
+Drafts, new terminals, profiles, and automatic titles share the Preact
+[model picker](../web/src/model-choice.tsx). A refresh keeps the menu options
+whose values stay in the list.
 
 The **Model** menus suggest the models of each type. **CLI default** adds no option, and
 **Other…** takes any model name. A saved model that the list does not have stays a
@@ -2395,6 +2404,11 @@ message, its steps, its reply, and its denials. It has no terminal, no terminal
 selector, no message bar, and no terminal keys. The [workspace pane](#workspace-pane)
 has no **Messages** view, because the chat shows the messages.
 
+Preact renders the [chat transcript](../web/src/chat.tsx). It keys each turn by its
+run ID and each step by its position in the full turn. A refresh keeps the text
+selection in an unchanged reply. **Earlier turns** keeps the first turn of the
+previous page in place.
+
 - A message without a receipt of its delivery has the **Not confirmed** badge of the
   **Messages** view. See [Sent messages](#sent-messages).
 - When the tool of a turn differs from the tool of the turn before, a rule names the
@@ -2623,10 +2637,11 @@ the latest terminal.
 
 #### Terminal selector
 
-The selector names the shown terminal. It lists every terminal of the session in start
-order, and it steps to the earlier or the later terminal. A session with one terminal
-shows no selector. **Show in terminal** in the **Messages** view can also open an
-earlier terminal. See [Jump to another terminal](#jump-to-another-terminal).
+Preact renders the [terminal selector](../web/src/terminal-picker.tsx). It names
+the shown terminal, lists the terminals in start order, and steps to the earlier
+or later terminal. A session with one terminal shows no selector.
+**Show in terminal** in the **Messages** view can also open an earlier terminal.
+See [Jump to another terminal](#jump-to-another-terminal).
 
 #### Terminal list
 
@@ -2783,6 +2798,10 @@ it.
 The Changes and Files views of the [workspace pane](#workspace-pane) show the files of
 the session workspace. Both views are read-only. They never change files, the Git index,
 or SQLite. [PROTOCOL.md](PROTOCOL.md#workspace-changes) has their operations.
+
+Preact renders the [scope menu, file lists, and line counts](../web/src/diff-pane.tsx)
+and the [image view](../web/src/image-view.tsx). CodeMirror renders text files and
+their diffs.
 
 **Changes** lists the changed files with their line counts and a line total, and it
 shows each file as a diff. A scope menu selects the changes: all changes since the
@@ -3689,6 +3708,8 @@ of an archive with a live run or an unfinished launch claim. A test of a real te
 server restores an archived draft after a restart, and replays the output of an archived
 shell session. A restore starts no process. Web fixtures check the default sidebar
 width, and overlapping opens of sessions and drafts, which show the latest open.
+[Dialog tests](../web/src/session-dialogs.test.ts) check edits after an error,
+the list of sub-sessions on an archive retry, and the controls during a stop.
 
 ### Checks of Home
 
@@ -3907,7 +3928,9 @@ input with a startup step, and whose chat passes it as an option. Web fixtures c
 the tool cards, the **Not confirmed** badge of a message in a chat, the time of a tool
 call, the line of the steps, the rule at a change of tool, the details of a turn,
 **Show in chat**, and the join of the pages of a chat after a refresh and after a
-repeated read. A fixture of the draft checks that the command preview of a chat draft
+repeated read. The [chat view tests](../web/src/chat.test.ts) also check scroll
+position, open steps and outputs, and **Change permissions** after a refresh.
+A fixture of the draft checks that the command preview of a chat draft
 asks for the command of a chat turn. Composer fixtures check **Stop** and **Stop and
 send** during a turn, the send shortcut with and without a message, the lock of the
 message during a slow stop, a draft from another view during the stop, a rejected save
@@ -3951,9 +3974,11 @@ leave the workspace, folders outside Git, and missing workspaces. They check eac
 the merge base, shallow clones, rebases, and the line totals. Line change fixtures check
 changed lines and words, CRLF text, and a reply that joins blocks to stay under the
 message limit. Other fixtures check the Files tree, the image sides and their limits,
-the SVG root rule, and the Markdown preview of raw HTML and script links. Fixtures of
-the file menu and of **Open in browser** replace the opener, and they check the accepted
-files, paths that leave the workspace, and late replies.
+the SVG root rule, and the Markdown preview of raw HTML and script links. Web tests
+check keyboard focus when a folder opens, zoom on both sides of an image diff,
+and an image that fails to load. Fixtures of the file menu and **Open in browser**
+replace the opener. They check accepted files, paths that leave the workspace,
+and late replies.
 
 After a change of the image view, open an SVG file with a script, an `onload` attribute,
 and an external image in a browser, and check that nothing runs or loads.

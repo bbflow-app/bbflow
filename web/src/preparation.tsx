@@ -29,7 +29,6 @@ export class PreparationEditor {
   // The mode of the session. A chat runs the CLI once for each message, and only a
   // plugin with chat offers it. A terminal session offers each tool.
   private readonly mode = element('launch-mode', HTMLElement);
-  private readonly chatHelp = element('launch-chat-help', HTMLElement);
   private chat = false;
   private shellOff = false;
   private defaultTool = '';
@@ -75,7 +74,7 @@ export class PreparationEditor {
     manage(toolId: string): void;
   }) {
     // The draft shows no notes about the model list. Settings shows them.
-    this.models = new ModelPicker('launch', { server: () => this.host.server(), changed: () => this.changed(), quiet: true, launch: true });
+    this.models = new ModelPicker('launch', { server: () => this.host.server(), changed: () => this.changed() });
     // A profile applies its choices to the menus of the draft.
     this.profiles = new ProfileRow('launch', {
       apply: profile => {
@@ -163,7 +162,7 @@ export class PreparationEditor {
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11a1 1 0 011 1v6a1 1 0 01-1 1H7l-3 2.5v-2.5H2.5a1 1 0 01-1-1v-6a1 1 0 011-1z"/></svg>Chat
       </button>
     </>, this.mode);
-    this.chatHelp.hidden = !this.chat;
+    this.models.chat = this.chat;
   }
 
   // Show the tools of the mode in the menu. A draft keeps a tool that is off as a choice

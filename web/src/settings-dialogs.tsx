@@ -54,30 +54,3 @@ export function ConfirmRemoval({ kind, title, danger, close, remove, children }:
     </form>
   );
 }
-
-// ModelPicker owns the menus and their values after the first render.
-export function ModelFields({ prefix }: { prefix: 'profile' | 'title' }) {
-  const profile = prefix === 'profile';
-  return (
-    <div id={`${prefix}-models`} class="model-fields" hidden>
-      <div class="model-field">
-        <label for={`${prefix}-model`}>Model</label>
-        <select id={`${prefix}-model`} />
-        <input id={`${prefix}-model-other`} maxLength={200} spellcheck={false} autoComplete="off"
-          placeholder="Type the full model name" aria-label={profile ? 'Model name' : 'Title model name'} hidden />
-        <p class="model-help">
-          <span id={`${prefix}-model-help`} /> <button type="button" id={`${prefix}-model-refresh`} class="link-button">Refresh list</button>
-        </p>
-      </div>
-      <div class="model-field">
-        <label for={`${prefix}-effort`}>Thinking effort</label>
-        <select id={`${prefix}-effort`} />
-        <p id={`${prefix}-effort-help`} class="model-help" />
-      </div>
-      {profile && <div class="model-field">
-        <label for="profile-permission">Permissions</label>
-        <select id="profile-permission" />
-      </div>}
-    </div>
-  );
-}

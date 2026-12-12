@@ -1,0 +1,124 @@
+import { render, type ComponentChildren } from 'preact';
+import { element } from './dom.js';
+import { sessionTitle, type Project } from './protocol.js';
+import { DialogEdits } from './restart.js';
+import type { StopText } from './session-status.js';
+
+type Member = { id: string; title: string; autoTitle?: string; status?: string };
+type Form =
+  | { kind: 'project'; project: Project | null; save(name: string, workspace: string): void }
+  | { kind: 'remove-project'; project: Project; save(): void }
+  | { kind: 'rename'; name: string; placeholder: string; save(name: string): void }
+  | { kind: 'archive'; session: Member; members: Member[]; save(ids: string[]): void }
+  | { kind: 'stop'; text: StopText; save(): void };
+
+// The native dialog owns focus and Escape. The form keeps its inputs while a request
+// runs or an error shows. Opening the dialog again starts a fresh edit.
+export class SessionDialogs {
+  private current: { dialog: HTMLDialogElement; form: Form; error: string } | undefined;
+  private edits: DialogEdits<HTMLDialogElement> | undefined;
+  private busy = false;
+  private stopping = false;
+
+  show(form: Form, error = ''): void {
+    const dialog = element(`${form.kind}-dialog`, HTMLDialogElement);
+    this.current = { dialog, form, error };
+    if (!dialog.open) render(null, dialog);
+    this.render();
+    if (dialog.open) return;
+    dialog.showModal();
+    const fields = [...dialog.querySelectorAll('input')];
+    this.edits = new DialogEdits([{ dialog, fields }]);
+    this.edits.opened(dialog);
+  }
+
+  get unsaved(): boolean { return !!this.edits?.changed(); }
+
+  controls(busy: boolean): void {
+    if (this.busy === busy) return;
+    this.busy = busy;
+    if (!busy) this.stopping = false;
+    if (this.current?.dialog.open) this.render();
+  }
+
+  error(message: string): void {
+    if (!this.current?.dialog.open) return;
+    this.current.error = message;
+    this.render();
+  }
+
+  private render(): void {
+    if (!this.current) return;
+    const { dialog, form, error } = this.current;
+    const { kind } = form;
+    const busy = this.busy;
+    const show = (title: string, submit: string, save: () => void, children: ComponentChildren) => {
+      render(<form id={`${kind}-form`} onSubmit={event => {
+        event.preventDefault();
+        if (!busy) save();
+      }}>
+        <div class="dialog-heading">
+          <h2 id={`${kind}-title`}>{title}</h2>
+          <button type="button" id={`cancel-${kind}`} class="text-button" aria-label={`Close ${kind.replace('-', ' ')}`}
+            disabled={this.stopping} onClick={() => dialog.close()}>✕</button>
+        </div>
+        {children}
+        <p id={`${kind}-error`} class="form-error" role="alert" hidden={!error}>{error}</p>
+        <button id={`${kind}-submit`} type="submit" class="primary" disabled={busy}>{submit}</button>
+      </form>, dialog);
+    };
+    switch (form.kind) {
+      case 'project': {
+        const project = form.project;
+        const save = () => form.save(element('project-name', HTMLInputElement).value,
+          project ? project.workspace : element('project-workspace', HTMLInputElement).value.trim());
+        show(project ? 'Edit project' : 'Add project', project ? 'Save' : 'Add project', save, <>
+          <label>Project name<input id="project-name" maxLength={200} placeholder="Folder name"
+            defaultValue={project?.name ?? ''} required={!!project} disabled={busy} /></label>
+          {project
+            ? <div id="project-folder-view" class="folder-view"><span>Folder</span><code id="project-folder-path">{project.workspace}</code></div>
+            : <label id="project-folder">Folder<input id="project-workspace" placeholder="~/projects/my-project" required disabled={busy} /></label>}
+        </>);
+        break;
+      }
+      case 'remove-project':
+        show('Remove this project?', 'Remove project', form.save, <>
+          <p id="remove-project-summary" class="form-help">The sessions of “{form.project.name}” move to Standalone. Pinned sessions stay in Pinned.</p>
+          <p id="remove-project-keep" class="form-help">The folder and the session history stay.</p>
+        </>);
+        break;
+      case 'rename':
+        show('Rename session', 'Save title', () => form.save(element('rename-name', HTMLInputElement).value),
+          <label>Session title<input id="rename-name" maxLength={200} defaultValue={form.name} placeholder={form.placeholder} disabled={busy} /></label>);
+        break;
+      case 'archive': {
+        const { session, members } = form;
+        const title = sessionTitle(session) || 'Untitled session';
+        const summary = members.length
+          ? `This archives “${title}” and ${members.length} sub-session${members.length === 1 ? '' : 's'}:`
+          : `This archives “${title}”. It has no sub-sessions now.`;
+        show('Archive this family?', 'Archive family', () => form.save(members.map(member => member.id)), <>
+          <p id="archive-summary" class="form-help">{summary}</p>
+          <ul id="archive-members" class="archive-members">{[session, ...members].map(member =>
+            <li key={member.id}>{sessionTitle(member) || (member.status === 'draft' ? 'Untitled draft' : 'Untitled session')}</li>
+          )}</ul>
+        </>);
+        break;
+      }
+      case 'stop': {
+        const { text } = form;
+        // The page is already busy on open. Keep Close available for initial focus.
+        show(text.title, text.submit, () => {
+          this.stopping = true;
+          form.save();
+        }, <>
+          <p id="stop-summary" class="form-help">{text.summary}</p>
+          <ul id="stop-members" class="archive-members" hidden={!text.lines.length}>{text.lines.map(line => <li>{line}</li>)}</ul>
+          <p id="stop-note" class="form-help" hidden={!text.note}>{text.note}</p>
+          <p id="stop-help" class="form-help">The history stays, and side terminals continue.</p>
+        </>);
+        break;
+      }
+    }
+  }
+}

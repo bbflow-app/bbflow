@@ -7,7 +7,7 @@ import type { SearchPage } from './history-search.js';
 import { DiffPane } from './diff-pane.js';
 import { SideTerminal } from './side-terminal.js';
 import { WorkspacePane } from './workspace-pane.js';
-import { ToolCards, toolBadge } from './tool-cards.js';
+import { ToolCards, showToolBadge } from './tool-cards.js';
 import type { ToolCardChoice } from './tool-cards.js';
 import { fillToolMenu, modeTools, toolChoices } from './tool-menu.js';
 import { UsageDialog, usageTools } from './usage.js';
@@ -55,7 +55,8 @@ import { RowJump } from './row-jump.js';
 import { stepShortcut } from './message-marks.js';
 import { SentHistory } from './sent-history.js';
 import { homePath, parseRoute, sessionURL, settingsPath } from './route.js';
-import { DialogEdits, lastReload, onServerReplaced, recordReload, reloadPlan, restartedMessage } from './restart.js';
+import { SessionDialogs } from './session-dialogs.js';
+import { lastReload, onServerReplaced, recordReload, reloadPlan, restartedMessage } from './restart.js';
 
 const elements = {
   'home-link': element('home-link', HTMLAnchorElement),
@@ -71,50 +72,16 @@ const elements = {
   'terminal-pane': element('terminal-pane', HTMLElement),
   'add-project': element('add-project', HTMLButtonElement),
   'project-dialog': element('project-dialog', HTMLDialogElement),
-  'project-form': element('project-form', HTMLFormElement),
-  'project-title': element('project-title', HTMLElement),
-  'project-name': element('project-name', HTMLInputElement),
-  'project-workspace': element('project-workspace', HTMLInputElement),
-  'project-folder': element('project-folder', HTMLElement),
-  'project-folder-view': element('project-folder-view', HTMLElement),
-  'project-folder-path': element('project-folder-path', HTMLElement),
-  'project-error': element('project-error', HTMLElement),
-  'project-submit': element('project-submit', HTMLButtonElement),
-  'cancel-project': element('cancel-project', HTMLButtonElement),
   'remove-project-dialog': element('remove-project-dialog', HTMLDialogElement),
-  'remove-project-form': element('remove-project-form', HTMLFormElement),
-  'remove-project-summary': element('remove-project-summary', HTMLElement),
-  'remove-project-error': element('remove-project-error', HTMLElement),
-  'remove-project-submit': element('remove-project-submit', HTMLButtonElement),
-  'cancel-remove-project': element('cancel-remove-project', HTMLButtonElement),
   'row-menu-status': element('row-menu-status', HTMLElement),
   'rename-session': element('rename-session', HTMLButtonElement),
   'new-sub-session': element('new-sub-session', HTMLButtonElement),
   'fork-session': element('fork-session', HTMLButtonElement),
   'archive-dialog': element('archive-dialog', HTMLDialogElement),
-  'archive-form': element('archive-form', HTMLFormElement),
-  'archive-summary': element('archive-summary', HTMLElement),
-  'archive-members': element('archive-members', HTMLElement),
-  'archive-error': element('archive-error', HTMLElement),
-  'archive-submit': element('archive-submit', HTMLButtonElement),
   'stop-dialog': element('stop-dialog', HTMLDialogElement),
-  'stop-form': element('stop-form', HTMLFormElement),
-  'stop-title': element('stop-title', HTMLElement),
-  'stop-summary': element('stop-summary', HTMLElement),
-  'stop-members': element('stop-members', HTMLElement),
-  'stop-note': element('stop-note', HTMLElement),
-  'stop-error': element('stop-error', HTMLElement),
-  'stop-submit': element('stop-submit', HTMLButtonElement),
-  'cancel-stop': element('cancel-stop', HTMLButtonElement),
-  'cancel-archive': element('cancel-archive', HTMLButtonElement),
   'copy-session-id': element('copy-session-id', HTMLButtonElement),
   'copy-workspace-path': element('copy-workspace-path', HTMLButtonElement),
   'rename-dialog': element('rename-dialog', HTMLDialogElement),
-  'rename-form': element('rename-form', HTMLFormElement),
-  'rename-name': element('rename-name', HTMLInputElement),
-  'rename-error': element('rename-error', HTMLElement),
-  'rename-submit': element('rename-submit', HTMLButtonElement),
-  'cancel-rename': element('cancel-rename', HTMLButtonElement),
   'page-bar': element('page-bar', HTMLElement),
   'page-bar-text': element('page-bar-text', HTMLElement),
   'page-bar-reload': element('page-bar-reload', HTMLButtonElement),
@@ -128,13 +95,8 @@ const elements = {
   'continue-summary-choices': element('continue-summary-choices', HTMLElement),
   'continue-change': element('continue-change', HTMLButtonElement),
   'continue-badge': element('continue-badge', HTMLElement),
-  'continue-chat-help': element('continue-chat-help', HTMLElement),
   'continue-box': element('continue-box', HTMLElement),
   'continue-tool': element('continue-tool', HTMLSelectElement),
-  'continue-model': element('continue-model', HTMLSelectElement),
-  'continue-model-other': element('continue-model-other', HTMLInputElement),
-  'continue-effort': element('continue-effort', HTMLSelectElement),
-  'continue-permission': element('continue-permission', HTMLSelectElement),
   'continue-inputs': element('continue-inputs', HTMLElement),
   'continue-command': element('continue-command', HTMLElement),
   'continue-warning': element('continue-warning', HTMLElement),
@@ -194,10 +156,6 @@ let liveStatuses: Record<string, string> = {};
 // The count of title changes from the status watch.
 let titleRevision = 0;
 let projects: Project[] = [];
-let editingProject: Project | null = null;
-// The project that the Remove project dialog asks about. keyboard is true when the user
-// chose Remove project with the keyboard.
-let removingProject: { project: Project; keyboard: boolean } | null = null;
 const collapsedProjects = new Set<string>();
 // The families that show all of their sub-sessions in this view until reload.
 const shownFamilies = new Set<string>();
@@ -307,7 +265,7 @@ function showChat(): void {
   $('chat-view').hidden = !chat;
   $('session-view').classList.toggle('chat-mode', chat);
   workspacePane.setChat(chat);
-  $('continue-chat-help').hidden = !chat;
+  continueModels.chat = chat;
   // The terminal of a chat turn runs the CLI for its JSON output. It takes no focus and
   // no keys, so that a key does not reach the CLI or break an event line.
   element('terminal', HTMLElement).inert = chatActive();
@@ -601,23 +559,7 @@ function failed(what: string, session?: { title: string; autoTitle?: string } | 
 // terminal starts only with a value in each field.
 const continueInputs = new InputFields($('continue-inputs'), 'continue', () => { previewContinue(); controls(); });
 
-// These dialogs keep their text only until submission. A reload would discard it.
-const dialogEdits = new DialogEdits([
-  { dialog: $('project-dialog'), fields: [$('project-name'), $('project-workspace')] },
-  { dialog: $('rename-dialog'), fields: [$('rename-name')] },
-]);
-const dialogErrors = new Map([
-  [$('project-dialog'), $('project-error')],
-  [$('remove-project-dialog'), $('remove-project-error')],
-  [$('archive-dialog'), $('archive-error')],
-  [$('stop-dialog'), $('stop-error')],
-  [$('rename-dialog'), $('rename-error')],
-]);
-
-function showDialog(dialog: HTMLDialogElement): void {
-  dialog.showModal();
-  dialogEdits.opened(dialog);
-}
+const dialogs = new SessionDialogs();
 
 // A restart or an update replaced the server of this instance. Reload once to get the
 // new UI. The reload keeps the path, so the tab shows the same view again.
@@ -626,8 +568,8 @@ onServerReplaced(() => {
   if (replaced) return;
   replaced = true;
   const now = Date.now();
-  const dialog = dialogEdits.changed();
-  if (reloadPlan(!!dialog || composer.unsaved || preparation.unsaved || settingsView.unsaved || continueChanged(), lastReload(), now) === 'reload') {
+  const unsaved = dialogs.unsaved;
+  if (reloadPlan(unsaved || composer.unsaved || preparation.unsaved || settingsView.unsaved || continueChanged(), lastReload(), now) === 'reload') {
     recordReload(now);
     location.reload();
     return;
@@ -637,11 +579,7 @@ onServerReplaced(() => {
   // The page bar tells the user to reload, so the list does not repeat it.
   listProblem();
   // A modal dialog covers the page bar. Show the message in the dialog too.
-  const error = dialog && dialogErrors.get(dialog);
-  if (error) {
-    error.textContent = restartedMessage;
-    error.hidden = false;
-  }
+  if (unsaved) dialogs.error(restartedMessage);
 });
 
 // A live view gets status changes on its stream. Keep that status over a slower read.
@@ -775,7 +713,7 @@ function controls() {
   $('handoff-open').disabled = busy;
   composerMenu.controls();
   terminalPicker.controls(busy);
-  $('project-submit').disabled = $('remove-project-submit').disabled = $('rename-submit').disabled = busy;
+  dialogs.controls(busy);
   $('rename-session').hidden = $('copy-session-id').hidden = showingSettings || !selected?.id || selected.status === 'draft';
   $('copy-workspace-path').hidden = showingSettings || !selected?.id || !workspacePathShows(selected);
   // A family has one level. On a sub-session, New sub-session adds one to the same parent.
@@ -786,13 +724,12 @@ function controls() {
   $('new-sub-session').textContent = selected?.parentId ? 'New sub-session in this family' : 'New sub-session';
   const runStatus = selected?.run?.status ?? (selected?.id ? sessions.find(item => item.id === selected?.id)?.runStatus : undefined);
   $('fork-session').hidden = !hasProject || !selected || !forkShows({ ...selected, ...(runStatus ? { runStatus } : {}) });
-  $('new-sub-session').disabled = $('fork-session').disabled = $('archive-submit').disabled = $('stop-submit').disabled = busy;
+  $('new-sub-session').disabled = $('fork-session').disabled = busy;
   // The More menu lists only the actions that apply. A live session keeps its worktree.
   $('remove-worktree').hidden = showingSettings || !selected?.worktree || selected.worktree.state === 'removed' || live(selected.status);
   $('remove-worktree').disabled = $('rename-session').disabled = $('copy-session-id').disabled = $('copy-workspace-path').disabled = busy;
   sessionMenu.controls();
   showChat();
-  $('project-name').disabled = $('project-workspace').disabled = $('rename-name').disabled = busy;
   for (const button of $('sessions').querySelectorAll('button')) button.disabled = button.classList.contains('session-item') ? rowsOff : busy;
 }
 
@@ -1733,7 +1670,7 @@ async function loadTerminals(id: string, opening = false): Promise<void> {
 // tool, the Profile row, the model, effort, and permission fields, and the launch inputs.
 // The button of the message editor then starts the new terminal. The bar shows no notes
 // about the model list, as a draft does.
-const continueModels = new ModelPicker('continue', { server: () => server, changed: previewContinue, quiet: true, launch: true });
+const continueModels = new ModelPicker('continue', { server: () => server, changed: previewContinue });
 // The tool and the choices of the bar when its Manage… opened Settings. Done opens the
 // session again with them. Another way out of Settings forgets them.
 let continueReturn: { session: string; tool: string; model: string; effort: string; permission: string; inputs: InputValues } | null = null;
@@ -1852,7 +1789,7 @@ function previewContinue(): void {
   continueCards.show(continueCardChoices(), $('continue-tool').value, continueModels.options);
   continueProfiles.show(tool, continueModels.options);
   const name = tool?.name ?? (chatActive() ? 'No tool' : 'Shell');
-  $('continue-badge').replaceChildren(toolBadge(name, type));
+  showToolBadge($('continue-badge'), name, type);
   $('continue-badge').hidden = !tool && chatActive();
   $('continue-summary-tool').textContent = name;
   $('continue-summary-choices').textContent = continueSummary(tool, getPlugin(type), continueModels.options, continueInputs.values);
@@ -2089,19 +2026,25 @@ function searchProject(project: string, name: string): void {
 }
 
 function showProject(project: Project | null = null) {
-  editingProject = project;
-  $('project-title').textContent = project ? 'Edit project' : 'Add project';
-  $('project-name').value = project?.name ?? '';
-  $('project-name').required = !!project;
-  $('project-workspace').value = project?.workspace ?? '';
-  $('project-workspace').required = !project;
-  // The folder of a saved project cannot change. Edit project shows it as text.
-  $('project-folder').hidden = !!project;
-  $('project-folder-view').hidden = !project;
-  $('project-folder-path').textContent = project?.workspace ?? '';
-  $('project-error').hidden = true;
-  $('project-submit').textContent = project ? 'Save' : 'Add project';
-  showDialog($('project-dialog'));
+  dialogs.show({ kind: 'project', project, save(name, workspace) {
+    void action(async () => {
+      if (!server) return;
+      try {
+        if (project) await call(server, { operation: 'project-rename', project: project.id, name });
+        else {
+          await call(server, { operation: 'project-add', name, workspace });
+          // The archived list shows only groups with archived sessions. Show the new project.
+          if (archivedList) { archivedList = false; $('filter').value = ''; }
+        }
+        $('project-dialog').close();
+        await refreshSessions();
+      } catch (error) {
+        dialogs.error(errorMessage(error));
+      }
+    }, 'Could not save the project.').then(() => {
+      if (project && !$('project-dialog').open) refocusSidebar(`project-menu:${project.id}`);
+    });
+  } });
 }
 
 // Copy the folder of a project. The ⋯ button of the project then shows a confirmation.
@@ -2115,10 +2058,28 @@ async function copyFolder(project: Project): Promise<void> {
 // Ask before the removal of a project. keyboard is true when the user chose Remove
 // project with the keyboard.
 function showRemoveProject(project: Project, keyboard: boolean): void {
-  removingProject = { project, keyboard };
-  $('remove-project-summary').textContent = `The sessions of “${project.name}” move to Standalone. Pinned sessions stay in Pinned.`;
-  $('remove-project-error').hidden = true;
-  showDialog($('remove-project-dialog'));
+  dialogs.show({ kind: 'remove-project', project, save() {
+    void action(async () => {
+      if (!server) return;
+      try {
+        // A save of the launch choices that ends after the removal would bring back the
+        // old project of the selected draft.
+        await preparation.flush();
+        await call(server, { operation: 'project-remove', project: project.id });
+      } catch (error) {
+        dialogs.error(errorMessage(error));
+        return;
+      }
+      $('remove-project-dialog').close();
+      // The selected session leaves the project but keeps its view. Thus Settings and the
+      // sidebar drawer stay open.
+      if (selected?.projectId === project.id) selected.projectId = '';
+      await refreshSessions();
+    }, `Could not remove ${project.name}.`).then(() => {
+      // The ⋯ button of the project is gone. A keyboard user continues from the search box.
+      if (keyboard && !$('remove-project-dialog').open) refocusSidebar(`project-menu:${project.id}`);
+    });
+  } });
 }
 
 // A busy action disables the sidebar buttons, so a closed dialog cannot return the focus
@@ -2139,11 +2100,6 @@ function groupKey(projectId = ''): string {
 
 type ArchiveTarget = { id: string; parentId?: string; projectId?: string; title: string; autoTitle?: string; status?: string };
 
-// The top-level session that the archive dialog asks about, and the IDs of the
-// sub-sessions that the dialog lists. The server archives the family only when its
-// sub-sessions are still these.
-let archiving: { session: ArchiveTarget; members: string[] } | null = null;
-
 // The server rejects a family archive when the sub-sessions changed after the check.
 const familyChanged = 'sub-sessions of this family changed';
 
@@ -2162,12 +2118,6 @@ async function readFamily(session: ArchiveTarget): Promise<SessionInfo[]> {
 async function familyChildren(session: ArchiveTarget): Promise<SessionInfo[]> {
   return (await readFamily(session)).filter(item => item.parentId === session.id);
 }
-
-// The session that the stop dialog asks about, and the sessions that it lists. family is
-// true for Stop family, and then session is a top-level session. A family stop sends only
-// the listed members, so a member that starts later continues. keyboard is true when the user chose the item with
-// the keyboard.
-let stopping: { session: SessionInfo; family: boolean; members: string[]; keyboard: boolean } | null = null;
 
 // Send a stop from the sidebar. members holds the sessions to stop. A family stop sends
 // them, so a member that starts later continues.
@@ -2212,21 +2162,32 @@ async function requestStop(session: SessionInfo, family: boolean, keyboard: bool
     await showStopped(members);
     return;
   }
-  stopping = { session, family, members, keyboard };
-  const text = stopText(current ?? session, stop, starting, family);
-  $('stop-title').textContent = text.title;
-  $('stop-summary').textContent = text.summary;
-  $('stop-members').replaceChildren(...text.lines.map(line => {
-    const item = document.createElement('li');
-    item.textContent = line;
-    return item;
-  }));
-  $('stop-members').hidden = !text.lines.length;
-  $('stop-note').textContent = text.note;
-  $('stop-note').hidden = !text.note;
-  $('stop-submit').textContent = text.submit;
-  $('stop-error').hidden = true;
-  showDialog($('stop-dialog'));
+  // On cancel, return focus to the menu. A submit waits for the list refresh first.
+  $('stop-dialog').onclose = () => {
+    if (!busy && keyboard) refocusSidebar(`menu:${session.id}`);
+  };
+  dialogs.show({ kind: 'stop', text: stopText(current ?? session, stop, starting, family), save() {
+    void action(async () => {
+      if (!server) return;
+      try {
+        await sendStop(session, family, members);
+      } catch (error) {
+        // The sessions that stopped show in the list. An open dialog shows the error and
+        // stays open for a retry. After a close by the browser, a toast shows the error.
+        const open = $('stop-dialog').open;
+        if (open) dialogs.error(errorMessage(error));
+        await refreshSessions();
+        if (open) return;
+        $('stop-dialog').onclose = null;
+        throw error;
+      }
+      $('stop-dialog').onclose = null;
+      $('stop-dialog').close();
+      await showStopped(members);
+    }, failed(family ? 'stop the family of' : 'stop', session)).then(() => {
+      if (keyboard && !$('stop-dialog').open) refocusSidebar(`menu:${session.id}`);
+    });
+  } });
 }
 
 // Run a stop item of a row menu. The busy action disables the ⋯ button, so the focus of a
@@ -2237,18 +2198,23 @@ async function stopFromList(session: SessionInfo, family: boolean, keyboard: boo
   if (keyboard && !$('stop-dialog').open) refocusSidebar(`menu:${session.id}`);
 }
 
-// Show the members of a family in the archive dialog.
-function fillArchiveDialog(session: ArchiveTarget, children: SessionInfo[]): void {
-  archiving = { session, members: children.map(child => child.id) };
-  const title = sessionTitle(session) || 'Untitled session';
-  $('archive-summary').textContent = children.length
-    ? `This archives “${title}” and ${children.length} sub-session${children.length === 1 ? '' : 's'}:`
-    : `This archives “${title}”. It has no sub-sessions now.`;
-  $('archive-members').replaceChildren(...[session, ...children].map(member => {
-    const item = document.createElement('li');
-    item.textContent = sessionTitle(member) || (member.status === 'draft' ? 'Untitled draft' : 'Untitled session');
-    return item;
-  }));
+// Send only the members that the user saw. Another view can change the family.
+function showArchive(session: ArchiveTarget, children: SessionInfo[], changed = false): void {
+  const warning = 'The sub-sessions of this family changed. Check the list again.';
+  dialogs.show({ kind: 'archive', session, members: children, save(members) {
+    void action(async () => {
+      try {
+        await setArchived(session.id, true, members.length > 0, members);
+        $('archive-dialog').close();
+      } catch (error) {
+        const message = errorMessage(error);
+        if (message.includes(familyChanged)) {
+          const current = await familyChildren(session);
+          if ($('archive-dialog').open) showArchive(session, current, true);
+        } else dialogs.error(message);
+      }
+    }, failed('archive', session));
+  } }, changed ? warning : '');
 }
 
 // Archive or restore a session. Archive of a top-level session with sub-sessions asks
@@ -2263,9 +2229,7 @@ async function requestArchive(session: ArchiveTarget, archived: boolean): Promis
   }
   const children = session.parentId ? [] : await familyChildren(session);
   if (children.length) {
-    fillArchiveDialog(session, children);
-    $('archive-error').hidden = true;
-    showDialog($('archive-dialog'));
+    showArchive(session, children);
     return;
   }
   try {
@@ -2276,10 +2240,7 @@ async function requestArchive(session: ArchiveTarget, archived: boolean): Promis
   }
   const now = await familyChildren(session);
   if (!now.length) throw new Error('The sub-sessions of this family changed. Try the archive again.');
-  fillArchiveDialog(session, now);
-  $('archive-error').textContent = 'The sub-sessions of this family changed. Check the list again.';
-  $('archive-error').hidden = false;
-  showDialog($('archive-dialog'));
+  showArchive(session, now, true);
 }
 
 // Archive or restore a session. The selected session first saves its launch choices and
@@ -2320,77 +2281,13 @@ async function initialize() {
   $('pin-session').onclick = () => action(async () => {
     if (selected?.id) await setPinned({ ...selected, id: selected.id }, !selected.pinned);
   }, failed(selected?.pinned ? 'unpin' : 'pin', selected));
-  $('cancel-archive').onclick = () => $('archive-dialog').close();
-  $('cancel-stop').onclick = () => $('stop-dialog').close();
   // Escape is Cancel. The dialog stays open while a stop runs, so its result shows there.
   // A browser can still close it, for example after a second Escape.
   $('stop-dialog').oncancel = event => { if (busy) event.preventDefault(); };
-  // The ✕ button or Escape closes the dialog. A close while a stop runs leaves the focus
-  // to the submit, because the ⋯ button is disabled until the stop ends. A submit clears
-  // stopping before it closes the dialog, and it returns the focus after the list refresh.
-  $('stop-dialog').addEventListener('close', () => {
-    if (busy) return;
-    const closed = stopping;
-    stopping = null;
-    if (closed?.keyboard) refocusSidebar(`menu:${closed.session.id}`);
-  });
-  $('stop-form').onsubmit = event => {
-    event.preventDefault();
-    if (!stopping) return;
-    const { session, family, members, keyboard } = stopping;
-    void action(async () => {
-      if (!server) return;
-      // The ✕ button waits for the reply, as Escape does.
-      $('cancel-stop').disabled = true;
-      try {
-        await sendStop(session, family, members);
-      } catch (error) {
-        // The sessions that stopped show in the list. An open dialog shows the error and
-        // stays open for a retry. After a close by the browser, a toast shows the error.
-        const open = $('stop-dialog').open;
-        if (open) {
-          $('stop-error').textContent = errorMessage(error);
-          $('stop-error').hidden = false;
-        }
-        await refreshSessions();
-        if (open) return;
-        stopping = null;
-        throw error;
-      } finally {
-        $('cancel-stop').disabled = false;
-      }
-      stopping = null;
-      $('stop-dialog').close();
-      await showStopped(members);
-    }, failed(family ? 'stop the family of' : 'stop', session)).then(() => {
-      if (keyboard && !$('stop-dialog').open) refocusSidebar(`menu:${session.id}`);
-    });
-  };
   $('page-bar-reload').onclick = () => location.reload();
   // A click shows the start warning on devices without hover. A focus loss hides it.
   $('workspace-warning').onclick = () => $('workspace-warning').classList.toggle('tip-open');
   $('workspace-warning').onblur = () => $('workspace-warning').classList.remove('tip-open');
-  $('archive-form').onsubmit = event => {
-    event.preventDefault();
-    action(async () => {
-      if (!archiving) return;
-      const { session, members } = archiving;
-      try {
-        // Another view can archive the sub-sessions first, so that the list is empty now.
-        await setArchived(session.id, true, members.length > 0, members);
-        $('archive-dialog').close();
-      } catch (error) {
-        let message = errorMessage(error);
-        if (message.includes(familyChanged)) {
-          // Another view changed the sub-sessions. Show them now. Nothing is archived.
-          fillArchiveDialog(session, await familyChildren(session));
-          message = 'The sub-sessions of this family changed. Check the list again.';
-        }
-        $('archive-error').textContent = message;
-        $('archive-error').hidden = false;
-      }
-    }, failed('archive', archiving?.session));
-  };
   $('new-sub-session').onclick = () => action(async () => {
     if (selected?.id) await showSubLaunch(selected.id);
   }, failed('add a sub-session to', selected));
@@ -2435,63 +2332,21 @@ async function initialize() {
     await refreshSessions();
   }, failed('remove the worktree of', selected));
   $('add-project').onclick = () => showProject();
-  $('cancel-project').onclick = () => $('project-dialog').close();
-  $('project-form').onsubmit = event => {
-    event.preventDefault();
-    const project = editingProject;
-    void action(async () => {
-      if (!server) return;
-      try {
-        if (project) await call(server, { operation: 'project-rename', project: project.id, name: $('project-name').value });
-        else {
-          await call(server, { operation: 'project-add', name: $('project-name').value, workspace: $('project-workspace').value.trim() });
-          // The archived list shows only groups with archived sessions. Show the new project.
-          if (archivedList) { archivedList = false; $('filter').value = ''; }
-        }
-        $('project-dialog').close();
-        await refreshSessions();
-      } catch (error) {
-        $('project-error').textContent = errorMessage(error);
-        $('project-error').hidden = false;
-      }
-    }, 'Could not save the project.').then(() => {
-      if (project && !$('project-dialog').open) refocusSidebar(`project-menu:${project.id}`);
-    });
-  };
-  $('cancel-remove-project').onclick = () => $('remove-project-dialog').close();
-  $('remove-project-form').onsubmit = event => {
-    event.preventDefault();
-    const removing = removingProject;
-    if (!removing) return;
-    const { project, keyboard } = removing;
-    void action(async () => {
-      if (!server) return;
-      try {
-        // A save of the launch choices that ends after the removal would bring back the
-        // old project of the selected draft.
-        await preparation.flush();
-        await call(server, { operation: 'project-remove', project: project.id });
-      } catch (error) {
-        $('remove-project-error').textContent = errorMessage(error);
-        $('remove-project-error').hidden = false;
-        return;
-      }
-      $('remove-project-dialog').close();
-      // The selected session leaves the project but keeps its view. Thus Settings and the
-      // sidebar drawer stay open.
-      if (selected?.projectId === project.id) selected.projectId = '';
-      await refreshSessions();
-    }, `Could not remove ${project.name}.`).then(() => {
-      // The ⋯ button of the project is gone. A keyboard user continues from the search box.
-      if (keyboard && !$('remove-project-dialog').open) refocusSidebar(`project-menu:${project.id}`);
-    });
-  };
   $('rename-session').onclick = () => {
-    // An empty title removes the user title. The session then shows its derived title.
-    $('rename-name').value = selected?.title ?? '';
-    $('rename-name').placeholder = selected?.autoTitle || 'Untitled session';
-    $('rename-error').hidden = true;
-    showDialog($('rename-dialog'));
+    // An empty title restores the derived title.
+    dialogs.show({ kind: 'rename', name: selected?.title ?? '', placeholder: selected?.autoTitle || 'Untitled session', save(name) {
+      action(async () => {
+        if (!server || !selected?.id) return;
+        try {
+          await call(server, { operation: 'session-rename', session: selected.id, name });
+          selected.title = name.trim();
+          $('rename-dialog').close();
+          await refreshSessions();
+        } catch (error) {
+          dialogs.error(errorMessage(error));
+        }
+      }, failed('rename', selected));
+    } });
   };
   $('copy-session-id').onclick = () => action(async () => {
     if (!selected?.id) return;
@@ -2503,22 +2358,6 @@ async function initialize() {
     await navigator.clipboard.writeText(selected.workspace);
     sessionMenu.confirm('Workspace path copied');
   }, failed('copy the workspace path of', selected));
-  $('cancel-rename').onclick = () => $('rename-dialog').close();
-  $('rename-form').onsubmit = event => {
-    event.preventDefault();
-    action(async () => {
-      if (!server || !selected?.id) return;
-      try {
-        await call(server, { operation: 'session-rename', session: selected.id, name: $('rename-name').value });
-        selected.title = $('rename-name').value.trim();
-        $('rename-dialog').close();
-        await refreshSessions();
-      } catch (error) {
-        $('rename-error').textContent = errorMessage(error);
-        $('rename-error').hidden = false;
-      }
-    }, failed('rename', selected));
-  };
   // Command+Shift+F or Ctrl+Shift+F shows the Search view and moves the focus to its
   // search field.
   window.addEventListener('keydown', event => {

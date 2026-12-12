@@ -1,0 +1,351 @@
+import { Fragment, render } from 'preact';
+import { useMemo } from 'preact/hooks';
+import { renderMarkdown } from './markdown.js';
+import { call, errorMessage } from './protocol.js';
+import type { ChatStep, ChatTurn, ChatTurns, SentMessage, ServerInfo } from './protocol.js';
+import { ToolBadge } from './tool-cards.js';
+
+// The chat view shows the turns of a chat session: each sent message, the steps of the
+// CLI, and its reply. The server derives the turns from the recorded lines of the CLI. A read gives
+// the latest turns that fit in one reply, and Earlier turns reads the turns before them.
+// While a turn runs, the view reads the latest turns again each second.
+export class ChatView {
+  private session = '';
+  private generation = 0;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private pages = new ChatPages();
+  // The read of earlier turns that runs now.
+  private reading: Promise<boolean> | undefined;
+  // The run of a turn to scroll to after the next render.
+  private target = '';
+  // Keep the user's choices across reads, including a retry after an error.
+  private expanded = new Map<string, boolean>();
+  // The run whose details show, or an empty string.
+  private details = '';
+
+  constructor(private readonly root: HTMLElement, private readonly host: {
+    server(): ServerInfo | null;
+    // Tell whether the latest turn runs, after each read of the latest turns.
+    running(running: boolean): void;
+    // Open the choices of the next message.
+    change(): void;
+    // True when the view can change the choices of the next message.
+    changeable(): boolean;
+    // The label of a permission mode of a plugin, or undefined.
+    permission(type: string, value: string): string | undefined;
+    // The handoff prompt of the session, or an empty string.
+    handoff(): string;
+  }) {
+    // A click outside the details or Escape closes them.
+    document.addEventListener('click', event => {
+      if (this.details && !(event.target instanceof Element && event.target.closest('.chat-details, .chat-info'))) this.showDetails('');
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && this.details) this.showDetails('');
+    });
+  }
+
+  // Show the turns of a session. Another session clears the view first. The view reads
+  // the turns again on refresh.
+  show(session: string): void {
+    if (session === this.session) return;
+    this.session = session;
+    this.target = '';
+    this.pages = new ChatPages();
+    this.reading = undefined;
+    this.expanded = new Map();
+    this.details = '';
+    render(null, this.root);
+    void this.refresh();
+  }
+
+  hide(): void {
+    this.session = '';
+    this.generation++;
+    clearTimeout(this.timer);
+  }
+
+  async refresh(): Promise<void> {
+    const server = this.host.server(), session = this.session;
+    if (!server || !session) return;
+    const generation = ++this.generation;
+    clearTimeout(this.timer);
+    let page: ChatTurns;
+    try {
+      page = await call(server, { operation: 'chat-turns', session });
+    } catch (error) {
+      if (generation === this.generation) this.problem(errorMessage(error));
+      return;
+    }
+    if (generation !== this.generation) return;
+    this.pages.latest(page);
+    const bottom = this.root.scrollHeight - this.root.clientHeight;
+    const follow = !this.target && this.root.scrollTop >= bottom - 40;
+    this.render();
+    const running = page.turns.some(turn => !turn.ended);
+    if (running) this.timer = setTimeout(() => void this.refresh(), 1000);
+    this.host.running(running);
+    // The bar for the next turn can change the height of the view.
+    if (follow && this.root.scrollHeight - this.root.clientHeight !== bottom) this.root.scrollTop = this.root.scrollHeight;
+    this.reach();
+  }
+
+  // Scroll to the turn of a run. The view reads earlier turns until it has that turn.
+  async reveal(session: string, run: string): Promise<void> {
+    this.show(session);
+    this.target = run;
+    if (!this.reach()) await this.refresh();
+    while (this.target === run && this.session === session && !this.reach() && this.pages.more) {
+      if (!await this.readEarlier()) return;
+    }
+  }
+
+  // Read the turns before the first turn that the view has. A second call during a read
+  // waits for that read. The view keeps the turns that it shows in place. Return false
+  // after a failure.
+  private readEarlier(): Promise<boolean> {
+    this.reading ??= this.readPage().finally(() => { this.reading = undefined; });
+    return this.reading;
+  }
+
+  private async readPage(): Promise<boolean> {
+    const server = this.host.server(), session = this.session, first = this.pages.turns[0];
+    if (!server || !first) return false;
+    let page: ChatTurns;
+    try {
+      page = await call(server, { operation: 'chat-turns', session, run: first.run });
+    } catch (error) {
+      if (session === this.session) this.problem(errorMessage(error));
+      return false;
+    }
+    if (session !== this.session) return false;
+    this.pages.earlier(page, first.number);
+    // Measure the same turn after the prepend. The browser can also adjust the scroll position.
+    const anchor = this.target ? null : this.root.querySelector('[data-turn]');
+    const top = anchor?.getBoundingClientRect().top ?? 0;
+    this.render();
+    if (anchor?.isConnected) this.root.scrollTop += anchor.getBoundingClientRect().top - top;
+    this.reach();
+    return true;
+  }
+
+  // Scroll to the target turn when the view shows it.
+  private reach(): boolean {
+    if (!this.target) return true;
+    const node = [...this.root.querySelectorAll<HTMLElement>('[data-turn]')].find(item => item.dataset.turn === this.target);
+    if (!node) return false;
+    this.target = '';
+    node.scrollIntoView({ block: 'start' });
+    return true;
+  }
+
+  private problem(text: string): void {
+    this.details = '';
+    render(<p class="chat-problem">Cannot read the chat. {text}</p>, this.root);
+  }
+
+  private showDetails(run: string): void {
+    this.details = run;
+    this.render();
+  }
+
+  private render(): void {
+    const { turns, more } = this.pages;
+    const prompt = this.host.handoff();
+    render(<div class="chat-turns">
+      {more && <button type="button" class="chat-earlier" onClick={() => void this.readEarlier()}>Earlier turns</button>}
+      {turns.map((turn, i) => {
+        const previous = turns[i - 1];
+        const switched = previous && (previous.toolId || previous.tool) !== (turn.toolId || turn.tool);
+        const value = turn.choices?.permission ?? '';
+        const permission = value && (this.host.permission(turn.toolType ?? '', value) ?? value);
+        const open = this.details === turn.run;
+        const last = turn.steps.at(-1);
+        return <Fragment key={turn.run}>
+          {switched && <ToolSwitch turn={turn} prompt={prompt} />}
+          <article class="chat-turn" data-turn={turn.run}>
+            {turn.message && <Message message={turn.message} prompt={prompt} />}
+            <div class="chat-agent">
+              <Work turn={turn} expanded={this.expanded} />
+              <Details turn={turn} permission={permission} open={open} toggle={() => this.showDetails(open ? '' : turn.run)} />
+            </div>
+            {!turn.ended && last && <div class="chat-now">
+              <span class="chat-spinner" />
+              <span>{last.kind === 'tool' ? `${last.name} ${last.input ?? ''}` : last.text}</span>
+            </div>}
+            {turn.result && <Reply text={turn.reply} error={!!turn.replyError} />}
+            {turn.problem && <pre class="chat-output">{turn.problem}</pre>}
+            {turn.denials.length > 0 && <div class="chat-note chat-denied">
+              <strong>Denied without a prompt: </strong><span>{turn.denials.join(', ')}</span>
+              {i === turns.length - 1 && this.host.changeable() &&
+                <button type="button" class="link-button" onClick={() => this.host.change()}>Change permissions</button>}
+            </div>}
+            {turn.ended && !turn.result && <div class="chat-note chat-stopped">
+              {turn.status === 'stopped' ? 'Stopped.' : `Ended without a result (${turn.status}).`}
+            </div>}
+          </article>
+        </Fragment>;
+      })}
+    </div>, this.root);
+  }
+}
+
+function Reply({ text, error }: { text: string; error: boolean }) {
+  // Only the Markdown renderer supplies HTML. A poll can repeat a long reply.
+  const html = useMemo(() => renderMarkdown(text), [text]);
+  return <div class={error ? 'chat-reply chat-reply-error markdown-body' : 'chat-reply markdown-body'}
+    dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+function Message({ message, prompt }: { message: SentMessage; prompt: string }) {
+  const handoff = !!prompt && message.text.startsWith(prompt);
+  const text = handoff ? message.text.slice(prompt.length).replace(/^\n+/, '') : message.text;
+  return <div class="chat-user">
+    {!message.confirmed && <span class="badge unconfirmed"
+      title="bbflow did not get a receipt for this message. Check the terminal output.">Not confirmed</span>}
+    {handoff && <details class="chat-handoff"><summary>Handoff prompt</summary><div>{prompt}</div></details>}
+    {text && <div>{text}</div>}
+    {message.attachments.map(file => <div key={file.id} class="chat-file">{file.name}</div>)}
+  </div>;
+}
+
+function Work({ turn, expanded }: { turn: ChatTurn; expanded: Map<string, boolean> }) {
+  const live = !turn.ended;
+  const label = <>{live ? <span class="chat-spinner" /> : <Chevron />}<span>{workText(turn)}</span></>;
+  if (!live && !turn.steps.length) return <div class="chat-work">{label}</div>;
+  const open = expanded.get(turn.run) ?? live;
+  return <details class="chat-work" open={open} onToggle={event => {
+    // The browser also sends a toggle when a render changes the default.
+    const chosen = event.currentTarget.open;
+    if (chosen !== (expanded.get(turn.run) ?? live)) expanded.set(turn.run, chosen);
+  }}>
+    <summary>{label}</summary>
+    <div class="chat-steps">
+      {!!turn.omitted && <div class="chat-note">{turn.omitted} earlier {turn.omitted === 1 ? 'step is' : 'steps are'} not shown.</div>}
+      {turn.steps.map((step, i) => {
+        // The first steps of a large turn can fall off the page between reads.
+        const index = (turn.omitted ?? 0) + i;
+        return <Step key={index} step={step} live={live} id={`${turn.run}:${index}`} expanded={expanded} />;
+      })}
+    </div>
+  </details>;
+}
+
+function Step({ step, live, id, expanded }: { step: ChatStep; live: boolean; id: string; expanded: Map<string, boolean> }) {
+  if (step.kind !== 'tool') return <div class={`chat-step chat-step-${step.kind}`}>
+    <span class="chat-step-mark">{step.kind === 'thinking' ? '✻' : '›'}</span>
+    <span class="chat-step-text">{step.text}</span>
+  </div>;
+  const time = live || step.done ? callTime(step, Date.now()) : null;
+  const row = <>
+    <span class={step.error ? 'chat-step-mark chat-step-error' : 'chat-step-mark'}>
+      {step.done ? (step.error ? '⊘' : '✓') : live ? <span class="chat-spinner" /> : '…'}
+    </span>
+    <strong class="chat-step-name">{step.name}</strong>
+    <code class="chat-step-input">{step.input}</code>
+    <span class={`chat-time${time?.long ? ' chat-time-long' : ''}${time && !step.done ? ' chat-time-running' : ''}`}>{time?.text}</span>
+    {step.done ? <Chevron /> : <span />}
+  </>;
+  if (!step.done) return <div class="chat-step chat-step-tool"><div class="chat-step-row">{row}</div></div>;
+  return <details class="chat-step chat-step-tool" open={expanded.has(id)} onToggle={event => {
+    if (event.currentTarget.open) expanded.set(id, true);
+    else expanded.delete(id);
+  }}>
+    <summary class="chat-step-row">{row}</summary>
+    <pre class="chat-step-output">{step.output || '(empty)'}</pre>
+  </details>;
+}
+
+function ToolSwitch({ turn, prompt }: { turn: ChatTurn; prompt: string }) {
+  return <div class="chat-switch"><span>
+    <ToolBadge name={turn.tool} type={turn.toolType || turn.tool} />
+    <strong>{turn.tool}</strong>
+    <span>{prompt && turn.message?.text.startsWith(prompt) ? '· new session with the handoff prompt' : '· new session'}</span>
+  </span></div>;
+}
+
+function Details({ turn, permission, open, toggle }: { turn: ChatTurn; permission: string; open: boolean; toggle(): void }) {
+  const all = [
+    ['Tool', turn.tool], ['Model', turn.choices?.model], ['Thinking effort', turn.choices?.effort],
+    ['Permissions', permission], ['Time', turn.durationMs ? seconds(turn.durationMs) : ''],
+  ];
+  const rows = all.filter(([, value]) => value);
+  if (!rows.length) return null;
+  return <>
+    <button type="button" class="chat-info" aria-label="Details" aria-expanded={open}
+      data-tip={rows.map(([, value]) => value).join(' · ')} onClick={toggle}>
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="8" cy="8" r="6.25" /><path d="M8 7.6v3.6" /><circle class="dot" cx="8" cy="4.85" r=".85" />
+      </svg>
+    </button>
+    <dl class="chat-details" hidden={!open}>
+      {rows.map(([name, value]) => <Fragment key={name}><dt>{name}</dt><dd>{value}</dd></Fragment>)}
+    </dl>
+  </>;
+}
+
+function Chevron() {
+  return <span class="chat-chevron"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" /></svg></span>;
+}
+
+// ChatPages joins the pages of chat-turns into one list of turns in start order. turns
+// has no gap, and more tells that turns exist before the first of them.
+export class ChatPages {
+  turns: ChatTurn[] = [];
+  more = false;
+
+  // Apply the latest page. The turns before it stay when they reach it. After a gap, the
+  // list starts again with the page.
+  latest(page: ChatTurns): void {
+    const first = page.turns[0];
+    const kept = first ? this.turns.filter(turn => turn.number < first.number) : [];
+    if (!first || (kept.length && kept[kept.length - 1]!.number !== first.number - 1)) {
+      this.turns = page.turns;
+      this.more = page.more;
+      return;
+    }
+    if (!kept.length) this.more = page.more;
+    this.turns = [...kept, ...page.turns];
+  }
+
+  // Apply a page of the turns before the turn with the number before. A page that does
+  // not end just before the first turn of the list is out of date.
+  earlier(page: ChatTurns, before: number): void {
+    const last = page.turns[page.turns.length - 1];
+    if (this.turns[0]?.number !== before || (last && last.number !== before - 1)) return;
+    this.turns = [...page.turns, ...this.turns];
+    this.more = page.more;
+  }
+}
+
+function seconds(ms: number): string {
+  const total = Math.round(ms / 1000);
+  return total < 60 ? `${total} s` : `${Math.floor(total / 60)} min ${total % 60} s`;
+}
+
+// workText summarizes the steps of a turn. A turn without steps has only its time.
+export function workText(turn: ChatTurn): string {
+  const tools = turn.steps.filter(step => step.kind === 'tool');
+  const names = [...new Set(tools.map(step => step.name))].join(', ');
+  if (turn.ended && !turn.steps.length) return turn.durationMs ? `Worked for ${seconds(turn.durationMs)}` : '';
+  const lead = turn.ended ? (turn.durationMs ? `Worked for ${seconds(turn.durationMs)}` : 'Steps') : 'Working';
+  return tools.length ? `${lead} · ${tools.length} tool ${tools.length === 1 ? 'call' : 'calls'}: ${names}` : lead;
+}
+
+// A tool call of at least this time is long, and its time stands out.
+const longCall = 5000;
+
+// callTime gives the time of a tool call: the duration that the CLI reported, or else the
+// time from its start to its end, or to now while it runs. A running call counts in whole
+// seconds. It is null without a start time. The time of a running call uses the clock of
+// the device.
+export function callTime(step: ChatStep, now: number): { text: string; long: boolean } | null {
+  const start = Date.parse(step.started ?? ''), end = step.ended ? Date.parse(step.ended) : now;
+  if (Number.isNaN(start) || Number.isNaN(end)) return null;
+  const ms = step.ended && step.durationMs ? step.durationMs : Math.max(0, end - start);
+  let text = `${(ms / 1000).toFixed(1)} s`;
+  if (!step.ended) text = seconds(Math.floor(ms / 1000) * 1000);
+  else if (ms >= 10000) text = seconds(ms);
+  else if (ms < 100) text = '<0.1 s';
+  return { text, long: ms >= longCall };
+}
