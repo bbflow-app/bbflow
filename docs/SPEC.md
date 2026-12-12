@@ -470,9 +470,10 @@ network access to the origin of the page, and it blocks framing. The server serv
 terminal libraries locally. See [Browser access](PROTOCOL.md#browser-access).
 
 The tab cancels most calls after 12 seconds. A lost reply leaves delivery
-uncertain. The tab never resends the call. Each terminal and subscription has
-its own stream and heartbeat. An upload has 12 seconds plus the time that its
-data needs at 1 Mbit/s.
+uncertain. The tab never resends a command or input after a lost reply. The
+[chat view](#chat-view) can retry a failed read. Each terminal and subscription
+has its own stream and heartbeat. An upload has 12 seconds plus the time that
+its data needs at 1 Mbit/s.
 
 ### Page messages
 
@@ -2429,8 +2430,8 @@ previous page in place.
 - The view reads the latest turns that fit in one reply of
   [`chat-turns`](PROTOCOL.md#chat-turns). **Earlier turns** at the top reads the turns
   before them. A large turn shows its latest steps and the number of the steps that it
-  leaves out, and its first 100 denials. A refresh keeps the earlier turns that the view
-  read.
+  leaves out, and its first 100 denials. If a refresh skips a changed turn, the view
+  drops earlier turns. **Earlier turns** reads them again.
 - While a turn runs, the view checks for changed turns one second after each reply.
   Concurrent refreshes share one read. A status change during a read triggers another
   check after the reply.

@@ -744,13 +744,19 @@ with `chat-turns`, and the [status watch](#status-watch) shows that the session 
 Each run is one turn. The server derives turns from the recorded lines of their runs.
 It starts no process and writes no files. A disconnect cancels the read.
 
-- The reply has `turns`, a list of `ChatTurn` objects. `more` is true when earlier turns
-  exist. A session that is not a chat has no turns.
+- The reply has `turns`, a list of `ChatTurn` objects. A session that is not a chat has
+  no turns.
+- `more` is true when turns precede the first turn on the page, even if the client
+  already has them. On an empty refresh page, `more` is true if the chat has any turns.
 - Without `run`, the reply has the latest turns. `through` gives the last event sequence
   of the latest run, or zero if it has no events.
-- To refresh, pass the last `through` of this session as `since`. A positive `since`
-  limits the page to runs with later events and a new run without events. Each turn
-  replaces the previous version of that turn. An empty list leaves the view unchanged.
+- To refresh, pass `through` from the last read without `run` for this session as `since`.
+  A positive `since` limits the page to runs with later events and a new run without
+  events. An empty page leaves the view unchanged.
+- A refresh page can omit changed turns that did not fit. Replace the view from the
+  first turn on the page onward. Keep earlier turns only if the client has the
+  immediately preceding turn and it has ended. Otherwise, drop the earlier turns and
+  use `run` to read them again as needed.
 - With `run`, the reply has the turns before that run and `through` is zero.
   The server rejects an unknown run, a negative `since`, or a nonzero `since` with `run`.
 - The server takes the newest turns in range that fit in 256 KiB of JSON. It always
