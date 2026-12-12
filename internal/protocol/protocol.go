@@ -6,7 +6,7 @@ import (
 	"bbflow/internal/plugin"
 )
 
-const Version = "bbflow/69"
+const Version = "bbflow/70"
 const MaxMessage = 16 << 20
 
 // UploadPath is the HTTP path of an upload. In an upload, ProtocolHeader carries Version,
@@ -372,10 +372,11 @@ type ChatStep struct {
 }
 
 // ChatTurns is a page of chat-turns: turns in start order, and More when earlier turns
-// exist.
+// exist. Through is the last run event sequence covered by a latest page.
 type ChatTurns struct {
-	Turns []ChatTurn `json:"turns"`
-	More  bool       `json:"more"`
+	Turns   []ChatTurn `json:"turns"`
+	More    bool       `json:"more"`
+	Through int64      `json:"through"`
 }
 
 // ChatTurn is one turn of a chat session: one run of the CLI. Tool and ToolID name the

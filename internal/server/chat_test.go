@@ -663,13 +663,13 @@ func TestChatTurnsThroughTheServer(t *testing.T) {
 		t.Fatalf("the times of the command: %+v", step)
 	}
 	// A page before a turn has the turns before it.
-	if page, err := s.chatTurnPage(ctx, draft.ID, ""); err != nil || len(page.Turns) != 4 || page.More {
+	if page, err := s.chatTurnPage(ctx, draft.ID, "", 0); err != nil || len(page.Turns) != 4 || page.More {
 		t.Fatalf("the latest page: %+v, %v", page, err)
 	}
-	if page, err := s.chatTurnPage(ctx, draft.ID, turns[2].Run); err != nil || len(page.Turns) != 2 || page.Turns[1].Number != 2 || page.More {
+	if page, err := s.chatTurnPage(ctx, draft.ID, turns[2].Run, 0); err != nil || len(page.Turns) != 2 || page.Turns[1].Number != 2 || page.More {
 		t.Fatalf("the page before turn 3: %+v, %v", page, err)
 	}
-	if _, err := s.chatTurnPage(ctx, draft.ID, "unknown"); err == nil {
+	if _, err := s.chatTurnPage(ctx, draft.ID, "unknown", 0); err == nil {
 		t.Fatal("a page before an unknown run")
 	}
 	// When the tool of the latest turns is off, no turn can resume, and the server offers
@@ -767,11 +767,34 @@ func TestChatStartAndSend(t *testing.T) {
 		t.Fatalf("chat-start: %+v, %v", detail, err)
 	}
 	firstRun := detail.Run.ID
+	api := workspaceAPI{s}
+	read := func(since int64) *pb.ChatTurns {
+		t.Helper()
+		page, err := api.ChatTurns(ctx, &pb.ChatTurnsRequest{Session: string(draft.ID), Since: since})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return page
+	}
+	live := read(0)
+	if len(live.Turns) != 1 || live.Through == 0 || live.Turns[0].Ended != "" {
+		t.Fatalf("live page: %v", live)
+	}
 	os.Remove(hold)
 	ended()
 	turns, err := s.chatTurns(ctx, draft.ID)
 	if err != nil || len(turns) != 1 || turns[0].Run != firstRun || turns[0].Reply != "The zebra reply" || turns[0].Message == nil || turns[0].Message.Text != "first" {
 		t.Fatalf("turns: %+v, %v", turns, err)
+	}
+	final := read(live.Through)
+	if final.Through <= live.Through || len(final.Turns) != 1 || final.Turns[0].Ended == "" || final.Turns[0].Reply != "The zebra reply" {
+		t.Fatalf("final page: %v", final)
+	}
+	if unchanged := read(final.Through); len(unchanged.Turns) != 0 || unchanged.Through != final.Through {
+		t.Fatalf("unchanged page: %v", unchanged)
+	}
+	if _, err := s.chatTurnPage(ctx, draft.ID, firstRun, final.Through); err == nil {
+		t.Fatal("accepted both a run and a sequence")
 	}
 	if mustDraft(t, s, draft.ID).Pending {
 		t.Fatal("the draft is still pending after the start")
@@ -805,6 +828,10 @@ func TestChatStartAndSend(t *testing.T) {
 		t.Fatalf("stop: %v, %v", result, err)
 	}
 	ended()
+	if nextPage := read(final.Through); len(nextPage.Turns) != 1 || nextPage.Turns[0].Number != 2 ||
+		nextPage.Turns[0].Message.GetText() != "second" || !nextPage.More || nextPage.Through <= final.Through {
+		t.Fatalf("only the new turn should follow the first page: %v", nextPage)
+	}
 	if turns, err = s.chatTurns(ctx, draft.ID); err != nil || len(turns) != 2 || turns[1].Status != history.RunStopped || turns[1].Result {
 		t.Fatalf("the stopped turn: %+v, %v", turns, err)
 	}
@@ -1067,6 +1094,13 @@ func TestChatDraftChoicesAgreeWithThePreview(t *testing.T) {
 // A chat larger than the limit of a Connect message comes in pages. Each page fits, and
 // the pages before each other give each turn once.
 func TestChatTurnPages(t *testing.T) {
+	pageTurns := func(turns []protocol.ChatTurn) protocol.ChatTurns {
+		page, err := collectTurns(0, len(turns), chatPageSize, func(i int) (protocol.ChatTurn, error) { return turns[i], nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return page
+	}
 	var turns []protocol.ChatTurn
 	for i := range 300 {
 		turns = append(turns, protocol.ChatTurn{Number: i + 1, Run: history.RunID(fmt.Sprint("run-", i+1)), Steps: []protocol.ChatStep{}, Reply: strings.Repeat("r", 64<<10), Result: true})

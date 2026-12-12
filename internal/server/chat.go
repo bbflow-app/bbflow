@@ -82,46 +82,49 @@ const (
 // Limits of a chat-turns page, in bytes of JSON. A page holds at least one turn, so the
 // limit of a turn keeps a page below the limit of a Connect message.
 const (
-	chatPageSize = 4 << 20
+	chatPageSize = 256 << 10
 	chatTurnSize = 1 << 20
 	chatReply    = 100000
 	chatDenials  = 100
 )
 
-// chatTurnPage returns the latest turns of a chat session that fit in a page. With a
-// run, it returns the turns before that run.
-func (s *Server) chatTurnPage(ctx context.Context, sid history.SessionID, before history.RunID) (protocol.ChatTurns, error) {
-	turns, err := s.chatTurns(ctx, sid)
-	if err != nil {
-		return protocol.ChatTurns{}, err
+// A page always includes the newest turn in range, even if it alone exceeds
+// chatPageSize. Earlier turns remain available by run ID.
+func (s *Server) chatTurnPage(ctx context.Context, sid history.SessionID, before history.RunID, since int64) (protocol.ChatTurns, error) {
+	if since < 0 {
+		return protocol.ChatTurns{}, errors.New("invalid chat sequence")
 	}
-	if before != "" {
-		end := slices.IndexFunc(turns, func(turn protocol.ChatTurn) bool { return turn.Run == before })
-		if end < 0 {
-			return protocol.ChatTurns{}, errors.New("this turn is not in the chat")
-		}
-		turns = turns[:end]
+	if before != "" && since != 0 {
+		return protocol.ChatTurns{}, errors.New("cannot use both run and since")
 	}
-	return pageTurns(turns), nil
+	return s.readChatTurns(ctx, sid, before, since, chatPageSize)
 }
 
-// pageTurns returns the latest turns that fit in chatPageSize, and at least one turn. A
-// turn larger than chatTurnSize keeps its latest steps, and its reply is cut.
-func pageTurns(turns []protocol.ChatTurn) protocol.ChatTurns {
-	start, size := len(turns), 0
-	page := []protocol.ChatTurn{}
-	for start > 0 {
-		turn := fitTurn(turns[start-1])
-		n := jsonSize(turn)
-		if len(page) > 0 && size+n > chatPageSize {
+// collectTurns reads backwards so a page stops parsing runs as soon as it fills.
+// A zero limit reads all turns for the resume check.
+func collectTurns(start, end, limit int, read func(int) (protocol.ChatTurn, error)) (protocol.ChatTurns, error) {
+	page := protocol.ChatTurns{Turns: []protocol.ChatTurn{}}
+	size := 0
+	for i := end - 1; i >= start; i-- {
+		turn, err := read(i)
+		if err != nil {
+			return protocol.ChatTurns{}, err
+		}
+		if limit > 0 {
+			turn = fitTurn(turn)
+			size += jsonSize(turn)
+			if size > limit && len(page.Turns) > 0 {
+				break
+			}
+		}
+		page.Turns = append(page.Turns, turn)
+		if limit > 0 && size >= limit {
 			break
 		}
-		page = append(page, turn)
-		size += n
-		start--
 	}
-	slices.Reverse(page)
-	return protocol.ChatTurns{Turns: page, More: start > 0}
+	slices.Reverse(page.Turns)
+	page.More = end > len(page.Turns)
+	return page, nil
 }
 
 // fitTurn cuts the reply and the denials of a turn, and leaves out its earliest steps
@@ -164,27 +167,54 @@ func jsonSize(value any) int {
 // chatTurns lists the turns of a chat session in start order. Each run is a turn. A
 // session that is not a chat has no turns.
 func (s *Server) chatTurns(ctx context.Context, sid history.SessionID) ([]protocol.ChatTurn, error) {
+	page, err := s.readChatTurns(ctx, sid, "", 0, 0)
+	return page.Turns, err
+}
+
+func (s *Server) readChatTurns(ctx context.Context, sid history.SessionID, before history.RunID, since int64, limit int) (protocol.ChatTurns, error) {
+	var empty protocol.ChatTurns
 	session, err := s.store.Session(sid)
 	if err != nil {
-		return nil, err
+		return empty, err
+	}
+	if !isChat(session) {
+		if before != "" {
+			return empty, errors.New("this turn is not in the chat")
+		}
+		return protocol.ChatTurns{Turns: []protocol.ChatTurn{}}, nil
 	}
 	runs, err := s.store.Runs(sid)
 	if err != nil {
-		return nil, err
+		return empty, err
+	}
+	start, end := 0, len(runs)
+	var through int64
+	if before != "" {
+		end = slices.IndexFunc(runs, func(run history.RunRecord) bool { return run.ID == before })
+		if end < 0 {
+			return empty, errors.New("this turn is not in the chat")
+		}
+	} else if end > 0 {
+		// SaveRun records each status change as an event, including the end
+		// of a turn. A new run can still be waiting for its first event.
+		through = runs[end-1].Last
+		for start < end && runs[start].Last != 0 && runs[start].Last <= since {
+			start++
+		}
+	}
+	if start == end {
+		return protocol.ChatTurns{Turns: []protocol.ChatTurn{}, More: end > 0, Through: through}, nil
 	}
 	drafts, _, err := s.store.SentDrafts(sid, 0, math.MaxInt64, math.MaxInt32)
 	if err != nil {
-		return nil, err
-	}
-	turns := []protocol.ChatTurn{}
-	if !isChat(session) {
-		return turns, nil
+		return empty, err
 	}
 	settings, err := s.store.Settings()
 	if err != nil {
-		return nil, err
+		return empty, err
 	}
-	for i, run := range runs {
+	page, err := collectTurns(start, end, limit, func(i int) (protocol.ChatTurn, error) {
+		run := runs[i]
 		choices := history.RunChoices(run.Start, i == 0, session.Preparation)
 		turn := protocol.ChatTurn{Number: i + 1, Run: run.ID, Status: run.Status, Started: run.Started, Ended: run.Ended, Choices: choices, Steps: []protocol.ChatStep{}}
 		turn.Tool = history.RunTool(run.Start, i == 0, session.Preparation)
@@ -208,14 +238,14 @@ func (s *Server) chatTurns(ctx context.Context, sid history.SessionID) ([]protoc
 			if drafts[j].Seq > after && drafts[j].Seq < before {
 				message, err := s.sentMessage(sid, drafts[j], false)
 				if err != nil {
-					return nil, err
+					return protocol.ChatTurn{}, err
 				}
 				turn.Message = &message
 				break
 			}
 		}
-		if err = s.parseTurn(ctx, sid, run, math.MaxInt64, &turn); err != nil {
-			return nil, err
+		if err := s.parseTurn(ctx, sid, run, run.Last, &turn); err != nil {
+			return protocol.ChatTurn{}, err
 		}
 		if !run.Status.Ended() {
 			turn.Problem = ""
@@ -227,9 +257,10 @@ func (s *Server) chatTurns(ctx context.Context, sid history.SessionID) ([]protoc
 				turn.DurationMS = ended.Sub(started).Milliseconds()
 			}
 		}
-		turns = append(turns, turn)
-	}
-	return turns, nil
+		return turn, nil
+	})
+	page.Through = through
+	return page, err
 }
 
 // toolType returns the plugin ID of a tool of the settings, also of a tool that is off.

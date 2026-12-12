@@ -2,7 +2,7 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { callTime, ChatPages, ChatView, workText } from './chat.js';
 import type { RequestFor } from './gen/api.js';
-import { transport, type ChatStep, type ChatTurn, type ChatTurns, type SentMessage, type ServerInfo } from './protocol.js';
+import { ConnectionError, retryLimit, transport, type ChatStep, type ChatTurn, type ChatTurns, type SentMessage, type ServerInfo } from './protocol.js';
 import { mountPage, node } from './test/page.js';
 
 const at = (seconds: number) => new Date(Date.UTC(2026, 11, 10, 10) + seconds * 1000).toISOString();
@@ -15,7 +15,7 @@ const chatTurn = (fields: Partial<ChatTurn> = {}): ChatTurn => ({
   toolType: 'codex', steps: [], denials: [], reply: 'Done.', result: true, durationMs: 9000, ...fields,
 });
 const turn = (number: number) => chatTurn({ number, run: `run-${number}` });
-const page = (numbers: number[], more: boolean): ChatTurns => ({ turns: numbers.map(turn), more });
+const page = (numbers: number[], more: boolean): ChatTurns => ({ turns: numbers.map(turn), more, through: numbers.at(-1) ?? 0 });
 const numbers = (pages: ChatPages) => pages.turns.map(item => item.number);
 
 test('a refresh keeps the earlier turns that the view read, without a gap', () => {
@@ -100,7 +100,7 @@ function fixture(t: TestContext, ...pages: (ChatTurns | Error)[]) {
 
 test('Chat shows the receipt, handoff, attachments and tool changes, and only renders Markdown in replies', async t => {
   const claude = chatTurn({ tool: 'Claude Code', toolId: 'claude', toolType: 'claude' });
-  const { root } = fixture(t, { more: false, turns: [
+  const { root } = fixture(t, { through: 1, more: false, turns: [
     claude, chatTurn({ ...turn(2), message, reply: '**Done** <img src="bad">' }),
     chatTurn({ ...turn(3), message: { ...message, text: '<b>Next</b>', confirmed: true } }),
     { ...claude, number: 4, run: 'run-4' },
@@ -123,7 +123,7 @@ test('Chat shows the receipt, handoff, attachments and tool changes, and only re
 
 test('Details shows known choices and closes on Escape or a click outside', async t => {
   const entry = chatTurn({ choices: { model: 'gpt-5.3-codex', effort: '', permission: 'read-only' } });
-  const { root, view } = fixture(t, { turns: [entry], more: false }, { turns: [entry, turn(2)], more: false });
+  const { root, view } = fixture(t, { turns: [entry], through: 1, more: false }, { turns: [entry, turn(2)], through: 1, more: false });
   await Promise.resolve();
   const button = root.querySelector<HTMLButtonElement>('.chat-info')!;
   const list = root.querySelector<HTMLElement>('.chat-details')!;
@@ -151,7 +151,7 @@ test('a poll updates the running time and keeps earlier replies and open steps w
   const live = chatTurn({ ...turn(2), ended: '', result: false, steps });
   const next = { ...live, omitted: 1, steps: steps.slice(1) };
   const ended = { ...next, ended: at(17), result: true, steps: [steps[1]!, call(10, 17)] };
-  const { view, root } = fixture(t, ...[live, next, ended].map(entry => ({ turns: [{ ...first }, entry], more: false })));
+  const { view, root } = fixture(t, ...[live, next, ended].map(entry => ({ turns: [{ ...first }, entry], through: 1, more: false })));
   await Promise.resolve();
   const reply = root.querySelector('.chat-reply p')!;
   const handoff = root.querySelector<HTMLDetailsElement>('.chat-handoff')!;
@@ -190,7 +190,7 @@ test('the steps close by default when a turn ends, and only the latest denial of
   const live = chatTurn({ ended: '', result: false, steps: [call(1)] });
   const stopped = { ...live, status: 'stopped', ended: at(2), denials: ['Write'] };
   const last = { ...turn(2), denials: ['Read'], replyError: true };
-  const { root, view, change } = fixture(t, { turns: [live], more: false }, { turns: [stopped, last], more: false });
+  const { root, view, change } = fixture(t, { turns: [live], through: 1, more: false }, { turns: [stopped, last], through: 1, more: false });
   await Promise.resolve();
   assert.ok(root.querySelector('details[open]'));
   await view.refresh();
@@ -239,16 +239,91 @@ test('Show in chat reads earlier pages and scrolls to the requested turn', async
   assert.equal(root.querySelectorAll('article').length, 4);
 });
 
-test('a read error replaces the transcript and another session clears the choices', async t => {
-  const entry = { turns: [chatTurn({ steps: [call(1, 2)] })], more: false };
+test('a failed refresh keeps the transcript and another session clears the choices', async t => {
+  const entry = { turns: [chatTurn({ steps: [call(1, 2)] })], through: 1, more: false };
   const { root, view } = fixture(t, entry, new Error('offline'), entry, entry);
   await Promise.resolve();
   root.querySelector('summary')!.click();
   await view.refresh();
-  assert.equal(root.textContent, 'Cannot read the chat. offline');
+  assert.equal(root.querySelector('.chat-problem')?.textContent, 'Cannot read the chat. offline');
+  assert.ok(root.querySelector('.chat-work[open]'));
+  assert.equal(root.querySelector('.chat-reply')?.textContent?.trim(), 'Done.');
   await view.refresh();
+  assert.equal(root.querySelector('.chat-problem'), null);
   assert.ok(root.querySelector('.chat-work[open]'));
   view.show('other');
   await Promise.resolve();
   assert.equal(root.querySelector('.chat-work[open]'), null);
+});
+
+test('a slow read serves all refreshes and a status change queues one follow-up', async t => {
+  const { root, view, requests } = fixture(t, page([1], false), page([2], true));
+  const pending = view.refresh();
+  assert.equal(view.refresh(), pending);
+  view.changed();
+  view.changed();
+  assert.equal(requests.length, 1);
+  await pending;
+  view.redraw();
+  assert.deepEqual(requests.map(r => r.since), [undefined, 1]);
+  assert.equal(root.querySelectorAll('article').length, 2);
+});
+
+test('an empty poll keeps the live turn and a timeout retries from the same sequence', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const live = { ...turn(2), ended: '', result: false, steps: [call(1)] };
+  const { root, requests } = fixture(t, { turns: [turn(1), live], more: false, through: 8 },
+    { turns: [], more: true, through: 8 }, new ConnectionError('timeout', true), { ...page([2], true), through: 9 });
+  await Promise.resolve();
+  const first = root.querySelector('article');
+  t.mock.timers.tick(1000);
+  await Promise.resolve();
+  assert.ok(root.querySelector('.chat-now'));
+  assert.equal(root.querySelector('.chat-earlier'), null);
+  t.mock.timers.tick(1000);
+  await Promise.resolve();
+  assert.ok(root.querySelector('.chat-problem'));
+  assert.equal(root.querySelector('article'), first);
+  t.mock.timers.tick(retryLimit);
+  await Promise.resolve();
+  assert.equal(root.querySelector('.chat-now, .chat-problem'), null);
+  assert.equal(root.querySelectorAll('article').length, 2);
+  t.mock.timers.tick(retryLimit);
+  assert.deepEqual(requests.map(r => r.since), [undefined, 8, 8, 8]);
+});
+
+test('a new session cancels the old read and resets the sequence', async t => {
+  const { root, requests, view } = fixture(t, page([1], false), page([2], true), page([3], true));
+  await Promise.resolve();
+  const pending = view.refresh();
+  view.show('other');
+  await pending;
+  assert.deepEqual(requests.map(r => [r.session, r.since]), [['chat', undefined], ['chat', 1], ['other', undefined]]);
+  assert.deepEqual([...root.querySelectorAll('article')].map(el => el.dataset.turn), ['run-3']);
+});
+
+test('a page that skips the end of a running turn leaves it for Earlier turns', () => {
+  const pages = new ChatPages();
+  pages.latest({ turns: [turn(1), { ...turn(2), ended: '' }], through: 2, more: false });
+  pages.latest(page([3], true));
+  assert.deepEqual([numbers(pages), pages.more], [[3], true]);
+  pages.earlier(page([1, 2], false), 3);
+  assert.deepEqual([numbers(pages), pages.through], [[1, 2, 3], 3]);
+});
+
+test('a failed earlier read keeps the latest turns and can retry from the same run', async t => {
+  const { root, requests, view } = fixture(t, page([2], true), new Error('offline'), page([1], false), page([3], true));
+  await Promise.resolve();
+  const earlier = root.querySelector<HTMLButtonElement>('.chat-earlier')!;
+  earlier.click();
+  await Promise.resolve();
+  assert.ok(root.querySelector('.chat-problem'));
+  assert.ok(root.querySelector('[data-turn="run-2"]'));
+  await Promise.resolve();
+  earlier.click();
+  await Promise.resolve();
+  assert.equal(root.querySelector('.chat-problem'), null);
+  await view.refresh();
+  assert.equal(root.querySelectorAll('article').length, 3);
+  assert.deepEqual(requests.map(r => r.run ?? r.since), [undefined, 'run-2', 'run-2', 2]);
 });
