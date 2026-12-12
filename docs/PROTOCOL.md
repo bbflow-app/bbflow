@@ -29,7 +29,7 @@ The CLI reads `GET /client-config` on the TCP connection that will carry the RPC
 The reported `dataDir` must match the canonical selected directory. The `protocol`,
 `instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
 
-Each unary request carries `Bbflow-Protocol: bbflow/69` and `Bbflow-Instance` with
+Each unary request carries `Bbflow-Protocol: bbflow/70` and `Bbflow-Instance` with
 the verified instance ID. A missing or mismatched header returns HTTP 409 with
 Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -56,7 +56,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/69' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/70' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -741,18 +741,22 @@ with `chat-turns`, and the [status watch](#status-watch) shows that the session 
 ### chat-turns
 
 `chat-turns` lists turns of a [chat session](SPEC.md#chat-sessions) in start order.
-Each run is one turn. The server derives each turn from the recorded lines of its run at
-each request. It starts no process and writes no files. A disconnect cancels the
-read.
+Each run is one turn. The server derives turns from the recorded lines of their runs.
+It starts no process and writes no files. A disconnect cancels the read.
 
-- The reply has `turns`, a list of `ChatTurn` objects, and `more`, which is true when
-  earlier turns exist. A session that is not a chat has no turns.
-- Without `run`, the reply has the latest turns. With `run`, it has the turns before
-  the turn of that run. The server rejects a run that is not a turn of the session.
-- The turns of a reply have at most 4 MiB of JSON, and a reply has at least one turn
-  when the range has one. A turn keeps at most 1 MiB. The server cuts its reply, keeps
-  its first 100 denials with a last entry such as `12 more`, and leaves out its earliest
-  steps.
+- The reply has `turns`, a list of `ChatTurn` objects. `more` is true when earlier turns
+  exist. A session that is not a chat has no turns.
+- Without `run`, the reply has the latest turns. `through` gives the last event sequence
+  of the latest run, or zero if it has no events.
+- To refresh, pass the last `through` of this session as `since`. A positive `since`
+  limits the page to runs with later events and a new run without events. Each turn
+  replaces the previous version of that turn. An empty list leaves the view unchanged.
+- With `run`, the reply has the turns before that run and `through` is zero.
+  The server rejects an unknown run, a negative `since`, or a nonzero `since` with `run`.
+- The server takes the newest turns in range that fit in 256 KiB of JSON. It always
+  includes the newest turn in range, up to 1 MiB. To fit a turn, the server cuts its
+  reply, keeps its first 100 denials with a last entry such as `12 more`, and leaves
+  out its earliest steps.
 
 | Field | Meaning |
 | --- | --- |
@@ -1076,7 +1080,7 @@ the transfer. Send the file bytes as the body of this request:
 
 ```text
 POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/69
+Bbflow-Protocol: bbflow/70
 Bbflow-Instance: INSTANCE
 Content-Type: MEDIA-TYPE
 ```
@@ -1281,6 +1285,7 @@ starts at protocol 15.
   `session-continue`, and `session-resume` reject a chat. SQLite format 37.
 - 69: Uses Connect RPC and Protobuf for unary calls and bidirectional views.
   SQLite format 37 stays the same.
+- 70: Adds `since` and `through` to `chat-turns` for incremental reads.
 
 ## Source files
 

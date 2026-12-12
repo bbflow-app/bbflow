@@ -2431,8 +2431,12 @@ previous page in place.
   before them. A large turn shows its latest steps and the number of the steps that it
   leaves out, and its first 100 denials. A refresh keeps the earlier turns that the view
   read.
-- While a turn runs, the view reads the turns again each second, on a connection of its
-  own.
+- While a turn runs, the view checks for changed turns one second after each reply.
+  Concurrent refreshes share one read. A status change during a read triggers another
+  check after the reply.
+- The view allows 30 seconds for a chat read. On failure it keeps the transcript and
+  shows the error. It retries a failed refresh after five seconds for a timeout or a
+  connection failure. A successful refresh clears the error.
 - In [History search](#history-search), the heading of a result of a chat names its
   turn. **Show in chat** opens the chat and scrolls it to that turn, also when the view
   must read earlier turns first.
@@ -2476,8 +2480,9 @@ previous page in place.
 - [History search](#history-search) finds the text of a turn only after the turn ends.
   It finds no message of a chat. In a turn of bbflow 0.0.39 or 0.0.40, the rows are the
   JSON lines of the CLI.
-- Pi prints an event for each token, so its recording is large. `chat-turns` reads all
-  recorded lines of each turn at each read.
+- Pi prints an event for each token, so its recording is large. A refresh skips
+  unchanged turns. It reads all recorded lines of a changed turn because later events
+  can update earlier steps.
 - A turn can block when the CLI waits for an answer. `codex exec` was seen to wait in a
   loop after it asked a question. **Stop** ends the turn.
 - A resume depends on the session files of the CLI. bbflow keeps no native state.

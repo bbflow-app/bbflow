@@ -1,17 +1,21 @@
 import { Fragment, render } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { renderMarkdown } from './markdown.js';
-import { call, errorMessage } from './protocol.js';
+import { call, ConnectionError, errorMessage, retryLimit } from './protocol.js';
 import type { ChatStep, ChatTurn, ChatTurns, SentMessage, ServerInfo } from './protocol.js';
 import { ToolBadge } from './tool-cards.js';
 
 // The chat view shows the turns of a chat session: each sent message, the steps of the
 // CLI, and its reply. The server derives the turns from the recorded lines of the CLI. A read gives
 // the latest turns that fit in one reply, and Earlier turns reads the turns before them.
-// While a turn runs, the view reads the latest turns again each second.
+// While a turn runs, the view checks for changed turns each second.
 export class ChatView {
   private session = '';
-  private generation = 0;
+  private controller = new AbortController();
+  private pending: Promise<void> | undefined;
+  private changedDuringRead = false;
+  private problem = '';
+  private earlierProblem = '';
   private timer: ReturnType<typeof setTimeout> | undefined;
   private pages = new ChatPages();
   // The read of earlier turns that runs now.
@@ -49,7 +53,10 @@ export class ChatView {
   // the turns again on refresh.
   show(session: string): void {
     if (session === this.session) return;
+    this.hide();
+    this.controller = new AbortController();
     this.session = session;
+    this.problem = this.earlierProblem = '';
     this.target = '';
     this.pages = new ChatPages();
     this.reading = undefined;
@@ -61,30 +68,59 @@ export class ChatView {
 
   hide(): void {
     this.session = '';
-    this.generation++;
+    this.controller.abort();
+    this.pending = undefined;
+    this.changedDuringRead = false;
     clearTimeout(this.timer);
   }
 
-  async refresh(): Promise<void> {
-    const server = this.host.server(), session = this.session;
-    if (!server || !session) return;
-    const generation = ++this.generation;
+  // A status change can arrive after the server took the snapshot for a pending read.
+  changed(): void {
+    if (this.pending) this.changedDuringRead = true;
+    else void this.refresh();
+  }
+
+  refresh(): Promise<void> {
+    const server = this.host.server();
+    if (!server || !this.session) return Promise.resolve();
+    this.pending ??= this.readLatest(server, this.controller.signal);
+    return this.pending;
+  }
+
+  private async readLatest(server: ServerInfo, signal: AbortSignal): Promise<void> {
     clearTimeout(this.timer);
+    this.changedDuringRead = false;
+    const since = this.pages.through;
     let page: ChatTurns;
     try {
-      page = await call(server, { operation: 'chat-turns', session });
+      page = await call(server, { operation: 'chat-turns', session: this.session, ...(since && { since }) }, signal);
     } catch (error) {
-      if (generation === this.generation) this.problem(errorMessage(error));
+      if (signal.aborted) return;
+      this.problem = errorMessage(error);
+      this.renderLatest();
+      if (error instanceof ConnectionError && error.retryable) {
+        this.timer = setTimeout(() => void this.refresh(), retryLimit);
+      }
       return;
+    } finally {
+      if (!signal.aborted) this.pending = undefined;
     }
-    if (generation !== this.generation) return;
+    if (signal.aborted) return;
+    this.problem = '';
     this.pages.latest(page);
+    this.renderLatest();
+    if (this.changedDuringRead) return this.refresh();
+  }
+
+  private renderLatest(): void {
     const bottom = this.root.scrollHeight - this.root.clientHeight;
     const follow = !this.target && this.root.scrollTop >= bottom - 40;
     this.render();
-    const running = page.turns.some(turn => !turn.ended);
-    if (running) this.timer = setTimeout(() => void this.refresh(), 1000);
-    this.host.running(running);
+    if (!this.problem && !this.changedDuringRead) {
+      const running = this.pages.turns.some(turn => !turn.ended);
+      if (running) this.timer = setTimeout(() => void this.refresh(), 1000);
+      this.host.running(running);
+    }
     // The bar for the next turn can change the height of the view.
     if (follow && this.root.scrollHeight - this.root.clientHeight !== bottom) this.root.scrollTop = this.root.scrollHeight;
     this.reach();
@@ -104,21 +140,26 @@ export class ChatView {
   // waits for that read. The view keeps the turns that it shows in place. Return false
   // after a failure.
   private readEarlier(): Promise<boolean> {
-    this.reading ??= this.readPage().finally(() => { this.reading = undefined; });
+    const { signal } = this.controller;
+    this.reading ??= this.readPage(signal).finally(() => { if (!signal.aborted) this.reading = undefined; });
     return this.reading;
   }
 
-  private async readPage(): Promise<boolean> {
+  private async readPage(signal: AbortSignal): Promise<boolean> {
     const server = this.host.server(), session = this.session, first = this.pages.turns[0];
     if (!server || !first) return false;
     let page: ChatTurns;
     try {
-      page = await call(server, { operation: 'chat-turns', session, run: first.run });
+      page = await call(server, { operation: 'chat-turns', session, run: first.run }, signal);
     } catch (error) {
-      if (session === this.session) this.problem(errorMessage(error));
+      if (!signal.aborted) {
+        this.earlierProblem = errorMessage(error);
+        this.render();
+      }
       return false;
     }
-    if (session !== this.session) return false;
+    if (signal.aborted) return false;
+    this.earlierProblem = '';
     this.pages.earlier(page, first.number);
     // Measure the same turn after the prepend. The browser can also adjust the scroll position.
     const anchor = this.target ? null : this.root.querySelector('[data-turn]');
@@ -139,9 +180,9 @@ export class ChatView {
     return true;
   }
 
-  private problem(text: string): void {
-    this.details = '';
-    render(<p class="chat-problem">Cannot read the chat. {text}</p>, this.root);
+  // Local changes to the handoff or controls need no server read.
+  redraw(): void {
+    if (this.session && this.pages.turns.length) this.render();
   }
 
   private showDetails(run: string): void {
@@ -154,6 +195,7 @@ export class ChatView {
     const prompt = this.host.handoff();
     render(<div class="chat-turns">
       {more && <button type="button" class="chat-earlier" onClick={() => void this.readEarlier()}>Earlier turns</button>}
+      {this.earlierProblem && <p class="chat-problem">Cannot read earlier turns. {this.earlierProblem}</p>}
       {turns.map((turn, i) => {
         const previous = turns[i - 1];
         const switched = previous && (previous.toolId || previous.tool) !== (turn.toolId || turn.tool);
@@ -186,6 +228,7 @@ export class ChatView {
           </article>
         </Fragment>;
       })}
+      {this.problem && <p class="chat-problem">Cannot read the chat. {this.problem}</p>}
     </div>, this.root);
   }
 }
@@ -293,13 +336,19 @@ function Chevron() {
 export class ChatPages {
   turns: ChatTurn[] = [];
   more = false;
+  through = 0;
 
   // Apply the latest page. The turns before it stay when they reach it. After a gap, the
   // list starts again with the page.
   latest(page: ChatTurns): void {
+    if (this.through && !page.turns.length) return;
+    this.through = page.through;
     const first = page.turns[0];
     const kept = first ? this.turns.filter(turn => turn.number < first.number) : [];
-    if (!first || (kept.length && kept[kept.length - 1]!.number !== first.number - 1)) {
+    // If the final update of a running turn fell outside the page, fetch it
+    // through Earlier turns instead of keeping a stale running turn.
+    const previous = kept.at(-1);
+    if (!first || (previous && (!previous.ended || previous.number !== first.number - 1))) {
       this.turns = page.turns;
       this.more = page.more;
       return;

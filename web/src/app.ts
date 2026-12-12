@@ -245,7 +245,7 @@ const composer = new Composer({
 const chatView = new ChatView($('chat-view'), {
   server: () => server,
   // The status watch can miss a short turn, so the turns tell the end of a turn too.
-  running: running => followChat(running),
+  running: running => followChat(running, true),
   change: () => { continueOpen = true; controls(); },
   changeable: () => chatChangeable,
   handoff: () => (handoff && handoff.session === selected?.id ? handoff.info.prompt : ''),
@@ -1008,7 +1008,10 @@ async function refreshSessions() {
         // The status watch misses a terminal that another view started and that ended
         // within one status message. A new latest run here reads the terminal list again.
         const latest = terminalPicker.all.at(-1);
-        if (!opening && detail.run?.id && latest?.run && latest.run !== detail.run.id) void loadTerminals(detail.id);
+        if (!opening && detail.run?.id && latest?.run && latest.run !== detail.run.id) {
+          void loadTerminals(detail.id);
+          if (chatActive()) chatView.changed();
+        }
         selected = withDetail(selected, detail);
         if (connection?.ready) showStatus();
       }
@@ -1521,19 +1524,20 @@ async function showChatSession(session: SessionView, open: number, launch?: Laun
   showStatus();
   renderSessions();
   if (started) void refreshSessions();
-  void chatView.refresh();
   controls();
+  if (started) chatView.changed();
+  else void chatView.refresh();
   settleOpen(open);
 }
 
 // Follow the status of the selected chat. A turn that another view started, and the end
 // of a turn, show at once.
-function followChat(running: boolean): void {
+function followChat(running: boolean, fromRead = false): void {
   if (!chatActive() || !selected?.id || live(selected.status) === running) return;
   const id = selected.id;
   selected.status = running ? 'running' : 'ended';
   showStatus();
-  void chatView.refresh();
+  if (!fromRead) chatView.changed();
   void loadTerminals(id);
   void refreshSessions();
   if (!running) void settleHandoff(id, loadHandoff(id));
@@ -1559,6 +1563,7 @@ async function stopSelected(): Promise<void> {
   // turn. Read the handoff offer here, and show the bar of the next turn. A turn that
   // ended just before the stop also needs this, so stopped does not matter.
   if (selected?.id === id && chatActive() && !live(selected.status)) {
+    chatView.changed();
     controls();
     await settleHandoff(id, loadHandoff(id));
   }
@@ -1586,7 +1591,7 @@ async function loadHandoff(id: string): Promise<void> {
     if (selected?.id === id) {
       handoff = { session: id, info };
       composer.handoff(id, info.prompt);
-      void chatView.refresh();
+      chatView.redraw();
     }
   } catch { if (handoff?.session === id) handoff = null; }
   controls();
@@ -1845,7 +1850,7 @@ function renderContinueBar(): void {
   const shown = continueShown();
   if (chatChangeable !== shown) {
     chatChangeable = shown;
-    if (chatActive()) void chatView.refresh();
+    if (chatActive()) chatView.redraw();
   }
   $('continue-bar').hidden = !shown || continueStarting;
   if (continueStarting) return;

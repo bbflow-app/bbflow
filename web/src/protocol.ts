@@ -14,7 +14,7 @@ export async function clientConfig(response: Response): Promise<ServerInfo> {
   return readServerInfo(fromJsonString(ServerInfoSchema, await response.text(), { ignoreUnknownFields: true }));
 }
 
-export const VERSION = 'bbflow/69';
+export const VERSION = 'bbflow/70';
 
 // After a lost connection, a view tries again with increasing delays up to this limit.
 // A short limit lets open tabs find a restarted server soon.
@@ -212,6 +212,8 @@ export const responseLimit = (request: Pick<Request, 'operation'>) => {
   if (request.operation === 'tool-models') return modelListLimit;
   if (request.operation === 'tool-usage') return usageLimit;
   if (request.operation === 'chat-start') return chatStartLimit;
+  // A single turn can carry 1 MiB of output. Allow time for a slow remote link.
+  if (request.operation === 'chat-turns') return 30000;
   return 12000;
 };
 

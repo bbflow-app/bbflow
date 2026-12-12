@@ -92,6 +92,7 @@ message ChatTurn {
 message ChatTurns {
   repeated ChatTurn turns = 1;
   bool more = 2;
+  int64 through = 3;
 }
 
 message Choices {

@@ -203,6 +203,7 @@ test('the browser waits for a model list and a title test longer than for other 
   assert.equal(responseLimit({ operation: 'tool-models', toolType: 'codex' }), modelListLimit);
   assert.ok(modelListLimit > 30000);
   assert.equal(responseLimit({ operation: 'title-test', settings: { titleTool: 'codex' } }), titleTestLimit);
+  assert.equal(responseLimit({ operation: 'chat-turns' }), 30000);
   assert.equal(responseLimit({ operation: 'settings-get' }), 12000);
 });
 
