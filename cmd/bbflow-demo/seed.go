@@ -38,7 +38,7 @@ const prompt = "demo> "
 func (d *demo) addData() {
 	orbit := bridge.FromProject(must(client.Call(d.target, rpc.WorkspaceServiceClient.ProjectAdd, &pb.ProjectAddRequest{Workspace: d.orbitProject(), Name: "Orbit API"}))).ID
 	tide := bridge.FromProject(must(client.Call(d.target, rpc.WorkspaceServiceClient.ProjectAdd, &pb.ProjectAddRequest{Workspace: d.tideProject(), Name: "Tide Web"}))).ID
-	demoAgent, detailAgent, busyAgent, answerAgent := d.addTools()
+	demoAgent, detailAgent, busyAgent, answerAgent, deskAgent := d.addTools()
 
 	// An ended session with sent messages and a file change from the agent.
 	t := d.launch(d.draft(orbit, "Add orbit period endpoint", demoAgent, nil))
@@ -113,9 +113,7 @@ func (d *demo) addData() {
 	})
 	d.saveDraft(plan.ID, "List the changes since the last release.")
 
-	// Two pinned sessions of different projects. The newest pin comes first in Pinned.
 	must(client.Call(d.target, rpc.WorkspaceServiceClient.SessionPin, &pb.SessionPinRequest{Session: string(refactor), Pinned: true}))
-	must(client.Call(d.target, rpc.WorkspaceServiceClient.SessionPin, &pb.SessionPinRequest{Session: string(plan.ID), Pinned: true}))
 
 	// An ended shell session.
 	d.runShell(d.launch(d.draft(tide, "Scratch shell", "", nil)))
@@ -130,10 +128,15 @@ func (d *demo) addData() {
 	}
 	t.close()
 
-	// A live session that prints output continuously. It starts last, so that the
-	// sidebar shows it first.
+	desk := d.draft(tide, "Review the tide chart", deskAgent, func(config *protocol.PreparationConfig) {
+		config.Chat, config.Model, config.Permission = true, "desk-1", "auto"
+	})
+	d.saveDraft(desk.ID, "Review the tide chart for bugs and missing tests.")
+
+	// The newest pin is a live session that prints output continuously.
 	t = d.launch(d.draft(tide, "Build tide chart", busyAgent, nil))
 	d.output(t, "step 1:", 1)
+	must(client.Call(d.target, rpc.WorkspaceServiceClient.SessionPin, &pb.SessionPinRequest{Session: string(t.session), Pinned: true}))
 	t.close()
 }
 
@@ -166,9 +169,12 @@ var demoPrompts = []history.Prompt{
 	{Name: "Update SPEC.md", Text: "Update docs/SPEC.md for this change. Give each fact one owner document.", Group: "Docs"},
 }
 
-// demoProfiles are the profiles of the built-in tools, by plugin ID. The seed never
-// starts these tools, so a profile only names its choices.
+// demoProfiles lists the profiles of the demo by plugin ID.
 var demoProfiles = map[string][]history.Profile{
+	"demo/desk": {
+		{ID: "daily", Name: "Daily", Model: "desk-1", Permission: "auto"},
+		{ID: "review", Name: "Review", Model: "desk-1", Permission: "read-only"},
+	},
 	"claude": {
 		{ID: "daily", Name: "Daily", Model: "opus", Effort: "high", Permission: "auto"},
 		{ID: "deep", Name: "Deep work", Model: "opus", Effort: "max", Permission: "auto"},
@@ -195,21 +201,36 @@ var demoPlugins = []struct {
 	{"demo/detail", "Detail agent", []string{"--detail"}},
 	{"demo/busy", "Busy agent", []string{"--busy"}},
 	{"demo/answer", "Answer agent", []string{"--answer"}},
+	{"demo/desk", "Desk Agent", nil},
 }
 
 // addTools installs the plugins of the simulated tools, saves the tools, the prompts, and
 // their groups in Settings, and returns the IDs of the simulated tools. The built-in
 // Claude Code and Codex tools run the real CLIs of the user. The seed never starts them.
-func (d *demo) addTools() (demoAgent, detailAgent, busyAgent, answerAgent string) {
+func (d *demo) addTools() (demoAgent, detailAgent, busyAgent, answerAgent, deskAgent string) {
 	check(os.MkdirAll(filepath.Dir(d.agent), 0o755))
 	// The copy keeps the tools usable after a checkout of a different commit.
 	check(os.WriteFile(d.agent, demoAgentScript, 0o644))
 	ids := make([]string, len(demoPlugins))
 	for i, p := range demoPlugins {
-		manifest, err := json.Marshal(map[string]any{
+		definition := map[string]any{
 			"apiVersion": plugin.CurrentAPIVersion, "id": p.id, "name": p.name, "program": "sh",
 			"terminal": map[string]any{"args": append([]string{d.agent}, p.args...)},
-		})
+		}
+		if p.id == "demo/desk" {
+			definition["models"] = map[string]any{"source": "static", "items": []map[string]string{{"id": "desk-1", "name": "Desk 1"}}}
+			definition["permissions"] = []map[string]string{{"id": "auto", "label": "Auto"}, {"id": "read-only", "label": "Read only"}}
+			model := map[string]any{"args": []string{"--model", "{model}"}}
+			permissions := map[string]any{"auto": map[string]any{"args": []string{"--auto"}}, "read-only": map[string]any{"args": []string{"--read-only"}}}
+			definition["inputs"] = []map[string]string{{"id": "issue", "label": "Issue"}}
+			inputs := map[string]any{"issue": map[string]any{"args": []string{"--issue", "{value}"}}}
+			definition["terminal"] = map[string]any{"args": []string{d.agent}, "inputs": inputs, "model": model, "permissions": permissions}
+			definition["chat"] = map[string]any{
+				"args": []string{d.agent, "--chat"}, "inputs": inputs, "model": model, "permissions": permissions,
+				"resume": []string{"--resume", "{id}"}, "message": map[string]string{"style": "positional-after-dash"},
+			}
+		}
+		manifest, err := json.Marshal(definition)
 		check(err)
 		added := bridge.FromPluginAddResult(must(client.Call(d.target, rpc.WorkspaceServiceClient.PluginAdd, &pb.PluginAddRequest{Plugin: manifest, Enable: true})))
 		for _, tool := range added.Settings.Tools {
@@ -228,7 +249,7 @@ func (d *demo) addTools() (demoAgent, detailAgent, busyAgent, answerAgent string
 			tool.Enabled = tool.Type == "claude" || tool.Type == "codex"
 		}
 		tool.Profiles = demoProfiles[tool.Type]
-		if tool.Type == "claude" {
+		if tool.Type == "claude" || tool.Type == "demo/desk" {
 			tool.DefaultProfile = "daily"
 		}
 	}
@@ -245,7 +266,7 @@ func (d *demo) addTools() (demoAgent, detailAgent, busyAgent, answerAgent string
 		settings.Prompts = append(settings.Prompts, prompt)
 	}
 	must(client.Call(d.target, rpc.WorkspaceServiceClient.SettingsSave, &pb.SettingsSaveRequest{Settings: bridge.ToSettings(settings)}))
-	return ids[0], ids[1], ids[2], ids[3]
+	return ids[0], ids[1], ids[2], ids[3], ids[4]
 }
 
 // draft creates a draft session and saves its launch choices. tool is a tool ID, or

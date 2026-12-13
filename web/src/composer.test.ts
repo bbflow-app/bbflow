@@ -164,6 +164,64 @@ test('a message that the editor rejects before the pending save reports nothing'
 // The draft of a send from another view: a clear draft with a newer revision.
 const pushed = (revision: number, text = ''): Extract<ServerMessage, { type: 'draft' }> => ({ type: 'draft', session: 'one', composer: { draft: { revision, text, attachments: [], pending: false }, attachments: [] } });
 
+test('without field-sizing the draft measures wrapped text on load, edit and deletion', async t => {
+  const { composer, nodes } = await fixture(t, () => Promise.resolve());
+  node('draft-editor').append(nodes.composer);
+  Object.defineProperty(window, 'CSS', { configurable: true, value: { supports: () => false } });
+  const text = nodes['composer-text'];
+  const height = () => text.style.getPropertyValue('--draft-text-height');
+  let measured = 140;
+  Object.defineProperty(text, 'scrollHeight', { get: () => {
+    assert.equal(height(), '', 'measure without the previous height');
+    return measured;
+  } });
+  await composer.select('two', pushed(3, 'Saved message').composer);
+  assert.equal(height(), '140px');
+  for (const size of [210, 105]) {
+    measured = size;
+    text.value = size === 210 ? 'A longer message that wraps.' : 'Short';
+    text.dispatchEvent(new window.Event('input'));
+    assert.equal(height(), `${size}px`);
+  }
+  await composer.flush();
+});
+
+test('a draft opens with its saved text and accepts only newer updates from the watch', async t => {
+  const { composer, nodes, watch } = await fixture(t, () => Promise.resolve());
+  const text = nodes['composer-text'];
+  await composer.select('two', pushed(3, 'Saved message').composer);
+  assert.equal(text.value, 'Saved message');
+  await settle();
+  assert.equal(text.value, 'Saved message');
+  await composer.select('three', pushed(4, 'Canceled open').composer, () => false);
+  assert.equal(composer.holds('two'), true);
+  watch().reply({ ...pushed(5, 'Later edit'), session: 'two' });
+  await settle();
+  assert.equal(text.value, 'Later edit');
+});
+
+test('the draft keeps the first chat message until the start request finishes', async t => {
+  let finish!: () => void;
+  const { composer, nodes, watch } = await fixture(t, () => Promise.resolve(), {
+    draft: () => ({ ready: true, delivery: 'argument', label: 'Start chat', target: 'the session', chat: 'start' }),
+    start: () => new Promise<void>(resolve => { finish = resolve; }),
+  });
+  composer.controls(false, false);
+  watch().reply(pushed(1, 'First message'));
+  await settle();
+  const started = submit(nodes);
+  await settle();
+  watch().reply(pushed(2));
+  await settle();
+  assert.equal(nodes['composer-text'].value, 'First message');
+  assert.equal(nodes['composer-submit-label'].textContent, 'Starting…');
+  assert.equal(nodes['composer-submit'].disabled, true);
+  finish();
+  await started;
+  assert.equal(nodes['composer-text'].value, '');
+  assert.equal(nodes['composer-submit-label'].textContent, 'Start chat');
+});
+
 test('a newer draft from a connected watch reports a possible send from another view', async t => {
   const { nodes, watch, reports } = await fixture(t, () => Promise.resolve());
   // The server keeps only the latest draft for a slow view. After a send from another
@@ -485,6 +543,24 @@ function draftHost(delivery: 'argument' | 'manual') {
   } };
 }
 
+test('Next opens draft options without starting a session or sending the message', async t => {
+  const { starts, host } = draftHost('argument');
+  let writing = true;
+  const { composer, nodes, writes } = await fixture(t, () => Promise.resolve(), {
+    ...host,
+    draft: () => writing
+      ? { label: 'Next', ready: true, target: 'session options', delivery: 'manual', next: () => { writing = false; } }
+      : host.draft(),
+  });
+  composer.controls(false, false);
+  assert.equal(nodes['composer-submit-label'].textContent, 'Next');
+  assert.equal(nodes['composer-submit'].disabled, false);
+  await submit(nodes);
+  composer.controls();
+  assert.equal(nodes['composer-submit-label'].textContent, 'Start session');
+  assert.deepEqual([starts, writes], [[], []]);
+});
+
 test('on a draft, the button and the shortcut start the session, also without a message', async t => {
   const { starts, form, host } = draftHost('argument');
   const { composer, nodes, saved } = await fixture(t, () => Promise.resolve(), host);
@@ -705,7 +781,7 @@ test('in an ended session, the button, its tooltip, and the help name the new te
 test('a chat starts only with a message', async t => {
   const starts: number[] = [];
   const host: Host = {
-    draft: () => ({ ready: true, delivery: 'argument' as const, label: 'Send', target: 'the next turn', message: true }),
+    draft: () => ({ ready: true, delivery: 'argument' as const, label: 'Send', target: 'the next turn', chat: 'continue' as const }),
     start: async (message: number) => { starts.push(message); },
   };
   const { composer, nodes } = await fixture(t, () => Promise.resolve(), host);
@@ -728,8 +804,8 @@ function turnHost(problem = '', gate?: ReturnType<typeof gated>) {
   return { calls, state, host: {
     turn: () => state.running,
     stopTurn: async () => { calls.push('stop'); await gate?.promise; state.running = false; return problem; },
-    draft: () => (state.running ? { ready: false, delivery: 'argument' as const, label: 'Send', target: 'the next turn', message: true }
-      : { ready: true, delivery: 'argument' as const, label: 'Send', target: 'the next turn', message: true }),
+    draft: () => (state.running ? { ready: false, delivery: 'argument' as const, label: 'Send', target: 'the next turn', chat: 'continue' as const }
+      : { ready: true, delivery: 'argument' as const, label: 'Send', target: 'the next turn', chat: 'continue' as const }),
     start: async (message: number) => { calls.push(`start ${message}`); },
   } };
 }

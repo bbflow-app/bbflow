@@ -334,3 +334,46 @@ func TestForkDraftRules(t *testing.T) {
 		t.Fatal(plain, err)
 	}
 }
+
+func TestDraftsLeadEachProjectBeforePagination(t *testing.T) {
+	f := newFamilyStore(t)
+	// Newer runs must not push a draft onto a later page.
+	f.touch(t, "Older", "2040-01-01T00:00:00Z")
+	filter := SessionFilter{Groups: []string{string(f.work.ID)}, Limit: 2}
+	got, more := f.list(t, filter)
+	if !reflect.DeepEqual(got, []string{"Parent", "-Reviewer", "-Docs", "Solo"}) || !reflect.DeepEqual(more, filter.Groups) {
+		t.Fatal(got, more)
+	}
+	filter.Offset = 2
+	if got, more = f.list(t, filter); !reflect.DeepEqual(got, []string{"Older"}) || len(more) != 0 {
+		t.Fatal(got, more)
+	}
+	filter = SessionFilter{Groups: []string{string(f.elsewhere.ID)}}
+	if got, _ = f.list(t, filter); !reflect.DeepEqual(got, []string{"Other"}) {
+		t.Fatal(got)
+	}
+	f.touch(t, "Parent", "2041-01-01T00:00:00Z")
+	filter = SessionFilter{Groups: []string{string(f.work.ID)}}
+	if got, _ = f.list(t, filter); !reflect.DeepEqual(got, []string{"Solo", "Parent", "-Reviewer", "-Docs", "Older"}) {
+		t.Fatal(got)
+	}
+}
+
+func TestUnpinDraftReturnsFamilyToProject(t *testing.T) {
+	f := newFamilyStore(t)
+	f.touch(t, "Solo", "2040-01-01T00:00:00Z")
+	f.touch(t, "Older", "2041-01-01T00:00:00Z")
+	filter := SessionFilter{Groups: []string{string(f.work.ID)}, Limit: 1}
+	if err := f.SetSessionPinned(f.ids["Parent"], true); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.list(t, filter); !reflect.DeepEqual(got, []string{"Older"}) {
+		t.Fatal(got)
+	}
+	if err := f.SetSessionPinned(f.ids["Parent"], false); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.list(t, filter); !reflect.DeepEqual(got, []string{"Parent", "-Reviewer", "-Docs"}) {
+		t.Fatal(got)
+	}
+}

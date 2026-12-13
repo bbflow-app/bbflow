@@ -81,13 +81,13 @@ interface Host {
   // another view saved a draft.
   sent(): void;
   // The controls changed, for example the lock of a pending draft.
-  controls?(): void;
-  // The draft form of the session, while the session did not start. The button of the
+  controls?(text: string, files: number): void;
+  // On the first draft step, next opens session options. Otherwise the button of the
   // editor then starts the session. ready tells that the form can start now. label is
   // the text of the button. target names what the button starts, such as "the session". delivery tells what the start does with the message: it
   // passes the message in the startup command, or it keeps the message in the editor,
   // and the user sends it.
-  draft?(): { ready: boolean; delivery: 'argument' | 'manual'; label: string; target: string; message?: boolean } | null;
+  draft?(): { next?: () => void; ready: boolean; delivery: 'argument' | 'manual'; label: string; target: string; chat?: 'start' | 'continue' | undefined } | null;
   // Start the session of the draft form. message names the draft revision that the
   // startup command passes to the agent, or zero.
   start?(message: number): Promise<void>;
@@ -195,10 +195,20 @@ export class Composer {
     if (this.panel.parentElement) limit.observe(this.panel.parentElement);
   }
 
-  // The text shows at most ten lines, then it scrolls. The editor takes at most 40% of
-  // the height of the session, but the text keeps at least one line.
+  // The draft editor can use all the space below the harbor. Browsers without
+  // field-sizing need the height of the wrapped text after an edit or a resize.
+  private fitDraftText(): void {
+    if (this.panel.parentElement?.id !== 'draft-editor' || window.CSS.supports('field-sizing', 'content')) return;
+    const top = this.text.scrollTop;
+    this.text.style.removeProperty('--draft-text-height');
+    this.text.style.setProperty('--draft-text-height', `${this.text.scrollHeight}px`);
+    this.text.scrollTop = top;
+  }
+
+  // During a session the editor takes at most 40% of the height of the view.
   private limitLines(): void {
     const view = this.panel.parentElement;
+    if (view?.id === 'draft-editor') return this.fitDraftText();
     const line = parseFloat(getComputedStyle(this.text).lineHeight);
     if (!view || !(line > 0)) return;
     const style = getComputedStyle(view);
@@ -234,17 +244,22 @@ export class Composer {
       this.submitLabel.textContent = this.stopping ? 'Stopping…' : empty ? 'Stop' : 'Stop and send';
       this.submit.title = empty ? 'Stop the turn' : 'Stop the turn, then send the message (⌘Enter or Ctrl+Enter)';
       this.help.textContent = empty ? 'Enter adds a line.' : 'Enter adds a line. Command+Enter or Ctrl+Enter stops the turn and sends the message.';
-    } else if (draft) this.submit.disabled = unavailable || !draft.ready || this.state.draft.pending || this.held > 0 || (!!draft.message && empty);
+    } else if (draft) this.submit.disabled = unavailable || this.starting || !draft.ready || this.state.draft.pending || this.held > 0 || (!!draft.chat && empty);
     else this.submit.disabled = unavailable || !active || this.state.draft.pending || empty;
     if (!turn) {
-      this.submitLabel.textContent = draft ? draft.label : 'Send';
-      this.help.textContent = `Enter adds a line. Command+Enter or Ctrl+Enter ${draft ? `starts ${draft.target}` : 'sends the message'}.`;
-      this.submit.title = draft ? `Start ${draft.target} (⌘Enter or Ctrl+Enter)` : 'Send (⌘Enter or Ctrl+Enter)';
+      this.submitLabel.textContent = this.starting && draft?.chat === 'start' ? 'Starting…' : draft?.label ?? 'Send';
+      if (draft?.next) {
+        this.help.textContent = 'Enter adds a line. Command+Enter or Ctrl+Enter opens session options.';
+        this.submit.title = 'Next (⌘Enter or Ctrl+Enter)';
+      } else {
+        this.help.textContent = `Enter adds a line. Command+Enter or Ctrl+Enter ${draft ? `starts ${draft.target}` : 'sends the message'}.`;
+        this.submit.title = draft ? `Start ${draft.target} (⌘Enter or Ctrl+Enter)` : 'Send (⌘Enter or Ctrl+Enter)';
+      }
     }
     this.review.hidden = !this.state.draft.pending;
     this.review.disabled = unavailable;
     for (const button of this.files.querySelectorAll('button')) button.disabled = this.filesOff;
-    this.host.controls?.();
+    this.host.controls?.(this.state.draft.text, this.state.attachments.length);
   }
 
   // True when the draft has no text and no file.
@@ -266,7 +281,12 @@ export class Composer {
   // message. During a turn of a chat, the button stops the turn.
   private submitted(): Promise<void> {
     if (this.host.turn?.()) return this.stopAndSend();
-    return this.host.draft?.() ? this.begin() : this.send();
+    const draft = this.host.draft?.();
+    if (draft?.next) {
+      draft.next();
+      return Promise.resolve();
+    }
+    return draft ? this.begin() : this.send();
   }
 
   // Stop the running turn. A message in the editor then starts the next turn with the
@@ -310,7 +330,7 @@ export class Composer {
     const draft = this.host.draft?.();
     if (!draft?.ready || !this.host.start || !this.loaded || this.state.draft.pending || this.held > 0) return;
     const filled = !!this.state.draft.text.trim() || this.state.attachments.length > 0;
-    if (draft.message && !filled) return;
+    if (draft.chat && !filled) return;
     if (!filled || draft.delivery !== 'argument') {
       await this.flush();
       await this.host.start(0);
@@ -330,7 +350,7 @@ export class Composer {
     try {
       await this.flush();
       if (generation !== this.generation) return;
-      this.message(progress);
+      if (draft.chat !== 'start') this.message(progress);
       this.launching = true;
       await this.host.start(this.state.draft.revision);
       // The draft form shows again after a start that failed. The form has the error.
@@ -421,6 +441,7 @@ export class Composer {
   }
 
   private edited(): void {
+    this.fitDraftText();
     this.state.draft.text = this.block ? withHandoff(this.prompt, this.text.value) : this.text.value;
     this.changed();
   }
@@ -491,6 +512,7 @@ export class Composer {
       const focused = document.activeElement === this.text;
       const { selectionStart, selectionEnd } = this.text;
       this.text.value = shown;
+      this.fitDraftText();
       if (focused) this.text.setSelectionRange(Math.min(selectionStart, shown.length), Math.min(selectionEnd, shown.length));
     }
     this.renderFiles();
@@ -503,6 +525,7 @@ export class Composer {
   private message(text: string, error = false): void {
     this.status.textContent = text;
     this.status.classList.toggle('form-error', error);
+    this.status.classList.toggle('saved', text === 'Draft saved');
   }
 
   private savedMessage(): string {
@@ -556,12 +579,14 @@ export class Composer {
     }
   }
 
-  // Each selected session has one draft watch. The first pushed draft loads the editor.
-  async select(session: string): Promise<void> {
+  // A draft form loads the message with its settings. For other sessions the first
+  // update from the watch loads the editor.
+  async select(session: string, initial?: ComposerState, current?: () => boolean): Promise<void> {
     this.upload?.abort();
     this.upload = undefined;
     this.copying = '';
     await this.flush();
+    if (current && !current()) return;
     this.finishLoading();
     this.watch?.close();
     this.watch = null;
@@ -574,15 +599,19 @@ export class Composer {
     this.generation++;
     this.prompt = '';
     this.block = this.reading = false;
-    this.text.value = '';
-    this.renderFiles();
-    this.controls();
-    if (!session) { this.message(''); return; }
-    this.message('Loading draft…');
+    if (initial) this.apply(initial);
+    else {
+      this.text.value = '';
+      this.renderFiles();
+      this.controls();
+      if (!session) { this.message(''); return; }
+      this.message('Loading draft…');
+    }
     const server = this.host.server();
     if (!server) return;
     await new Promise<void>(resolve => {
-      this.loading = resolve;
+      if (initial) resolve();
+      else this.loading = resolve;
       this.watch = new DraftWatch(server, session, {
         draft: state => {
           this.receive(state);
@@ -624,6 +653,8 @@ export class Composer {
   private reconcile(): void {
     const next = this.remote;
     if (!next || this.saving) return;
+    // The watch can clear the first message before chat-start returns.
+    if (this.launching && this.host.draft?.()?.chat === 'start') return;
     if (next.draft.revision <= this.state.draft.revision) { this.remote = undefined; return; }
     // Before the start request goes out, a start keeps its message as a send does.
     const dirty = this.sending || (this.starting && !this.launching) || this.edits !== this.saved;

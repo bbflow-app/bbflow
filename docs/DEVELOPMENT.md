@@ -183,7 +183,7 @@ network.
 | File | View |
 | --- | --- |
 | `session.png` | The session **Explain the period formula** of the demo project **Orbit API**, with the **Answer agent**. The script starts it from its draft, sends one message, and writes a second message that it does not send. |
-| `draft.png` | The demo draft **Plan release notes**. The script selects the tool **Claude Code**. |
+| `draft.png` | The demo draft **Review the tide chart** with **Desk Agent** and an empty **Issue** field. |
 
 The script sets the viewport, the device scale factor, and the steps of each view.
 

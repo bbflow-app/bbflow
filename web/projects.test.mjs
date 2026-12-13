@@ -130,3 +130,17 @@ test('a family shows its first sub-sessions, a selected one, and all of them on 
   assert.deepEqual(ids(shownChildren(children, true)), [children.map(child => child.id), 0]);
   assert.deepEqual(ids(shownChildren(children.slice(0, 3), false)), [['k0', 'k1', 'k2'], 0]);
 });
+
+test('drafts share project pages and stay with their parents even after project removal', () => {
+  const draft = (id, project, extra = {}) => session(id, project, { status: 'draft', ...extra });
+  const first = draft('d1', 'repo');
+  const selected = draft('d3', 'notes');
+  const recent = { sessions: [first, selected], more: ['repo'] };
+  const windows = [
+    { group: 'repo', offset: 1, page: { sessions: [session('r2', 'repo'), draft('child', 'repo', { parentId: 'r2' })], more: [] } },
+  ];
+  const merged = mergeSessions(projects, recent, windows, 1);
+  assert.deepEqual(merged.more, []);
+  assert.deepEqual(ids(sessionGroups(projects, merged.sessions, '')), [[['d3']], [['d1'], ['r2', 'child']]]);
+  assert.deepEqual(ids(sessionGroups([], merged.sessions, '')), [[['d1'], ['r2', 'child'], ['d3']]]);
+});

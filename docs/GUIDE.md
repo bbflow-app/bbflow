@@ -74,14 +74,14 @@ Codex says that this mode routes approval requests through an automatic review. 
 potentially unsafe." See [Permission modes](SPEC.md#permission-modes) for the options
 of each mode.
 
-**First message of a session** chooses what **Start session** does with the message that
+**First message of a session** chooses what **Start terminal** does with the message that
 you wrote in the editor. **Pass in the startup command** gives the message to the agent
 when it starts. **Keep in the message editor** starts the agent without the message, and
 you click **Send** when the agent is ready. See [Message at the
 start](SPEC.md#message-at-the-start) for the command and the limits.
 
 A plugin can type the message at a prompt of its CLI. Its first choice is then
-**Send at the prompt of the CLI**. After **Start session**, the message stays in the
+**Send at the prompt of the CLI**. After **Start terminal**, the message stays in the
 editor until the CLI shows that prompt. A line above the message editor tells that the
 message waits. When you type in the terminal before that, bbflow does not send the
 message, and the line tells the cause. Click **Send** then.
@@ -105,8 +105,8 @@ you do not want it in the menus of new sessions.
 ### Make a profile
 
 A profile is a named choice of a model, a thinking effort, and permissions for one tool,
-for example **Daily** for Claude Code with opus, **High**, and **Auto**. A draft shows
-the profiles of its tool, so one click selects all three choices.
+for example **Daily** for Claude Code with opus, **High**, and **Auto**. In a draft,
+click **Next** and choose a profile under the tool cards to apply all three choices.
 
 1. Click **Settings**, then **Sessions**. Find the tool in **Profiles**.
 2. Click **＋ Add profile**.
@@ -184,7 +184,7 @@ A project is a folder that you save in the sidebar. A new session of a project s
 in that folder. If you select **Use worktree**, the session starts in a new worktree of
 that folder.
 
-1. Click **＋ Project** at the bottom of the sidebar.
+1. Click **Project** at the bottom of the sidebar.
 2. Enter the path of an existing folder in **Folder**. The project name is optional.
 3. Click **Add project**.
 
@@ -206,31 +206,31 @@ See [Project menu](SPEC.md#project-menu) for the rules.
 
 ## Start a session
 
-<img src="images/draft.png" alt="A draft. The name of the draft is in the toolbar. Below it are the mode cards Terminal and Chat, with Terminal selected. Below them is a card with the tool cards: Antigravity, Busy agent, Claude Code, Codex, Demo agent, Detail agent, and Shell. Claude Code is selected, with opus, High, and Auto. A panel below the tools has the profiles of Claude Code with Daily selected and Manage…, then its model, its thinking effort, its permissions, and the startup command. The last row has Use worktree, from feature/tide-chart, and branch automatic. The message editor is at the bottom, with a message and the Start session button.">
+<img src="images/draft.png" alt="A Desk Agent chat draft for Tide Web. The Issue field requires a value before you can start the chat.">
 
-1. Click **＋** beside a project to create a draft. As an alternative, click
-   **＋ New session** on Home, then select the project.
-2. Select **Terminal** or **Chat** at the top of the draft. A terminal session runs the
-   agent in a terminal. A chat runs the agent once for each message and shows its
-   steps and its reply. See [Work in a chat](#work-in-a-chat). A new draft has the mode
-   that you selected last.
-3. Write the first message in the message editor. bbflow saves it as a draft. A chat
-   needs a message.
-4. Click a tool. Each tool shows its current choices below its name. The draft selects
-   the choices of the default profile of the tool. **Chat** shows only the tools that
-   have chat, and no Shell.
-5. Optional: click another profile in **Profile**, or select another **Model**,
-   **Thinking effort**, or **Permissions** for this session. The command after `$`
-   is the command that starts the agent. To add or change the profiles of the tool,
-   click **Manage…**. **Done** in Settings returns to the draft.
-6. If the panel has a field of the tool, such as **Issue**, enter its value, for
-   example `XYZABCD-123`. **Start session** stays off until each such field has a value.
-7. To give the session independent files, select **Use worktree**. Optional: enter the
-   starting branch or commit after **from**, and the name of the new branch after
-   **branch**.
-8. Optional: click the name in the toolbar and type a name for the session.
-9. Click **Start session** or **Start chat** in the message editor, or press
-   Command+Enter.
+1. In the sidebar, click **＋** next to the project. The editor opens in a new
+   draft at the top of that project.
+2. Type your first message. Use **＋** to attach files or insert a saved prompt.
+   bbflow saves the draft as you type. You can leave the message empty for a terminal.
+3. Click **Next** or press Command+Enter or Ctrl+Enter to see the session options.
+   Click the one-line **Message** preview to edit the message or change attachments.
+   Your session options stay in place.
+4. Choose **Terminal** or **Chat**, then select a tool. New drafts use the last mode
+   you chose. Chat needs a message and lists only tools that support it.
+   See [Work in a chat](#work-in-a-chat).
+5. Check the profile, model, thinking effort, permissions, and command.
+   A tool starts with its default profile. To edit profiles, click **Manage…**.
+   **Done** returns to the draft.
+6. To use separate files, select **Use worktree**. You can set the starting branch
+   or commit in **from** and a new branch name in **branch**. To name the session,
+   edit its name in the toolbar.
+7. Fill in any required fields below the options. For example, enter `QA-123` in
+   **Issue**. bbflow records these values. Do not enter secrets. Changing tools
+   replaces the fields and clears their values.
+8. Click **Start terminal** or **Start chat**, or press Command+Enter or Ctrl+Enter.
+
+Click **Show more** under a project to see older drafts and sessions.
+Sub-sessions stay under their parent.
 
 In a terminal session, a tool that declares a startup prompt option gets the message
 when it starts. To change this, see **First message of a session** in
@@ -262,11 +262,13 @@ option, the message stays in the editor. Click **Send** after the agent is ready
   in the **More actions** (⋯) menu of the toolbar. The ⋯ button shows **Session ID
   copied** or **Workspace path copied** for a short time.
 - Close the tab when you want. The session and its recording continue in the server.
-- The sidebar lists the sessions of each project in the order of their last use, newest
-  first. A session moves up when you start a terminal in it or type or send input. The
+- The sidebar lists drafts first in each project, then started sessions by last use,
+  newest first. A session moves up when you start a terminal in it or type or send input. The
   output of an agent does not move it, and **Stop session** or **Stop family** does not
   move it either. See
   [Session list order](SPEC.md#session-list-order).
+- Follow the line below each project to see the status of its sessions. A branch
+  leads to the sub-sessions of a parent. Point to an icon to see its status.
 - To end the session, click **Stop session** in the **More actions** (⋯) menu.
 - To end a session or a sub-session from the sidebar, point to it and click its ⋯
   button. Click **Stop session**. If the session is running, confirm in the dialog.
@@ -276,7 +278,7 @@ option, the message stays in the editor. Click **Send** after the agent is ready
 
 ### Go to a sent message
 
-bbflow finds the messages that **Send** and **Start session** sent in the terminal
+bbflow finds the messages that **Send** and **Start terminal** sent in the terminal
 output. The bar above the
 terminal names the message that you read.
 
@@ -341,8 +343,8 @@ too.
 
 ### Pin a session
 
-Pin the sessions that you use often. **Pinned** at the top of the sidebar lists them
-for all projects, so you do not need to look for them in each project.
+You can pin a top-level draft or session. The sidebar lists **Pinned** above the
+projects. A draft stays pinned when you start it.
 
 1. In the sidebar, point to the session and click its ⋯ button. On a touch screen, the
    button always shows.
@@ -414,7 +416,6 @@ Click the bbflow name in the sidebar to open Home.
   work, or it can wait for your answer.
 - An idle row shows the time since you last used its session: the start of a terminal,
   or your latest input.
-- To start a session from Home, click **＋ New session**, then select the project.
 
 See [Home](SPEC.md#home) for the rules.
 
@@ -475,14 +476,14 @@ another approach in a different folder. The first session can be live.
    the **More actions** (⋯) button in the toolbar of the session.
 2. Click **Fork session**. bbflow opens a draft with the name **Fork of** and the title
    of the session.
-3. Select the mode and the tool, as in a new session.
+3. Click **Next** and select the mode and tool, as in a new session.
 4. Under **Workspace**, select where the fork works:
    - **Source workspace** uses the folder of the first session. Both sessions then
      change the same files.
    - **New worktree** makes a new checkout. It has only committed files, so commit the
      changes of the first session that the fork needs.
 5. Optional: below **Handoff prompt** in the message editor, type your next request.
-6. Click **Start session**. bbflow writes a read-only handoff folder with the terminals
+6. Click **Start terminal**. bbflow writes a read-only handoff folder with the terminals
    and the messages of the first session up to the fork. Then it starts the tool.
 
 A plugin tool that takes a first message, such as Codex, gets the prompt when it starts.

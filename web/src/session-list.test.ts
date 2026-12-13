@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { create } from '@bufbuild/protobuf';
+import { PreparationSchema } from './gen/bbflow/v1/model_pb.js';
+import { readPreparation } from './gen/api.js';
 import { mountPage, node } from './test/page.js';
 import { RowMenus } from './row-menu.js';
 import { SessionList } from './session-list.js';
@@ -20,8 +23,8 @@ function fixture() {
   const list = new SessionList(root, {
     menus, step: 5, status: session => statuses.get(session.id) ?? session.status,
     open: session => actions.push(session.id), pin: (_, keyboard) => actions.push(keyboard ? 'key' : 'pointer'),
-    copyID() {}, copyPath() {}, addChild() {}, fork() {}, archive() {}, stop() {}, add() {}, toggle() {}, expand() {}, loadMore() {},
-    projectActions: () => [],
+    copyID() {}, copyPath() {}, addChild() {}, fork() {}, archive() {}, stop() {}, toggle() {}, expand() {}, loadMore(id) { actions.push(id); },
+    add: project => actions.push(project.id), projectActions: () => [],
   });
   const render = () => list.update(state);
   render();
@@ -58,4 +61,71 @@ test('a child match keeps the parent as context and opens the selected child', (
   assert.equal(button('session:b').getAttribute('aria-current'), 'true');
   button('session:b').click();
   assert.deepEqual(actions, ['b']);
+});
+
+test('drafts stay with their projects before and after launch and leave pinned families intact', () => {
+  const { state, render, button, root } = fixture();
+  const draft = { ...state.sessions[0]!, id: 'd', status: 'draft', pinned: false,
+    preparation: readPreparation(create(PreparationSchema, { toolName: 'Desk Agent' })) };
+  state.sessions.push(draft);
+  state.collapsed.add('p');
+  render();
+  assert.deepEqual([...root.querySelectorAll('section > h2')].map(h => h.textContent), ['Pinned 1']);
+  assert.equal(button('session:a').closest('.project-group'), null);
+  assert.equal(button('session:a').querySelector('small')?.textContent, 'Example');
+  assert.ok(button('session:d').closest('#project-sessions-p'));
+  assert.equal(button('add:p').getAttribute('aria-label'), 'New draft in Example');
+  assert.ok(button('session:b').closest('section[aria-label="Pinned"]'));
+  assert.equal(root.querySelectorAll('[data-focus="session:d"]').length, 1);
+  for (const chat of [false, true]) {
+    draft.preparation.chat = chat;
+    render();
+    const row = button('session:d');
+    assert.ok(row.querySelector('.status-icon.draft'));
+    assert.equal(row.querySelector('.session-line svg'), null);
+    assert.equal(row.querySelector('small'), null);
+  }
+  draft.status = 'running';
+  render();
+  assert.ok(button('session:d').querySelector('.status-icon.running'));
+  assert.ok(button('session:d').closest('#project-sessions-p'));
+  assert.equal(root.querySelector('section[aria-label="Drafts"]'), null);
+});
+
+test('a top-level draft has Pin or Unpin and its children follow it', () => {
+  const { state, render, button, root } = fixture();
+  const parent = state.sessions[0]!;
+  parent.status = state.sessions[1]!.status = 'draft';
+  for (const pinned of [false, true]) {
+    parent.pinned = pinned;
+    render();
+    const group = pinned ? 'section[aria-label="Pinned"]' : '#project-sessions-p';
+    for (const id of ['a', 'b']) {
+      assert.ok(button('session:' + id).closest(group));
+      assert.ok(button('session:' + id).querySelector('.status-icon.draft'));
+      button('menu:' + id).click();
+      const items = [...root.querySelectorAll('.open .row-menu button:not([hidden])')].map(b => b.textContent);
+      assert.equal(items.includes('Pin'), id === 'a' && !pinned);
+      assert.equal(items.includes('Unpin'), id === 'a' && pinned);
+      button('menu:' + id).click();
+    }
+  }
+  parent.status = 'running';
+  render();
+  assert.ok(button('session:a').closest('section[aria-label="Pinned"]'));
+});
+
+test('each project creates drafts from its own heading, even when empty or collapsed', () => {
+  const { state, root, render, button, actions } = fixture();
+  state.projects.push({ id: 'q', name: 'Second', workspace: '/other', created: '' });
+  state.sessions.push({ ...state.sessions[0]!, id: 'solo', pinned: false, projectId: '' });
+  state.collapsed.add('q');
+  render();
+  assert.equal(root.querySelectorAll('.project-add').length, 2);
+  button('add:q').click();
+  button('add:p').click();
+  assert.deepEqual(actions, ['q', 'p']);
+  state.archived = true;
+  render();
+  assert.equal(root.querySelector('.project-add'), null);
 });

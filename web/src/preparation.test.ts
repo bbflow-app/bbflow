@@ -8,6 +8,7 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyPluginsRevision, setPlugins } from './plugins.js';
 import { PreparationEditor } from './preparation.js';
+import { followKeyboard } from './keyboard.js';
 import { VERSION } from './protocol.js';
 
 const defaultPlugins: PluginDescriptor[] = [
@@ -31,6 +32,7 @@ function fixture(t: TestContext) {
   const server = { pid: 1, executable: '', protocol: VERSION, instance: `fixture-${ports}`, dataDir: '/fixture', port: ports++ };
   mountPage();
   const reads: (() => void)[] = [], checks: (() => void)[] = [];
+  const messages: (() => void)[] = [];
   const parents: { reply(): void; fail(): void }[] = [];
   const inspections: string[] = [], saves: string[] = [], previews: ToolPreviewRequest[] = [], prepared: PreparationConfig[] = [];
   // The replies about the workspace wait when the test sets checks. tools are the tools
@@ -49,6 +51,9 @@ function fixture(t: TestContext) {
       if (request.operation === 'tool-preview') { previews.push(request); resolve(hold.preview(request)); }
       if (request.operation === 'tool-models') resolve({ type: request.toolType, source: '', loaded: '', efforts: [], models: [] });
       if (request.operation === 'settings-get') reads.push(() => resolve({ revision: 1, tools: hold.tools, shellOff: false }));
+      if (request.operation === 'composer-draft') messages.push(() => resolve({
+        draft: { revision: 1, text: request.session, attachments: [], pending: false }, attachments: [],
+      }));
       if (request.operation === 'session-config' && request.preparation) {
         saves.push(request.name ?? '');
         prepared.push(request.preparation);
@@ -64,7 +69,12 @@ function fixture(t: TestContext) {
       }
   }));
   const managed: string[] = [];
-  const editor = new PreparationEditor({ server: () => server, changed() {}, start() {}, controls() {}, manage: id => managed.push(id) });
+  const controls = { ready: false };
+  const editor = new PreparationEditor({ server: () => server, changed() {}, start() {},
+    controls: () => {
+      controls.ready = editor.canStart;
+      editor.showSummary('Review the tide chart.\nCheck the labels.', 1);
+    }, manage: id => managed.push(id) });
   const nodes = {
     'launch-command': node('launch-command'),
     'launch-effort': node<HTMLSelectElement>('launch-effort'),
@@ -84,10 +94,113 @@ function fixture(t: TestContext) {
     'launch-worktree-option': node('launch-worktree-option'),
   };
   node('preparation').hidden = true;
-  return { editor, refresh, reads, parents, inspections, checks, saves, previews, prepared, hold, managed, name: nodes['launch-name'], error: nodes['launch-error'], command: nodes['launch-command'],
+  return { editor, controls, refresh, reads, messages, parents, inspections, checks, saves, previews, prepared, hold, managed, name: nodes['launch-name'], error: nodes['launch-error'], command: nodes['launch-command'],
     placeTitle: nodes['launch-place-title'], parentPath: nodes['launch-parent-path'], placeLabel: nodes['launch-place-parent-label'],
     placeHelp: nodes['launch-place-help'], worktreeOption: nodes['launch-worktree-option'], form: nodes['launch-form'], nodes };
 }
+
+test('the draft restores the message before the first paint after focus on iOS', async t => {
+  const { editor, reads } = fixture(t);
+  const opened = editor.open(draft('a', 'Draft'));
+  await settle();
+  reads.shift()!();
+  await opened;
+  const message = node<HTMLTextAreaElement>('composer-text');
+  message.disabled = false;
+  message.value = 'Review this change';
+  message.setSelectionRange(7, 11);
+  t.mock.method(window.CSS, 'supports', () => true);
+  const frame = t.mock.method(window, 'requestAnimationFrame', (_callback: FrameRequestCallback) => 1);
+  message.focus();
+  assert.ok(message.style.transform);
+  frame.mock.calls[0]!.arguments[0](0);
+  assert.equal(message.style.transform, '');
+  assert.deepEqual([message.selectionStart, message.selectionEnd], [7, 11]);
+  assert.equal(document.activeElement, message);
+});
+
+test('＋ and Next keep the draft keyboard open until click and dismissal resets only the page offset', async t => {
+  const { editor, reads, name } = fixture(t);
+  const opened = editor.open(draft('a', 'Draft'));
+  await settle();
+  reads.shift()!();
+  await opened;
+  const message = node<HTMLTextAreaElement>('composer-text');
+  message.disabled = false;
+  const view = Object.assign(new window.EventTarget(), { height: 384, pageTop: 186, scale: 1 });
+  Object.defineProperty(window, 'visualViewport', { value: view });
+  Object.defineProperty(window, 'scrollY', { value: view.pageTop });
+  Object.defineProperty(document.documentElement, 'clientHeight', { value: 714 });
+  const scroll = t.mock.method(window, 'scrollTo', () => {});
+  followKeyboard();
+  message.scrollTop = 42;
+  message.focus();
+  const press = (id: string, button = 0) => node(id).dispatchEvent(new window.MouseEvent('mousedown', { button, cancelable: true }));
+  for (const id of ['composer-menu-open', 'composer-submit']) {
+    assert.equal(press(id), false);
+    assert.equal(press(id, 2), true);
+  }
+  assert.equal(editor.writing, true);
+  name.focus();
+  assert.equal(press('composer-submit'), true);
+  assert.equal(press('composer-menu-open'), true);
+  await Promise.resolve();
+  assert.equal(scroll.mock.callCount(), 0);
+  message.focus();
+  message.blur();
+  message.focus();
+  await Promise.resolve();
+  assert.equal(scroll.mock.callCount(), 0);
+  message.blur();
+  await Promise.resolve();
+  assert.deepEqual(scroll.mock.calls[0]?.arguments, [0, 0]);
+  assert.equal(message.scrollTop, 42);
+
+  // Safari still reports the keyboard height and the caret offset on Next.
+  message.focus();
+  editor.next();
+  assert.equal(document.activeElement, node('draft-settings'));
+  assert.deepEqual(scroll.mock.calls[1]?.arguments, [0, 0]);
+  assert.equal(message.scrollTop, 42);
+  node('draft-back').querySelector('button')!.click();
+  view.height = 714;
+  view.dispatchEvent(new window.Event('resize'));
+  message.focus();
+  assert.equal(press('composer-submit'), true);
+  assert.equal(press('composer-menu-open'), true);
+  message.blur();
+  await Promise.resolve();
+  assert.equal(scroll.mock.callCount(), 2);
+});
+
+test('switching drafts keeps the old form and message together until both reads finish', async t => {
+  const { editor, reads, messages, name } = fixture(t);
+  let text = '';
+  const open = (id: string) => editor.open(draft(id, 'Draft ' + id), {
+    holds: () => false,
+    select: async (_, state) => { text = state!.draft.text; },
+  });
+  const first = open('a');
+  await settle();
+  reads.shift()!();
+  messages.shift()!();
+  await first;
+  const second = open('b');
+  await settle();
+  reads.shift()!();
+  await settle();
+  assert.deepEqual([name.value, text], ['Draft a', 'a']);
+  const third = open('c');
+  await settle();
+  messages.shift()!();
+  await second;
+  messages.shift()!();
+  await settle();
+  assert.deepEqual([name.value, text], ['Draft a', 'a']);
+  reads.shift()!();
+  await third;
+  assert.deepEqual([name.value, text], ['Draft c', 'c']);
+});
 
 test('an open of a draft shows the draft', async t => {
   const { editor, reads, name } = fixture(t);
@@ -233,7 +346,7 @@ test('the draft of a fork has the workspace choices, with the workspace of its s
   assert.deepEqual([placeTitle.hidden, worktreeOption.hidden], [true, false]);
 });
 
-test('the open ends when the form shows, and Start session waits for the workspace check', async t => {
+test('the open ends when the form shows, and Start terminal waits for the workspace check', async t => {
   const { editor, reads, checks, hold } = fixture(t);
   hold.checks = true;
   const opened = editor.open(draft('a', 'First draft'));
@@ -246,7 +359,7 @@ test('the open ends when the form shows, and Start session waits for the workspa
   await editor.flush();
   checks.shift()!();
   await settle();
-  assert.deepEqual([editor.canStart, editor.startLabel], [true, 'Start session']);
+  assert.deepEqual([editor.canStart, editor.startLabel], [true, 'Start terminal']);
 });
 
 test('a save of an edit waits for the workspace check', async t => {
@@ -484,13 +597,20 @@ test('the command preview of a chat draft asks for the command of a chat turn', 
     await opened;
     await settle();
     assert.equal(editor.chatOn, chat);
+    assert.equal(node('composer-submit').querySelector('svg'), null);
+    editor.next();
+    const selectedIcon = node('launch-mode').querySelector('[aria-pressed="true"] svg');
+    assert.ok(selectedIcon);
+    assert.equal(node('composer-submit').querySelector('svg')?.outerHTML, selectedIcon.outerHTML);
+    assert.equal(node('launch-tool-cards').querySelector('small'), null);
+    assert.equal(node('launch-tool-cards').querySelector('[aria-pressed="true"] strong')?.textContent, 'Talk');
     assert.equal(previews.at(-1)!.toolType, 'acme/talk');
     assert.equal(previews.at(-1)!.chat, chat ? true : undefined);
   }
 });
 
 test('a draft of a plugin with inputs starts only with a value in each field, and saves the values', async t => {
-  const { editor, reads, hold, prepared, previews, nodes } = fixture(t);
+  const { editor, controls, reads, hold, prepared, previews, nodes } = fixture(t);
   hold.plugins = [...defaultPlugins, { permissions: [], id: 'acme/ticket', name: 'Ticket', origin: 'external', program: 'ticket', hasSession: true, inputs: [{ id: 'issue', label: 'Issue' }] }];
   hold.tools = [{ id: 'plugin-acme/ticket', name: 'Ticket', command: 'ticket', type: 'acme/ticket', origin: 'external', profiles: [], defaultProfile: '', enabled: true, path: '', firstMessage: 'manual' }];
   const session = draft('a', 'Fix');
@@ -500,9 +620,28 @@ test('a draft of a plugin with inputs starts only with a value in each field, an
   reads.shift()!();
   await opened;
   await settle();
+  assert.equal(editor.writing, true);
+  assert.equal(node('draft-settings').hidden, true);
+  assert.equal(node('required-card').hidden, true);
+  assert.ok(node('composer').contains(node('composer-submit')));
+  editor.next();
+  assert.equal(editor.writing, false);
+  assert.equal(node('draft-settings').hidden, false);
+  assert.equal(node('draft-editor').hidden, true);
+  assert.equal(node('draft-back').querySelector('span')!.textContent, 'Review the tide chart. Check the labels.');
+  assert.equal(node('draft-back').querySelector('small')!.textContent, '1 file');
+  assert.equal(node('composer-status').parentElement, node('draft-start'));
+  assert.equal(node('required-card').nextElementSibling, node('draft-start'));
   const box = nodes['launch-inputs'];
   const field = () => box.querySelector('input')!;
   assert.equal(box.hidden, false);
+  assert.equal(node('required-card').hidden, false);
+  assert.equal(node('composer-submit').parentElement, node('draft-start'));
+  assert.ok(node('composer-submit').querySelector('.mode-icon'));
+  field().value = 'not valid';
+  field().dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(editor.canStart, false);
+  field().value = '';
   assert.equal(box.querySelector('label')!.textContent, 'Issue');
   assert.deepEqual([field().value, field().required, field().placeholder], ['', true, 'Required']);
   assert.equal(editor.canStart, false);
@@ -513,6 +652,16 @@ test('a draft of a plugin with inputs starts only with a value in each field, an
   await editor.flush();
   assert.deepEqual(prepared.at(-1)!.inputs, { issue: 'XYZABCD-123' });
   assert.deepEqual(previews.at(-1)!.inputs, { issue: 'XYZABCD-123' });
+  node('draft-back').querySelector('button')!.click();
+  assert.equal(editor.writing, true);
+  assert.equal(node('draft-editor').hidden, false);
+  assert.equal(node('composer-submit').querySelector('.mode-icon'), null);
+  assert.ok(node('composer').contains(node('composer-status')));
+  assert.ok(node('composer').contains(node('composer-submit')));
+  await assert.rejects(editor.starting(), /cannot start/);
+  editor.next();
+  assert.equal(field().value, ' XYZABCD-123 ');
+  assert.equal(node('composer-submit').parentElement, node('draft-start'));
   // The field waits while the draft cannot change, as the other fields do.
   editor.controls(true);
   assert.equal(field().disabled, true);
@@ -522,14 +671,19 @@ test('a draft of a plugin with inputs starts only with a value in each field, an
   nodes['launch-tool'].value = '';
   nodes['launch-tool'].dispatchEvent(new window.Event('change'));
   assert.equal(box.hidden, true);
+  assert.equal(node('required-card').hidden, true);
+  assert.equal(node('composer-submit').parentElement, node('draft-start'));
+  assert.equal(node('draft-editor').hidden, true);
   // The placeholder of Shell is marked, so that the style puts no $ before it.
   assert.equal(nodes['launch-command'].textContent, '(no startup command)');
   assert.equal(nodes['launch-command'].classList.contains('no-command'), true);
   assert.equal(editor.canStart, true);
   await editor.flush();
   assert.deepEqual(prepared.at(-1)!.inputs, {});
+  assert.equal(controls.ready, true);
   nodes['launch-tool'].value = 'plugin-acme/ticket';
   nodes['launch-tool'].dispatchEvent(new window.Event('change'));
+  assert.equal(controls.ready, false);
   assert.equal(field().value, '');
   assert.equal(editor.canStart, false);
   assert.equal(nodes['launch-command'].classList.contains('no-command'), false);

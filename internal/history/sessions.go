@@ -23,10 +23,9 @@ type ListedSession struct {
 
 // SessionFilter selects sessions for the sidebar. Sessions form one group for each saved
 // project. Sessions without a saved project form the Standalone group, with the key "".
-// In the list that is not archived, pinned families form the Pinned group, with the key
-// PinnedGroup, and they are not in the group of their project. A family is a top-level
-// session and its sub-sessions. The page lists the most recent families of each selected
-// group. With Offset, the page lists one window of one group.
+// Outside Archived, Pinned has its own group. Other groups list top-level drafts
+// first. A family is a top-level session and its sub-sessions. Offset selects one
+// window of one group.
 type SessionFilter struct {
 	Limit    int       // The number of families in each group. Zero selects 10.
 	Groups   []string  // The group keys to list. Nil selects all groups.
@@ -36,7 +35,7 @@ type SessionFilter struct {
 	Query    string
 }
 
-// SessionPage lists matching families, most recent first. Each family lists its
+// SessionPage lists matching families in sidebar order. Each family lists its
 // top-level session first, then its sub-sessions in creation order. More holds the keys
 // of the groups that have more matching families after the listed ones.
 type SessionPage struct {
@@ -60,8 +59,8 @@ const MaxPinned = 20
 // is their time order, in nanoseconds. Two pins in one millisecond keep their order.
 const pinFormat = "2006-01-02T15:04:05.000000000Z07:00"
 
-// ListSessions orders families by the recency of their members in the archive
-// collection. The recency of a session is the latest recency of its runs, see
+// ListSessions orders drafts and started families separately by the recency of
+// their members. Archived uses recency alone. The recency of a session is the latest recency of its runs, see
 // recencyEvent, or its creation time without runs. A run with an unknown recency uses
 // its start time. Output, run status changes, view changes, quiet input, and drafts do
 // not count. SQLite compares these times in whole milliseconds. For equal times, the
@@ -164,10 +163,9 @@ func family(session Session) SessionID {
 // of the collection and the top-level sessions of its sub-sessions. A member is in the
 // collection and matches, or its top-level session matches. A family with a member is
 // listed. Its latest member in the collection gives its position in its group. The
-// top-level session always shows with a listed family. In the list that is not
-// archived, a pinned top-level session puts its family in the Pinned group. There, the
-// time of the pin gives the position. pin is NULL in the other groups, so it does not
-// change their order. pinFormat makes the text order exact.
+// top-level session always shows with a listed family. Its group applies to every
+// member before pagination. A pin takes precedence over draft status.
+// Only Pinned uses the pin time to sort. pinFormat makes the text order exact.
 const listSessionsSQL = `WITH recent AS (
         SELECT session_id,time,seq FROM (
             SELECT session_id,CASE WHEN recency_seq>0 THEN recency ELSE started END AS time,recency_seq AS seq,
@@ -181,6 +179,7 @@ const listSessionsSQL = `WITH recent AS (
             COALESCE(recent.time,sessions.created) AS updated,julianday(COALESCE(recent.time,sessions.created)) AS day,
             COALESCE(recent.seq,0) AS recency,sessions.rowid AS creation,pinned_at IS NOT NULL AS pinned,
             CASE WHEN NOT ?1 THEN pinned_at END AS pin,
+            draft.session_id IS NOT NULL AS is_draft,
             CASE WHEN NOT ?1 AND pinned_at IS NOT NULL THEN '` + PinnedGroup + `'
                 WHEN EXISTS (SELECT 1 FROM projects WHERE projects.id=project_id) THEN project_id ELSE '' END AS grp,
             archived=?1 AS shown,
@@ -189,6 +188,8 @@ const listSessionsSQL = `WITH recent AS (
                 OR EXISTS (SELECT 1 FROM projects WHERE projects.id=project_id
                     AND (instr(lower(projects.name),lower(?2))>0 OR instr(lower(projects.workspace),lower(?2))>0))) AS hit
         FROM sessions LEFT JOIN recent ON recent.session_id=sessions.id
+        LEFT JOIN preparations AS draft ON NOT ?1 AND sessions.parent_id IS NULL AND sessions.pinned_at IS NULL
+            AND recent.session_id IS NULL AND draft.session_id=sessions.id AND draft.state='draft'
         WHERE archived=?1 OR sessions.id IN (SELECT parent_id FROM sessions WHERE archived=?1 AND parent_id IS NOT NULL)
     ), members AS (
         SELECT *,shown AND (hit OR MAX(parent='' AND hit) OVER (PARTITION BY family)) AS member FROM listed
@@ -196,11 +197,12 @@ const listSessionsSQL = `WITH recent AS (
         SELECT *,MAX(member) OVER (PARTITION BY family) AS listed_family,
             MAX(CASE WHEN parent='' THEN grp END) OVER (PARTITION BY family) AS family_group,
             MAX(CASE WHEN parent='' THEN pin END) OVER (PARTITION BY family) AS family_pin,
+            MAX(is_draft) OVER (PARTITION BY family) AS family_draft,
             ROW_NUMBER() OVER (PARTITION BY family ORDER BY shown DESC,day DESC,recency DESC,creation DESC) AS latest
         FROM members
     ), positions AS (
-        SELECT family,family_group,family_pin AS pin,day,recency,creation,
-            ROW_NUMBER() OVER (PARTITION BY family_group ORDER BY family_pin DESC,day DESC,recency DESC,creation DESC) AS position
+        SELECT family,family_group,family_pin AS pin,family_draft,day,recency,creation,
+            ROW_NUMBER() OVER (PARTITION BY family_group ORDER BY family_pin DESC,family_draft DESC,day DESC,recency DESC,creation DESC) AS position
         FROM ranked WHERE latest=1 AND listed_family
     )
     SELECT r.id,r.title,r.auto_title,r.workspace,r.created,r.project,r.archived,r.updated,r.parent,r.pinned,NOT r.member,
@@ -208,7 +210,7 @@ const listSessionsSQL = `WITH recent AS (
     FROM ranked AS r JOIN positions AS p ON p.family=r.family
     WHERE (r.member OR r.parent='') AND (?5 OR p.family_group IN (SELECT value FROM json_each(?6)))
         AND p.position>?3 AND (p.position<=?3+?4+1 OR r.family IN (SELECT COALESCE(parent_id,id) FROM sessions WHERE id=?7))
-    ORDER BY p.pin DESC,p.day DESC,p.recency DESC,p.creation DESC,r.parent<>'',r.creation`
+    ORDER BY p.pin DESC,p.family_draft DESC,p.day DESC,p.recency DESC,p.creation DESC,r.parent<>'',r.creation`
 
 // SetSessionArchived archives or restores a session and returns the IDs of the changed
 // sessions. Archive changes affect visibility only.

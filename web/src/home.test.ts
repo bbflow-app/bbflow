@@ -338,7 +338,7 @@ function page() {
   const { reads, log, take, settled } = fixture();
   let available = true;
   const opened: string[] = [];
-  const view = new HomeView({ reads: () => available ? reads : null, open: item => opened.push(item.id), draft() {}, addProject() {} });
+  const view = new HomeView({ reads: () => available ? reads : null, open: item => opened.push(item.id), addProject() {} });
   const $ = (id: string) => node<HTMLButtonElement>(id);
   const rows = () => [...$('home-groups').querySelectorAll<HTMLButtonElement>('.home-row')];
   return { view, $, log, take, settled, opened, rows, noServer: () => { available = false; } };
@@ -351,14 +351,13 @@ function visible(element: HTMLElement): string {
 
 const repo = [{ id: 'repo', name: 'Orbit API', created: '', workspace: '/work/repo' }];
 
-test('Home shows the live sessions of a removed project, with Project in place of New session', () => {
+test('Home shows the live sessions of a removed project and offers to add a project', () => {
   const { view, $, rows, noServer } = page();
   noServer();
   view.update([], [session('a', { status: 'idle', projectId: '' })], { a: 'idle' });
   assert.equal($('home-groups').hidden, false);
   assert.equal($('home-text').hidden, true);
   assert.equal($('home-add-project').hidden, false);
-  assert.equal($('home-new-open').hidden, true);
   assert.deepEqual(rows().map(row => visible(row)), ['a | /work/repo']);
   view.update([], [session('a')], {});
   assert.equal($('home-groups').hidden, true, 'without a project and a live session, the text replaces the groups');
@@ -370,7 +369,6 @@ test('Home shows the live sessions of a removed project, with Project in place o
   assert.equal(visible($('home-groups')), 'Running | 0 | Idle | 0', 'a group without a session shows only its heading');
   assert.equal($('home-text').hidden, true);
   assert.equal($('home-add-project').hidden, true);
-  assert.equal($('home-new-open').hidden, false);
 });
 
 test('a hidden Home starts no read when a reply arrives', async () => {
@@ -392,11 +390,11 @@ test('the buttons of Home are off while an action runs, also on new rows', () =>
   rows()[0]!.click();
   assert.deepEqual(opened, ['a']);
   view.controls(true);
-  assert.deepEqual([$('home-add-project').disabled, $('home-new-open').disabled, rows()[0]!.disabled], [true, true, true]);
+  assert.deepEqual([$('home-add-project').disabled, rows()[0]!.disabled], [true, true]);
   view.update(repo, [session('a', { status: 'idle' }), session('b', { status: 'running' })], { a: 'idle', b: 'running' });
   assert.deepEqual(rows().map(row => row.disabled), [true, true]);
   view.controls(false);
-  assert.deepEqual([$('home-add-project').disabled, $('home-new-open').disabled, ...rows().map(row => row.disabled)], [false, false, false, false]);
+  assert.deepEqual([$('home-add-project').disabled, ...rows().map(row => row.disabled)], [false, false, false]);
 });
 
 test('the session rows of Home stay on during an open of a session view, also new rows', () => {
@@ -404,7 +402,7 @@ test('the session rows of Home stay on during an open of a session view, also ne
   noServer();
   view.update(repo, [session('a', { status: 'idle' })], { a: 'idle' });
   view.controls(true, false);
-  assert.deepEqual([$('home-add-project').disabled, $('home-new-open').disabled, rows()[0]!.disabled], [true, true, false]);
+  assert.deepEqual([$('home-add-project').disabled, rows()[0]!.disabled], [true, false]);
   view.update(repo, [session('a', { status: 'idle' }), session('b', { status: 'running' })], { a: 'idle', b: 'running' });
   assert.deepEqual(rows().map(row => row.disabled), [false, false]);
 });

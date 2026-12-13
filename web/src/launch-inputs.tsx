@@ -40,7 +40,19 @@ export class InputFields {
 
   // True when an input has no value, so that a start cannot happen yet.
   get missing(): boolean {
-    return this.fields.some(field => !field.value.trim());
+    return !!this.firstMissing;
+  }
+
+  get firstMissing(): HTMLInputElement | undefined {
+    return this.fields.find(field => !field.value.trim());
+  }
+
+  // Match plugin.ValidInputValue while the server checks the command preview.
+  get invalid(): boolean {
+    return this.fields.some(field => {
+      const value = field.value.trim();
+      return value !== '' && !/^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/.test(value);
+    });
   }
 
   // The values as one text. A dialog compares it to tell an edit.

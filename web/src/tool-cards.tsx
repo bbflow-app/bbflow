@@ -39,7 +39,7 @@ export function toolBadge(name: string, type: string): HTMLElement {
   return badge;
 }
 
-function ToolBadge({ name, type }: { name: string; type: string }) {
+export function ToolBadge({ name, type }: { name: string; type: string }) {
   return <span class="tool-badge" aria-hidden="true" style={{ '--badge': badgeColor(type) }}>
     {badgeText(name, type)}
   </span>;
@@ -59,11 +59,9 @@ export function toolDetail(tool: Tool | undefined, selected: boolean, choices: P
 export class ToolCards {
   constructor(private readonly root: HTMLElement, private readonly pick: (id: string) => void) {}
 
-  // show renders the cards. selected is the ID of the selected tool, and choices are the
-  // choices of its menus. disabled turns the cards off, as for the other fields. A
-  // refresh with the same content changes nothing, and a new render keeps the focus on
-  // the card of the same tool.
-  show(cards: readonly ToolCardChoice[], selected: string, choices: ProfileChoices, disabled = false): void {
+  // Only the new terminal bar passes choices for a second line. The draft
+  // shows the choices below the cards. A refresh keeps focus on the same tool.
+  show(cards: readonly ToolCardChoice[], selected: string, choices: ProfileChoices | undefined, disabled = false): void {
     render(<>{cards.map(card => {
       const on = card.id === selected;
       return (
@@ -72,7 +70,7 @@ export class ToolCards {
           <ToolBadge name={card.name} type={card.type} />
           <span class="tool-card-text">
             <strong>{card.name}</strong>
-            <small>{toolDetail(card.tool, on, choices)}</small>
+            {choices && <small>{toolDetail(card.tool, on, choices)}</small>}
           </span>
         </button>
       );

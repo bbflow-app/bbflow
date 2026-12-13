@@ -1,5 +1,4 @@
 import { render } from 'preact';
-import { ActionMenu } from './action-menu.js';
 import { element } from './dom.js';
 import { call, sessionTitle } from './protocol.js';
 import type { ComposerState, Draft, PreparedSession, Project, SentPage, ServerInfo, SessionInfo, TerminalInfo } from './protocol.js';
@@ -307,13 +306,11 @@ interface Host {
   reads(): HomeReads | null;
   // Open a session of Home.
   open(session: SessionInfo): void;
-  // Create a draft in a project and open it.
-  draft(project: Project): void;
   // Open the Add project dialog.
   addProject(): void;
 }
 
-// HomeView shows Home: the New session menu, and the live sessions of all projects in
+// HomeView shows the live sessions of all projects in
 // the groups Running and Idle. The session list and the status watch supply the rows.
 // Home reads the tool, the latest sent message, and the saved draft of each row.
 export class HomeView {
@@ -322,9 +319,6 @@ export class HomeView {
   private readonly groups = element('home-groups', HTMLElement);
   private readonly text = element('home-text', HTMLElement);
   private readonly addProject = element('home-add-project', HTMLButtonElement);
-  private readonly newSession = element('home-new-open', HTMLButtonElement);
-  private readonly items = element('home-new', HTMLElement);
-  private readonly menu = new ActionMenu('home-new');
   private readonly rows: HomeRows;
   private projects: Project[] = [];
   // The first session list arrived. Before it, Home shows only a problem.
@@ -341,7 +335,6 @@ export class HomeView {
     this.addProject.onclick = () => host.addProject();
     // The times of the rows change without a message from the server.
     window.setInterval(() => this.render(), 30000);
-    this.menu.controls();
   }
 
   get visible(): boolean { return !this.view.hidden; }
@@ -376,7 +369,7 @@ export class HomeView {
   // rows. They stay on during an open of a session view.
   controls(off: boolean, rowsOff = off): void {
     this.rowsOff = rowsOff;
-    this.addProject.disabled = this.newSession.disabled = off;
+    this.addProject.disabled = off;
     for (const row of this.groups.querySelectorAll<HTMLButtonElement>('.home-row')) row.disabled = rowsOff;
   }
 
@@ -391,7 +384,6 @@ export class HomeView {
     this.problemLine.hidden = !this.trouble;
     this.view.classList.toggle('stale', !!this.trouble);
     if (!this.loaded) return;
-    this.renderMenu();
     const { running, idle } = this.rows.groups();
     const now = Date.now();
     const row = (session: SessionInfo, status: 'running' | 'idle'): RowModel => {
@@ -419,7 +411,6 @@ export class HomeView {
     this.rendered = fingerprint;
     this.text.textContent = model.text;
     this.text.hidden = !model.text;
-    // Without a project, ＋ Project takes the place of ＋ New session.
     this.addProject.hidden = model.projects > 0;
     this.groups.hidden = !!model.text;
     // Safari can lay out the main query container while moving rows are absent.
@@ -477,12 +468,5 @@ export class HomeView {
     this.groups.style.minHeight = '';
     const button = focused ? this.buttons.get(focused) : undefined;
     if (button && document.activeElement !== button) button.focus({ preventScroll: true });
-  }
-
-  private renderMenu(): void {
-    render(<>{this.projects.map(project =>
-      <button key={project.id} role="menuitem" title={project.workspace} onClick={() => this.host.draft(project)}>{project.name}</button>
-    )}</>, this.items);
-    this.menu.controls();
   }
 }

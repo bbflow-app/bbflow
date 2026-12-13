@@ -11,19 +11,37 @@
 </head>
 <body>
   <aside id="sidebar" class="sidebar">
-    <a id="home-link" class="brand" href="/" aria-label="bbflow home">bbflow</a>
+    <a id="home-link" class="brand" href="/" aria-label="bbflow home"><img src="/assets/favicon.svg" width="24" height="24" alt="">bbflow</a>
     <label class="search-label"><span class="sr-only">Search projects and sessions</span><input id="filter" type="search" maxlength="200" placeholder="Search names and folders…"></label>
     <div id="archived-heading" class="section-heading" hidden><span>ARCHIVED SESSIONS</span><button id="sessions-open" aria-label="Back to sessions">← Back</button></div>
     <p id="list-problem" role="status" hidden></p>
     <nav id="sessions" aria-label="Projects and sessions"></nav>
     <span id="row-menu-status" class="sr-only" role="status"></span>
-    <div class="sidebar-actions"><button id="add-project" aria-haspopup="dialog" aria-label="Add project">＋ Project</button><button id="archives-open" aria-pressed="false">Archived</button><span class="sidebar-group"><button id="usage-open" aria-haspopup="dialog" hidden>Usage</button><button id="settings-open">Settings</button></span></div>
+    <div class="sidebar-actions">
+      <button id="add-project" aria-haspopup="dialog" aria-label="Add project">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM12 11v6M9 14h6"/></svg>
+        Project
+      </button>
+      <button id="archives-open" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M10 12h4"/></svg>
+        Archived
+      </button>
+      <button id="usage-open" aria-haspopup="dialog" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18a10 10 0 1 1 18 0M12 14l5-6M5 13h1M8 8l-1-1M12 6V5M18 13h1"/><circle cx="12" cy="14" r="1"/></svg>
+        Usage
+      </button>
+      <button id="settings-open">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.6 2.6 2 .9L19 4.3 21.7 8l-1.9 2v4l1.9 2-2.7 3.7-2.4-1.2-2 .9L14 22h-4l-.6-2.6-2-.9L5 19.7 2.3 16l1.9-2v-4L2.3 8 5 4.3l2.4 1.2 2-.9Z"/><circle cx="12" cy="12" r="3.5"/></svg>
+        Settings
+      </button>
+    </div>
     <p id="connection" role="status">Connecting to server</p>
   </aside>
   <div id="sidebar-scrim" hidden></div>
   <div id="sidebar-divider" role="separator" tabindex="0" aria-label="Sidebar width" aria-orientation="vertical" aria-controls="sidebar" aria-valuemin="240" aria-valuemax="480" aria-valuenow="278"></div>
   <main>
     <div id="page-bar" role="status" hidden><span id="page-bar-text"></span><button id="page-bar-reload" hidden>Reload page</button></div>
+    <textarea id="draft-entry" rows="2" aria-label="New draft message" placeholder="Write a message…" hidden></textarea>
     <header class="toolbar">
       <div class="toolbar-title"><button id="sidebar-toggle" class="toolbar-icon" aria-controls="sidebar" aria-expanded="true" aria-label="Hide sidebar" aria-keyshortcuts="Meta+B" data-tip="Hide sidebar (⌘B)"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="panel" d="M5.25 3.75h2.5v12.5h-2.5a2.5 2.5 0 0 1-2.5-2.5v-7.5a2.5 2.5 0 0 1 2.5-2.5z"/><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2.5"/><path d="M7.75 3.75v12.5"/></svg></button>
         <div class="session-heading"><div class="session-title-row"><h1 id="session-title">Home</h1><input id="launch-name" maxlength="200" placeholder="Untitled draft" aria-label="Session name" autocomplete="off" hidden><span id="status" class="badge" hidden></span></div><p id="workspace" hidden><span id="workspace-path"></span> <span id="workspace-removed" hidden>(worktree removed)</span><button id="workspace-warning" type="button" title="" hidden>⚠ Start warning</button></p></div></div>
@@ -42,8 +60,6 @@
     <div id="page-row">
     <section id="home" class="home" aria-label="Home">
       <p id="home-problem" role="status" hidden></p>
-      <span id="home-new-box" class="action-menu-box home-new"><span id="home-new-status" class="sr-only" role="status"></span><button id="home-new-open" class="primary" aria-haspopup="menu" aria-expanded="false" aria-controls="home-new" hidden>＋ New session</button>
-        <div id="home-new" class="action-menu" role="menu" aria-label="Project of the new session" hidden></div></span>
       <button id="home-add-project" class="primary" aria-haspopup="dialog" hidden>＋ Project</button>
       <div id="home-groups" hidden></div>
       <p id="home-text" class="home-empty" hidden></p>
@@ -69,27 +85,40 @@
         <div class="terminal-footer"><span id="terminal-hint" hidden></span><button id="reconnect" hidden>Reconnect</button><button id="terminal-latest" hidden>Back to live terminal</button></div>
       </div>
       <section id="preparation" aria-label="Session options" hidden>
-        <form id="launch-form">
-          <div id="launch-mode" class="mode-cards" role="group" aria-label="Mode"></div>
-          <div class="launch-card">
-            <select id="launch-tool" aria-label="Tool" hidden></select>
-            <div id="launch-tool-cards" class="tool-cards" role="group" aria-label="Tool"></div>
-            <div class="options-panel">
-              <div id="launch-profiles" class="profile-row" hidden><span id="launch-profiles-label" class="profile-label">Profile</span><div id="launch-profile-chips" class="profile-chips" role="group" aria-labelledby="launch-profiles-label"></div></div>
-              <div id="launch-models" class="model-fields" hidden>
-                <div class="model-field"><label for="launch-model">Model</label><select id="launch-model"></select>
-                  <input id="launch-model-other" maxlength="200" spellcheck="false" autocomplete="off" placeholder="Type the full model name" aria-label="Model name" hidden>
-                  <p class="model-help"><span id="launch-model-help"></span> <button type="button" id="launch-model-refresh" class="link-button">Refresh list</button></p></div>
-                <div class="model-field"><label for="launch-effort">Thinking effort</label><select id="launch-effort"></select><p id="launch-effort-help" class="model-help"></p></div>
-                <div class="model-field"><label for="launch-permission">Permissions</label><select id="launch-permission"></select><p id="launch-chat-help" class="form-help chat-help" hidden>A chat shows no approval prompts. Choose the permissions before you send.</p></div>
+        <div class="draft-column">
+          <div id="draft-heading"></div>
+          <form id="launch-form">
+            <div id="draft-settings" tabindex="-1" hidden>
+              <div id="draft-back"></div>
+              <div id="launch-mode" class="mode-cards" role="group" aria-label="Mode"></div>
+              <div class="launch-card">
+                <select id="launch-tool" aria-label="Tool" hidden></select>
+                <div id="launch-tool-cards" class="tool-cards" role="group" aria-label="Tool"></div>
+                <div class="options-panel">
+                  <div id="launch-profiles" class="profile-row" hidden><span id="launch-profiles-label" class="profile-label">Profile</span><div id="launch-profile-chips" class="profile-chips" role="group" aria-labelledby="launch-profiles-label"></div></div>
+                  <div id="launch-models" class="model-fields" hidden>
+                    <div class="model-field"><label for="launch-model">Model</label><select id="launch-model"></select>
+                      <input id="launch-model-other" maxlength="200" spellcheck="false" autocomplete="off" placeholder="Type the full model name" aria-label="Model name" hidden>
+                      <p class="model-help"><span id="launch-model-help"></span> <button type="button" id="launch-model-refresh" class="link-button">Refresh list</button></p></div>
+                    <div class="model-field"><label for="launch-effort">Thinking effort</label><select id="launch-effort"></select><p id="launch-effort-help" class="model-help"></p></div>
+                    <div class="model-field"><label for="launch-permission">Permissions</label><select id="launch-permission"></select><p id="launch-chat-help" class="form-help chat-help" hidden>A chat shows no approval prompts. Choose the permissions before you send.</p></div>
+                  </div>
+                  <p class="form-help launch-command"><code id="launch-command"></code></p>
+                </div>
+                <div id="launch-workspace" class="launch-workspace"></div>
               </div>
-              <div id="launch-inputs" class="input-fields" hidden></div>
-              <p class="form-help launch-command"><code id="launch-command"></code></p>
             </div>
-            <div id="launch-workspace" class="launch-workspace"></div>
-          </div>
-          <p id="launch-error" class="form-error" role="alert" hidden></p>
-        </form>
+            <div id="draft-editor"></div>
+            <div id="draft-footer">
+              <section id="required-card" hidden>
+                <div id="required-heading"></div>
+                <div id="launch-inputs" class="input-fields" hidden></div>
+              </section>
+              <div id="draft-start"></div>
+            </div>
+            <p id="launch-error" class="form-error" role="alert" hidden></p>
+          </form>
+        </div>
       </section>
       <section id="continue-bar" aria-label="New terminal" hidden>
         <div class="launch-card continue-card">
@@ -119,8 +148,8 @@
         <div id="composer-files" aria-label="Attached files"></div>
         <textarea id="composer-text" rows="1" placeholder="Write a message…" spellcheck="true" aria-label="Message" aria-describedby="composer-help" disabled></textarea>
         <p id="composer-help" class="sr-only">Enter adds a line. Command+Enter or Ctrl+Enter sends the message.</p>
-        <div class="composer-actions"><span id="composer-menu-box" class="action-menu-box"><span id="composer-menu-status" class="sr-only" role="status"></span><button id="composer-menu-open" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="composer-menu" aria-label="Add to message">＋</button>
-          <div id="composer-menu" class="action-menu" role="menu" aria-label="Add to message" hidden><div id="composer-menu-actions"><button id="composer-attach" type="button" role="menuitem" disabled>Attach files…</button><button id="handoff-open" type="button" role="menuitem" hidden>Handoff prompt</button><div role="separator"></div></div><p class="menu-label" id="composer-prompts-label">Saved prompts</p><div id="composer-prompts" role="group" aria-labelledby="composer-prompts-label"></div><p id="composer-prompts-note" class="menu-note" hidden></p><div role="separator"></div><button id="composer-prompts-manage" type="button" role="menuitem">Manage prompts…</button><div id="composer-flyout" class="action-menu" role="menu" aria-label="Prompts of the group" hidden></div></div></span><input id="composer-picker" type="file" multiple hidden><span id="composer-status" role="status"></span><button id="composer-review" hidden>I checked the terminal · edit draft</button><button id="composer-submit" class="primary" disabled title="Send (⌘Enter or Ctrl+Enter)"><span id="composer-submit-label">Send</span><span class="send-keys"> ⌘↵</span></button></div>
+        <div class="composer-actions" id="composer-actions"><span id="composer-menu-box" class="action-menu-box"><span id="composer-menu-status" class="sr-only" role="status"></span><button id="composer-menu-open" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="composer-menu" aria-label="Add to message">＋</button>
+          <div id="composer-menu" class="action-menu" role="menu" aria-label="Add to message" hidden><div id="composer-menu-actions"><button id="composer-attach" type="button" role="menuitem" disabled>Attach files…</button><button id="handoff-open" type="button" role="menuitem" hidden>Handoff prompt</button><div role="separator"></div></div><p class="menu-label" id="composer-prompts-label">Saved prompts</p><div id="composer-prompts" role="group" aria-labelledby="composer-prompts-label"></div><p id="composer-prompts-note" class="menu-note" hidden></p><div role="separator"></div><button id="composer-prompts-manage" type="button" role="menuitem">Manage prompts…</button><div id="composer-flyout" class="action-menu" role="menu" aria-label="Prompts of the group" hidden></div></div></span><input id="composer-picker" type="file" multiple hidden><span id="composer-status" role="status"></span><button id="composer-review" hidden>I checked the terminal · edit draft</button><button type="button" id="composer-submit" class="primary" disabled title="Send (⌘Enter or Ctrl+Enter)"><span id="composer-submit-label">Send</span><span class="send-keys"> ⌘↵</span></button></div>
       </section>
     </section>
     <section id="settings-view" aria-label="Settings" hidden>
