@@ -128,7 +128,25 @@ func assertSnapshot(t *testing.T, db *sql.DB, snapshot map[string][][]any, inclu
 		if !includeSchema && (query == "PRAGMA user_version" || strings.Contains(query, "FROM sqlite_schema")) {
 			continue
 		}
-		got := sqlRows(t, db, query)
+		var got [][]any
+		switch {
+		case !includeSchema && query == "SELECT id,revision,data FROM settings ORDER BY rowid":
+			settings, err := (&Store{db: db}).Settings()
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := json.Marshal(settings)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = [][]any{{int64(1), settings.Revision, string(data)}}
+		case !includeSchema && strings.Contains(query, " FROM events ORDER BY rowid"):
+			got = sqlRows(t, db, strings.Replace(query, "ORDER BY rowid", "ORDER BY seq", 1))
+		case !includeSchema && strings.Contains(query, " FROM sqlite_sequence "):
+			got = sqlRows(t, db, "SELECT CASE name WHEN 'event_log' THEN 'events' ELSE name END,seq FROM sqlite_sequence ORDER BY rowid")
+		default:
+			got = sqlRows(t, db, query)
+		}
 		if !includeSchema && query == "SELECT id,revision,data FROM settings ORDER BY rowid" {
 			var saved map[string]any
 			if err := json.Unmarshal([]byte(got[0][2].(string)), &saved); err != nil {
@@ -138,6 +156,8 @@ func assertSnapshot(t *testing.T, db *sql.DB, snapshot map[string][][]any, inclu
 			if err := json.Unmarshal([]byte(want[0][2].(string)), &original); err != nil {
 				t.Fatal(err)
 			}
+			delete(saved, "revision")
+			delete(original, "revision")
 			if _, exists := original["appearance"]; !exists {
 				original["appearance"] = "system"
 			}
@@ -458,7 +478,7 @@ func inferredType(command string) string {
 }
 
 func TestMigrationsPreserveReleasedArchives(t *testing.T) {
-	for _, version := range []int{3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36} {
+	for _, version := range []int{3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) {
 			path, db := oldDatabase(t, version)
 			before := snapshotDatabase(t, db)
@@ -600,7 +620,7 @@ func TestMigrationFailureRollsBackEntireUpgrade(t *testing.T) {
 		{"parent-script", "CREATE INDEX sessions_parent ON sessions(title)", "apply history migration 13"},
 		{"pin-script", "ALTER TABLE sessions ADD COLUMN pinned_at TEXT", "apply history migration 19"},
 		{"quiet-script", "ALTER TABLE events ADD COLUMN quiet INTEGER", "apply history migration 21"},
-		{"schema-validation", "ALTER TABLE events RENAME COLUMN data TO evidence", "validate history schema"},
+		{"schema-validation", "ALTER TABLE events RENAME COLUMN data TO evidence", "apply history migration 38"},
 		{"foreign-keys", "PRAGMA foreign_keys=OFF; UPDATE runs SET session_id='missing' WHERE id='finished'", "invalid foreign keys"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -784,7 +804,7 @@ func TestPromptsUpgrade(t *testing.T) {
 	if err != nil || settings.Prompts == nil || len(settings.Prompts) != 0 || settings.Revision != 9 || settings.DefaultTool != "" {
 		t.Fatal("wrong prompts after the upgrade", settings, err)
 	}
-	if got := sqlRows(t, store.db, "SELECT json_type(data, '$.prompts') FROM settings"); got[0][0] != "array" {
+	if got := sqlRows(t, store.db, "SELECT count(*) FROM prompts"); got[0][0] != int64(0) {
 		t.Fatal("the upgrade saved no prompt list", got)
 	}
 	settings.Prompts = []Prompt{{ID: "review", Name: "Review PR", Text: "Review PR #"}}
@@ -829,7 +849,7 @@ func TestPermissionUpgrade(t *testing.T) {
 	if err != nil || settings.Revision != 9 || len(settings.Tools) != 4 || settings.Tools[0].ID != "builtin-codex" {
 		t.Fatal("wrong tools after the upgrade", settings, err)
 	}
-	if got := sqlRows(t, store.db, "SELECT json_extract(t.value, '$.id'), json_type(t.value, '$.permission') FROM settings, json_each(settings.data, '$.tools') AS t ORDER BY t.key"); len(got) != 4 || got[0][0] != "builtin-codex" {
+	if got := sqlRows(t, store.db, "SELECT id,(SELECT name FROM pragma_table_info('tools') WHERE name='permission') FROM tools ORDER BY position"); len(got) != 4 || got[0][0] != "builtin-codex" {
 		t.Fatal("the upgrade changed the tool list", got)
 	} else {
 		for _, row := range got {
@@ -878,7 +898,7 @@ func TestPromptGroupsUpgrade(t *testing.T) {
 	if err != nil || !slices.Equal(settings.Prompts, want) || settings.PromptGroups == nil || len(settings.PromptGroups) != 0 || settings.Revision != 9 {
 		t.Fatal("wrong prompts after the upgrade", settings, err)
 	}
-	if got := sqlRows(t, store.db, "SELECT json_type(data, '$.promptGroups'), json_type(data, '$.prompts[0].group'), json_type(data, '$.prompts[1].group') FROM settings"); got[0][0] != "array" || got[0][1] != "text" || got[0][2] != "text" {
+	if got := sqlRows(t, store.db, "SELECT (SELECT count(*) FROM prompt_groups),count(*) FROM prompts WHERE group_id IS NULL"); got[0][0] != int64(0) || got[0][1] != int64(2) {
 		t.Fatal("the upgrade saved no prompt groups", got)
 	}
 	settings.PromptGroups = []PromptGroup{{ID: "git", Name: "Git"}}
@@ -922,7 +942,7 @@ func TestCodeModeUpgrade(t *testing.T) {
 	if err != nil || settings.Revision != 9 || len(settings.Tools) != 4 || settings.Tools[1].Path != "/opt/tools/bin/claude" || len(settings.PromptGroups) != 1 || settings.Prompts[1].Group != "git" {
 		t.Fatal("wrong settings after the upgrade", settings, err)
 	}
-	if got := sqlRows(t, store.db, "SELECT json_extract(t.value, '$.id'), json_type(t.value, '$.codeMode') FROM settings, json_each(settings.data, '$.tools') AS t ORDER BY t.key"); len(got) != 4 || got[0][0] != "builtin-codex" {
+	if got := sqlRows(t, store.db, "SELECT id,(SELECT name FROM pragma_table_info('tools') WHERE name='codeMode') FROM tools ORDER BY position"); len(got) != 4 || got[0][0] != "builtin-codex" {
 		t.Fatal("the upgrade changed the tool list", got)
 	} else {
 		for _, row := range got {
@@ -984,8 +1004,8 @@ func TestFirstMessageUpgrade(t *testing.T) {
 	if !reflect.DeepEqual(settings.Tools, want) {
 		t.Fatalf("wrong tools after the upgrade:\ngot  %+v\nwant %+v", settings.Tools, want)
 	}
-	got := sqlRows(t, store.db, "SELECT json_extract(t.value, '$.id'), json_type(t.value, '$.codeMode'), json_extract(t.value, '$.firstMessage') FROM settings, json_each(settings.data, '$.tools') AS t ORDER BY t.key")
-	if !reflect.DeepEqual(got, [][]any{{"builtin-codex", nil, "argument"}, {"claude", nil, "argument"}, {"builtin-agy", nil, "argument"}, {"builtin-pi", nil, "argument"}}) {
+	got := sqlRows(t, store.db, "SELECT id,first_message FROM tools ORDER BY position")
+	if !reflect.DeepEqual(got, [][]any{{"builtin-codex", "argument"}, {"claude", "argument"}, {"builtin-agy", "argument"}, {"builtin-pi", "argument"}}) {
 		t.Fatal("wrong tool data after the upgrade", got)
 	}
 	if got := sqlRows(t, store.db, "SELECT revision, json_type(data, '$.codeMode'), json_extract(data, '$.toolId') FROM preparations"); !reflect.DeepEqual(got, [][]any{{int64(7), nil, "removed-tool"}}) {
@@ -1123,7 +1143,7 @@ func TestRowLogUpgrade(t *testing.T) {
 	if got := sqlRows(t, store.db, "SELECT count(*), sum(row_log) FROM runs"); got[0][0] == int64(0) || got[0][1] != int64(0) {
 		t.Fatal("an earlier run has a row log", got)
 	}
-	if got := sqlRows(t, store.db, "SELECT name FROM sqlite_schema WHERE type='index' AND tbl_name='events' ORDER BY name"); !reflect.DeepEqual(got, [][]any{{"events_run"}, {"events_session"}, {"events_start_run"}}) {
+	if got := sqlRows(t, store.db, "SELECT name FROM sqlite_schema WHERE type='index' AND tbl_name='event_log' ORDER BY name"); !reflect.DeepEqual(got, [][]any{{"events_draft_session"}, {"events_run"}, {"events_session"}, {"events_start_run"}}) {
 		t.Fatal("wrong indexes of the events", got)
 	}
 	runs, err := store.RunsWithoutRows()
@@ -1498,7 +1518,7 @@ func TestUnsupportedDatabasesRemainUnchanged(t *testing.T) {
 }
 
 func TestConcurrentUpgrade(t *testing.T) {
-	for _, version := range []int{3, 6, 7, 8, 9, 11, 12, 17, 18, 19, 20, 21, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36} {
+	for _, version := range []int{3, 6, 7, 8, 9, 11, 12, 17, 18, 19, 20, 21, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) { concurrentUpgrade(t, version) })
 	}
 }
@@ -1729,8 +1749,8 @@ func TestProfilesUpgrade(t *testing.T) {
 	if !reflect.DeepEqual(settings.Tools, want) {
 		t.Fatalf("wrong tools after the upgrade:\ngot  %+v\nwant %+v", settings.Tools, want)
 	}
-	got := sqlRows(t, store.db, "SELECT json_extract(t.value, '$.id'), json_type(t.value, '$.model'), json_type(t.value, '$.effort'), json_type(t.value, '$.permission'), json_type(t.value, '$.profiles'), json_extract(t.value, '$.defaultProfile') FROM settings, json_each(settings.data, '$.tools') AS t ORDER BY t.key")
-	if !reflect.DeepEqual(got, [][]any{{"builtin-codex", nil, nil, nil, "array", ""}, {"claude", nil, nil, nil, "array", ""}, {"builtin-agy", nil, nil, nil, "array", ""}, {"builtin-pi", nil, nil, nil, "array", ""}}) {
+	got := sqlRows(t, store.db, "SELECT id,default_profile_id,(SELECT count(*) FROM tool_profiles WHERE tool_id=tools.id) FROM tools ORDER BY position")
+	if !reflect.DeepEqual(got, [][]any{{"builtin-codex", nil, int64(0)}, {"claude", nil, int64(0)}, {"builtin-agy", nil, int64(0)}, {"builtin-pi", nil, int64(0)}}) {
 		t.Fatal("wrong tool data after the upgrade", got)
 	}
 	if got := sqlRows(t, store.db, "SELECT revision, json_extract(data, '$.model'), json_extract(data, '$.permission') FROM preparations"); !reflect.DeepEqual(got, [][]any{{int64(7), "opus", "auto"}}) {
@@ -1743,6 +1763,8 @@ func TestProfilesUpgrade(t *testing.T) {
 	}
 }
 
+const manifestRows = "SELECT revision,(SELECT json_group_array(json(manifest) ORDER BY position) FROM external_plugins) FROM settings"
+
 // Migration 33 changes no data. A saved external manifest keeps its bytes. After the
 // upgrade, a manifest with title.prompt keeps the field through a save and a reopen.
 // Migration 34 changes only the settings, so the test compares their manifests.
@@ -1751,19 +1773,17 @@ func TestTitlePromptUpgrade(t *testing.T) {
 	path, db := oldDatabase(t, 32)
 	execSQL(t, db, `UPDATE settings SET data=json_set(data,'$.plugins',json('[{"apiVersion":1,"id":"acme/titler","name":"Titler","program":"titler","title":{"argsPrefix":["--no-tools"]}}]')) WHERE id=1`)
 	before := snapshotDatabase(t, db)
-	before[pluginsQuery] = sqlRows(t, db, pluginsQuery)
+	manifests := sqlRows(t, db, pluginsQuery)
 	db.Close()
 	store, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for query, want := range before {
-		if query == "PRAGMA user_version" || query == settingsQuery {
-			continue
-		}
-		if got := sqlRows(t, store.db, query); !reflect.DeepEqual(got, want) {
-			t.Fatalf("migration 33 changed %s:\ngot  %v\nwant %v", query, got, want)
-		}
+	delete(before, settingsQuery)
+	delete(before, pluginsQuery)
+	assertSnapshot(t, store.db, before, false)
+	if got := sqlRows(t, store.db, manifestRows); !reflect.DeepEqual(got, manifests) {
+		t.Fatal("changed plugins", got, manifests)
 	}
 	m, err := plugin.ParseManifest([]byte(`{"apiVersion":1,"id":"acme/titler","name":"Titler","program":"titler","title":{"argsPrefix":["--no-tools"],"prompt":{"style":"flag-equals","flag":"--prompt"}}}`))
 	if err != nil {
@@ -1782,7 +1802,7 @@ func TestTitlePromptUpgrade(t *testing.T) {
 		t.Fatal("the saved manifest lost title.prompt", settings.Plugins, err)
 	}
 	// A save writes the manifest in the current format, where title.prompt is title.message.
-	if got := sqlRows(t, store.db, "SELECT json_extract(data, '$.plugins[0].title.message.flag') FROM settings"); got[0][0] != "--prompt" {
+	if got := sqlRows(t, store.db, "SELECT json_extract(manifest, '$.title.message.flag') FROM external_plugins WHERE position=0"); got[0][0] != "--prompt" {
 		t.Fatal("the stored manifest lost title.prompt", got)
 	}
 }
@@ -1810,7 +1830,7 @@ func TestManifestVersion2Upgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := sqlRows(t, store.db, pluginsQuery); !reflect.DeepEqual(got, before) {
+	if got := sqlRows(t, store.db, manifestRows); !reflect.DeepEqual(got, before) {
 		t.Fatalf("migration 37 changed the saved manifests:\ngot  %v\nwant %v", got, before)
 	}
 	settings, err := store.Settings()
@@ -1854,7 +1874,7 @@ func TestManifestVersion2Upgrade(t *testing.T) {
 	}
 	defer store.Close()
 	want := [][]any{{int64(2), "--tui", "--approval", "run", "title", nil}}
-	if got := sqlRows(t, store.db, "SELECT json_extract(data,'$.plugins[0].apiVersion'), json_extract(data,'$.plugins[0].terminal.args[0]'), json_extract(data,'$.plugins[0].chat.permissions.ask.args[0]'), json_extract(data,'$.plugins[0].chat.argsSuffix[0]'), json_extract(data,'$.plugins[0].title.args[0]'), json_extract(data,'$.plugins[0].session') FROM settings"); !reflect.DeepEqual(got, want) {
+	if got := sqlRows(t, store.db, "SELECT json_extract(manifest,'$.apiVersion'), json_extract(manifest,'$.terminal.args[0]'), json_extract(manifest,'$.chat.permissions.ask.args[0]'), json_extract(manifest,'$.chat.argsSuffix[0]'), json_extract(manifest,'$.title.args[0]'), json_extract(manifest,'$.session') FROM external_plugins WHERE position=0"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("a save wrote %v, want %v", got, want)
 	}
 	if settings, err = store.Settings(); err != nil {
@@ -1897,7 +1917,7 @@ func TestStartupStepsStayInTheSavedManifest(t *testing.T) {
 	if err != nil || len(settings.Plugins) != 1 || !reflect.DeepEqual(settings.Plugins[0], m) {
 		t.Fatal("the saved manifest changed", settings.Plugins, err)
 	}
-	got := sqlRows(t, store.db, "SELECT json_extract(data, '$.plugins[0].terminal.env.STEPS_MODE'), json_extract(data, '$.plugins[0].terminal.startup[2].send'), json_type(data, '$.plugins[0].terminal.model'), json_type(data, '$.plugins[0].terminal.inputs') FROM settings")
+	got := sqlRows(t, store.db, "SELECT json_extract(manifest, '$.terminal.env.STEPS_MODE'), json_extract(manifest, '$.terminal.startup[2].send'), json_type(manifest, '$.terminal.model'), json_type(manifest, '$.terminal.inputs') FROM external_plugins WHERE position=0")
 	if !reflect.DeepEqual(got, [][]any{{"on", "{message}", nil, nil}}) {
 		t.Fatal("the stored manifest lost a field", got)
 	}
@@ -1934,7 +1954,7 @@ INSERT INTO preparations VALUES
 	if ids := []string{settings.Tools[0].ID, settings.Tools[1].ID, settings.Tools[2].ID, settings.Tools[3].ID}; len(settings.Tools) != 4 || !slices.Equal(ids, []string{"builtin-codex", "claude", "builtin-agy", "builtin-pi"}) {
 		t.Fatal("wrong tools after the upgrade", settings.Tools)
 	}
-	if got := sqlRows(t, store.db, "SELECT json_type(data, '$.titleCommand') FROM settings"); got[0][0] != nil {
+	if got := sqlRows(t, store.db, "SELECT (SELECT name FROM pragma_table_info('settings') WHERE name='titleCommand')"); got[0][0] != nil {
 		t.Fatal("kept titleCommand", got)
 	}
 	want := map[string][]any{

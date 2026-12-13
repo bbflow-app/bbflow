@@ -24,6 +24,8 @@ import (
 
 // Chat makes a launch a chat turn, which runs its CLI without a PTY. See RunChat.
 type Chat struct {
+	// RunID links the pending message to this turn at the send attempt.
+	RunID history.RunID
 	// ACP is the turn of a CLI with the ACP protocol, or nil for the print mode.
 	ACP *acp.Turn
 	// Version is the version of bbflow, which an ACP turn sends to the CLI.
@@ -61,10 +63,15 @@ var (
 // within chatExitWait. The end of ctx stops the turn with SIGHUP, and with SIGKILL after
 // two seconds.
 func RunChat(ctx context.Context, store *history.Store, session history.Session, request Launch) (exit int, failure error) {
-	run, err := store.NewRun(session.ID)
+	protocol := history.ChatPrint
+	if request.Chat.UsesACP() {
+		protocol = history.ChatACP
+	}
+	run, err := store.NewChatRun(session.ID, protocol, request.ToolID, request.Tool, request.Choices)
 	if err != nil {
 		return 1, err
 	}
+	request.Chat.RunID = run.ID
 	task := fmt.Sprintf("session %s: chat turn", session.ID)
 	record := func(kind history.EventKind, data []byte) error {
 		_, err := store.Append(session.ID, run.ID, kind, data, "")
@@ -99,10 +106,8 @@ func RunChat(ctx context.Context, store *history.Store, session history.Session,
 		return 1, errors.Join(err, status())
 	}
 	command := []string{request.Shell, "-c", request.Command}
-	start := map[string]any{"command": command, "chat": "print", "workspace": session.Workspace, "toolId": request.ToolID, "choices": request.Choices}
-	if request.Chat.ACP != nil {
-		start["chat"] = "acp"
-	}
+	start := map[string]any{"command": command, "chat": protocol, "workspace": session.Workspace, "toolId": request.ToolID, "choices": request.Choices}
+
 	for key, value := range map[string]string{"tool": request.Tool, "continues": string(request.Continues), "handoff": request.Handoff} {
 		if value != "" {
 			start[key] = value

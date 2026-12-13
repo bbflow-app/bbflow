@@ -17,7 +17,7 @@ var ErrDraftSent = errors.New("a message was sent from another view after this d
 // revision records a send attempt. See SentDrafts.
 func (s *Store) LatestDraft(sid SessionID) (Event, error) {
 	var event Event
-	err := s.db.QueryRow("SELECT seq,data FROM events WHERE session_id=? AND kind='draft' ORDER BY seq DESC LIMIT 1", sid).Scan(&event.Seq, &event.Data)
+	err := s.db.QueryRow("SELECT seq,data FROM event_log JOIN session_event_data USING(seq) WHERE session_id=? AND kind='draft' ORDER BY seq DESC LIMIT 1", sid).Scan(&event.Seq, &event.Data)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
@@ -30,7 +30,7 @@ func (s *Store) LatestDraft(sid SessionID) (Event, error) {
 // later revision is pending. A pending revision records a send, and another view has
 // already changed the draft after it.
 func (s *Store) SaveDraft(sid SessionID, base int64, data []byte) (int64, error) {
-	return s.saveDraft(sid, base, data, false)
+	return s.saveDraft(sid, base, data, false, "")
 }
 
 // ErrDraftChanged reports that a save needed its base as the latest revision, and the
@@ -42,17 +42,17 @@ var ErrDraftChanged = errors.New("the draft has a later revision")
 // knows the draft that its revision follows. The start of a session uses it, so that a
 // draft that another view saved at the same time is not lost.
 func (s *Store) SaveLatestDraft(sid SessionID, base int64, data []byte) (int64, error) {
-	return s.saveDraft(sid, base, data, true)
+	return s.saveDraft(sid, base, data, true, "")
 }
 
-func (s *Store) saveDraft(sid SessionID, base int64, data []byte, latest bool) (int64, error) {
+func (s *Store) saveDraft(sid SessionID, base int64, data []byte, latest bool, chat RunID) (int64, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback()
 	var current int64
-	if err = tx.QueryRow("SELECT COALESCE(MAX(seq),0) FROM events WHERE session_id=? AND kind='draft'", sid).Scan(&current); err != nil {
+	if err = tx.QueryRow("SELECT COALESCE(MAX(seq),0) FROM event_log WHERE session_id=? AND kind='draft'", sid).Scan(&current); err != nil {
 		return 0, err
 	}
 	if base < 0 || base > current {
@@ -70,19 +70,21 @@ func (s *Store) saveDraft(sid SessionID, base int64, data []byte, latest bool) (
 			return 0, ErrDraftSent
 		}
 	}
-	result, err := tx.Exec("INSERT INTO events(session_id,run_id,kind,data,text,created) VALUES(?,'','draft',?,'',?)", sid, data, Now())
-	if err != nil {
+	e := Event{SessionID: sid, Kind: EventDraft, Data: data, Created: Now()}
+	if err = s.insertEvent(tx, &e, false); err != nil {
 		return 0, err
 	}
-	seq, err := result.LastInsertId()
-	if err != nil {
-		return 0, err
+	if chat != "" {
+		if err := changedRow(tx.Exec(`UPDATE chat_turns SET message_seq=? WHERE run_id=? AND message_source='recorded'
+            AND message_seq IS NULL AND EXISTS(SELECT 1 FROM runs WHERE id=? AND session_id=? AND status IN ('starting','running'))`, e.Seq, chat, chat, sid)); err != nil {
+			return 0, err
+		}
 	}
-	return seq, tx.Commit()
+	return e.Seq, tx.Commit()
 }
 
 func sentSince(tx *sql.Tx, sid SessionID, base int64) (bool, error) {
-	rows, err := tx.Query("SELECT data FROM events WHERE session_id=? AND kind='draft' AND seq>=?", sid, base)
+	rows, err := tx.Query("SELECT data FROM event_log JOIN session_event_data USING(seq) WHERE session_id=? AND kind='draft' AND seq>=?", sid, base)
 	if err != nil {
 		return false, err
 	}
@@ -127,11 +129,11 @@ func (s *Store) SentDrafts(sid SessionID, before, through int64, limit int) (sen
 	}
 	// The store uses one connection. Read the first next revision before the scan.
 	var next []byte
-	err = s.db.QueryRow("SELECT data FROM events WHERE session_id=? AND kind='draft' AND seq>=? AND seq<=? ORDER BY seq LIMIT 1", sid, before, through).Scan(&next)
+	err = s.db.QueryRow("SELECT data FROM event_log JOIN session_event_data USING(seq) WHERE session_id=? AND kind='draft' AND seq>=? AND seq<=? ORDER BY seq LIMIT 1", sid, before, through).Scan(&next)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, false, err
 	}
-	rows, err := s.db.Query("SELECT seq,created,data FROM events WHERE session_id=? AND kind='draft' AND seq<? AND seq<=? ORDER BY seq DESC", sid, before, through)
+	rows, err := s.db.Query("SELECT seq,created,data FROM event_log JOIN session_event_data USING(seq) WHERE session_id=? AND kind='draft' AND seq<? AND seq<=? ORDER BY seq DESC", sid, before, through)
 	if err != nil {
 		return nil, false, err
 	}
@@ -164,7 +166,7 @@ type EditorSend struct {
 // is false when revision is not a pending draft revision of the session.
 func (s *Store) PendingSend(sid SessionID, revision int64) (send EditorSend, ok bool, err error) {
 	var data []byte
-	err = s.db.QueryRow("SELECT data FROM events WHERE session_id=? AND seq=? AND kind='draft'", sid, revision).Scan(&data)
+	err = s.db.QueryRow("SELECT data FROM event_log JOIN session_event_data USING(seq) WHERE session_id=? AND seq=? AND kind='draft'", sid, revision).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return send, false, nil
 	}
@@ -182,7 +184,7 @@ func (s *Store) PendingSend(sid SessionID, revision int64) (send EditorSend, ok 
 // requested. requested is false when the send starts no title request, for example
 // when the tool is none or the session has a user title. The event has no run. claimed
 // is false when the session already has a title event, also from before a restart. The
-// check and the insert are one statement.
+// check and the insert are one transaction.
 func (s *Store) ClaimTitle(sid SessionID, revision int64, tool string, requested bool) (claimed bool, err error) {
 	data, err := json.Marshal(struct {
 		Revision  int64  `json:"revision"`
@@ -192,33 +194,35 @@ func (s *Store) ClaimTitle(sid SessionID, revision int64, tool string, requested
 	if err != nil {
 		return false, err
 	}
-	result, err := s.db.Exec(`INSERT INTO events(session_id,run_id,kind,data,text,created)
-        SELECT ?,'','title',?,'',? WHERE NOT EXISTS (SELECT 1 FROM events WHERE session_id=? AND kind='title')`, sid, data, Now(), sid)
-	if err != nil {
-		return false, err
-	}
-	n, err := result.RowsAffected()
-	return n == 1, err
+	err = s.write(func(tx *sql.Tx) error {
+		var exists bool
+		if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM event_log WHERE session_id=? AND kind='title')", sid).Scan(&exists); err != nil || exists {
+			return err
+		}
+		claimed = true
+		return s.insertEvent(tx, &Event{SessionID: sid, Kind: EventTitle, Data: data, Created: Now()}, false)
+	})
+	return claimed && err == nil, err
 }
 
 // Verify attachment scope on every read, including draft references.
 func (s *Store) Attachment(sid SessionID, seq int64) (Event, error) {
 	var event Event
-	err := s.db.QueryRow("SELECT seq,data,text FROM events WHERE session_id=? AND seq=? AND kind='attachment'", sid, seq).Scan(&event.Seq, &event.Data, &event.Text)
+	err := s.db.QueryRow("SELECT seq,data,text FROM event_log JOIN session_event_data USING(seq) WHERE session_id=? AND seq=? AND kind='attachment'", sid, seq).Scan(&event.Seq, &event.Data, &event.Text)
 	return event, err
 }
 
 // Draft autosaves validate references without repeated reads of file blobs.
 func (s *Store) AttachmentInfo(sid SessionID, seq int64) (Event, error) {
 	var event Event
-	err := s.db.QueryRow("SELECT seq,text FROM events WHERE session_id=? AND seq=? AND kind='attachment'", sid, seq).Scan(&event.Seq, &event.Text)
+	err := s.db.QueryRow("SELECT seq,text FROM event_log JOIN session_event_data USING(seq) WHERE session_id=? AND seq=? AND kind='attachment'", sid, seq).Scan(&event.Seq, &event.Text)
 	return event, err
 }
 
 // DraftHadPrefix tells if a draft revision after the sequence number after has a text
 // that starts with prefix.
 func (s *Store) DraftHadPrefix(sid SessionID, after int64, prefix string) (bool, error) {
-	rows, err := s.db.Query("SELECT data FROM events WHERE session_id=? AND kind='draft' AND seq>? ORDER BY seq", sid, after)
+	rows, err := s.db.Query("SELECT data FROM event_log JOIN session_event_data USING(seq) WHERE session_id=? AND kind='draft' AND seq>? ORDER BY seq", sid, after)
 	if err != nil {
 		return false, err
 	}

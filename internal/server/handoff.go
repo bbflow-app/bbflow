@@ -80,15 +80,16 @@ func (s *Server) handoffInfo(sid history.SessionID) (protocol.Handoff, error) {
 	}
 	// The start of a new terminal writes the folder before the agent starts.
 	handoff.Available = true
-	runs, err := s.store.Runs(sid)
-	if err != nil || len(runs) == 0 {
-		return handoff, err
-	}
-	latest := runs[len(runs)-1]
 	if isChat(session) {
 		if handoff.Resume, _, err = s.chatResume(session); err != nil || handoff.Resume != "" {
 			return handoff, err
 		}
+	}
+	latest, err := s.store.RunRecord(sid, session.Run.ID)
+	if err != nil {
+		return handoff, err
+	}
+	if isChat(session) {
 		// The next turn of a chat needs the prompt also when the user wrote the message
 		// first. Only a removal of the block after the turn stops the offer.
 		had, err := s.store.DraftHadPrefix(sid, latest.Last, handoff.Prompt)
@@ -419,12 +420,20 @@ func (s *Server) sessionHistory(session history.Session, folder string, cutoff i
 			// A turn that did not end before the cutoff has only its events through the
 			// cutoff. Its detail is later than the fork, and it shows no problem yet, as a
 			// live turn does.
-			through, parsed := int64(math.MaxInt64), run
-			if t.Cut {
-				through, parsed.Status, parsed.Detail = cutoff, "", ""
-			}
 			var turn protocol.ChatTurn
-			if err := s.parseTurn(context.Background(), session.ID, parsed, through, &turn); err != nil {
+			var err error
+			if t.Cut {
+				parsed := run
+				parsed.Status, parsed.Detail = "", ""
+				err = s.parseTurn(context.Background(), session.ID, parsed, cutoff, &turn, map[int]int{})
+			} else {
+				var cache map[history.RunID]*history.ChatResult
+				cache, err = s.store.ChatResults([]history.ChatRecord{{RunRecord: run}})
+				if err == nil {
+					err = s.readResult(context.Background(), run, cache[run.ID], &turn)
+				}
+			}
+			if err != nil {
 				return result, fmt.Errorf("terminal %d: %w", t.Number, err)
 			}
 			if t.Cut {

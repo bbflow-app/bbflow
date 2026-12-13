@@ -42,7 +42,7 @@ func toolPrograms(settings history.Settings) map[string]string {
 func (s *Server) programs() map[string]string {
 	var settings history.Settings
 	if s.store != nil {
-		settings, _ = s.store.Settings()
+		settings, _ = s.store.ToolSettings()
 	}
 	return toolPrograms(settings)
 }
@@ -93,7 +93,7 @@ var InstalledTools = func(ctx context.Context, programs map[string]string) (map[
 // requests. It turns on the built-in tools whose CLI the server finds. A failed check turns on
 // no tool and ends the check, so that each start does not wait for it again.
 func (s *Server) checkTools(ctx context.Context) error {
-	settings, err := s.store.Settings()
+	settings, err := s.store.ToolSettings()
 	if err != nil || !settings.CheckTools {
 		return err
 	}

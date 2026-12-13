@@ -108,10 +108,7 @@ func (s *Server) fillRowLogs(ctx context.Context) {
 		return
 	}
 	for _, run := range runs {
-		rows, err := s.runRows(ctx, run)
-		if err == nil {
-			err = s.store.ReplaceRows(run.ID, rows)
-		}
+		err := s.rebuildRows(ctx, run)
 		if ctx.Err() != nil {
 			return
 		}
@@ -121,17 +118,20 @@ func (s *Server) fillRowLogs(ctx context.Context) {
 	}
 }
 
-// runRows builds the row log of an ended run: the text of a chat turn, or the rows of a
-// replay of a terminal.
-func (s *Server) runRows(ctx context.Context, run history.Run) ([]history.LoggedRow, error) {
-	events, err := s.store.TerminalPage(run.SessionID, run.ID, 0, math.MaxInt64)
+// rebuildRows repairs a chat result and its search rows together.
+func (s *Server) rebuildRows(ctx context.Context, run history.Run) error {
+	record, err := s.store.RunRecord(run.SessionID, run.ID)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if len(events) > 0 && events[0].Kind == history.EventStart && history.RunChat(events[0].Data) != "" {
-		return s.chatRows(ctx, run.SessionID, run.ID)
+	if record.PipeChat() {
+		return s.rebuildChat(ctx, record)
 	}
-	return replayRows(ctx, s.store, run)
+	rows, err := replayRows(ctx, s.store, run)
+	if err != nil {
+		return err
+	}
+	return s.store.ReplaceRows(run.ID, rows)
 }
 
 // replayRows returns the row log of an ended run. It applies the recorded events in the

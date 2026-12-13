@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -97,34 +99,131 @@ func (s *Server) chatTurnPage(ctx context.Context, sid history.SessionID, before
 	if before != "" && since != 0 {
 		return protocol.ChatTurns{}, errors.New("cannot use both run and since")
 	}
-	return s.readChatTurns(ctx, sid, before, since, chatPageSize)
-}
-
-// collectTurns reads backwards so a page stops parsing runs as soon as it fills.
-// A zero limit reads all turns for the resume check.
-func collectTurns(start, end, limit int, read func(int) (protocol.ChatTurn, error)) (protocol.ChatTurns, error) {
+	session, err := s.store.Session(sid)
+	if err != nil {
+		return protocol.ChatTurns{}, err
+	}
 	page := protocol.ChatTurns{Turns: []protocol.ChatTurn{}}
-	size := 0
-	for i := end - 1; i >= start; i-- {
-		turn, err := read(i)
+	if !isChat(session) {
+		if before != "" {
+			return page, errors.New("this turn is not in the chat")
+		}
+		return page, nil
+	}
+	upper, number, err := s.store.ChatCursor(sid, before)
+	if err != nil {
+		return page, err
+	}
+	var size int
+pages:
+	for number > 0 {
+		if err := ctx.Err(); err != nil {
+			return protocol.ChatTurns{}, err
+		}
+		batch, next, err := s.store.ChatBatch(sid, upper)
 		if err != nil {
 			return protocol.ChatTurns{}, err
 		}
-		if limit > 0 {
-			turn = fitTurn(turn)
-			size += jsonSize(turn)
-			if size > limit && len(page.Turns) > 0 {
-				break
-			}
-		}
-		page.Turns = append(page.Turns, turn)
-		if limit > 0 && size >= limit {
+		if len(batch) == 0 {
 			break
 		}
+		if before == "" && len(page.Turns) == 0 {
+			page.Through = batch[0].Last
+		}
+		// Runs in a session do not overlap. Stop at the first unchanged run
+		// before loading results. A new run can still have no events.
+		unchanged := slices.IndexFunc(batch, func(r history.ChatRecord) bool {
+			return r.Last != 0 && r.Last <= since
+		})
+		if unchanged == 0 {
+			break
+		}
+		if unchanged > 0 {
+			batch = batch[:unchanged]
+		}
+		cached, err := s.store.ChatResults(batch)
+		if err != nil {
+			return protocol.ChatTurns{}, err
+		}
+		for _, r := range batch {
+			if err := ctx.Err(); err != nil {
+				return protocol.ChatTurns{}, err
+			}
+			turn, err := s.readChatTurn(ctx, session, r, number, cached[r.ID])
+			if err != nil {
+				return protocol.ChatTurns{}, err
+			}
+			if !addTurn(&page, &size, turn) {
+				break pages
+			}
+			number--
+			if size >= chatPageSize {
+				break pages
+			}
+		}
+		if unchanged > 0 {
+			break
+		}
+		upper = next
 	}
 	slices.Reverse(page.Turns)
-	page.More = end > len(page.Turns)
+	page.More = number > 0
 	return page, nil
+}
+
+// addTurn keeps the newest turn even when it fills the page by itself.
+func addTurn(page *protocol.ChatTurns, size *int, turn protocol.ChatTurn) bool {
+	turn = fitTurn(turn)
+	n := jsonSize(turn)
+	if len(page.Turns) > 0 && *size+n > chatPageSize {
+		return false
+	}
+	page.Turns = append(page.Turns, turn)
+	*size += n
+	return true
+}
+
+func (s *Server) readChatTurn(ctx context.Context, session history.Session, r history.ChatRecord, number int, cached *history.ChatResult) (protocol.ChatTurn, error) {
+	turn := protocol.ChatTurn{
+		Number: number, Run: r.ID, Status: r.Status, Started: r.Started, Ended: r.Ended,
+		Choices: r.Choices, Tool: r.Tool, ToolID: r.ToolID, ToolType: r.ToolType,
+		Steps: []protocol.ChatStep{},
+	}
+	if r.Legacy {
+		turn.Choices = history.RunChoices(r.Start, number == 1, session.Preparation)
+		turn.Tool = history.RunTool(r.Start, number == 1, session.Preparation)
+		if id := history.RunToolID(r.Start, number == 1, session.Preparation); id != nil {
+			turn.ToolID = *id
+		}
+	}
+	if turn.ToolType == "" && number == 1 && session.Preparation != nil {
+		turn.ToolType = session.Preparation.ToolType
+	}
+	sent, err := s.store.ChatMessage(r)
+	if err != nil {
+		return turn, err
+	}
+	if sent != nil {
+		m, err := s.sentMessage(session.ID, *sent, false)
+		if err != nil {
+			return turn, err
+		}
+		turn.Message = &m
+	}
+	if err = s.readResult(ctx, r.RunRecord, cached, &turn); err != nil {
+		return turn, err
+	}
+	if !r.Status.Ended() {
+		turn.Problem = ""
+	}
+	if turn.DurationMS == 0 && turn.Result {
+		started, err1 := time.Parse(time.RFC3339Nano, r.Started)
+		ended, err2 := time.Parse(time.RFC3339Nano, r.Ended)
+		if err1 == nil && err2 == nil {
+			turn.DurationMS = ended.Sub(started).Milliseconds()
+		}
+	}
+	return turn, nil
 }
 
 // fitTurn cuts the reply and the denials of a turn, and leaves out its earliest steps
@@ -164,140 +263,50 @@ func jsonSize(value any) int {
 	return len(data)
 }
 
-// chatTurns lists the turns of a chat session in start order. Each run is a turn. A
-// session that is not a chat has no turns.
-func (s *Server) chatTurns(ctx context.Context, sid history.SessionID) ([]protocol.ChatTurn, error) {
-	page, err := s.readChatTurns(ctx, sid, "", 0, 0)
-	return page.Turns, err
-}
-
-func (s *Server) readChatTurns(ctx context.Context, sid history.SessionID, before history.RunID, since int64, limit int) (protocol.ChatTurns, error) {
-	var empty protocol.ChatTurns
-	session, err := s.store.Session(sid)
-	if err != nil {
-		return empty, err
-	}
-	if !isChat(session) {
-		if before != "" {
-			return empty, errors.New("this turn is not in the chat")
-		}
-		return protocol.ChatTurns{Turns: []protocol.ChatTurn{}}, nil
-	}
-	runs, err := s.store.Runs(sid)
-	if err != nil {
-		return empty, err
-	}
-	start, end := 0, len(runs)
-	var through int64
-	if before != "" {
-		end = slices.IndexFunc(runs, func(run history.RunRecord) bool { return run.ID == before })
-		if end < 0 {
-			return empty, errors.New("this turn is not in the chat")
-		}
-	} else if end > 0 {
-		// SaveRun records each status change as an event, including the end
-		// of a turn. A new run can still be waiting for its first event.
-		through = runs[end-1].Last
-		for start < end && runs[start].Last != 0 && runs[start].Last <= since {
-			start++
-		}
-	}
-	if start == end {
-		return protocol.ChatTurns{Turns: []protocol.ChatTurn{}, More: end > 0, Through: through}, nil
-	}
-	drafts, _, err := s.store.SentDrafts(sid, 0, math.MaxInt64, math.MaxInt32)
-	if err != nil {
-		return empty, err
-	}
-	settings, err := s.store.Settings()
-	if err != nil {
-		return empty, err
-	}
-	page, err := collectTurns(start, end, limit, func(i int) (protocol.ChatTurn, error) {
-		run := runs[i]
-		choices := history.RunChoices(run.Start, i == 0, session.Preparation)
-		turn := protocol.ChatTurn{Number: i + 1, Run: run.ID, Status: run.Status, Started: run.Started, Ended: run.Ended, Choices: choices, Steps: []protocol.ChatStep{}}
-		turn.Tool = history.RunTool(run.Start, i == 0, session.Preparation)
-		if id := history.RunToolID(run.Start, i == 0, session.Preparation); id != nil {
-			turn.ToolID = *id
-		}
-		turn.ToolType = toolType(settings, turn.ToolID)
-		if turn.ToolType == "" && i == 0 && session.Preparation != nil {
-			turn.ToolType = session.Preparation.ToolType
-		}
-		// The message of a turn is the send after the end of the turn before it, and
-		// before the start of the next turn.
-		var after, before int64 = 0, math.MaxInt64
-		if i > 0 {
-			after = runs[i-1].Last
-		}
-		if i+1 < len(runs) {
-			before = runs[i+1].First
-		}
-		for j := len(drafts) - 1; j >= 0; j-- {
-			if drafts[j].Seq > after && drafts[j].Seq < before {
-				message, err := s.sentMessage(sid, drafts[j], false)
-				if err != nil {
-					return protocol.ChatTurn{}, err
-				}
-				turn.Message = &message
-				break
-			}
-		}
-		if err := s.parseTurn(ctx, sid, run, run.Last, &turn); err != nil {
-			return protocol.ChatTurn{}, err
-		}
-		if !run.Status.Ended() {
-			turn.Problem = ""
-		}
-		if turn.DurationMS == 0 && turn.Result {
-			started, err1 := time.Parse(time.RFC3339Nano, run.Started)
-			ended, err2 := time.Parse(time.RFC3339Nano, run.Ended)
-			if err1 == nil && err2 == nil {
-				turn.DurationMS = ended.Sub(started).Milliseconds()
-			}
-		}
-		return turn, nil
-	})
-	page.Through = through
-	return page, err
-}
-
-// toolType returns the plugin ID of a tool of the settings, also of a tool that is off.
-func toolType(settings history.Settings, id string) string {
-	for _, tool := range settings.Tools {
-		if tool.ID == id {
-			return tool.Type
-		}
-	}
-	return ""
-}
-
 // chatResume returns the tool of the latest chat turns and the native session ID that
 // the next turn with that tool resumes. Only the turns of that tool since the last turn
 // of another tool count. Both are empty when the latest run is not a chat turn, when
 // that tool is off or has no chat now, and when no such turn printed an ID. A turn with
 // another tool starts a new native session.
 func (s *Server) chatResume(session history.Session) (string, protocol.NativeSessionID, error) {
-	turns, err := s.chatTurns(context.Background(), session.ID)
-	if err != nil || len(turns) == 0 || session.Run == nil || turns[len(turns)-1].Run != session.Run.ID {
-		return "", "", err
-	}
-	tool := turns[len(turns)-1].ToolID
-	if !s.chatReady(tool) {
+	if session.Run == nil || !isChat(session) {
 		return "", "", nil
 	}
-	for i := len(turns) - 1; i >= 0 && turns[i].ToolID == tool; i-- {
-		if turns[i].Native != "" {
-			return tool, turns[i].Native, nil
+	var tool string
+	for upper := int64(math.MaxInt64); ; {
+		next, id, candidate, native, fresh, err := s.store.ChatResume(session.ID, upper)
+		if err != nil || id == "" {
+			return "", "", err
 		}
+		if tool == "" {
+			if id != session.Run.ID || !s.chatReady(candidate) {
+				return "", "", nil
+			}
+			tool = candidate
+		} else if candidate != tool {
+			return "", "", nil
+		}
+		if !fresh {
+			run, err := s.store.RunRecord(session.ID, id)
+			if err != nil {
+				return "", "", err
+			}
+			var turn protocol.ChatTurn
+			if err = s.readResult(context.Background(), run, nil, &turn); err != nil {
+				return "", "", err
+			}
+			native = turn.Native
+		}
+		if plugin.ValidNativeID(string(native)) {
+			return tool, native, nil
+		}
+		upper = next
 	}
-	return "", "", nil
 }
 
 // chatReady tells if the tool with the ID id is on and has chat.
 func (s *Server) chatReady(id string) bool {
-	settings, err := s.store.Settings()
+	settings, err := s.store.ToolSettings()
 	if err != nil {
 		return false
 	}
@@ -313,28 +322,96 @@ func (s *Server) chatReady(id string) bool {
 	return false
 }
 
+// readResult uses a complete parse or replays the recording. A failed cache
+// write leaves the result readable and a later read can retry it.
+func (s *Server) readResult(ctx context.Context, run history.RunRecord, cached *history.ChatResult, turn *protocol.ChatTurn) error {
+	if cached != nil {
+		turn.Native, turn.Steps, turn.Denials = cached.Native, cached.Steps, cached.Denials
+		turn.Reply, turn.Result, turn.ReplyError = cached.Reply, cached.Result, cached.ReplyError
+		turn.Problem, turn.DurationMS = cached.Problem, cached.DurationMS
+		return nil
+	}
+	if !run.Status.Ended() && run.PipeChat() {
+		if r := s.running(run.SessionID); r != nil && r.chat {
+			return r.liveChat(ctx, s.store, run, turn)
+		}
+	}
+	links := map[int]int{}
+	if err := s.parseTurn(ctx, run.SessionID, run, run.Last, turn, links); err != nil {
+		return err
+	}
+	if run.Status.Ended() {
+		if err := s.saveResult(run, turn, links); err != nil {
+			log.Printf("chat turn %s: cannot save the parsed result: %v", run.ID, err)
+		}
+	}
+	return nil
+}
+
+func (s *Server) saveResult(run history.RunRecord, t *protocol.ChatTurn, links map[int]int) error {
+	result := history.ChatResult{
+		Native: t.Native, Steps: t.Steps, Denials: t.Denials, DenialSteps: links,
+		Reply: t.Reply, Result: t.Result, ReplyError: t.ReplyError,
+		Problem: t.Problem, DurationMS: t.DurationMS,
+	}
+	return s.store.SaveChatResult(run, result, chatRows(t, run.Last))
+}
+
+func (s *Server) rebuildChat(ctx context.Context, run history.RunRecord) error {
+	var turn protocol.ChatTurn
+	links := map[int]int{}
+	if err := s.parseTurn(ctx, run.SessionID, run, run.Last, &turn, links); err != nil {
+		return err
+	}
+	return s.saveResult(run, &turn, links)
+}
+
 // parseTurn derives the steps and the reply of a turn from the events of its run through
 // the event sequence through. A turn that ended without a result also shows the detail
 // of its run, such as the error of an ACP turn. A stop has no detail to show. A turn of
 // bbflow 0.0.39 or 0.0.40 ran in a PTY, and its recorded output has the stream of the
 // CLI.
-func (s *Server) parseTurn(ctx context.Context, sid history.SessionID, run history.RunRecord, through int64, turn *protocol.ChatTurn) error {
-	if history.RunChat(run.Start) == "" {
+func (s *Server) parseTurn(ctx context.Context, sid history.SessionID, run history.RunRecord, through int64, turn *protocol.ChatTurn, links map[int]int) error {
+	if !run.PipeChat() {
 		output, times, err := s.runOutput(ctx, sid, run.ID, through)
 		if err == nil {
-			parseTerminalTurn(output, times, startupCommand(run.Start), turn)
+			maps.Copy(links, parseTerminalTurn(output, times, startupCommand(run.Start), turn))
 		}
 		return err
 	}
 	p := newChatParser(turn, "")
-	// The events of a line longer than one event join to the line. The line has the time
-	// of the event that ends it.
-	var lines [3][]byte
-	for after := int64(0); ; {
+	reader := chatReplay{run: run.ID, parser: p}
+	if err := reader.read(ctx, s.store, sid, through); err != nil {
+		return err
+	}
+	for i, kind := range chatStreams {
+		if len(reader.lines[i]) > 0 {
+			p.line(kind, reader.lines[i])
+		}
+	}
+	p.finish()
+	maps.Copy(links, p.links)
+	if !turn.Result && run.Detail != "" && run.Status != history.RunStopped {
+		turn.Problem = cut(strings.TrimSpace(turn.Problem+"\n"+run.Detail), chatProblem)
+	}
+	return nil
+}
+
+// chatReplay keeps incomplete lines separate for each pipe. A live read leaves
+// them open. The final replay consumes any line without a trailing newline.
+type chatReplay struct {
+	run    history.RunID
+	parser *chatParser
+	after  int64
+	lines  [3][]byte
+}
+
+func (r *chatReplay) read(ctx context.Context, store *history.Store, sid history.SessionID, through int64) error {
+	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		events, err := s.store.ChatPage(sid, run.ID, after, through)
+		events, err := store.ChatPage(sid, r.run, r.after, through)
 		if err != nil {
 			return err
 		}
@@ -342,28 +419,47 @@ func (s *Server) parseTurn(ctx context.Context, sid history.SessionID, run histo
 			break
 		}
 		for _, event := range events {
-			after = event.Seq
+			r.after = event.Seq
 			stream := chatStream(event.Kind)
 			if stream < 0 {
 				continue
 			}
-			lines[stream] = append(lines[stream], event.Data...)
+			r.lines[stream] = append(r.lines[stream], event.Data...)
 			if bytes.HasSuffix(event.Data, []byte("\n")) {
-				p.at = event.Created
-				p.line(event.Kind, bytes.TrimRight(lines[stream], "\r\n"))
-				lines[stream] = nil
+				r.parser.at = event.Created
+				r.parser.line(event.Kind, bytes.TrimRight(r.lines[stream], "\r\n"))
+				r.lines[stream] = nil
 			}
 		}
 	}
-	for i, kind := range chatStreams {
-		if len(lines[i]) > 0 {
-			p.line(kind, lines[i])
-		}
+	return nil
+}
+
+// liveChat shares one parser across views. Finish a copy so the next event can
+// still update a tool step or extend the open ACP chunk.
+func (r *runningSession) liveChat(ctx context.Context, store *history.Store, run history.RunRecord, t *protocol.ChatTurn) error {
+	r.chatMu.Lock()
+	defer r.chatMu.Unlock()
+	if r.replay == nil || r.replay.run != run.ID {
+		r.replay = &chatReplay{run: run.ID, parser: newChatParser(&protocol.ChatTurn{Steps: []protocol.ChatStep{}}, "")}
 	}
-	p.finish()
-	if !turn.Result && run.Detail != "" && run.Status != history.RunStopped {
-		turn.Problem = cut(strings.TrimSpace(turn.Problem+"\n"+run.Detail), chatProblem)
+	// A concurrent view may have advanced the shared parser past this read.
+	// Replay the older prefix separately so its reply agrees with Through.
+	reader := r.replay
+	if reader.after > run.Last {
+		reader = &chatReplay{run: run.ID, parser: newChatParser(&protocol.ChatTurn{Steps: []protocol.ChatStep{}}, "")}
 	}
+	if err := reader.read(ctx, store, run.SessionID, run.Last); err != nil {
+		return err
+	}
+	p := reader.parser
+	t.Native, t.Steps, t.Denials = p.turn.Native, slices.Clone(p.turn.Steps), slices.Clone(p.turn.Denials)
+	t.Reply, t.Result, t.ReplyError, t.DurationMS = p.turn.Reply, p.turn.Result, p.turn.ReplyError, p.turn.DurationMS
+	if a := &p.acp; a.open && a.chunk >= 0 {
+		t.Steps[a.chunk].Text = cut(strings.TrimSpace(a.text.String()), chatStepText)
+	}
+	snapshot := chatParser{turn: t, denied: p.denied, unknown: p.unknown, links: map[int]int{}}
+	snapshot.finish()
 	return nil
 }
 
@@ -438,6 +534,7 @@ type streamEvent struct {
 	IsError           bool            `json:"is_error"`
 	DurationMS        int64           `json:"duration_ms"`
 	PermissionDenials []struct {
+		ToolUseID string          `json:"tool_use_id"`
 		ToolName  string          `json:"tool_name"`
 		ToolInput json.RawMessage `json:"tool_input"`
 	} `json:"permission_denials"`
@@ -510,12 +607,14 @@ const codexRejected = `Rejected(\"approval request failed\")`
 // or a step to its step in turn. reply is the latest text of the agent, the reply of a
 // format whose result does not repeat it. at is the time when the server recorded the
 // end of the current line. unknown counts the denials without an open tool step.
+// Increase history.ChatParserVersion when parsing or limits change the saved result.
 type chatParser struct {
 	turn    *protocol.ChatTurn
 	tools   map[string]int
 	texts   map[string]string
 	reply   string
 	denied  []int
+	links   map[int]int
 	unknown int
 	other   []string
 	echo    string
@@ -556,14 +655,14 @@ func hasEcho(line, mark string) bool {
 // newChatParser returns a parser of the lines of a turn. command is the startup command
 // of a turn of bbflow 0.0.39 or 0.0.40, which ran in a PTY, or empty.
 func newChatParser(turn *protocol.ChatTurn, command string) *chatParser {
-	return &chatParser{turn: turn, tools: map[string]int{}, texts: map[string]string{}, echo: echoMark(command), acp: acpState{chunk: -1}}
+	return &chatParser{turn: turn, links: map[int]int{}, tools: map[string]int{}, texts: map[string]string{}, echo: echoMark(command), acp: acpState{chunk: -1}}
 }
 
 // parseTerminalTurn derives the steps and the reply of a turn of bbflow 0.0.39 or 0.0.40
 // from its recorded output in a PTY, after the echo of command, the startup command of
 // the turn. times are the times of the output events, and give the times of the tool
 // steps.
-func parseTerminalTurn(output []byte, times []outputTime, command string, turn *protocol.ChatTurn) {
+func parseTerminalTurn(output []byte, times []outputTime, command string, turn *protocol.ChatTurn) map[int]int {
 	p := newChatParser(turn, command)
 	start, k := 0, 0
 	for _, raw := range bytes.Split(output, []byte("\n")) {
@@ -579,6 +678,7 @@ func parseTerminalTurn(output []byte, times []outputTime, command string, turn *
 		p.output(terminalEscape.ReplaceAll(raw, nil))
 	}
 	p.finish()
+	return p.links
 }
 
 // line handles a line of a stdin, a stdout, or a stderr event. The line of a stderr
@@ -627,7 +727,11 @@ func (p *chatParser) output(line []byte) {
 		turn.Result, turn.Reply, turn.ReplyError = true, text, event.IsError
 		turn.DurationMS = event.DurationMS
 		turn.Denials = nil
+		clear(p.links)
 		for _, denial := range event.PermissionDenials {
+			if i, ok := p.tools[denial.ToolUseID]; ok && denial.ToolUseID != "" {
+				p.links[len(turn.Denials)] = i
+			}
 			turn.Denials = append(turn.Denials, denial.ToolName+": "+toolInput(denial.ToolInput))
 		}
 	case "thread.started":
@@ -677,6 +781,7 @@ func (p *chatParser) finish() {
 	turn := p.turn
 	p.endChunk()
 	for _, i := range p.denied {
+		p.links[len(turn.Denials)] = i
 		turn.Denials = append(turn.Denials, turn.Steps[i].Name+": "+turn.Steps[i].Input)
 	}
 	for range p.unknown {
@@ -987,19 +1092,7 @@ func cut(text string, limit int) string {
 // chatRows returns the row log of an ended chat turn, so that search finds its text: the
 // lines of its steps, its reply, its problem, and its denials, without empty lines. Each
 // row has the last event of the turn.
-func (s *Server) chatRows(ctx context.Context, sid history.SessionID, id history.RunID) ([]history.LoggedRow, error) {
-	runs, err := s.store.Runs(sid)
-	if err != nil {
-		return nil, err
-	}
-	i := slices.IndexFunc(runs, func(run history.RunRecord) bool { return run.ID == id })
-	if i < 0 {
-		return nil, fmt.Errorf("session %s has no run %s", sid, id)
-	}
-	var turn protocol.ChatTurn
-	if err = s.parseTurn(ctx, sid, runs[i], math.MaxInt64, &turn); err != nil {
-		return nil, err
-	}
+func chatRows(turn *protocol.ChatTurn, seq int64) []history.LoggedRow {
 	var parts []string
 	for _, step := range turn.Steps {
 		if step.Kind == protocol.ChatTool {
@@ -1013,11 +1106,11 @@ func (s *Server) chatRows(ctx context.Context, sid history.SessionID, id history
 	for _, part := range parts {
 		for line := range strings.Lines(part) {
 			if line = strings.TrimRight(line, " \t\r\n"); line != "" {
-				rows = append(rows, history.LoggedRow{TerminalRow: history.TerminalRow{Text: line}, Row: int64(len(rows)), Seq: runs[i].Last})
+				rows = append(rows, history.LoggedRow{TerminalRow: history.TerminalRow{Text: line}, Row: int64(len(rows)), Seq: seq})
 			}
 		}
 	}
-	return rows, nil
+	return rows
 }
 
 // chatTranscript gives the steps and the reply of a chat turn as Markdown, for the handoff

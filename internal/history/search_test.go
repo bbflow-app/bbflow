@@ -43,7 +43,7 @@ func searchRows(t *testing.T, s *Store, run *Run, texts ...string) int64 {
 		t.Fatal(err)
 	}
 	var first int64
-	if err = s.db.QueryRow("SELECT COALESCE(MAX(row)+1,0) FROM terminal_rows WHERE run_id=?", run.ID).Scan(&first); err != nil {
+	if err = s.db.QueryRow("SELECT COALESCE(MAX(row)+1,0) FROM search_rows WHERE run_id=?", run.ID).Scan(&first); err != nil {
 		t.Fatal(err)
 	}
 	rows := make([]TerminalRow, len(texts))
@@ -339,7 +339,7 @@ func TestHistorySearchContinuesAcrossByteLimit(t *testing.T) {
 	searchRows(t, s, run, "needle first")
 	size := 64 << 10
 	if _, err := s.db.Exec(`WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<?)
-        INSERT INTO terminal_rows(run_id,row,text,seq) SELECT ?,x,?,0 FROM n`, searchBytes/size+1, run.ID, strings.Repeat(".", size)); err != nil {
+        INSERT INTO search_rows(run_id,row,text,seq) SELECT ?,x,?,0 FROM n`, searchBytes/size+1, run.ID, strings.Repeat(".", size)); err != nil {
 		t.Fatal(err)
 	}
 	last := searchRows(t, s, run, "needle last")
@@ -495,7 +495,7 @@ func TestRowLogWritesEraseAndComplete(t *testing.T) {
 	run := liveRun(t, s, session.ID)
 	rows := func() [][]any {
 		t.Helper()
-		return sqlRows(t, s.db, "SELECT row,wrapped,text,seq FROM terminal_rows WHERE run_id='"+string(run.ID)+"' ORDER BY row")
+		return sqlRows(t, s.db, "SELECT row,wrapped,text,seq FROM search_rows WHERE run_id='"+string(run.ID)+"' ORDER BY row")
 	}
 	format := func() any {
 		t.Helper()
@@ -553,8 +553,8 @@ func TestHistoryRunReadsUseIndexesWithoutSessionEventAggregation(t *testing.T) {
 		{startEventSQL + " ORDER BY seq LIMIT 1", "events_start_run", []any{run.ID, session.ID}},
 		{runsSQL, "events_run", []any{session.ID}},
 		{runStartsSQL, "events_start_run", []any{session.ID}},
-		{"SELECT row,wrapped,text,seq FROM terminal_rows WHERE run_id=? AND row>=? AND row<? ORDER BY row", "PRIMARY KEY", []any{run.ID, 0, 9}},
-		{"SELECT row,wrapped,text,seq FROM terminal_rows WHERE run_id=? AND row<? AND row<? ORDER BY row DESC", "PRIMARY KEY", []any{run.ID, 9, 9}},
+		{"SELECT row,wrapped,text,seq FROM search_rows WHERE run_id=? AND row>=? AND row<? ORDER BY row", "PRIMARY KEY", []any{run.ID, 0, 9}},
+		{"SELECT row,wrapped,text,seq FROM search_rows WHERE run_id=? AND row<? AND row<? ORDER BY row DESC", "PRIMARY KEY", []any{run.ID, 9, 9}},
 	} {
 		rows, err := s.db.Query("EXPLAIN QUERY PLAN "+test.query, test.args...)
 		if err != nil {
@@ -677,7 +677,7 @@ func TestHistorySearchGivesOneResultForALongLine(t *testing.T) {
 	wide := searchRun(t, s, session.ID)
 	size := 64 << 10
 	if _, err := s.db.Exec(`WITH RECURSIVE n(x) AS (VALUES(0) UNION ALL SELECT x+1 FROM n WHERE x<?)
-        INSERT INTO terminal_rows(run_id,row,wrapped,text,seq) SELECT ?,x,x>0,?,0 FROM n`, searchBytes/size+2*searchLine, wide.ID, "hit"+strings.Repeat(".", size)); err != nil {
+        INSERT INTO search_rows(run_id,row,wrapped,text,seq) SELECT ?,x,x>0,?,0 FROM n`, searchBytes/size+2*searchLine, wide.ID, "hit"+strings.Repeat(".", size)); err != nil {
 		t.Fatal(err)
 	}
 	filter = SearchFilter{Query: "hit", Scope: "all", Cursor: &SearchCursor{Run: position + 1}}
@@ -729,7 +729,7 @@ func TestRowLogRetractsLines(t *testing.T) {
 	texts := func() []any {
 		t.Helper()
 		var got []any
-		for _, row := range sqlRows(t, s.db, "SELECT text FROM terminal_rows WHERE run_id='"+string(run.ID)+"' ORDER BY row") {
+		for _, row := range sqlRows(t, s.db, "SELECT text FROM search_rows WHERE run_id='"+string(run.ID)+"' ORDER BY row") {
 			got = append(got, row[0])
 		}
 		return got

@@ -140,7 +140,13 @@ func (s *Server) sendAtStart(run *agent.Launch, m plugin.Manifest, mode plugin.M
 			}
 			draft := first.draft
 			draft.Revision, draft.Pending = latest.Draft.Revision, true
-			state, err := s.saveComposer(sid, &draft, s.store.SaveLatestDraft)
+			save := s.store.SaveLatestDraft
+			if run.Chat != nil {
+				save = func(id history.SessionID, base int64, data []byte) (int64, error) {
+					return s.store.SaveChatDraft(id, run.Chat.RunID, base, data)
+				}
+			}
+			state, err := s.saveComposer(sid, &draft, save)
 			if errors.Is(err, history.ErrDraftChanged) && attempt < 10 {
 				continue
 			}

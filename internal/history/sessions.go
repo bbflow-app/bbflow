@@ -393,9 +393,18 @@ func (s *Store) LatestRun(id SessionID) (*Run, error) {
 // start event.
 type RunRecord struct {
 	Run
-	First int64
-	Last  int64
-	Start []byte
+	First    int64
+	Last     int64
+	Start    []byte
+	Protocol ChatProtocol
+}
+
+// PipeChat also recognizes a chat that failed before it could record a start.
+func (r RunRecord) PipeChat() bool {
+	if r.Protocol == "" {
+		return RunChat(r.Start) != ""
+	}
+	return r.Protocol == ChatPrint || r.Protocol == ChatACP
 }
 
 // Runs returns the runs of a session in start order. A session has one live run at most.
@@ -409,7 +418,7 @@ func (s *Store) Runs(sid SessionID) ([]RunRecord, error) {
 	var result []RunRecord
 	for rows.Next() {
 		var r RunRecord
-		if err = rows.Scan(&r.ID, &r.SessionID, &r.Status, &r.Started, &r.Ended, &r.PID, &r.Detail, &r.First, &r.Last, &r.Start); err != nil {
+		if err = rows.Scan(&r.ID, &r.SessionID, &r.Status, &r.Started, &r.Ended, &r.PID, &r.Detail, &r.First, &r.Last, &r.Start, &r.Protocol); err != nil {
 			return nil, err
 		}
 		result = append(result, r)
@@ -418,17 +427,23 @@ func (s *Store) Runs(sid SessionID) ([]RunRecord, error) {
 }
 
 // The first and the last event of a run can be rows or events of its blocks.
-const runsSQL = `SELECT runs.id,runs.session_id,status,started,ended,pid,detail,
-        COALESCE(min((SELECT seq FROM events WHERE run_id=runs.id AND session_id=runs.session_id ORDER BY seq LIMIT 1),
+const firstSeqSQL = `COALESCE(min((SELECT seq FROM event_log INDEXED BY events_run WHERE run_id=runs.id AND session_id=runs.session_id ORDER BY seq LIMIT 1),
             (SELECT min(first_seq) FROM terminal_blocks WHERE run_id=runs.id)),
-            (SELECT seq FROM events WHERE run_id=runs.id AND session_id=runs.session_id ORDER BY seq LIMIT 1),
-            (SELECT min(first_seq) FROM terminal_blocks WHERE run_id=runs.id),0),
-        COALESCE(max((SELECT seq FROM events WHERE run_id=runs.id AND session_id=runs.session_id ORDER BY seq DESC LIMIT 1),
-            (SELECT max(last_seq) FROM terminal_blocks WHERE run_id=runs.id)),
-            (SELECT seq FROM events WHERE run_id=runs.id AND session_id=runs.session_id ORDER BY seq DESC LIMIT 1),
-            (SELECT max(last_seq) FROM terminal_blocks WHERE run_id=runs.id),0),
-        COALESCE((SELECT data FROM events WHERE run_id=runs.id AND session_id=runs.session_id AND kind='start' ORDER BY seq LIMIT 1),x'')
-        FROM runs WHERE session_id=? ORDER BY rowid`
+            (SELECT seq FROM event_log INDEXED BY events_run WHERE run_id=runs.id AND session_id=runs.session_id ORDER BY seq LIMIT 1),
+            (SELECT min(first_seq) FROM terminal_blocks WHERE run_id=runs.id),0)`
+
+const lastSeqSQL = `max(coalesce((SELECT max(seq) FROM event_log INDEXED BY events_run
+    WHERE run_id=runs.id AND session_id=runs.session_id),0),
+    coalesce((SELECT max(last_seq) FROM terminal_blocks WHERE run_id=runs.id),0))`
+
+const startDataSQL = `coalesce((SELECT data FROM event_log JOIN session_event_data USING(seq)
+    WHERE run_id=runs.id AND session_id=runs.session_id AND kind='start' ORDER BY seq LIMIT 1),x'')`
+
+const recordSQL = `SELECT runs.id,runs.session_id,status,started,ended,pid,detail,` +
+	firstSeqSQL + "," + lastSeqSQL + "," + startDataSQL + `,
+    coalesce((SELECT protocol FROM chat_turns WHERE run_id=runs.id),'')`
+
+const runsSQL = recordSQL + ` FROM runs WHERE session_id=? ORDER BY rowid`
 
 // RunStart is one run of a session and the data of its start event. Start is empty when
 // the run has no start event.
@@ -455,9 +470,8 @@ func (s *Store) RunStarts(sid SessionID) ([]RunStart, error) {
 	return result, rows.Err()
 }
 
-const runStartsSQL = `SELECT ` + runColumns + `,
-        COALESCE((SELECT data FROM events WHERE run_id=runs.id AND session_id=runs.session_id AND kind='start' ORDER BY seq LIMIT 1),x'')
-        FROM runs WHERE session_id=? ORDER BY rowid`
+const runStartsSQL = "SELECT " + runColumns + "," + startDataSQL +
+	" FROM runs WHERE session_id=? ORDER BY rowid"
 
 // SessionRun returns one run of a session. It returns ErrRunNotFound when the session
 // has no run with this ID.
@@ -498,7 +512,7 @@ func (s *Store) SaveRun(r *Run) error {
 	if _, err = tx.Exec("UPDATE runs SET status=?,ended=?,pid=?,detail=? WHERE id=?", r.Status, r.Ended, r.PID, r.Detail, r.ID); err != nil {
 		return err
 	}
-	if _, err = tx.Exec("INSERT INTO events(session_id,run_id,kind,data,text,created) VALUES(?,?,'run',?,'',?)", r.SessionID, r.ID, data, Now()); err != nil {
+	if err = s.insertEvent(tx, &Event{SessionID: r.SessionID, RunID: r.ID, Kind: EventRun, Data: data, Created: Now()}, false); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -518,9 +532,26 @@ func (s *Store) MarkInterrupted() error {
 		return err
 	}
 	detail := "Run has no recorded exit. Process state is unknown."
-	if _, err = tx.Exec(`INSERT INTO events(session_id,run_id,kind,data,text,created)
-        SELECT session_id,id,'notice',?,'',? FROM runs WHERE status IN ('starting','running')`, []byte(detail), now); err != nil {
+	rows, err := tx.Query("SELECT session_id,id FROM runs WHERE status IN ('starting','running')")
+	if err != nil {
 		return err
+	}
+	var notices []Event
+	for rows.Next() {
+		e := Event{Kind: EventNotice, Data: []byte(detail), Created: now}
+		if err = rows.Scan(&e.SessionID, &e.RunID); err != nil {
+			rows.Close()
+			return err
+		}
+		notices = append(notices, e)
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	for i := range notices {
+		if err = s.insertEvent(tx, &notices[i], false); err != nil {
+			return err
+		}
 	}
 	if _, err = tx.Exec(`UPDATE runs SET status='interrupted',ended=?,detail=?
         WHERE status IN ('starting','running')`, now, detail); err != nil {
