@@ -111,7 +111,6 @@ message SessionConfigRequest {
   string session = 1;
   PreparationConfig preparation = 2;
   string name = 3;
-  reserved 4;
 }
 
 message SessionListRequest {

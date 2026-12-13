@@ -525,9 +525,10 @@ height of the visual viewport. The page detects the keyboard from the visual vie
 each window width. On a touch device that is not a phone, the page hides the message
 editor while the keyboard shows and the session terminal has the focus.
 
-On phones, the harbor and the top of the draft editor stay in place as the
-keyboard opens and closes. The harbor hides if the editor needs the space for
-two rows, attachments, and buttons. Long messages scroll inside the editor.
+The harbor is the illustration above the draft editor. On phones, the harbor and
+the top of the editor stay in place as the keyboard opens and closes.
+The harbor hides if the editor needs the space for two rows, attachments, and
+buttons. Long messages scroll inside the editor.
 One tap on **＋** opens the menu for attachments and saved prompts. One tap on
 **Next** opens the session options. Both actions dismiss the keyboard.
 The menu and the options use the full page height as the keyboard closes.
@@ -806,7 +807,7 @@ A removal keeps the current view. It sets the `project_id` of the sessions of th
 project to NULL, so they show under Standalone, and a pinned family stays in Pinned.
 Removal preserves recorded workspace paths, runs, recordings, drafts, and files.
 
-#### Drafts and Start session
+#### Drafts and launch options
 
 Preact renders the [draft mode and workspace controls](../web/src/preparation.tsx).
 Drafts and the bar of a new terminal share the tool cards, profile buttons,
@@ -817,9 +818,13 @@ starting a process. It expands the project and clears the sidebar filter.
 A draft keeps the project chosen at creation. Removing a project moves its drafts
 to **Standalone**.
 
-The toolbar shows the session name. A new draft focuses the message editor.
-Text typed during creation goes into the new draft. The editor starts at two
-rows and grows downward to ten rows as the user types.
+The toolbar shows the session name. Creating a draft from a project focuses
+the message editor. Opening an existing draft from the sidebar with Enter keeps
+focus on its row. Text typed during creation goes into that draft only.
+If the page cannot create or open the draft, a dialog offers to copy the unsaved
+text. Closing the dialog discards that text. The next draft starts empty.
+
+The editor starts at two rows and grows downward to ten rows as the user types.
 Wrapped lines count as rows. The harbor stays in place. The editor scrolls when
 the text exceeds ten rows or fills the available space.
 **Next**, Command+Enter, or Ctrl+Enter replaces the editor with a one-line
@@ -1875,7 +1880,7 @@ text area for selection, undo, and keyboard input.
 
 The message editor below the terminal writes a message to the session terminal as one
 input. On a draft, it starts the session. See
-[Drafts and Start session](#drafts-and-start-session). Each session has one saved draft,
+[Drafts and launch options](#drafts-and-launch-options). Each session has one saved draft,
 and all views of the session show it. Direct terminal input remains available.
 
 #### Layout and size

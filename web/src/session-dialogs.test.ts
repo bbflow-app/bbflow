@@ -5,6 +5,22 @@ import { mountPage, node } from './test/page.js';
 
 const project = { id: 'orbit', name: 'Orbit', workspace: '/fixture/orbit', created: '' };
 
+test('a failed draft keeps the unsaved message in a dialog until dismissal', () => {
+  mountPage();
+  const dialogs = new SessionDialogs();
+  dialogs.controls(true);
+  dialogs.show({ kind: 'unsaved-message', project: 'Orbit', text: 'one\ntwo' }, 'Offline');
+  dialogs.controls(false);
+  assert.ok(dialogs.unsaved && dialogs.hasUnsavedMessage);
+  assert.match(node('unsaved-message-title').textContent, /Orbit/);
+  const message = node('unsaved-message-dialog').querySelector('textarea')!;
+  assert.ok(message.readOnly);
+  assert.equal(message.value, 'one\ntwo');
+  assert.equal(node('unsaved-message-error').textContent, 'Offline');
+  node('cancel-unsaved-message').click();
+  assert.ok(!dialogs.unsaved && !dialogs.hasUnsavedMessage);
+});
+
 test('Add project and Edit project keep edits through errors and reset them on open', () => {
   mountPage();
   const dialogs = new SessionDialogs();

@@ -488,7 +488,6 @@ message SessionInfo {
 message SessionPage {
   repeated SessionInfo sessions = 1;
   repeated string more = 2;
-  reserved 3;
 }
 
 message Settings {

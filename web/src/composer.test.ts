@@ -538,7 +538,7 @@ function draftHost(delivery: 'argument' | 'manual') {
   const starts: number[] = [];
   const form = { open: true };
   return { starts, form, host: {
-    draft: () => form.open ? { ready: true, delivery, label: 'Start session', target: 'the session' } : null,
+    draft: () => form.open ? { ready: true, delivery, label: 'Start terminal', target: 'the session' } : null,
     start: async (message: number) => { starts.push(message); form.open = false; },
   } };
 }
@@ -557,7 +557,7 @@ test('Next opens draft options without starting a session or sending the message
   assert.equal(nodes['composer-submit'].disabled, false);
   await submit(nodes);
   composer.controls();
-  assert.equal(nodes['composer-submit-label'].textContent, 'Start session');
+  assert.equal(nodes['composer-submit-label'].textContent, 'Start terminal');
   assert.deepEqual([starts, writes], [[], []]);
 });
 
@@ -565,7 +565,7 @@ test('on a draft, the button and the shortcut start the session, also without a 
   const { starts, form, host } = draftHost('argument');
   const { composer, nodes, saved } = await fixture(t, () => Promise.resolve(), host);
   composer.controls(false, false);
-  assert.equal(nodes['composer-submit-label'].textContent, 'Start session');
+  assert.equal(nodes['composer-submit-label'].textContent, 'Start terminal');
   assert.equal(nodes['composer-submit'].disabled, false);
   // A screen reader hears what the shortcut does on a draft.
   assert.equal(nodes['composer-help'].textContent, 'Enter adds a line. Command+Enter or Ctrl+Enter starts the session.');
@@ -665,7 +665,7 @@ test('a start with a message that fails turns the text on again, with its saved 
   let failure: Error | null = null;
   // The draft form stays open, because the start fails. The app shows the error there.
   const host: Host = {
-    draft: () => ({ ready: true, delivery: 'argument' as const, label: 'Start session', target: 'the session' }),
+    draft: () => ({ ready: true, delivery: 'argument' as const, label: 'Start terminal', target: 'the session' }),
     start: async (message: number) => { starts.push(message); if (failure) throw failure; },
   };
   const { composer, nodes, saved, reports } = await fixture(t, () => Promise.resolve(), host);

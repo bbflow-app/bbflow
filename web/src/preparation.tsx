@@ -10,7 +10,7 @@ import { getPlugin, loadPlugins, onPluginsChanged, PreviewRequester } from './pl
 import { ProfileRow } from './profile-row.js';
 import { call, errorMessage } from './protocol.js';
 import { defaultProfileChoices } from './settings-model.js';
-import { ToolBadge, ToolCards } from './tool-cards.js';
+import { ToolCards } from './tool-cards.js';
 import type { ToolCardChoice } from './tool-cards.js';
 import { modeTools, toolChoices } from './tool-menu.js';
 import type { InputValues, PreparedSession, ServerInfo, Tool } from './protocol.js';
@@ -575,15 +575,6 @@ export class PreparationEditor {
     const required = !this.settings.hidden && !element('launch-inputs', HTMLElement).hidden;
     element('required-card', HTMLElement).hidden = !required;
     this.placeSubmit();
-    if (!required) return;
-    const name = this.cardChoices.find(c => c.id === this.tool.value)?.name ?? 'Choose tool';
-    const type = this.toolType();
-    render(<>
-      <ToolBadge name={name} type={type} /><strong>{name}</strong>
-      <span class={this.inputs.invalid || this.inputs.missing ? 'missing' : ''}>
-        {this.inputs.invalid ? 'Invalid' : this.inputs.missing ? 'Required' : 'Complete'}
-      </span>
-    </>, element('required-heading', HTMLElement));
   }
 
   private changed(): void {

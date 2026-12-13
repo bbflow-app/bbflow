@@ -578,7 +578,7 @@ onServerReplaced(() => {
   replaced = true;
   const now = Date.now();
   const unsaved = dialogs.unsaved;
-  if (reloadPlan(unsaved || composer.unsaved || preparation.unsaved || settingsView.unsaved || continueChanged(), lastReload(), now) === 'reload') {
+  if (reloadPlan(unsaved || !!$('draft-entry').value || composer.unsaved || preparation.unsaved || settingsView.unsaved || continueChanged(), lastReload(), now) === 'reload') {
     recordReload(now);
     location.reload();
     return;
@@ -692,7 +692,6 @@ function controls() {
   $('pin-session').hidden = showingSettings || !selected?.id || !!selected.parentId || !!selected.archived;
   $('pin-session').disabled = busy;
   $('pin-session').textContent = selected?.pinned ? 'Unpin' : 'Pin';
-  if (!showingSettings && selected?.status === 'draft') $('status').textContent = selected.archived ? 'Draft · Archived' : 'Draft';
   $('settings-open').disabled = $('usage-open').disabled = busy || !server;
   updatePanel.controls(busy || !server);
   $('settings-close').disabled = busy;
@@ -849,7 +848,7 @@ const sessionList = new SessionList($('sessions'), {
   pin: pinFromList, copyID: copySessionID, copyPath: copyWorkspacePath, archive: archiveFromList, stop: stopFromList,
   addChild: session => action(() => showSubLaunch(session.id), failed('add a sub-session to', session)),
   fork: session => action(() => showFork(session.id), failed('fork', session)),
-  add: project => action(() => newDraft(project.id), `Could not add a draft to ${project.name}.`),
+  add: project => action(() => newDraft(project), `Could not add a draft to ${project.name}.`),
   projectActions: project => [
     { label: 'Edit', run: () => showProject(project) },
     { label: 'Copy folder path', run: () => void copyFolder(project) },
@@ -1382,17 +1381,15 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
   workspacePane.select(preparing ? '' : session.id ?? '');
   heading(sessionTitle(session) || (preparing ? 'Untitled draft' : 'Untitled session'));
   showWorkspace(session.workspace, session.worktree);
-  $('status').hidden = false;
-  $('status').textContent = 'Connecting';
   history.replaceState(null, '', sessionURL(session.id ?? ''));
   $('terminal-pane').hidden = preparing;
   if (preparing && session.id) {
-    $('status').textContent = session.archived ? 'Draft · Archived' : 'Draft';
     renderSessions();
     settleOpen(open);
-    if (preparation.writing && matchMedia('(pointer: fine)').matches) composer.focus();
     return;
   }
+  $('status').hidden = false;
+  $('status').textContent = 'Connecting';
   await preparation.close();
   current(open);
   if (session.preparation?.chat && session.id) {
@@ -1954,7 +1951,7 @@ async function startContinue(message: number): Promise<void> {
 
 // Safari opens the keyboard only during the tap. Keep any text typed while
 // the server creates the draft separate from the previous session's message.
-async function newDraft(project: string): Promise<void> {
+async function newDraft(project: Project): Promise<void> {
   if (!server) return;
   sidebar.setDrawer(false);
   const entry = $('draft-entry');
@@ -1962,18 +1959,21 @@ async function newDraft(project: string): Promise<void> {
   entry.focus({ preventScroll: true });
   try {
     await leaveView();
-    const session = await call(server, { operation: 'project-draft', project });
+    const session = await call(server, { operation: 'project-draft', project: project.id });
     archivedList = false; $('filter').value = '';
-    collapsedProjects.delete(project);
+    collapsedProjects.delete(project.id);
     await openSession({ ...session, status: 'draft' });
     if (entry.value) {
       if (!composer.holds(session.id)) throw new Error('The new draft is unavailable.');
       const problem = composer.insert(entry.value);
       if (problem) throw new Error(problem);
-      entry.value = '';
     } else if (document.activeElement === entry) composer.focus();
+  } catch (error) {
+    if (!entry.value) throw error;
+    dialogs.show({ kind: 'unsaved-message', project: project.name, text: entry.value }, errorMessage(error));
   } finally {
-    entry.hidden = !entry.value;
+    entry.value = '';
+    entry.hidden = true;
   }
   await refreshSessions();
 }
@@ -2363,7 +2363,7 @@ async function initialize() {
     await refreshSessions();
   }, failed('remove the worktree of', selected));
   window.addEventListener('beforeunload', event => {
-    if ($('draft-entry').value) event.preventDefault();
+    if ($('draft-entry').value || dialogs.hasUnsavedMessage) event.preventDefault();
   });
   $('add-project').onclick = () => showProject();
   $('rename-session').onclick = () => {

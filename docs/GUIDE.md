@@ -229,6 +229,9 @@ See [Project menu](SPEC.md#project-menu) for the rules.
    replaces the fields and clears their values.
 8. Click **Start terminal** or **Start chat**, or press Command+Enter or Ctrl+Enter.
 
+If bbflow cannot open a new draft after you start typing, click **Copy message**
+to keep your text. Closing the dialog discards it.
+
 Click **Show more** under a project to see older drafts and sessions.
 Sub-sessions stay under their parent.
 
