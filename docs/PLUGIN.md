@@ -276,7 +276,7 @@ on. A launch input is a text value that each start of the plugin tool needs. The
 and the bar of a new terminal show a field for each input of the selected tool. See
 [Manifest reference](#manifest-reference) for the manifest rules.
 
-- Each input is required. **Start session** and **Start new terminal** stay off until
+- Each input is required. **Start terminal**, **Start chat**, and **Start new terminal** stay off until
   each field has a value. The server checks this again at `session-start`,
   `session-continue`, `chat-start`, and `chat-send`, so a client cannot skip it. A draft
   saves without a value.
@@ -345,7 +345,7 @@ The placeholder of `send` selects what the step types:
 ### How the steps run
 
 - The steps run one time for each new process of the plugin tool in a terminal: after
-  **Start session** and after **Start new terminal**. A reconnect, a reopened view, and
+  **Start terminal** and after **Start new terminal**. A reconnect, a reopened view, and
   a server restart never run them again.
 - The steps run in the order of the manifest. bbflow leaves out a step without a value:
   the `{model}` step when the user chose no model, and the `{message}` step when the

@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { pinnedGroup, placeText, sessionGroups, shownChildren, type Family, type SessionGroup } from './projects.js';
+import { placeText, sessionGroups, shownChildren, type Family, type SessionGroup } from './projects.js';
 import { sessionTitle, type Project, type SessionInfo } from './protocol.js';
 import { RowMenus, type RowAction } from './row-menu.js';
 import { forkShows, listStatusLabel, listStatusText, live, statusIcon, stopShows, workspacePathShows } from './session-status.js';
@@ -49,7 +49,7 @@ export class SessionList {
     const { projects, sessions, query, archived } = state;
     const groups = sessionGroups(projects, sessions, query, archived).filter(group => !archived || group.families.length);
     render(<>
-      {groups.map(group => this.group(group, state))}
+      {groups.map(group => group.pinned ? this.pinned(group.families, state) : this.group(group, state))}
       {!groups.length && <p class="muted">{archived ? 'No archived sessions found.' : query.trim() ? 'No matching projects or sessions.' : 'No projects yet.'}</p>}
     </>, this.root);
   }
@@ -59,42 +59,58 @@ export class SessionList {
     render(null, this.root);
   }
 
-  private group({ project, pinned, families }: SessionGroup, state: ListState) {
+  private pinned(families: Family[], state: ListState) {
+    return (
+      <section key="pinned" class="session-section" aria-label="Pinned">
+        <h2>Pinned <span>{families.length}</span></h2>
+        {families.map(family => {
+          const { projectId, workspace } = family.root;
+          const project = state.projects.find(p => p.id === projectId);
+          return this.family(family, state, project?.name ?? workspace);
+        })}
+      </section>
+    );
+  }
+
+  private group({ project, families }: SessionGroup, state: ListState) {
     const { host } = this;
-    const id = pinned ? pinnedGroup : project?.id ?? '';
-    const name = pinned ? 'Pinned' : project?.name ?? 'Standalone';
+    const id = project?.id ?? '';
+    const name = project?.name ?? 'Standalone';
     const list = `project-sessions-${id || 'standalone'}`;
     const collapsed = !state.query && state.collapsed.has(id);
     return (
-      <section key={id} class={pinned ? 'project-group pinned-group' : 'project-group'}>
+      <section key={id} class="project-group">
         <div class="project-heading">
           <button class="project-toggle" data-focus={`toggle:${id}`} aria-controls={list} aria-expanded={!collapsed}
             aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${name}`} onClick={() => host.toggle(id)}>{collapsed ? '▸' : '▾'}</button>
-          <span class="project-name" title={pinned ? undefined : project?.workspace ?? 'Sessions without a saved project'}>{name}</span>
+          <span class="project-name" title={project?.workspace ?? 'Sessions without a saved project'}>{name}</span>
           {project && !state.archived && <>
-            <button class="project-action" title={`New draft in ${name}`} aria-label={`New draft in ${name}`}
+            <button class="project-action project-add" title={`New draft in ${name}`} aria-label={`New draft in ${name}`}
               data-focus={`add:${id}`} onClick={() => host.add(project)}>＋</button>
             {host.menus.render(name, `project-menu:${id}`, host.projectActions(project), { className: 'project-action', text: '⋯' })}
           </>}
         </div>
         <div class="project-sessions" id={list} hidden={collapsed}>
-          {families.map(family => this.family(family, state, !project, !!pinned))}
-          {state.more.has(id) && <button class="project-more" title={`Show ${host.step} more families of ${name}`} data-focus={`more:${id}`}
-            onClick={event => host.loadMore(id, name, document.activeElement === event.currentTarget)}>Show more</button>}
-          {!families.length && <p class="project-empty">{state.query ? 'No matching sessions.' : 'Create a draft with ＋.'}</p>}
+          {families.map(family => this.family(family, state, project ? '' : family.root.workspace))}
+          {state.more.has(id) && this.more(id, name)}
+          {!families.length && <p class="project-empty">{state.query ? 'No matching sessions.' : 'No sessions yet.'}</p>}
         </div>
       </section>
     );
   }
 
-  private family(family: Family, state: ListState, workspace: boolean, pinned: boolean) {
+  private more(id: string, name: string) {
+    return <button class="project-more" title={`Show ${this.host.step} more families of ${name}`} data-focus={`more:${id}`}
+      onClick={event => this.host.loadMore(id, name, document.activeElement === event.currentTarget)}>Show more</button>;
+  }
+
+  private family(family: Family, state: ListState, subtitle: string) {
     const { root, children } = family;
-    const project = pinned ? state.projects.find(item => item.id === root.projectId) : undefined;
     const all = !!state.query.trim() || state.expanded.has(root.id);
     const { shown, hidden } = shownChildren(children, all, state.selected);
     return (
       <div key={root.id} class="family">
-        {this.row(root, state, family, project?.name ?? (workspace ? root.workspace : ''))}
+        {this.row(root, state, family, subtitle)}
         {!!children.length && <div class="family-children" id={`family-${root.id}`}>
           {shown.map(child => this.row(child, state, family, ''))}
           {!!hidden && <div class="session-row family-more-row">

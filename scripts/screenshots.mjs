@@ -25,13 +25,21 @@ const scale = 2;
 // seed adds the sessions. See .agents/skills/demo-instance/SKILL.md.
 const scenes = [
   { file: 'session.png', width: 1200, height: 836, session: 'Explain the period formula', prepare: prepareSession },
-  { file: 'draft.png', width: 1200, height: 1000, session: 'Plan release notes', prepare: prepareDraft },
+  { file: 'draft.png', width: 1200, height: 1000, session: 'Review the tide chart', prepare: prepareDraft },
 ];
+
+async function openOptions(page) {
+  await page.waitFor('the message editor', () => document.querySelector('#composer-submit-label').textContent === 'Next'
+    && !document.querySelector('#composer-submit').disabled);
+  await page.click('#composer-submit');
+  await page.waitFor('session options', () => !document.querySelector('#draft-settings').hidden);
+}
 
 // prepareSession starts the session from its draft, sends one message, and writes a
 // second message that it does not send. The Answer agent replies with a fixed answer.
 async function prepareSession(page) {
-  await page.waitFor('the Start session button', () => !document.querySelector('#composer-submit').disabled);
+  await openOptions(page);
+  await page.waitFor('the Start terminal button', () => !document.querySelector('#composer-submit').disabled);
   await page.click('#composer-submit');
   await page.waitFor('the prompt of the Answer agent', () => document.querySelector('#terminal .xterm-rows')?.innerText.includes('demo>'));
   await page.type('#composer-text', 'Explain how Period computes the orbit period. List its parameters and edge cases.');
@@ -44,16 +52,18 @@ async function prepareSession(page) {
   await page.waitFor('the saved draft', () => document.querySelector('#composer-status').textContent === 'Draft saved');
 }
 
-// prepareDraft selects the tool Claude Code. The seed selects the Demo agent for this
-// draft, and never starts Claude Code.
+// The simulated agent requires an issue. Leave the draft ready for input.
 async function prepareDraft(page) {
-  await page.waitFor('the tool Claude Code', () => [...document.querySelectorAll('#launch-tool option')].some((option) => option.textContent === 'Claude Code'));
-  await page.run(() => {
-    const select = document.querySelector('#launch-tool');
-    select.value = [...select.options].find((option) => option.textContent === 'Claude Code').value;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  await page.waitFor('the profiles of Claude Code', () => !document.querySelector('#launch-profiles').hidden);
+  await openOptions(page);
+  await page.waitFor('the Desk Agent draft', () => document.querySelector('#launch-input-issue')
+    && document.querySelector('#draft-editor').hidden && document.querySelector('#draft-back span')?.textContent
+    && document.querySelector('#composer-submit').disabled
+    && document.querySelector('#launch-command').textContent.includes('--chat'));
+  // Keep the temporary directory out of the image and the view record.
+  await page.run(path => {
+    const command = document.querySelector('#launch-command');
+    command.textContent = command.textContent.replace(path, '/tmp/bbflow-demo');
+  }, dir);
 }
 
 // viewRecord runs in the page. It describes what a capture shows: the elements, their

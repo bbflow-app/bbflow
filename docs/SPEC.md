@@ -47,11 +47,11 @@ The Web client section has these features:
 | [Page messages](#page-messages) | The place of each warning and error. |
 | [Mobile layout](#mobile-layout) | The layout of a very narrow window: the sidebar drawer, the short toolbar, the message editor, the file list, the on-screen keyboard, and the terminal keys. |
 | [Sidebar](#sidebar) | Projects, session groups, width, search, refresh, the open of a session, and stops from the row menu. |
-| [Home](#home) | The page at `/`: the New session menu, and the live sessions of all projects in the groups Running and Idle. |
+| [Home](#home) | The page at `/` lists the live sessions of all projects in the groups Running and Idle. |
 | [Session families](#session-families) | Sub-sessions and their parent. |
-| [Pinned sessions](#pinned-sessions) | The Pinned group at the top of the sidebar, and the pin rules. |
+| [Pinned sessions](#pinned-sessions) | The Pinned section of the sidebar and the pin rules. |
 | [Archive](#archive) | Archive and restore of drafts and ended sessions. |
-| [Projects and launches](#projects-and-launches) | Projects, the project menu, Start session, the shell, the terminal view, and reconnection. |
+| [Projects and launches](#projects-and-launches) | Projects, the project menu, Start terminal, the shell, the terminal view, and reconnection. |
 | [Session preparation, settings, and worktrees](#session-preparation-settings-and-worktrees) | The Settings page, the profiles of the tools, built-in tools, CLI plugins, tool types, model lists, permission modes, the message at the start, the launch preparation of a session, and managed worktrees. |
 | [Usage limits](#usage-limits) | The Usage dialog, the check of each agent CLI, and the cache of the server. |
 | [Session status](#session-status) | The four statuses, the sidebar icon, the session toolbar, and the More actions menu. |
@@ -525,6 +525,19 @@ height of the visual viewport. The page detects the keyboard from the visual vie
 each window width. On a touch device that is not a phone, the page hides the message
 editor while the keyboard shows and the session terminal has the focus.
 
+The harbor is the illustration above the draft editor. On phones, the harbor and
+the top of the editor stay in place as the keyboard opens and closes.
+The harbor hides if the editor needs the space for two rows, attachments, and
+buttons. Long messages scroll inside the editor.
+One tap on **＋** opens the menu for attachments and saved prompts. One tap on
+**Next** opens the session options. Both actions dismiss the keyboard.
+The menu and the options use the full page height as the keyboard closes.
+Focusing a text field resizes the page for the keyboard again.
+
+The toolbar hides unless it has focus when the space above the keyboard is
+less than 260 CSS pixels for the message or 340 CSS pixels for the options.
+When the options need more space, the draft scrolls to the focused field.
+
 A terminal keeps its [PTY size](#terminal-size) while the keyboard shows, so the view
 shows a part of the rows. These rules apply to the session terminal whenever its area is
 smaller than the terminal, and to the [side terminal](#side-terminal) while the
@@ -580,16 +593,23 @@ Preact also renders the [project and session forms](../web/src/session-dialogs.t
 inside native dialogs. An error leaves the edits in place for a retry.
 
 The sidebar lists the saved projects in name order, which ignores the case of ASCII
-letters only. Each project has a group of its most recent sessions.
-[Pinned](#pinned-sessions) comes first. The user can resize and hide the sidebar, and a
-reload resets both. On macOS, Command-B hides or shows the sidebar, and Ctrl+B stays
-available to terminal programs. For **Usage** and **Settings** at the bottom, see the
+letters only. [Pinned](#pinned-sessions) appears above the projects when at least
+one pinned family matches. The heading shows the count. Each pinned row shows its
+project or workspace. Each project lists top-level drafts before started sessions.
+Sub-sessions stay with their parent. Archived keeps its project groups.
+The user can resize and hide the sidebar. A reload resets both. On macOS, Command-B hides or shows the sidebar, and Ctrl+B stays
+available to terminal programs.
+
+The sidebar footer keeps **Project**, **Archived**, **Usage**, and **Settings** in
+one row below the scrolling list. Each button has an icon above its label. The visible
+buttons share the width equally, even when **Usage** is hidden. See the
 [Usage dialog](#usage-dialog) and the [dot on Settings](#dot-on-settings).
 
 #### Refresh and selection
 
-- A group lists [session families](#session-families), also drafts. It shows its 5 most
-  recent families, and **Show more** adds 5 more each time, with no upper limit.
+- Each project and **Standalone** show the first 5 matching
+  [session families](#session-families). **Show more** adds 5 more to that group.
+  **Pinned** shows every pinned family.
 - A [`session-list`](PROTOCOL.md#session-list) reply holds at most 100 families, plus
   the family of the selected session. Thus one request reads 5 families of 20 groups.
   The later families of a group come in windows of at most 100 families. The family of
@@ -612,10 +632,10 @@ from a session row, the page address, **Reconnect**, or the choice of another te
 
 - A click on a session row during such an open replaces the open, without an error. A
   replaced open of a draft reads no workspace.
-- When the view selects a session, the form of another draft hides at once. Thus the
-  form and **Start session** always belong to the selected session.
+- When the user opens a draft, the current view stays in place until the new form
+  and its saved message can appear together. The draft watch applies later edits.
 - The action ends when the terminal connects, or when the form of a draft shows. The
-  workspace check of a draft continues after it. **Start session** stays off until the
+  workspace check of a draft continues after it. **Start terminal** stays off until the
   check ends, and a save of an edit waits for the check.
 
 #### Stop from the sidebar
@@ -638,14 +658,14 @@ terminals continue and the history stays. See [Session stop](PROTOCOL.md#session
 
 ### Home
 
-Preact renders the project menu, group headings, and row contents in
+Preact renders the group headings and row contents in
 [Home](../web/src/home.tsx). Home keeps the same button and restores keyboard focus
 when a row moves between groups. It keeps the previous list height during the move
 so that Safari keeps the scroll position.
 
 Home is the page at `/`. It lists the sessions of all projects that have a live
-terminal, in the groups **Running** and **Idle**. **＋ New session** creates a draft in
-the project that the user selects.
+terminal, in the groups **Running** and **Idle**. When no projects exist, Home
+offers **＋ Project**.
 
 - The groups follow the [session status](#session-status) from the status watch. A
   status change moves a row to the other group at once.
@@ -710,13 +730,14 @@ groups. **Pinned** lists the pinned families of all projects, newest pin first, 
 pinned family shows only there. The pins are in SQLite, so every view shows the same
 pins after its next list refresh.
 
-- Recency does not change the order of **Pinned**. An unpin returns the family to its
-  project group, at the position of its [recency](#recency).
+- Recency does not change the order of **Pinned**. An unpin returns the family to
+  its [usual position](#session-list-order) in its project or **Standalone**.
 - Search filters **Pinned** like a project group. Archived ignores pins. See
   [Session pins](PROTOCOL.md#session-pins).
-- Only a top-level session that is not archived can have a pin, also a draft. Archive
-  removes the pin, and restore does not add it again. A pin stays after the removal of
-  its project.
+- The user can pin any top-level session outside Archived, including a draft.
+  Starting a pinned draft keeps its pin and its position in **Pinned**.
+- Archive removes the pin. Restore does not add it again. A pin stays after the removal
+  of its project.
 - `sessions.pinned_at` keeps the time of the pin, or NULL without a pin. A check of the
   table rejects a pin of a sub-session or of an archived session.
 - The time is in UTC with nine digits of fractional seconds, so its text order is its
@@ -786,19 +807,42 @@ A removal keeps the current view. It sets the `project_id` of the sessions of th
 project to NULL, so they show under Standalone, and a pinned family stays in Pinned.
 Removal preserves recorded workspace paths, runs, recordings, drafts, and files.
 
-#### Drafts and Start session
+#### Drafts and launch options
 
 Preact renders the [draft mode and workspace controls](../web/src/preparation.tsx).
 Drafts and the bar of a new terminal share the tool cards, profile buttons,
 and plugin input fields.
 
-**＋** beside a project creates a draft and launches no process. A draft shows the
-[preparation](#preparation) above the message editor, whose button is
-**Start session**. **Start session** replaces the preparation with the terminal. It
+The **＋** button beside a project name creates a draft in that project without
+starting a process. It expands the project and clears the sidebar filter.
+A draft keeps the project chosen at creation. Removing a project moves its drafts
+to **Standalone**.
+
+The toolbar shows the session name. Creating a draft from a project focuses
+the message editor. Opening an existing draft from the sidebar with Enter keeps
+focus on its row. Text typed during creation goes into that draft only.
+If the page cannot create or open the draft, a dialog offers to copy the unsaved
+text. Closing the dialog discards that text. The next draft starts empty.
+
+The editor starts at two rows and grows downward to ten rows as the user types.
+Wrapped lines count as rows. The harbor stays in place. The editor scrolls when
+the text exceeds ten rows or fills the available space.
+**Next**, Command+Enter, or Ctrl+Enter replaces the editor with a one-line
+message preview and session options. **Message** returns to the editor and keeps the
+options. Neither step change starts a session. The step belongs to the view.
+The second step starts at the top of the view. The mode buttons follow the
+message preview. Switching modes keeps the mode buttons in place. Each tool card shows the badge and name. The form shows profiles,
+model options, the command, and the workspace below the cards.
+The start button shows the selected mode in a separate row below the options.
+If the tool requires launch inputs, the fields appear in a box above that row.
+The button stays disabled until each value is valid. In a narrow view the
+button spans the available width.
+**Start terminal** replaces the preparation with the terminal. It
 passes the message of the editor to the agent, or it keeps the message in the editor.
 See [Message at the start](#message-at-the-start). Launch settings and message drafts
-save separately. A draft can also start a [chat session](#chat-sessions), with
-**Start chat**.
+save separately. **Start chat** keeps the draft and its message in place while the
+button shows **Starting…**. The [chat session](#chat-sessions) replaces the draft
+when the server confirms the start.
 
 #### Shell and startup command
 
@@ -1404,7 +1448,7 @@ command, and the view selects the choices of its default profile. See
   that the user can change it. While the plugin is missing or has no sessions, or the
   preview of the command fails, the draft shows the reason, and Start is off. The
   [bar of a new terminal](#bar-of-a-new-terminal) has the same rule.
-- A project can have multiple drafts, and **＋** always creates a new one. Each draft
+- A project can have multiple drafts. Its **＋** button always creates a new one. Each draft
   keeps its own name, tool snapshot, worktree choices, message, and attachments across
   views and server restarts. A sub-session draft has its own workspace choices. See
   [Session families](#session-families).
@@ -1618,7 +1662,14 @@ from silence, and it never sends input because of a status.
 
 #### Status in the sidebar
 
-The sidebar shows the status of each session as an icon. Each page keeps one
+The sidebar puts each status icon on the vertical line below its project.
+A short branch connects a parent to the status icons of its sub-sessions.
+Pinned families keep their branches without a project line.
+A pulsing dot means running, a ring means idle, and a gray dot means ended.
+An amber diamond marks a failed or interrupted run. All drafts use the same
+dashed circle, regardless of the selected mode.
+
+Each page keeps one
 [`status-watch`](PROTOCOL.md#status-watch) stream open. On it, the server pushes the
 statuses of all live terminals, at most 200 milliseconds after a change. Thus the
 sidebar shows brief activity also for a session without a view. The `session-list`
@@ -1829,7 +1880,7 @@ text area for selection, undo, and keyboard input.
 
 The message editor below the terminal writes a message to the session terminal as one
 input. On a draft, it starts the session. See
-[Drafts and Start session](#drafts-and-start-session). Each session has one saved draft,
+[Drafts and launch options](#drafts-and-launch-options). Each session has one saved draft,
 and all views of the session show it. Direct terminal input remains available.
 
 #### Layout and size
@@ -2196,7 +2247,7 @@ next request below it, and one send or start sends both. bbflow sends nothing by
 - The server saves the block only for the draft revision that the view shows, so an edit
   in another view after that revision wins. See
   [composer-handoff](PROTOCOL.md#composer-handoff).
-- **Start new terminal** and **Start session** wait until the view read the offer and
+- **Start new terminal** and **Start terminal** wait until the view read the offer and
   applied it. Thus a start does not go out without the offered prompt.
 - A prompt that would make the message longer than 64 KiB does not go in, and the
   editor tells why. No block goes in while a send is pending.
@@ -2625,7 +2676,7 @@ Its other requests are those of the [handoff prompt](#handoff-prompt).
 The draft of a fork gets the [handoff block](#handoff-block) when it opens. **Handoff
 prompt** is in the [＋ menu](#add-to-message-menu) of the draft before the folder exists,
 because the start writes the folder. For a tool that takes the
-[message at the start](#message-at-the-start) in its startup command, **Start session**
+[message at the start](#message-at-the-start) in its startup command, **Start terminal**
 passes the prompt there. For another tool, the message stays in the editor until the
 user sends it.
 
@@ -3229,8 +3280,10 @@ screen and history from before the panic.
 
 ### Session list order
 
-The server orders families by the [recency](#recency) of their most recent member,
-newest first. Only the start of a terminal and input move a session. Output and the end
+Each project and Standalone list top-level drafts first, then started families.
+The server sorts each set by the [recency](#recency) of the most recent member,
+newest first. Archived uses recency alone. [Pinned](#pinned-sessions) uses pin time.
+Only the start of a terminal and input move a session. Output and the end
 of a terminal do not. A family lists its top-level session first, then its sub-sessions
 in creation order. Normal listing excludes archived sessions. Archived listing has only
 archived sessions, with the parents of archived sub-sessions as context.
@@ -3772,11 +3825,13 @@ sub-sessions, the stop items of the row menus, and when a stop asks first.
 
 ### Checks of pinned sessions
 
+Draft fixtures check project order across pages and the return of an unpinned family.
 Pin fixtures check the order of the **Pinned** group, the families that leave their
 project groups, search context, paging, and Archived, which ignores pins. They also
 check the sessions that can have a pin, the limit of pins, and the removal of a pin at
-an archive. A test of a real temporary server pins a family, finds the pin after a
-restart, and removes it with an archive. Web fixtures check the **Pinned** group in the
+an archive. A test of a real temporary server pins a draft with a sub-session,
+checks the pin after launch and restart, and removes it with an archive.
+Web fixtures check the **Pinned** group in the
 list and in search, and `TestDemo` checks the pins of the demo.
 
 ### Checks of projects and launches

@@ -6,6 +6,7 @@ import type { StopText } from './session-status.js';
 
 type Member = { id: string; title: string; autoTitle?: string; status?: string };
 type Form =
+  | { kind: 'unsaved-message'; project: string; text: string }
   | { kind: 'project'; project: Project | null; save(name: string, workspace: string): void }
   | { kind: 'remove-project'; project: Project; save(): void }
   | { kind: 'rename'; name: string; placeholder: string; save(name: string): void }
@@ -32,7 +33,11 @@ export class SessionDialogs {
     this.edits.opened(dialog);
   }
 
-  get unsaved(): boolean { return !!this.edits?.changed(); }
+  get hasUnsavedMessage(): boolean {
+    return this.current?.form.kind === 'unsaved-message' && this.current.dialog.open;
+  }
+
+  get unsaved(): boolean { return this.hasUnsavedMessage || !!this.edits?.changed(); }
 
   controls(busy: boolean): void {
     if (this.busy === busy) return;
@@ -68,6 +73,18 @@ export class SessionDialogs {
       </form>, dialog);
     };
     switch (form.kind) {
+      case 'unsaved-message':
+        show(`Unsaved message for ${form.project}`, 'Copy message', async () => {
+          try {
+            await navigator.clipboard.writeText(form.text);
+            if (this.current?.form === form) dialog.close();
+          } catch {
+            if (this.current?.form === form) this.error('Select the message and copy it manually.');
+          }
+        }, <label>Closing discards this message.
+          <textarea rows={5} readOnly value={form.text} aria-label="Unsaved message" />
+        </label>);
+        break;
       case 'project': {
         const project = form.project;
         const save = () => form.save(element('project-name', HTMLInputElement).value,

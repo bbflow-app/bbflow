@@ -128,7 +128,13 @@ func TestPinnedSessionsListInTheirOwnGroupAcrossRestart(t *testing.T) {
 		t.Fatal("wrong Pinned group", got)
 	}
 	if got := list(string(project.ID)); !slices.Equal(got, []history.SessionID{second.ID}) {
-		t.Fatal("a pinned family stayed in its project group", got)
+		t.Fatal("project should contain only the unpinned draft", got)
+	}
+	view := openSessionView(t, &pb.Control{Body: &pb.Control_SessionStart{SessionStart: &pb.Start{Session: string(first.ID), Revision: first.Preparation.Revision, Size: protocol.WireSize(protocol.Size{Rows: 24, Cols: 80})}}})
+	waitFor(t, func() bool { return strings.Contains(view.text(), "BBFLOW_SHELL_PROMPT> ") })
+	testRPC(t, target, rpc.WorkspaceServiceClient.SessionStop, &pb.SessionStopRequest{Session: string(first.ID)})
+	if got := list(history.PinnedGroup); !slices.Equal(got, []history.SessionID{first.ID, child.ID}) {
+		t.Fatal("starting a pinned draft moved its family", got)
 	}
 	if output, err := testCommand("server", "restart").CombinedOutput(); err != nil {
 		t.Fatalf("restart: %s %v", output, err)

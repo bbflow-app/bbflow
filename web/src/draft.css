@@ -1,0 +1,240 @@
+.sidebar {
+  --text: light-dark(#19253b, #edf2fa);
+  --text-muted: light-dark(#566b8d, #a4b6d1);
+  --surface: light-dark(#fff, #191f2b);
+  --raised: var(--surface);
+  --workspace: var(--surface);
+  --sidebar: light-dark(#f6f8fc, #141a25);
+  --inset: light-dark(#f6f8fc, #111722);
+  --divider: light-dark(#dee6f3, #2c384b);
+  --border: light-dark(#cbd7ec, #41506a);
+  --hover: light-dark(#edf2fb, #222d40);
+  --selected: light-dark(#e5ecfc, #23334f);
+  --selected-border: light-dark(#b8cbf8, #5574ad);
+  --primary: light-dark(#275bd6, #95b7ff);
+  --primary-hover: light-dark(#1d4dbf, #b4ceff);
+  --primary-text: light-dark(white, #101b31);
+  --accent: var(--primary);
+  --accent-text: var(--primary);
+  color: var(--text);
+}
+.sidebar { padding: 20px 13px 14px; gap: 13px; border-color: var(--divider); }
+.brand { padding: 0 8px 5px; display: flex; align-items: center; gap: 9px; letter-spacing: -1px; }
+.search-label input { border-color: var(--divider); background: var(--surface); }
+.session-section { padding-bottom: 14px; margin-bottom: 15px; border-bottom: 1px solid var(--divider); }
+.session-section h2 { margin: 6px 10px 9px; color: var(--text-muted); font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; }
+.session-section h2 span { padding: 2px 6px; margin-left: 4px; background: var(--hover); border-radius: 5px; }
+.sidebar .session-item.selected small { color: inherit; }
+.sidebar .session-item, .sidebar .project-name { font-size: 13px; }
+
+main:has(#preparation:not([hidden])) {
+  --workspace: light-dark(#f5f7fa, #1b1c20);
+  --text: light-dark(#192332, #f0f1f5);
+  --text-muted: light-dark(#566579, #b0b6c2);
+  --surface: light-dark(white, #282a2f);
+  --inset: light-dark(#f8f9fc, #212328);
+  --border: light-dark(#d4dce7, #41454e);
+  --divider: light-dark(#e2e7ed, #343740);
+  --selected: light-dark(#e9f1ff, #2a3a52);
+  --selected-border: light-dark(#b3c8e6, #4d5d74);
+  --accent: light-dark(#5284d6, #80b1f6);
+  --primary: light-dark(#235cc1, #97c1fa);
+  --primary-text: light-dark(white, #122540);
+  --raised: var(--surface);
+  --primary-hover: light-dark(#1d4dbf, #b4ceff);
+  --hover: light-dark(#edf2fb, #343842);
+  --accent-text: var(--primary);
+  --link: var(--primary);
+  background: var(--workspace);
+}
+.toolbar:has(#launch-name:not([hidden])) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 0; padding: 10px 16px; gap: 8px;
+}
+.toolbar:has(#launch-name:not([hidden])) .toolbar-title { min-width: 0; gap: 6px; }
+.toolbar:has(#launch-name:not([hidden])) :is(#status, #workspace) { display: none; }
+#launch-name { margin: 0; width: 100%; font-size: 13px; text-overflow: ellipsis; }
+#draft-entry {
+  position: fixed; z-index: 26; top: 68px; left: 50%; translate: -50% 0; width: min(760px, 94vw);
+  font: inherit; font-size: 17px; padding: 16px; border-radius: 16px; background: var(--surface); color: var(--text);
+}
+#draft-entry:placeholder-shown { opacity: 0; pointer-events: none; }
+#page-row:has(#preparation:not([hidden])), #session-view:has(#preparation:not([hidden])) { min-height: 0; }
+#page-row > #session-view:has(#preparation:not([hidden])) { min-width: 0; padding: 0; }
+#preparation { padding: 14px clamp(12px, 2vw, 26px) 30px; container-type: size; }
+.draft-column { width: min(var(--content-width), 100%); margin-inline: auto; }
+
+/* Center the draft on desktop. The editor grows into the remaining space. */
+.draft-column:has(#draft-settings[hidden]) {
+  display: flex; flex-direction: column; max-width: 760px; height: 100%;
+}
+#draft-heading { display: flex; align-items: end; flex: none; height: calc(50cqh - 80px); min-height: 0; }
+#launch-form:has(#draft-settings[hidden]), #draft-editor { flex: 1; min-height: 0; }
+.land { width: min(530px, 96%, 62dvh); margin: 0 auto 10px; }
+.land svg { display: block; width: 100%; mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
+.land :is(.skyA, .waterB) { stop-color: var(--workspace); }
+.land .skyB { stop-color: light-dark(#f9ded3, #786689); }
+.land .sun { fill: light-dark(#ffb175, #ffdea8); }
+.land .waterA { stop-color: light-dark(#b0d7eb, #40547e); }
+.land .cloud { fill: light-dark(#ffffffbc, #bcb5df52); }
+.land .far { fill: light-dark(#a4bcd1, #565779); }
+.land .mid { fill: light-dark(#7293b5, #343e61); }
+.land .near { fill: light-dark(#3b628d, #26324d); }
+.land .rock { fill: light-dark(#244773, #10192d); }
+.land .glint { stroke: light-dark(#ffffffd4, #b6ceff99); }
+.land .birds { stroke: light-dark(#395d81, #ffefd6); }
+
+#draft-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+#draft-back button { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 36px; padding: 4px 6px 4px 0; color: var(--accent-text); font-size: 13px; }
+#draft-back button:hover { background: var(--hover); }
+#draft-back svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+#draft-back span {
+  margin-left: 8px; padding-inline-start: 12px; border-inline-start: 1px solid var(--border);
+  color: var(--text-muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#draft-back small { margin-left: auto; white-space: nowrap; color: var(--text-muted); }
+#draft-footer { display: flex; flex-direction: column; gap: inherit; scroll-margin-bottom: 8px; }
+#draft-settings[hidden] ~ #draft-footer { display: none; }
+#draft-start { display: flex; align-items: center; gap: 8px; }
+#draft-settings .launch-card { gap: 11px; border-radius: 13px; }
+#draft-settings .mode-card[aria-pressed=true] { box-shadow: inset 0 0 0 .5px var(--accent); }
+#launch-tool-cards { grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr)); }
+#launch-tool-cards:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#launch-tool-cards .tool-card { padding: 9px 11px; }
+#launch-tool-cards .tool-card[aria-pressed=true] { box-shadow: none; }
+#draft-settings .options-panel { padding-inline: 13px; }
+#draft-settings :is(.profile-row, .model-field) { grid-template-columns: 114px minmax(0, 1fr); }
+#draft-settings .model-field label { grid-row: 1; }
+#draft-settings:focus { outline: none; }
+#draft-settings .model-field :is(input, select) { max-width: 312px; min-height: 34px; }
+#draft-settings :is(.model-field, .worktree-fields) :is(input, select) { background: light-dark(white, #2e3139); }
+#draft-settings .model-field label, #draft-settings .profile-label { font-size: 12.5px; }
+#draft-settings .chat-help { color: light-dark(#8b570d, #edc384); }
+#draft-settings .launch-command { padding-block: 10px; }
+#draft-settings .launch-command code { font-size: 12px; line-height: 1.55; }
+#draft-settings .launch-workspace > #launch-repository { padding-left: 24px; }
+#draft-editor #composer, #required-card {
+  margin: 0; padding: 12px 14px 9px; border-radius: 13px; background: light-dark(white, #2b2e35);
+  border: 1px solid var(--selected-border); box-shadow: 0 3px 12px #00000009;
+}
+#draft-editor #composer:has(#composer-text:focus-visible) { border-color: var(--accent); }
+#preparation #composer-status { overflow-wrap: anywhere; }
+#preparation #composer-status.saved { display: none; }
+#draft-start #composer-submit {
+  display: inline-flex; justify-content: center; align-items: center; gap: 8px;
+  min-height: 40px; border-radius: 9px; font-size: 14px; font-weight: 600;
+}
+#preparation #composer-submit:disabled { background: light-dark(#e0e8f3, #3c506c); color: light-dark(#526680, #b2c7e4); opacity: 1; border-color: transparent; }
+#draft-settings[hidden] + #draft-editor {
+  #composer { max-height: 100%; padding: 22px 22px 16px; border-radius: 21px; gap: 16px; box-shadow: 0 12px 46px #0a183a0c; }
+  #composer-files { flex-shrink: 1; min-height: 30px; overflow-y: auto; }
+  #composer-text {
+    flex-shrink: 1; height: var(--draft-text-height, auto); min-height: 2lh; max-height: 10lh; overflow-y: auto;
+    font-size: 19px; line-height: 1.55;
+  }
+  .composer-actions { margin-left: 0; }
+  #composer-menu-open { border-radius: 50%; border-color: var(--border); width: 42px; height: 42px; font-size: 20px; }
+  #composer-submit { min-height: 42px; padding-inline: 18px; font-size: 14px; border-radius: 10px; }
+  #composer-submit-label::after { content: " →"; margin-left: 6px; }
+  .send-keys { display: none; }
+}
+#required-card { display: flex; flex-direction: column; position: relative; margin-top: 12px; }
+#required-card::before { content: ""; position: absolute; bottom: 100%; height: 22px; left: 50%; border-left: 2px dashed var(--border); }
+#launch-inputs { grid-template-columns: 1fr; }
+#launch-inputs label { display: flex; align-items: center; gap: 14px; font-size: 13px; color: inherit; overflow-wrap: anywhere; }
+#launch-inputs input { flex: 1; width: auto; min-width: 50%; margin: 0; background: var(--inset); min-height: 42px; font-size: 14px; font-weight: 400; }
+
+@media (max-width: 700px) {
+  .toolbar:has(#launch-name:not([hidden])) { padding: 8px 10px; }
+  #preparation { padding-block: 6px 12px; }
+  .toolbar:has(#launch-name:not([hidden])) .actions { gap: 1px; }
+  #launch-name { min-width: 0; font-size: 16px; }
+}
+@container (max-width: 650px) {
+  #draft-settings { gap: 8px; }
+  #draft-settings .launch-card { padding: 10px; gap: 9px; }
+  #draft-settings :is(.model-field, .profile-row) { padding-block: 6px; }
+  #draft-settings .launch-command { padding-block: 7px; }
+  #draft-settings .launch-command code { font-size: 11.5px; line-height: 1.45; }
+  #draft-back button { min-height: 42px; }
+  #required-card { margin-top: 4px; padding: 10px 12px; }
+  #required-card::before { height: 14px; }
+  #draft-start { flex-direction: column; align-items: stretch; gap: 9px; }
+  #draft-start #composer-status:empty { display: none; }
+  #draft-start #composer-submit {
+    width: 100%; min-height: 48px; font-size: 16px; border-radius: 10px;
+  }
+  #draft-start .send-keys { display: none; }
+  #draft-settings .options-panel { padding-inline: 10px; }
+  #draft-settings :is(.profile-row, .model-field) { grid-template-columns: 84px minmax(0, 1fr); gap: 4px 10px; }
+  #draft-settings .model-field :is(input, select) { max-width: none; font-size: 16px; }
+  #draft-settings .chat-help { grid-column: 1 / -1; }
+  #launch-tool-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  #launch-tool-cards .tool-card { flex-direction: column; padding: 8px 3px; gap: 5px; text-align: center; }
+  #launch-tool-cards .tool-badge { width: 24px; height: 24px; }
+  #launch-tool-cards .tool-card-text { width: 100%; }
+  #launch-tool-cards .tool-card-text strong { font-size: 12.5px; overflow-wrap: anywhere; }
+  #draft-settings .launch-workspace > #launch-repository { padding-left: 0; }
+  #draft-settings .worktree-fields { flex-basis: 100%; flex-wrap: nowrap; gap: 9px; }
+  #draft-settings .worktree-fields label { flex: 1; min-width: 0; }
+  #draft-settings .worktree-fields input { flex: 1; width: 100%; min-width: 0; min-height: 35px; font-size: 16px; }
+  #draft-editor #composer-text, #launch-inputs input { font-size: 16px; }
+  #draft-editor .composer-actions { gap: 6px; }
+  #draft-settings[hidden] + #draft-editor {
+    #composer { padding: 16px 15px 13px; border-radius: 17px; gap: 12px; }
+    #composer-text { font-size: 17px; }
+  }
+}
+@container (max-width: 650px) and (height < 720px) {
+  #draft-settings, #launch-form:has(#draft-settings:not([hidden])) { gap: 6px; }
+  #draft-settings .launch-card { padding-block: 8px; gap: 7px; }
+  #draft-settings :is(.profile-row, .model-field) { padding-block: 4px; }
+  #draft-settings .launch-command { padding-block: 5px; }
+  #required-card { margin-top: 2px; padding-block: 8px; }
+  #required-card::before { height: 8px; }
+}
+@container (max-width: 360px) {
+  #draft-settings .worktree-fields label { flex-direction: column; align-items: stretch; }
+  #draft-settings :is(.profile-row, .model-field) { grid-template-columns: minmax(0, 1fr); }
+  #draft-settings .model-field > :not(label) { grid-column: 1; }
+}
+@media (max-height: 550px) { #draft-heading { display: none; } }
+
+/* On phones the keyboard changes only the space below the editor. */
+@media (max-width: 700px), (pointer: coarse) {
+  #draft-heading { display: flex; height: auto; }
+  .land { width: min(320px, 96%); margin-bottom: 8px; }
+
+  /* Give the two rows and buttons priority when space is tight. */
+  @container (height < 260px) { #draft-heading { display: none; } }
+  @container (height < 310px) {
+    .draft-column:has(#composer-files:not(:empty)) #draft-heading { display: none; }
+  }
+}
+
+/* The menu may not fit above the button near the top of a draft. */
+@media (max-width: 700px), (pointer: coarse), (max-height: 550px) {
+  .draft-column:has(#draft-settings[hidden]) { position: relative; }
+  #draft-editor #composer-menu-box { position: static; }
+  #draft-editor #composer-menu {
+    inset: 0; margin: auto; height: fit-content; max-height: min(440px, 100cqh);
+  }
+}
+
+/* Safari reports the old keyboard height while it dismisses the keyboard.
+   Position the menu and options at their final height from the first frame. */
+:root.keyboard body:has(#draft-editor #composer-menu:not([hidden]), #draft-settings:focus) {
+  height: 100dvh; translate: none;
+}
+:root.keyboard main:has(#preparation:not([hidden])) { container-type: size; }
+:root.keyboard #preparation:has(#draft-settings:not([hidden], :focus)) { padding-block: 6px; }
+@container (height < 190px) {
+  :root.keyboard #preparation #draft-editor #composer { gap: 3px; padding-block: 8px; }
+}
+:root.keyboard #preparation :is(textarea, input) { scroll-margin-block: 8px; }
+
+@container main (height < 260px) {
+  :root.keyboard .toolbar:has(#launch-name:not([hidden])):not(:focus-within) { display: none; }
+}
+@container main (height < 340px) {
+  :root.keyboard main:has(#preparation:not([hidden]) #draft-settings:not([hidden])) .toolbar:not(:focus-within) { display: none; }
+}

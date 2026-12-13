@@ -51,8 +51,9 @@ it needs no other tools. If that directory is not on your PATH, add
    as **Codex**, to **On**. bbflow turns on the agents that it finds on PATH. The agent
    CLI must be signed in. If bbflow does not find it, edit the tool and enter its **CLI
    path**.
-3. Click **＋ Project**. Enter the path of a folder. Then click **Add project**.
-4. Click **＋** beside the project. Select the tool. Then click **Start session**.
+3. Click **Project** in the sidebar. Enter the path of a folder. Then click **Add project**.
+4. Click **＋** beside the project, then **Next**. Select **Terminal** and the tool.
+   Click **Start terminal**.
 
 See the [user guide](docs/GUIDE.md) for each step in detail, for the handoff between
 agents, and for tips.

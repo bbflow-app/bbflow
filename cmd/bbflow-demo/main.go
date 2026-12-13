@@ -285,8 +285,7 @@ func (d *demo) requireNew() {
 func (d *demo) sessions(port int) {
 	address := fmt.Sprintf("http://localhost:%d", port)
 	fmt.Printf("URL: %s/\n", address)
-	// One request lists 100 sessions at most, so each group gets its own request. The
-	// pinned sessions are in their own group. Archived has no pinned group.
+	// Archived groups all sessions by project.
 	groups := []string{history.PinnedGroup, ""}
 	for _, project := range must(client.Call(d.target, rpc.WorkspaceServiceClient.ProjectList, &pb.ProjectListRequest{})).Projects {
 		groups = append(groups, project.Id)

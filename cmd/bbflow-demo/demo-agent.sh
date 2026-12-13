@@ -14,6 +14,22 @@ say() {
     printf '%s\n' "$*"
 }
 
+chat=
+if [ "${1:-}" = --chat ]; then
+    chat=1
+    shift
+fi
+if [ "${1:-}" = --model ]; then shift 2; fi
+case "${1:-}" in --auto|--read-only) shift ;; esac
+if [ "${1:-}" = --issue ]; then
+    if [ -n "$chat" ]; then
+        say '{"type":"system","subtype":"init","session_id":"demo-desk"}'
+        printf '{"type":"result","subtype":"success","session_id":"demo-desk","is_error":false,"result":"Simulated review for %s. Try a test for missing tide readings."}\n' "$2"
+        exit 0
+    fi
+    say "Desk Agent · Issue $2"
+fi
+
 answer=
 if [ "${1:-}" = --answer ]; then
     answer=1

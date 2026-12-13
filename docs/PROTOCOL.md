@@ -221,18 +221,22 @@ records `handoff`, without `continues`.
 
 ### Session list
 
-A group holds the sessions of one saved project, and its key is the project ID. Sessions
-without a saved project form the Standalone group, with the key `""`. Outside the
-archive collection, pinned families form the Pinned group, with the key `pinned`. A
-pinned family is not in the group of its project. A family is a top-level session and
-its sub-sessions, and it counts as one entry of its group.
+A family consists of a top-level session and its sub-sessions. It counts once in
+one group. Outside Archived, the server places a family in the first group that
+applies to its top-level session.
+
+- A pinned session, including a draft, belongs to **Pinned** (key `pinned`).
+- A session with a saved project belongs to that project (keyed by project ID).
+- Other sessions belong to **Standalone** (key `""`).
+
+Archived uses only the project and Standalone groups.
 
 A `session-list` request has these fields:
 
 | Field | Rules |
 | --- | --- |
 | `groups` | The group keys. Required. |
-| `limit` | The number of most recent families for each group. The default is 10. `limit` times the number of groups is at most 100. |
+| `limit` | The number of families for each group. The default is 10. `limit` times the number of groups is at most 100. |
 | `offset` | The number of first families of the group to skip. The default is 0. It needs exactly one group. |
 | `session` | A session whose family a reply without `offset` includes outside its group limit, when the session matches the collection, the query, and a listed group. Not allowed with `offset`. |
 | `archived` | The archive collection. The default is false. The archive collection ignores pins. |
@@ -263,12 +267,14 @@ The query follows these rules:
   lists only the matching sub-sessions, and the top-level session has `context: true`.
 - `context` also marks a top-level session from the other collection, for example a
   parent that is not archived of an archived sub-session.
-- The latest member in the collection gives the position of the family.
+- The latest member in the collection gives the recency of the family.
 
 ### Session order
 
-`session-list` orders sessions by [recency](SPEC.md#recency), newest first, and
-`updated` carries it. Only the start of a terminal and an `input` that is not a focus
+Outside Archived, each project and Standalone list families with a top-level
+draft first. The server applies this order before pagination. Within each set,
+`session-list` orders families by [recency](SPEC.md#recency), newest first.
+Archived uses recency alone. The `updated` field carries the recency of each session. Only the start of a terminal and an `input` that is not a focus
 report or a mouse report change the recency. A session without terminals has its
 creation time. The Pinned group orders by the time of the pin, newest first, and recency
 does not change that order. See [session list order](SPEC.md#session-list-order) for
@@ -306,9 +312,10 @@ ended. A stop does not end the [side terminal](#side-terminals) of a session.
 
 ### Session pins
 
-With `pinned: true`, `session-pin` rejects a sub-session and an archived session. A pin
-puts the family first in the Pinned group. A pin of a pinned session keeps its time, and
-an unpin of a session without a pin changes nothing.
+With `pinned: true`, `session-pin` accepts a top-level draft or started session.
+It rejects a new pin on a sub-session or an archived session. A new pin puts the
+family first in the Pinned group. Starting a draft or pinning it again keeps the
+original pin time. An unpin of a session without a pin changes nothing.
 
 At most 20 sessions have a pin, and a further pin fails with no change. Thus a
 `session-list` request with the group `pinned` and `limit` 20 lists the whole group. The
@@ -577,9 +584,9 @@ without a report. `used` is a percent from 0 to 100, with at most one decimal.
 
 ### Preparation
 
-A `session-config` save sends the current preparation revision. The project, the
-workspace, `toolName`, `toolType`, `command`, and `state` are not writable. A session
-that started before SQLite format 34 can keep the `toolType` `custom`. Message drafts
+A `session-config` save sends the current preparation revision. The project,
+workspace path, `toolName`, `toolType`, `command`, and `state` are not writable.
+A session that started before SQLite format 34 can keep the `toolType` `custom`. Message drafts
 and attachments keep the same session ID before and after the launch. See
 [Plugin commands and Start](SPEC.md#plugin-commands-and-start).
 

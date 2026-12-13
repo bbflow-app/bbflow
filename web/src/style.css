@@ -136,7 +136,20 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
 .section-heading { display: flex; align-items: center; justify-content: space-between; color: var(--text-muted); font-size: 10px; font-weight: 600; letter-spacing: 1.2px; margin-bottom: -12px; padding-left: 8px; }
 .section-heading button { padding: 4px 8px; border-color: transparent; background: transparent; color: var(--accent-text); font-size: 11px; font-weight: 500; letter-spacing: 0; }
 #sessions { flex: 1; overflow-y: auto; min-height: 0; }
-.session-item { width: 100%; display: block; text-align: left; padding: 13px 11px; margin: 4px 0; border: 1px solid transparent; background: transparent; white-space: normal; }
+/* Align the status column with the center of the project toggle. */
+.family {
+  --axis: 12px; --indent: 18px; --center: 17px;
+  --guide: light-dark(#bac9dc, #485b77);
+}
+@media (pointer: coarse) { .family { --center: 22px; } }
+.session-item {
+  width: 100%; display: block; text-align: left; margin: 0; border: 1px solid transparent;
+  padding-block: calc(var(--center) - 10px);
+  padding-inline: calc(var(--axis) - 6px) 6px;
+  background: transparent; white-space: normal;
+}
+.session-row > button:focus-visible { outline-offset: -2px; }
+.session-row > .row-menu-box { top: calc(var(--center) - 13px); right: 2px; }
 /* The ⋯ button of a row shows on pointer hover and keyboard focus. It opens the row
    menu. The title keeps room for the button. */
 .session-row { position: relative; }
@@ -157,16 +170,16 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
 /* A line shows only when an item above it and an item below it show. */
 .row-menu [role="separator"]:not(button:not([hidden]) ~ *),
 .row-menu [role="separator"]:not(:has(~ button:not([hidden]))) { display: none; }
-.session-item.selected { background: var(--selected); border-color: var(--border); box-shadow: 0 2px 4px var(--shadow-soft); }
+.sidebar .session-item.selected { color: var(--primary); background: var(--selected); border-color: transparent; }
 /* A row has one line: the status icon, the title, and an optional worktree mark. A
    second line aligns with the title. */
-.session-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.session-line { display: flex; align-items: center; gap: 7px; min-width: 0; line-height: 18px; }
 .session-item strong, .session-item small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .session-item strong { min-width: 0; font-size: 13px; font-weight: 550; }
-.session-item small { font-size: 11px; color: var(--text-muted); margin-top: 7px; padding-left: 18px; }
+.session-item small { font-size: 11px; color: var(--text-muted); margin-top: 5px; padding-left: 17px; }
 .worktree-mark { flex: none; font-size: 11px; color: var(--text-muted); }
 /* The status icon of a session: a pulsing dot for running, a ring for idle, a dashed
-   ring for a draft, a gray dot for an end, and an amber dot for a failed end. */
+   ring for a draft, a gray dot for an end, and an amber mark for a failed end. */
 .status-icon { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 10px; height: 10px; }
 .status-icon::before { content: ""; box-sizing: border-box; width: 7px; height: 7px; border-radius: 50%; background: var(--inactive); }
 .status-icon.running::before { background: var(--running); }
@@ -177,7 +190,7 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
 .status-icon.failed::before { background: var(--warning); }
 @media (prefers-reduced-motion: reduce) { .status-icon.running::after { animation: none; opacity: 0; } }
 /* A dot on Settings tells of a new release. The Updates card of Settings shows it. */
-#settings-open.has-update::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--accent); vertical-align: 1px; }
+#settings-open.has-update::after { content: ""; position: absolute; top: 5px; left: calc(50% + 10px); width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 #settings-open.has-update.failed::after { background: var(--danger); }
 .release-version { margin: 0 0 6px; font-family: ui-monospace, monospace; font-size: 13px; }
 .instance-dir { margin: 0 0 6px; font-family: ui-monospace, monospace; font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
@@ -189,11 +202,11 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
 .update-dialog .form-help { margin: 0 0 14px; }
 .update-dialog .form-warning { margin: 0 0 14px; }
 .update-versions { margin: 0 0 14px; font-family: ui-monospace, monospace; font-size: 13px; color: var(--accent-text); }
-/* Usage and Settings wrap together in a narrow sidebar. */
-.sidebar-actions, .sidebar-group { display: flex; flex-wrap: wrap; gap: 2px; }
-.sidebar-actions { margin: -6px -4px -8px; }
-.sidebar-actions button { padding: 6px 6px; border-color: transparent; background: transparent; font-size: 12px; }
-.sidebar-actions button[aria-pressed="true"] { background: var(--selected); border-color: var(--selected-border); }
+.sidebar-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); flex: none; border-top: 1px solid var(--divider); padding-top: 8px; margin: 0 -4px -5px; }
+.sidebar-actions button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 52px; padding: 4px 0; border: 0; background: transparent; font-size: 11px; font-weight: 550; }
+.sidebar-actions svg { width: 18px; height: 18px; fill: none; stroke: var(--text-muted); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.sidebar-actions button[aria-pressed="true"] { color: var(--accent); background: var(--selected); }
+.sidebar-actions button[aria-pressed="true"] svg, .sidebar-actions button:hover:not(:disabled) svg { stroke: var(--accent); }
 /* The sidebar tells when the session list cannot load. The list then can be out of date. */
 #list-problem, #home-problem { margin: 0; padding: 9px 11px; border-radius: 8px; background: var(--danger-surface); color: var(--danger); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
 #connection { margin: 0; padding: 12px 8px 0; border-top: 1px solid var(--border); font-size: 11px; line-height: 1.8; color: var(--text-muted); }
@@ -245,17 +258,8 @@ h1 { margin: 0; font-size: 18px; font-weight: 600; overflow: hidden; text-overfl
 #session-menu [role="separator"]:not(button:not([hidden]) ~ *),
 #session-menu [role="separator"]:not(:has(~ button:not([hidden]))) { display: none; }
 .badge { font-size: 10px; text-transform: uppercase; letter-spacing: .7px; color: var(--accent-text); background: var(--selected); border-radius: 5px; padding: 6px 9px; }
-/* Home has the New session menu, then the live sessions of all projects in two groups.
-   Without a project, the Project button takes the place of the menu. Without a project
-   and without a live session, a text is in the middle of the page. */
 .home { flex: 1; width: 100%; max-width: 920px; display: flex; flex-direction: column; align-items: flex-start; gap: 22px; padding: 26px 30px 40px; }
 .home:has(> .home-empty:not([hidden])) { max-width: none; }
-/* The New session menu opens below its button, at its left edge. A long list of
-   projects scrolls. Without a project, the button does not show, and its box takes no
-   place. */
-.home-new:has(> #home-new-open[hidden]) { display: none; }
-.home-new .action-menu { right: auto; left: 0; max-width: min(420px, 100cqi - 28px); max-height: min(340px, 60dvh); overflow-y: auto; }
-.home-new .action-menu > button { flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; }
 #home-problem { align-self: stretch; font-size: 12px; }
 /* While the page cannot read the session list, the rows can be out of date. */
 .home.stale #home-groups { opacity: .5; }
@@ -558,26 +562,53 @@ form input, form textarea, form select { margin-top: 8px; font-weight: 400; }
 .project-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; }
 .project-toggle, .project-action { background: transparent; border-color: transparent; padding: 6px; }
 .project-action { font-size: 18px; line-height: 1; }
+.project-add { color: var(--accent); width: 32px; height: 32px; padding: 0; }
+@media (pointer: coarse) { .project-add, .project-heading .project-action { width: 44px; height: 44px; } }
 /* The ⋯ button of a project opens its row menu. Its menu and its tooltip cover the rows below. */
 .project-heading > .row-menu-box { position: relative; top: auto; right: auto; z-index: 6; display: flex; }
 .project-heading > .row-menu-box.open, .project-heading > .row-menu-box:has(> .tip-open) { z-index: 7; }
 .row-menu-box.open > .project-action { background: var(--hover); }
-.project-sessions { padding-left: 10px; border-left: 1px solid var(--border); margin: 5px 0 0 9px; }
+.project-sessions { margin: 3px 0; }
 .project-empty { font-size: 11px; color: var(--text-muted); line-height: 1.6; margin: 9px 6px; }
-.project-sessions .session-item { padding: 9px 9px; }
-/* A family: the row of a top-level session, then its sub-sessions on a guide line. */
-/* Each sub-session draws its connector from the line above to its title. The line goes
-   on only to the next sub-session, so it ends at the last one. */
-.family-children { margin: 0 0 6px 11px; padding-left: 9px; }
-.family-children > .session-row::before { content: ""; position: absolute; left: -9px; top: -6px; width: 6px; height: 22px; border-left: 1px solid var(--selected-border); border-bottom: 1px solid var(--selected-border); }
-.family-children > .session-row:last-child::before { border-bottom-left-radius: 4px; }
-.family-children > .session-row:not(:last-child)::after { content: ""; position: absolute; left: -9px; top: 16px; bottom: -4px; border-left: 1px solid var(--selected-border); }
-.project-sessions .family-children .session-item { padding: 7px 9px; margin: 2px 0; }
+/* The project line ends at the last parent or its first branch. Draw it above
+   the selection background and below the status icons. */
+.session-row::before, .family-children .session-row::after {
+  position: absolute; top: 0; bottom: 0; pointer-events: none;
+  border-right: 1px solid var(--guide);
+}
+.project-sessions .family > .session-row::before,
+.project-sessions .family:has(+ .family) .family-children .session-row::before,
+.family-children .session-row:first-child::before,
+.session-section .family:has(.family-children) > .session-row::before {
+  content: ""; left: var(--axis);
+}
+.session-section .family > .session-row::before { top: var(--center); }
+.family:last-of-type > .session-row:only-child::before,
+.family:last-of-type .family-children .session-row:first-child::before,
+.session-section .family-children .session-row:first-child::before { bottom: auto; height: var(--center); }
+/* One horizontal branch leads to the sub-session line. */
+.family-children .session-row::after { content: ""; left: calc(var(--axis) + var(--indent)); }
+.family-children .session-row:first-child::after {
+  top: 50%; left: var(--axis); width: var(--indent); border-top: 1px solid var(--guide);
+}
+.family-children .session-row:last-child::after { bottom: 50%; }
+.family-children .session-item { padding-left: calc(var(--axis) - 6px + var(--indent)); }
 .family-children .session-item strong { font-size: 12.5px; font-weight: 500; }
-.family-children .row-menu-box { top: 4px; }
-/* Show more after the first sub-sessions of a family ends the guide line. */
-.family-children > .family-more-row::before { height: 19px; }
-.family-more { display: block; width: 100%; margin: 2px 0; padding: 5px 9px; border-color: transparent; background: transparent; font-size: 11px; color: var(--text-muted); text-align: left; }
+.session-line .status-icon {
+  --running: light-dark(#118252, #61d6a2);
+  --inactive: light-dark(#8a99ad, #8592a8);
+  --warning: light-dark(#ba6505, #ffbd63);
+  z-index: 1; background: var(--sidebar); border-radius: 50%;
+}
+.session-line .status-icon:is(.running, .idle)::before { width: 8px; height: 8px; }
+.session-line .status-icon.ended::before { width: 6px; height: 6px; }
+.session-item:hover .status-icon { background: var(--hover); }
+.session-item.selected .status-icon { background: var(--selected); }
+.session-line .status-icon.failed::before { border-radius: 2px; transform: rotate(45deg); }
+.family-more {
+  display: block; width: 100%; margin: 0; padding: 6px 9px 6px calc(23px + var(--indent));
+  border-color: transparent; background: transparent; font-size: 11px; color: var(--text-muted); text-align: left;
+}
 .family-more:hover:not(:disabled) { color: var(--text); background: var(--hover); border-color: transparent; }
 /* A context row shows the parent of a match from the other collection or the search. */
 .session-row.context > .session-item { opacity: .72; }
@@ -597,18 +628,14 @@ form input, form textarea, form select { margin-top: 8px; font-weight: 400; }
 .project-more:hover { color: inherit; }
 .dialog-actions { display: flex; justify-content: space-between; gap: 12px; }
 
-/* A draft shows the boxes of the tool and the workspace above the message editor. The
-   editor keeps the place and the size that it has in a live session, and its button
-   starts the session. The boxes are at the bottom of the space above the editor, which
-   the terminal takes after the start. They scroll in that space when it is too low. */
+/* All required inputs scroll with the editor, including on small screens. */
 #preparation { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
-/* A draft and a chat use one centered column, so the transcript, the options card, and
+/* A chat uses one centered column, so the transcript, the options card, and
    the message editor line up. A terminal session keeps the full width for its terminal.
    The open editor of a narrow window has its own position. */
 #session-view { --content-width: 880px; }
-#preparation > #launch-form { width: 100%; max-width: var(--content-width); margin-inline: auto; }
-#session-view:not(.editor-open):is(.chat-mode, :has(> #preparation:not([hidden]))) > :is(#continue-bar, #composer) { width: 100%; max-width: var(--content-width); margin-inline: auto; }
-#launch-form { display: flex; flex-direction: column; gap: 10px; margin-top: auto; }
+#session-view:not(.editor-open).chat-mode > :is(#continue-bar, #composer) { width: 100%; max-width: var(--content-width); margin-inline: auto; }
+#launch-form { display: flex; flex-direction: column; gap: 10px; }
 #launch-error { margin: 0; }
 /* The name of a draft is a field in the place of the session title. */
 #launch-name { field-sizing: content; flex: 0 1 auto; width: auto; min-width: 60px; max-width: 100%; margin: -3px 0 -3px -7px; padding: 2px 6px; background: transparent; font-size: 18px; font-weight: 600; }
@@ -827,14 +854,12 @@ button.primary.danger-action:hover:not(:disabled) { background: var(--danger); b
 .usage-reset:empty { display: none; }
 .usage-tool .form-help, .usage-tool .form-error, .usage-tool .form-warning { margin: 0; }
 @media (max-width: 620px) { .usage-window { grid-template-columns: minmax(80px, 110px) minmax(40px, 1fr) 64px; gap: 2px 8px; } }
-/* The bar of a new terminal sits between the terminal and the message editor. Its tool
-   box is the tool box of a draft. */
-/* The card of a draft and of the bar of a new terminal: the mode, the tool cards, the
-   options of the selected tool in an inset panel, and the workspace. */
+/* A new terminal shares the draft tool cards and options. */
 .launch-card { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .mode-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .mode-card { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 12px; background: var(--surface); font-size: 14px; font-weight: 600; text-align: left; }
-.mode-card svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; color: var(--text-muted); }
+.mode-icon { display: block; width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.mode-card svg { color: var(--text-muted); }
 .mode-card[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); box-shadow: inset 0 0 0 1px var(--accent); }
 .mode-card[aria-pressed="true"] svg { color: var(--accent-text); }
 .tool-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
@@ -936,14 +961,12 @@ button.primary.danger-action:hover:not(:disabled) { background: var(--danger); b
 /* The page row holds the page, which is Home, a session, or Settings, and the workspace
    pane with its views. The page keeps its minimum width. The pane becomes narrower first.
    A session can become narrower than the other pages. Its terminal then scrolls sideways.
-   A draft keeps the width of its launch form. :where keeps the specificity of the draft
-   rule, so that the narrow layout below can override it.
    --pane-width is the preferred width from a drag. Without it, the pane leaves 740 px to
    the page: 740 px + 1 px of divider + 26 px of pane margin = 767 px. Home scrolls inside
    the row, as Settings does, so that the pane stays. */
 #page-row { flex: 1; min-height: 480px; display: flex; min-width: 0; }
 #page-row > #session-view { min-width: 360px; }
-#page-row > :is(#home, #settings-view), #page-row > #session-view:has(> :where(#preparation:not([hidden]))) { min-width: 740px; }
+#page-row > :is(#home, #settings-view) { min-width: 740px; }
 #page-row > #home { margin-right: auto; overflow-y: auto; }
 .toolbar-icon[aria-controls="workspace-pane"][aria-pressed="true"] { background: var(--selected); border-color: var(--selected-border); }
 #workspace-divider { flex: 0 0 9px; margin: 20px -4px 18px; position: relative; z-index: 1; cursor: col-resize; touch-action: none; user-select: none; }
@@ -1212,6 +1235,9 @@ body.resizing-file-list, body.resizing-file-list * { cursor: col-resize !importa
 #sidebar-scrim { display: none; }
 @media (max-width: 700px) {
   .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 50; width: min(86vw, 330px); padding: 18px 14px 14px; box-shadow: 8px 0 30px var(--shadow-overlay); }
+  .sidebar-actions { padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .sidebar-actions button { min-height: 56px; }
+  .sidebar-actions svg { width: 20px; height: 20px; }
   #sidebar-scrim { display: block; position: fixed; inset: 0; z-index: 49; background: var(--backdrop); }
   #sidebar-divider { display: none; }
   /* The toolbar stays at the top when the main area scrolls. A Home Screen web app on
@@ -1219,14 +1245,15 @@ body.resizing-file-list, body.resizing-file-list * { cursor: col-resize !importa
      has an opaque background. The toolbar is above the menus of the views and below the
      toasts. */
   .toolbar { position: sticky; top: 0; z-index: 25; min-height: 0; flex-wrap: nowrap; gap: 8px; padding: 10px 12px; background: var(--workspace); }
-  /* A control that gets the focus scrolls to a position below the sticky toolbar. Keep
-     this value larger than the height of the toolbar, which is 56 pixels. */
-  main { scroll-padding-top: 64px; }
+  /* Leave space below the sticky toolbar when a long status wraps under the title. */
+  main { scroll-padding-top: 84px; }
   /* A menu of the toolbar scrolls when it is higher than the space below the toolbar.
      The menu starts 50 pixels below the top of the toolbar. */
   .toolbar .action-menu { max-height: calc(100dvh - 64px); overflow-y: auto; }
   .toolbar .action-menu > * { flex-shrink: 0; }
   .toolbar-title { min-width: 0; gap: 8px; }
+  .session-title-row { flex-wrap: wrap; row-gap: 3px; }
+  #session-title { flex: 1 1 92px; }
   h1 { font-size: 16px; }
   #workspace { margin-top: 3px; font-size: 11px; }
   .actions { flex: none; flex-wrap: nowrap; gap: 4px; }

@@ -3,20 +3,15 @@ import type { Project, SessionInfo, SessionPage } from './protocol.js';
 // A family is a top-level session and its sub-sessions in the list. A context family
 // shows its top-level session only as the parent of matching sub-sessions.
 export interface Family { root: SessionInfo; children: SessionInfo[]; context: boolean }
-// A group lists the families of one project, of Standalone without a project, or of
-// Pinned. pinned is true only for Pinned, and project is then null.
+// Pinned spans projects. Standalone has no project.
 export interface SessionGroup { project: Project | null; families: Family[]; pinned?: boolean }
 
 const familyKey = (session: SessionInfo) => session.parentId || session.id;
 
-// The group key of the pinned families. The list that is not archived shows them in
-// this group, and not in the group of their project. Archived ignores pins.
 export const pinnedGroup = 'pinned';
 // The server allows at most this many pins. Thus one request reads the whole group.
 export const pinLimit = 20;
 
-// Return the group key of a family with this top-level session: Pinned, a project ID,
-// or '' for Standalone.
 export function familyGroup(root: SessionInfo, known: Set<string>, archived: boolean): string {
   if (!archived && root.pinned) return pinnedGroup;
   return known.has(root.projectId) ? root.projectId : '';
@@ -42,10 +37,8 @@ export function families(sessions: SessionInfo[]): Family[] {
   return result;
 }
 
-// Group the page filtered by the server. Keep empty matching projects available for new
-// drafts. The filter applies at once, before the server reply for a new search. A match
-// of a top-level session shows its family. A match of a sub-session shows its top-level
-// session as context. Outside Archived, Pinned comes first when it has families.
+// Apply the filter immediately while the server processes a new search. A parent
+// match shows the family. A child match keeps its parent as context.
 export function sessionGroups(projects: Project[], sessions: SessionInfo[], filter: string, archived = false): SessionGroup[] {
   const query = filter.trim().toLowerCase();
   const matches = (session: SessionInfo) => `${session.title} ${session.autoTitle} ${session.workspace} ${session.id}`.toLowerCase().includes(query);

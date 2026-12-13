@@ -393,8 +393,7 @@ type SessionDetail struct {
 	Notice string `json:"notice,omitempty"`
 }
 
-// SessionPage lists the most recent sessions of the requested project groups, or one
-// window of one group. More holds the keys of the groups that have more sessions.
+// SessionPage lists the requested groups. More names the groups with more families.
 type SessionPage struct {
 	Sessions []SessionInfo `json:"sessions"`
 	More     []string      `json:"more"`

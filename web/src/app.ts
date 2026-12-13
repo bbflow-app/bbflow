@@ -18,6 +18,7 @@ import { Watch } from './watch.js';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import './style.css';
+import './draft.css';
 import { element, showCommand } from './dom.js';
 import { Composer, stopKept } from './composer.js';
 import { ActionMenu } from './action-menu.js';
@@ -70,6 +71,7 @@ const elements = {
   'settings-close': element('settings-close', HTMLButtonElement),
   'remove-worktree': element('remove-worktree', HTMLButtonElement),
   'terminal-pane': element('terminal-pane', HTMLElement),
+  'draft-entry': element('draft-entry', HTMLTextAreaElement),
   'add-project': element('add-project', HTMLButtonElement),
   'project-dialog': element('project-dialog', HTMLDialogElement),
   'remove-project-dialog': element('remove-project-dialog', HTMLDialogElement),
@@ -182,9 +184,8 @@ let actions = 0;
 let follow: (later: Promise<void>) => void = () => {};
 let archivedList = false, refreshGeneration = 0;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
-// The sidebar shows the most recent sessions of each project group. Show more adds a step.
-// The group key is a project ID, or '' for Standalone. The list and Archived keep separate
-// limits. moreGroups holds the groups that have more sessions.
+// Standalone and each project page independently. The list and
+// Archived keep separate limits. Pinned fits in one request.
 const sessionStep = 5;
 const groupLimits = { list: new Map<string, number>(), archived: new Map<string, number>() };
 let moreGroups = new Set<string>();
@@ -208,19 +209,28 @@ const composer = new Composer({
   bracketed: () => !!terminal?.modes.bracketedPasteMode,
   action,
   sent: () => messageNav.reload(),
-  controls: () => { composerMenu.update(); markEditorKey(); showContinueProblem(); },
+  controls: (text, files) => {
+    composerMenu.update();
+    markEditorKey();
+    showContinueProblem();
+    preparation.showSummary(text, files);
+  },
   // The button of the editor starts the session of an open draft form, or a new terminal
   // in an ended session.
   draft: () => {
-    if (!showingSettings && selected?.status === 'draft' && preparation.visible) return { ready: preparation.canStart, delivery: preparation.delivery, label: preparation.startLabel, target: 'the session', message: preparation.chatOn };
+    if (!showingSettings && selected?.status === 'draft' && preparation.visible) {
+      if (preparation.writing) return { ready: true, delivery: 'manual', label: 'Next', target: 'session options', next: () => preparation.next() };
+      return { ready: preparation.canStart, delivery: preparation.delivery, label: preparation.startLabel, target: 'the session', chat: preparation.chatOn ? 'start' : undefined };
+    }
     // Each message of a chat starts the next turn, after the turn before it ended.
-    if (chatActive()) return { ready: continueShown() && continueReady && !continueProblem() && !continueInputs.missing, delivery: 'argument', label: 'Send', target: 'the next turn', message: true };
+    if (chatActive()) return { ready: continueShown() && continueReady && !continueProblem() && !continueInputs.missing, delivery: 'argument', label: 'Send', target: 'the next turn', chat: 'continue' };
     if (continueShown()) return { ready: continueReady && !continueProblem() && !continueInputs.missing, delivery: continueDelivery(), label: 'Start new terminal', target: 'a new terminal' };
     return null;
   },
   async start(message) {
     if (!(selected?.status === 'draft' && preparation.visible)) return startContinue(message);
     const session = await preparation.starting();
+    collapsedProjects.delete(groupKey(session.projectId));
     await openSession({ ...session, status: 'draft' }, { kind: 'start', message });
   },
   // A send of this view reached the terminal, so a note about a message that the
@@ -468,7 +478,6 @@ const sidebar = new Sidebar();
 const home = new HomeView({
   reads: () => server ? serverReads(server) : null,
   open: session => void action(() => openSession(session), failed('open', session), true),
-  draft: project => void action(() => showLaunch(project.id), `Could not add a draft to ${project.name}.`),
   addProject: () => showProject(),
 });
 home.show(parseRoute(location.pathname).page === 'home');
@@ -498,7 +507,7 @@ const preparation = new PreparationEditor({
     void refreshSessions();
   },
   start: () => composer.startDraft(),
-  controls: () => composer.controls(),
+  controls: () => { composer.controls(); showPlaceholder(); },
   // Manage… of the Profile row opens the profiles of the tool in Settings. Done opens
   // the draft again.
   manage: toolId => void action(async () => {
@@ -569,7 +578,7 @@ onServerReplaced(() => {
   replaced = true;
   const now = Date.now();
   const unsaved = dialogs.unsaved;
-  if (reloadPlan(unsaved || composer.unsaved || preparation.unsaved || settingsView.unsaved || continueChanged(), lastReload(), now) === 'reload') {
+  if (reloadPlan(unsaved || !!$('draft-entry').value || composer.unsaved || preparation.unsaved || settingsView.unsaved || continueChanged(), lastReload(), now) === 'reload') {
     recordReload(now);
     location.reload();
     return;
@@ -653,7 +662,8 @@ function hint(text = '', kind: '' | 'error' | 'info' = '') {
 function showPlaceholder(): void {
   let text = 'Write a message…';
   if (!showingSettings && selected?.status === 'draft' && preparation.visible) {
-    if (preparation.chatOn) text = 'Describe the task for the chat…';
+    if (preparation.writing) text = 'What would you like to work on?';
+    else if (preparation.chatOn) text = 'Describe the task for the chat…';
     else if (preparation.delivery === 'argument') text = 'Describe the task, or leave it empty…';
   } else if (continueShown()) {
     if (chatActive()) text = `Message ${continueTool()?.name ?? 'the tool'}…`;
@@ -675,16 +685,13 @@ function startupHint(text = '', kind: '' | 'error' | 'info' = '') {
 
 function controls() {
   preparation.controls(busy, !!selected?.archived);
-  showPlaceholder();
   $('sessions-open').disabled = $('archives-open').disabled = busy || !server;
   $('archive-session').hidden = showingSettings || !selected?.id || live(selected.status);
   $('archive-session').disabled = busy;
   $('archive-session').textContent = selected?.archived ? 'Restore' : 'Archive';
-  // Only a top-level session outside Archived can have a pin.
   $('pin-session').hidden = showingSettings || !selected?.id || !!selected.parentId || !!selected.archived;
   $('pin-session').disabled = busy;
   $('pin-session').textContent = selected?.pinned ? 'Unpin' : 'Pin';
-  if (!showingSettings && selected?.status === 'draft') $('status').textContent = selected.archived ? 'Draft · Archived' : 'Draft';
   $('settings-open').disabled = $('usage-open').disabled = busy || !server;
   updatePanel.controls(busy || !server);
   $('settings-close').disabled = busy;
@@ -813,13 +820,12 @@ async function pinFromList(session: SessionInfo, keyboard: boolean): Promise<voi
   else $('filter').focus();
 }
 
-// Pin or unpin a session. A pin opens Pinned, and an unpin opens the group of the project,
-// so the user sees where the family went.
+// An unpin opens the project group so the user sees where the family went.
 async function setPinned(session: { id: string; projectId?: string }, pinned: boolean): Promise<void> {
   if (!server) return;
   await call(server, { operation: 'session-pin', session: session.id, pinned });
   if (selected?.id === session.id) selected.pinned = pinned;
-  collapsedProjects.delete(pinned ? pinnedGroup : groupKey(session.projectId));
+  if (!pinned) collapsedProjects.delete(groupKey(session.projectId));
   await refreshSessions();
 }
 
@@ -842,7 +848,7 @@ const sessionList = new SessionList($('sessions'), {
   pin: pinFromList, copyID: copySessionID, copyPath: copyWorkspacePath, archive: archiveFromList, stop: stopFromList,
   addChild: session => action(() => showSubLaunch(session.id), failed('add a sub-session to', session)),
   fork: session => action(() => showFork(session.id), failed('fork', session)),
-  add: project => action(() => showLaunch(project.id), `Could not add a draft to ${project.name}.`),
+  add: project => action(() => newDraft(project), `Could not add a draft to ${project.name}.`),
   projectActions: project => [
     { label: 'Edit', run: () => showProject(project) },
     { label: 'Copy folder path', run: () => void copyFolder(project) },
@@ -956,22 +962,21 @@ function showConnection(available: boolean) {
   $('connection').hidden = available;
 }
 
-async function refreshSessions() {
+async function refreshSessions(selectedId = selected?.id) {
   if (!server) return;
   const generation = ++refreshGeneration;
-  const selectedId = selected?.id;
   try {
     const filter = { archived: archivedList, query: $('filter').value };
     const [nextProjects, detail] = await Promise.all([
       call(server, { operation: 'project-list' }),
-      selectedId ? call(server, { operation: 'session-config', session: selectedId }) : Promise.resolve(null),
+      selectedId && selected?.id === selectedId ? call(server, { operation: 'session-config', session: selectedId }) : Promise.resolve(null),
     ]);
     if (generation !== refreshGeneration) return;
     // One reply lists at most sessionWindow sessions. Thus the most recent sessions come in
     // batches of groups, and a group that shows more than one step reads its older sessions
     // in windows. The selected session stays in its group, also when it is older.
     // Pinned has at most pinLimit families, so one request reads the whole group. Archived
-    // ignores pins.
+    // groups all families by project.
     const groups = ['', ...nextProjects.map(project => project.id)];
     const batch = sessionWindow / sessionStep;
     const recentReads = archivedList ? [] : [call(server, { operation: 'session-list', limit: pinLimit, groups: [pinnedGroup], ...filter })];
@@ -988,7 +993,10 @@ async function refreshSessions() {
     });
     const [recentPages, nextWindows] = await Promise.all([Promise.all(recentReads), Promise.all(windowReads)]);
     if (generation !== refreshGeneration) return;
-    const recent = { sessions: recentPages.flatMap(page => page.sessions), more: recentPages.flatMap(page => page.more) };
+    const recent = {
+      sessions: recentPages.flatMap(page => page.sessions),
+      more: recentPages.flatMap(page => page.more),
+    };
     projects = nextProjects;
     historySearch.projectsChanged(projects);
     const merged = mergeSessions(projects, recent, nextWindows, sessionStep, archivedList);
@@ -1311,10 +1319,46 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
     current(open);
     session = { ...session, ...detail };
   }
+  if (archivedList !== !!session.archived) {
+    archivedList = !!session.archived; $('filter').value = '';
+    await refreshSessions(session.id);
+    current(open);
+  }
+  const preparing = session.status === 'draft' && !start;
+  // Keep the current layout until the draft and its message can appear together.
+  if (preparing && session.id) {
+    await preparation.open({ ...session, archived: !!session.archived, pinned: !!session.pinned, id: session.id, projectId: session.projectId ?? '' }, composer);
+    current(open);
+  }
+  // Wait for the first turn before replacing the draft with the chat and its tabs.
+  let started: StartedChat | undefined;
+  if (session.preparation?.chat && launch && session.id) {
+    const id = session.id;
+    try {
+      if (launch.kind === 'start') {
+        started = await call(server, { operation: 'chat-start', session: id, revision: session.preparation.revision, message: launch.message });
+      } else if (session.run) {
+        started = await call(server, { operation: 'chat-send', session: id, latestRun: session.run.id, tool: launch.tool, model: launch.model, effort: launch.effort, permission: launch.permission, inputs: launch.inputs, message: launch.message });
+      }
+    } catch (error) {
+      current(open);
+      if (launch.kind !== 'start') throw error;
+      // A start that failed leaves the draft, and its form shows the reason.
+      await openSession(session);
+      if (preparation.visible) preparation.showError(error);
+      else toasts.show(failed('start', session), errorMessage(error));
+      return;
+    }
+    current(open);
+    if (started) {
+      session = { ...session, ...started };
+      if (started.notice) startWarnings.set(id, started.notice);
+    }
+  }
   endReason = null;
   // A start, a new terminal, or a reconnect opens the same session again. The message
   // editor then keeps its draft, so the user can write while the terminal starts.
-  if (!composer.holds(session.id ?? '')) {
+  if (!preparing && !composer.holds(session.id ?? '')) {
     await composer.select('');
     current(open);
   }
@@ -1327,38 +1371,29 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
   if (start || selected?.id !== session.id) terminalPicker.update([]);
   if (launch?.kind === 'continue') terminalPicker.reserve({ number, run: '', tool: launch.name, inputs: launch.inputs, status: 'running', started: '', ended: '' });
   selected = session;
-  // The form of another draft does not stay with this session. Its Start session button
+  // The form of another draft does not stay with this session. Its Start terminal button
   // would start that draft.
   preparation.showOnly(session.id ?? '');
   terminalPicker.show(start ? '' : run);
-  if (archivedList !== !!session.archived) {
-    archivedList = !!session.archived; $('filter').value = '';
-    await refreshSessions();
-    current(open);
-  }
   home.show(false);
   $('session-view').hidden = false;
-  const preparing = session.status === 'draft' && !start;
   historySearch.select(searchPage(session, preparing));
   workspacePane.select(preparing ? '' : session.id ?? '');
   heading(sessionTitle(session) || (preparing ? 'Untitled draft' : 'Untitled session'));
   showWorkspace(session.workspace, session.worktree);
-  $('status').hidden = false;
-  $('status').textContent = 'Connecting';
   history.replaceState(null, '', sessionURL(session.id ?? ''));
   $('terminal-pane').hidden = preparing;
   if (preparing && session.id) {
-    $('status').textContent = session.archived ? 'Draft · Archived' : 'Draft';
-    await preparation.open({ ...session, archived: !!session.archived, pinned: !!session.pinned, id: session.id, projectId: session.projectId ?? '' });
-    current(open);
     renderSessions();
     settleOpen(open);
     return;
   }
+  $('status').hidden = false;
+  $('status').textContent = 'Connecting';
   await preparation.close();
   current(open);
-  if (session.preparation?.chat) {
-    await showChatSession(session, open, launch);
+  if (session.preparation?.chat && session.id) {
+    showChatSession(session.id, open, !!started);
     return;
   }
   // The row above the terminal holds the message bar of each session terminal. Show it
@@ -1491,35 +1526,8 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
 // A chat session has no terminal. A start or a send starts a turn with a request that
 // replies after the CLI started. The chat view reads the turns, and it and the status
 // watch tell when a turn ends. See followChat.
-async function showChatSession(session: SessionView, open: number, launch?: Launch): Promise<void> {
-  if (!server || !session.id) throw new Error('No session was selected.');
-  const id = session.id;
+function showChatSession(id: string, open: number, started: boolean): void {
   clearTerminal();
-  let started: StartedChat | undefined;
-  try {
-    if (launch?.kind === 'start' && session.preparation) {
-      started = await call(server, { operation: 'chat-start', session: id, revision: session.preparation.revision, message: launch.message });
-    } else if (launch?.kind === 'continue' && session.run) {
-      started = await call(server, { operation: 'chat-send', session: id, latestRun: session.run.id, tool: launch.tool, model: launch.model, effort: launch.effort, permission: launch.permission, inputs: launch.inputs, message: launch.message });
-    }
-  } catch (error) {
-    current(open);
-    if (launch?.kind !== 'start') throw error;
-    // A start that failed leaves the draft, and its form shows the reason.
-    await openSession(session);
-    if (preparation.visible) preparation.showError(error);
-    else toasts.show(failed('start', session), errorMessage(error));
-    return;
-  }
-  current(open);
-  if (started) {
-    session = { ...session, ...started };
-    if (started.notice) startWarnings.set(id, started.notice);
-  }
-  selected = session;
-  historySearch.select(searchPage(session, false));
-  workspacePane.select(id);
-  showWorkspace(session.workspace, session.worktree);
   terminalsLoad = loadTerminals(id, true);
   showStatus();
   renderSessions();
@@ -1941,13 +1949,32 @@ async function startContinue(message: number): Promise<void> {
   }
 }
 
-async function showLaunch(projectId: string): Promise<void> {
+// Safari opens the keyboard only during the tap. Keep any text typed while
+// the server creates the draft separate from the previous session's message.
+async function newDraft(project: Project): Promise<void> {
   if (!server) return;
-  await leaveView();
-  const session = await call(server, { operation: 'project-draft', project: projectId });
-  archivedList = false; $('filter').value = '';
-  collapsedProjects.delete(projectId);
-  await openSession({ ...session, status: 'draft' });
+  sidebar.setDrawer(false);
+  const entry = $('draft-entry');
+  entry.hidden = false;
+  entry.focus({ preventScroll: true });
+  try {
+    await leaveView();
+    const session = await call(server, { operation: 'project-draft', project: project.id });
+    archivedList = false; $('filter').value = '';
+    collapsedProjects.delete(project.id);
+    await openSession({ ...session, status: 'draft' });
+    if (entry.value) {
+      if (!composer.holds(session.id)) throw new Error('The new draft is unavailable.');
+      const problem = composer.insert(entry.value);
+      if (problem) throw new Error(problem);
+    } else if (document.activeElement === entry) composer.focus();
+  } catch (error) {
+    if (!entry.value) throw error;
+    dialogs.show({ kind: 'unsaved-message', project: project.name, text: entry.value }, errorMessage(error));
+  } finally {
+    entry.value = '';
+    entry.hidden = true;
+  }
   await refreshSessions();
 }
 
@@ -2109,9 +2136,8 @@ type ArchiveTarget = { id: string; parentId?: string; projectId?: string; title:
 const familyChanged = 'sub-sessions of this family changed';
 
 // Read a top-level session and its sub-sessions that are not archived, with their current
-// status. For a sub-session, read only that session. A pinned family is in Pinned, and a
-// family without a saved project is in Standalone. Another view can pin or unpin it, or
-// remove its project, at any time. Thus read these groups and the group of the project.
+// status. For a sub-session, read only that session. Include the groups that
+// span projects because a family can be pinned or missing its project.
 async function readFamily(session: ArchiveTarget): Promise<SessionInfo[]> {
   if (!server) return [];
   const groups = [...new Set([pinnedGroup, groupKey(session.projectId), ''])];
@@ -2336,6 +2362,9 @@ async function initialize() {
     await call(server, { operation: 'worktree-remove', session: selected.id });
     await refreshSessions();
   }, failed('remove the worktree of', selected));
+  window.addEventListener('beforeunload', event => {
+    if ($('draft-entry').value || dialogs.hasUnsavedMessage) event.preventDefault();
+  });
   $('add-project').onclick = () => showProject();
   $('rename-session').onclick = () => {
     // An empty title restores the derived title.
@@ -2415,11 +2444,11 @@ async function initialize() {
     server = info;
     $('instance-dir').textContent = server.dataDir;
     await loadPlugins(info).catch(() => {});
-    await refreshSessions();
+    const route = parseRoute(location.pathname);
+    await refreshSessions(route.page === 'session' ? route.id : undefined);
     void call(info, { operation: 'settings-get' }).then(showUsageButton, () => {});
     watchStatuses(info);
     void composerMenu.refresh();
-    const route = parseRoute(location.pathname);
     if (route.page === 'settings') await action(showSettings, 'Could not open Settings.');
     else if (route.page === 'session') await action(() => openSession(sessions.find(s => s.id === route.id) || { id: route.id, title: 'Session', workspace: '', status: 'unknown' }), 'Could not open the session of this address.', true);
     setInterval(() => {

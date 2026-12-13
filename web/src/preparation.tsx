@@ -1,7 +1,10 @@
 import { render } from 'preact';
+import { type Composer, sendShortcut } from './composer.js';
 import { previewDialogError } from './continue.js';
 import { element, showCommand } from './dom.js';
 import { InputFields } from './launch-inputs.js';
+import { DraftHeading } from './draft-heading.js';
+import { keyboardShown } from './keyboard.js';
 import { ModelPicker } from './model-choice.js';
 import { getPlugin, loadPlugins, onPluginsChanged, PreviewRequester } from './plugins.js';
 import { ProfileRow } from './profile-row.js';
@@ -12,8 +15,29 @@ import type { ToolCardChoice } from './tool-cards.js';
 import { modeTools, toolChoices } from './tool-menu.js';
 import type { InputValues, PreparedSession, ServerInfo, Tool } from './protocol.js';
 
+function ModeIcon({ chat }: { chat: boolean }) {
+  return <svg class="mode-icon" viewBox="0 0 16 16" aria-hidden="true">
+    {chat ? <path d="M2.5 3.5h11a1 1 0 011 1v6a1 1 0 01-1 1H7l-3 2.5v-2.5H2.5a1 1 0 01-1-1v-6a1 1 0 011-1z"/> :
+      <><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M4.5 6l2 2-2 2M8 10.5h3.5"/></>}
+  </svg>;
+}
+
 export class PreparationEditor {
   private readonly panel = element('preparation', HTMLElement);
+  private readonly editor = element('composer', HTMLElement);
+  private readonly editorSlot = element('draft-editor', HTMLElement);
+  private readonly message = element('composer-text', HTMLTextAreaElement);
+  private readonly startRow = element('draft-start', HTMLElement);
+  private readonly startIcon = document.createElement('span');
+  private readonly status = element('composer-status', HTMLElement);
+  private readonly review = element('composer-review', HTMLButtonElement);
+  private readonly actions = element('composer-actions', HTMLElement);
+  private readonly submit = element('composer-submit', HTMLButtonElement);
+  private readonly back = element('draft-back', HTMLElement);
+  private readonly settings = element('draft-settings', HTMLElement);
+  private readonly heading = element('draft-heading', HTMLElement);
+  // Keep the step when the same draft reopens after Manage… or a failed start.
+  private configuring = '';
   private readonly form = element('launch-form', HTMLFormElement);
   // The name is a field in the toolbar, in the place of the session title.
   private readonly name = element('launch-name', HTMLInputElement);
@@ -73,6 +97,45 @@ export class PreparationEditor {
     // Manage… of the Profile row opens the profiles of the tool in Settings.
     manage(toolId: string): void;
   }) {
+    render(<DraftHeading />, this.heading);
+    // iOS pans the whole page to a visible caret even when the editor fits.
+    // Move only the textarea offscreen during focus and restore it before paint.
+    this.message.addEventListener('focus', () => {
+      if (!this.writing || keyboardShown() || !window.CSS.supports('-webkit-touch-callout', 'none')) return;
+      this.message.style.transform = 'translateY(-100vh)';
+      window.requestAnimationFrame(() => this.message.style.removeProperty('transform'));
+    });
+    // On iOS, blurring the message on mousedown can move ＋ or Next before the click.
+    // Let the menu or session options take focus on click.
+    const keepFocus = (event: MouseEvent) => {
+      if (event.button === 0 && this.writing && keyboardShown() && document.activeElement === this.message) event.preventDefault();
+    };
+    this.submit.addEventListener('mousedown', keepFocus);
+    element('composer-menu-open', HTMLButtonElement).addEventListener('mousedown', keepFocus);
+    // Safari scrolls the page to the caret. Reset that offset when the draft
+    // returns to full height, without scrolling the message or the draft panel.
+    this.editorSlot.addEventListener('focusout', event => {
+      if (!this.writing || !keyboardShown() || !window.scrollY || !(event.target instanceof HTMLTextAreaElement)) return;
+      if (event.relatedTarget instanceof HTMLElement && event.relatedTarget.matches('input, textarea, [contenteditable]')) return;
+      queueMicrotask(() => {
+        if (this.writing && keyboardShown() && document.activeElement !== event.target) window.scrollTo(0, 0);
+      });
+    });
+    // Safari can scroll to an input before the keyboard changes the draft height.
+    // Keep the fields and start button together when they fit above the keyboard.
+    const revealField = () => {
+      const field = document.activeElement;
+      if (!keyboardShown() || !field || !this.panel.contains(field) || this.panel.scrollHeight <= this.panel.clientHeight) return;
+      const card = field.closest('#draft-footer, #composer, .worktree-fields, .model-field');
+      if (!card || !field.matches('input, textarea')) return;
+      const target = card.clientHeight <= this.panel.clientHeight ? card : field;
+      target.scrollIntoView({ block: 'nearest' });
+    };
+    const resize = new ResizeObserver(revealField);
+    resize.observe(this.panel);
+    // A launch input can make the command preview wrap above the fields.
+    resize.observe(this.form);
+    this.panel.addEventListener('focusin', revealField);
     // The draft shows no notes about the model list. Settings shows them.
     this.models = new ModelPicker('launch', { server: () => this.host.server(), changed: () => this.changed() });
     // A profile applies its choices to the menus of the draft.
@@ -84,6 +147,7 @@ export class PreparationEditor {
       manage: tool => this.host.manage(tool.id),
     });
     this.toolCards = new ToolCards(element('launch-tool-cards', HTMLElement), id => {
+      if (this.tool.value === id) return;
       this.tool.value = id;
       this.tool.onchange?.(new Event('change'));
     });
@@ -97,17 +161,20 @@ export class PreparationEditor {
     // Enter in the name completes the edit. It does not start the session.
     this.name.onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) this.name.blur(); };
     this.renderWorkspace();
-    // Enter in a text field of the form starts the session. The form has no button of
-    // its own, because the button of the message editor starts the session.
+    // Enter in a field goes to the first empty launch input or starts the session.
     this.form.onsubmit = event => event.preventDefault();
     this.form.onkeydown = event => {
-      if (event.key !== 'Enter' || event.isComposing || !(event.target instanceof HTMLInputElement) || event.target.type !== 'text') return;
+      if (event.defaultPrevented || this.writing || event.key !== 'Enter' || event.isComposing) return;
+      if (!sendShortcut(event) && !(event.target instanceof HTMLInputElement && event.target.type === 'text')) return;
       event.preventDefault();
-      this.host.start();
+      if (event.repeat) return;
+      const missing = this.inputs.firstMissing;
+      if (missing) missing.focus();
+      else this.host.start();
     };
     window.addEventListener('beforeunload', event => { if (this.unsaved) event.preventDefault(); });
     onPluginsChanged(() => {
-      if (!this.visible) return;
+      if (!this.panel.isConnected || !this.visible) return;
       // A reinstall of a missing plugin shows the saved values of the draft again.
       this.inputs.set(getPlugin(this.toolType())?.inputs, { ...this.savedValues(), ...this.inputs.values });
       this.preview();
@@ -124,17 +191,17 @@ export class PreparationEditor {
   // True when the choices of the form allow a start. An action of the view does not
   // count, because the start is such an action.
   private get startable(): boolean {
-    return !this.archived && !this.checking && !this.previewProblem && !!this.session && !this.inputs.missing &&
+    return !this.inputs.invalid && !this.archived && !this.checking && !this.previewProblem && !!this.session && !this.inputs.missing &&
       !(this.chat && !this.tool.value) &&
       !(this.worktree && !this.available) &&
       !(!!this.session.parentId && !this.worktree && !this.parentReady);
   }
 
-  // True when the draft can start now. The button of the message editor starts it.
+  // Readiness of the launch options is independent of the current draft step.
   get canStart(): boolean { return this.visible && this.startable; }
 
   // The text of that button. An archived draft cannot start.
-  get startLabel(): string { return this.archived ? 'Restore before starting' : this.chat ? 'Start chat' : 'Start session'; }
+  get startLabel(): string { return this.archived ? 'Restore before starting' : this.chat ? 'Start chat' : 'Start terminal'; }
 
   // What the start does with the message of the editor. Settings has this choice for
   // each plugin tool that supports firstMessage: pass it in the startup command, or keep
@@ -155,13 +222,14 @@ export class PreparationEditor {
     const unavailable = !this.chat && !modeTools(this.tools, true).length;
     render(<>
       <button id="launch-mode-terminal" type="button" class="mode-card" aria-pressed={!this.chat} onClick={() => this.setMode(false)}>
-        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M4.5 6l2 2-2 2M8 10.5h3.5"/></svg>Terminal
+        <ModeIcon chat={false} />Terminal
       </button>
       <button id="launch-mode-chat" type="button" class="mode-card" aria-pressed={this.chat} onClick={() => this.setMode(true)}
         disabled={unavailable} title={unavailable ? 'Turn on a tool with a chat mode in Settings.' : ''}>
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11a1 1 0 011 1v6a1 1 0 01-1 1H7l-3 2.5v-2.5H2.5a1 1 0 01-1-1v-6a1 1 0 011-1z"/></svg>Chat
+        <ModeIcon chat />Chat
       </button>
     </>, this.mode);
+    render(<ModeIcon chat={this.chat} />, this.startIcon);
     this.models.chat = this.chat;
   }
 
@@ -172,7 +240,7 @@ export class PreparationEditor {
     const tools = modeTools(this.tools, this.chat), shellOn = !this.shellOff && !this.chat;
     this.cardChoices = toolChoices(tools, shellOn).map(choice => {
       const tool = this.tools.find(item => item.id === choice.id);
-      return { ...choice, type: tool?.type ?? '', tool };
+      return { ...choice, type: tool?.type ?? '' };
     });
     if (p?.toolId && p.toolId === chosen && !this.tools.some(tool => tool.id === p.toolId)) {
       this.cardChoices.push({ id: p.toolId, name: `${p.toolName} (saved command)`, type: p.toolType || p.toolId, disabled: true });
@@ -208,7 +276,7 @@ export class PreparationEditor {
   // Save the form and return its draft for a start.
   async starting(): Promise<PreparedSession> {
     await this.flush();
-    if (!this.session || !this.canStart) throw new Error('This draft cannot start now.');
+    if (!this.session || this.writing || !this.canStart) throw new Error('This draft cannot start now.');
     return this.session;
   }
 
@@ -217,7 +285,7 @@ export class PreparationEditor {
   stopOpen(): void { this.turns++; }
 
   // Hide the form unless it shows the draft of this session. The view calls it when it
-  // selects a session. The form and its Start session button thus never show for
+  // selects a session. The form and its Start terminal button thus never show for
   // another session than the selected one, also when the open of that session fails.
   // The form keeps its draft, so that a save that still waits completes.
   showOnly(session: string): void {
@@ -226,27 +294,70 @@ export class PreparationEditor {
     this.inspecting++;
   }
 
-  // The form and the name field show together.
+  get writing(): boolean { return this.visible && !!this.settings.hidden; }
+
+  showSummary(text: string, files: number): void {
+    if (!this.visible || this.writing) return;
+    const preview = text.trim().slice(0, 256).replace(/\s+/g, ' ');
+    render(<button type="button" class="text-button" onClick={() => this.setStep(false)}>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>Message
+      <span dir="auto">{preview || (!files && 'Add a message…')}</span>
+      {files > 0 && <small>{files} {files === 1 ? 'file' : 'files'}</small>}
+    </button>, this.back);
+  }
+
+  next(): void {
+    if (this.writing) this.setStep(true);
+  }
+
+  private setStep(settings: boolean): void {
+    if (!this.session) return;
+    this.configuring = settings ? this.session.id : '';
+    this.settings.hidden = !settings;
+    this.heading.hidden = this.editorSlot.hidden = settings;
+    this.showRequired();
+    this.panel.scrollTop = 0;
+    this.host.controls();
+    if (settings) {
+      this.settings.focus({ preventScroll: true });
+      // Clear Safari's caret offset before the first full-height frame.
+      if (keyboardShown() && window.scrollY) window.scrollTo(0, 0);
+    } else this.message.focus({ preventScroll: true });
+  }
+
   private show(visible: boolean): void {
     this.panel.hidden = this.name.hidden = !visible;
+    const target = visible ? this.editorSlot : element('session-view', HTMLElement);
+    if (this.editor.parentElement !== target) target.append(this.editor);
+    if (visible) {
+      this.settings.hidden = this.configuring !== this.session?.id;
+      this.heading.hidden = this.editorSlot.hidden = !this.settings.hidden;
+      this.panel.scrollTop = 0;
+    } else this.placeSubmit();
   }
 
   // The open reads all of its data before it changes the form. A stopped or failed open
   // thus leaves the form of an earlier draft complete. The open ends when the form
-  // shows. The check of the workspace continues, and Start session is off until it ends.
-  async open(session: PreparedSession): Promise<void> {
+  // shows. The check of the workspace continues, and Start terminal is off until it ends.
+  async open(session: PreparedSession, composer?: Pick<Composer, 'holds' | 'select'>): Promise<void> {
     const turn = ++this.turns;
     await this.flush();
     const server = this.host.server(); if (turn !== this.turns || !server || !session.preparation) return;
     // The session whose workspace the draft can use: the parent of a sub-session, or the
     // source of a fork.
     const origin = session.parentId || session.forkSource;
-    const [settings, parent] = await Promise.all([
+    const [settings, parent, , message] = await Promise.all([
       call(server, { operation: 'settings-get' }),
       origin ? call(server, { operation: 'session-config', session: origin }) : undefined,
       loadPlugins(server),
+      composer && !composer.holds(session.id) ? call(server, { operation: 'composer-draft', session: session.id }) : undefined,
     ]);
     if (turn !== this.turns) return;
+    if (message && composer) {
+      await composer.select(session.id, message, () => turn === this.turns);
+      if (turn !== this.turns) return;
+    }
+    if (session.id !== this.configuring) this.configuring = '';
     this.session = session; this.edits = this.saved = 0;
     this.previewProblem = '';
     this.error.hidden = true;
@@ -280,7 +391,7 @@ export class PreparationEditor {
     this.show(true);
     this.preview();
     this.showProfiles();
-    void this.inspect();
+    this.inspection = this.inspectWorkspace();
   }
 
   async close(): Promise<void> {
@@ -293,6 +404,8 @@ export class PreparationEditor {
     this.blocked = blocked;
     this.archived = archived;
     this.tool.disabled = blocked;
+    this.mode.inert = blocked;
+    this.back.inert = blocked;
     this.models.disabled = this.name.disabled = this.inputs.disabled = blocked;
     this.showProfiles();
     this.renderWorkspace();
@@ -310,7 +423,7 @@ export class PreparationEditor {
     };
     render(<>
       <label id="launch-worktree-option" class="checkbox" hidden={shared}>
-        <input id="launch-worktree" type="checkbox" checked={this.worktree} disabled={disabled}
+        <input id="launch-worktree" type="checkbox" checked={this.worktree} disabled={this.blocked || (!this.available && !this.worktree)}
           onChange={event => choose(event.currentTarget.checked)} />Use worktree
       </label>
       <span id="launch-place-title" class="launch-box-title" hidden={!shared}>Workspace</span>
@@ -340,10 +453,6 @@ export class PreparationEditor {
     </>, this.workspace);
   }
 
-  private inspect(): Promise<void> {
-    return this.inspection = this.inspectWorkspace();
-  }
-
   private async inspectWorkspace(): Promise<void> {
     const token = ++this.inspecting, server = this.host.server();
     if (!server) return;
@@ -355,7 +464,10 @@ export class PreparationEditor {
       this.repository = info.available ?
         `${info.branch || 'Detached HEAD'} · ${info.head.slice(0, 8)}. A worktree gets only committed files.` : info.reason;
     } catch (error) { if (token === this.inspecting) this.repository = errorMessage(error); }
-    if (token === this.inspecting) { this.checking = false; this.controls(); }
+    if (token === this.inspecting) {
+      this.checking = false;
+      this.controls();
+    }
   }
 
   // The tool of the tool menu. A removed tool has only the snapshot of the draft.
@@ -442,14 +554,35 @@ export class PreparationEditor {
   // showProfiles shows the tool cards and the Profile row of the selected tool with the
   // choices of the menus.
   private showProfiles(): void {
-    this.toolCards.show(this.cardChoices, this.tool.value, this.models.options, this.blocked);
+    this.toolCards.show(this.cardChoices, this.tool.value, undefined, this.blocked);
     this.profiles.show(this.profileTool(), this.models.options, this.blocked);
+    if (!this.visible || !this.session) return;
+    this.showRequired();
+  }
+
+  // Keep a single submit action for mouse, keyboard and touch in every session.
+  private placeSubmit(): void {
+    const row = this.visible && !this.writing ? this.startRow : this.actions;
+    if (this.status.parentElement !== row) row.append(this.status, this.review);
+    if (this.submit.parentElement !== row) {
+      if (row === this.actions) this.startIcon.remove();
+      else this.submit.prepend(this.startIcon);
+      row.append(this.submit);
+    }
+  }
+
+  private showRequired(): void {
+    const required = !this.settings.hidden && !element('launch-inputs', HTMLElement).hidden;
+    element('required-card', HTMLElement).hidden = !required;
+    this.placeSubmit();
   }
 
   private changed(): void {
     this.showChat();
     this.preview();
     this.showProfiles();
+    // A new tool can require input before its command preview comes back.
+    this.host.controls();
     this.edits++;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => { void this.flush().catch(() => {}); }, 400);
@@ -480,7 +613,7 @@ export class PreparationEditor {
           preparation, name: this.name.value });
         if (!updated.preparation) throw new Error("Session preparation is missing.");
         session.preparation = updated.preparation;
-        session.title = updated.title; session.workspace = updated.workspace; session.projectId = updated.projectId;
+        session.title = updated.title;
         this.saved = version; this.host.changed(updated);
       }
       if (!this.previewProblem) this.error.hidden = true;

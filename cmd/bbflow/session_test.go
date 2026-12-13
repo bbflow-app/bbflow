@@ -576,7 +576,7 @@ func sessionGroups(t *testing.T, target client.Target) []string {
 	if err != nil {
 		t.Fatalf("projects: %s: %v", output, err)
 	}
-	groups := []string{""}
+	groups := []string{history.PinnedGroup, ""}
 	for _, project := range projects {
 		groups = append(groups, string(project.ID))
 	}
