@@ -380,43 +380,6 @@ func checkPreparation(reg *plugin.Registry, p *Preparation, existing *Preparatio
 	return plugin.ValidateInputs(m, p.Inputs, false)
 }
 
-func (s *Store) Settings() (Settings, error) {
-	return scanSettings(s.db.QueryRow("SELECT revision,data FROM settings WHERE id=1"))
-}
-
-// scanSettings reads the revision and the data of the settings row.
-func scanSettings(row *sql.Row) (Settings, error) {
-	var settings Settings
-	var data string
-	var revision int64
-	err := row.Scan(&revision, &data)
-	if err == nil {
-		err = json.Unmarshal([]byte(data), &settings)
-	}
-	settings.Revision = revision
-	if settings.TitleTool == "" {
-		settings.TitleTool = "none"
-	}
-	if settings.Tools == nil {
-		settings.Tools = []Tool{}
-	}
-	for i := range settings.Tools {
-		if settings.Tools[i].Profiles == nil {
-			settings.Tools[i].Profiles = []Profile{}
-		}
-	}
-	if settings.Plugins == nil {
-		settings.Plugins = []plugin.Manifest{}
-	}
-	if settings.Prompts == nil {
-		settings.Prompts = []Prompt{}
-	}
-	if settings.PromptGroups == nil {
-		settings.PromptGroups = []PromptGroup{}
-	}
-	return settings, err
-}
-
 // sortToolsByOrigin puts the built-in plugin tools before the external plugin tools.
 func sortToolsByOrigin(tools []Tool) {
 	slices.SortStableFunc(tools, func(a, b Tool) int {
@@ -441,7 +404,12 @@ func (s *Store) SaveSettings(settings Settings) (Settings, error) {
 	default:
 		return settings, errors.New("appearance must be system, light, or dark")
 	}
-	saved, err := s.Settings()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return settings, err
+	}
+	defer tx.Rollback()
+	saved, err := loadSettings(tx)
 	if err != nil {
 		return settings, err
 	}
@@ -539,16 +507,7 @@ func (s *Store) SaveSettings(settings Settings) (Settings, error) {
 	settings.Plugins = saved.Plugins
 	settings.TitleTool, settings.CheckTools, settings.Chat = saved.TitleTool, saved.CheckTools, saved.Chat
 	settings.TitleModel, settings.TitleEffort = saved.TitleModel, saved.TitleEffort
-	data, err := json.Marshal(settings)
-	if err != nil {
-		return settings, err
-	}
-	result, err := s.db.Exec("UPDATE settings SET revision=revision+1,data=? WHERE id=1 AND revision=?", string(data), settings.Revision)
-	if err = revisionChanged(result, err); err != nil {
-		return settings, err
-	}
-	settings.Revision++
-	return settings, nil
+	return saveSettings(tx, saved, settings)
 }
 
 // freeToolID returns preferred if no existing tool has it, otherwise a fresh random ID.
@@ -607,15 +566,7 @@ func (s *Store) FinishToolCheck(installed func(kind string) bool) (Settings, err
 			}
 		}
 		settings.CheckTools = false
-		data, err := json.Marshal(settings)
-		if err != nil {
-			return settings, err
-		}
-		result, err := s.db.Exec("UPDATE settings SET data=? WHERE id=1 AND revision=? AND json_extract(data,'$.checkTools')", string(data), settings.Revision)
-		if err != nil {
-			return settings, err
-		}
-		if n, err := result.RowsAffected(); err != nil || n == 1 {
+		if ok, err := s.finishCheck(settings); err != nil || ok {
 			return settings, err
 		}
 	}
@@ -624,7 +575,7 @@ func (s *Store) FinishToolCheck(installed func(kind string) bool) (Settings, err
 // SetDraftMode saves the mode of new drafts. It does not change the revision of the
 // settings, so a view that saves the settings later keeps the value.
 func (s *Store) SetDraftMode(chat bool) error {
-	_, err := s.db.Exec("UPDATE settings SET data=json_set(data,'$.chat',json(?)) WHERE id=1", strconv.FormatBool(chat))
+	_, err := s.db.Exec("UPDATE settings SET default_mode=CASE WHEN ? THEN 'chat' ELSE 'terminal' END WHERE id=1", chat)
 	return err
 }
 
@@ -675,7 +626,7 @@ func (s *Store) AddPlugin(m plugin.Manifest, enable, resetInvalidDefaults bool) 
 // that ParseManifest accepted, and it saves nothing. update tells that a plugin with the
 // ID of m is installed.
 func (s *Store) CheckPlugin(m plugin.Manifest) (update bool, err error) {
-	settings, err := s.Settings()
+	settings, err := s.ToolSettings()
 	if err != nil {
 		return false, err
 	}
@@ -851,25 +802,20 @@ func (s *Store) updateSettings(change func(*Settings) error) (Settings, error) {
 		return Settings{}, err
 	}
 	defer tx.Rollback()
-	settings, err := scanSettings(tx.QueryRow("SELECT revision,data FROM settings WHERE id=1"))
+	settings, err := loadSettings(tx)
 	if err != nil {
 		return Settings{}, err
 	}
+	old := settings
+	old.Tools = slices.Clone(settings.Tools)
+	for i := range old.Tools {
+		old.Tools[i].Profiles = slices.Clone(old.Tools[i].Profiles)
+	}
+	old.Plugins = slices.Clone(settings.Plugins)
 	if err = change(&settings); err != nil {
 		return Settings{}, err
 	}
-	data, err := json.Marshal(settings)
-	if err != nil {
-		return Settings{}, err
-	}
-	if _, err = tx.Exec("UPDATE settings SET revision=revision+1,data=? WHERE id=1", string(data)); err != nil {
-		return Settings{}, err
-	}
-	if err = tx.Commit(); err != nil {
-		return Settings{}, err
-	}
-	settings.Revision++
-	return settings, nil
+	return saveSettings(tx, old, settings)
 }
 
 // RemovePlugin removes an installed external plugin manifest and its tool from
@@ -1101,7 +1047,7 @@ func (s *Store) createPreparation(session Session, p Preparation) (Session, erro
 		return Session{}, err
 	}
 	defer tx.Rollback()
-	settings, err := scanSettings(tx.QueryRow("SELECT revision,data FROM settings WHERE id=1"))
+	settings, err := loadTools(tx)
 	if err != nil {
 		return Session{}, err
 	}
@@ -1125,18 +1071,18 @@ func (s *Store) createPreparation(session Session, p Preparation) (Session, erro
 		// The store has one connection, so no event can come between this read and the
 		// insert. Event sequences only grow, so the cutoff is after each earlier cutoff. The
 		// latest event can be in a block of a compacted terminal.
-		if err = tx.QueryRow(`SELECT max(COALESCE((SELECT MAX(seq) FROM events),0),
+		if err = tx.QueryRow(`SELECT max(COALESCE((SELECT MAX(seq) FROM event_log),0),
             COALESCE((SELECT MAX(last_seq) FROM terminal_blocks),0))`).Scan(&session.ForkCutoff); err != nil {
 			return Session{}, err
 		}
 	}
 	p.Revision, p.State = 1, PreparationDraft
-	data, err := json.Marshal(p)
+	data, err := preparationData(p)
 	if err != nil {
 		return session, err
 	}
-	_, err = tx.Exec("INSERT INTO sessions(id,title,workspace,created,project_id,parent_id,fork_source,fork_cutoff) VALUES(?,?,?,?,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),?)",
-		session.ID, title, workspace, session.Created, project, parent, session.ForkSource, session.ForkCutoff)
+	_, err = tx.Exec("INSERT INTO sessions(id,title,workspace,created,project_id,parent_id,fork_source,fork_cutoff,mode) VALUES(?,?,?,?,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),?,CASE WHEN ? THEN 'chat' ELSE 'terminal' END)",
+		session.ID, title, workspace, session.Created, project, parent, session.ForkSource, session.ForkCutoff, p.Chat)
 	if err == nil {
 		_, err = tx.Exec("INSERT INTO preparations VALUES(?,1,'draft',?)", session.ID, string(data))
 	}
@@ -1166,7 +1112,7 @@ func (s *Store) SavePreparation(id SessionID, title string, p Preparation) (Sess
 		return Session{}, err
 	}
 	defer tx.Rollback()
-	settings, err := scanSettings(tx.QueryRow("SELECT revision,data FROM settings WHERE id=1"))
+	settings, err := loadTools(tx)
 	if err != nil {
 		return Session{}, err
 	}
@@ -1186,7 +1132,7 @@ func (s *Store) SavePreparation(id SessionID, title string, p Preparation) (Sess
 		return Session{}, err
 	}
 	p.State = PreparationDraft
-	data, err := json.Marshal(p)
+	data, err := preparationData(p)
 	if err != nil {
 		return Session{}, err
 	}
@@ -1194,7 +1140,7 @@ func (s *Store) SavePreparation(id SessionID, title string, p Preparation) (Sess
 	if err = revisionChanged(result, err); err != nil {
 		return Session{}, err
 	}
-	_, err = tx.Exec("UPDATE sessions SET title=? WHERE id=?", title, id)
+	_, err = tx.Exec("UPDATE sessions SET title=?,mode=CASE WHEN ? THEN 'chat' ELSE 'terminal' END WHERE id=?", title, p.Chat, id)
 	if err != nil {
 		return Session{}, err
 	}
@@ -1208,13 +1154,14 @@ func (s *Store) launchMetadata(session *Session) error {
 	var data string
 	var state PreparationState
 	var revision int64
-	err := s.db.QueryRow("SELECT revision,state,data FROM preparations WHERE session_id=?", session.ID).Scan(&revision, &state, &data)
+	var chat bool
+	err := s.db.QueryRow("SELECT revision,state,data,mode='chat' FROM preparations JOIN sessions ON sessions.id=session_id WHERE session_id=?", session.ID).Scan(&revision, &state, &data, &chat)
 	if err == nil {
 		var p Preparation
 		if err = json.Unmarshal([]byte(data), &p); err != nil {
 			return err
 		}
-		p.Revision, p.State = revision, state
+		p.Revision, p.State, p.Chat = revision, state, chat
 		session.Preparation = &p
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return err

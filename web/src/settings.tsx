@@ -1,4 +1,3 @@
-import { ModelFields } from './settings-dialogs.js';
 import { render } from 'preact';
 import { ToolTable, ToolEditor } from './tool-settings.js';
 import { element, revealCard } from './dom.js';
@@ -905,7 +904,7 @@ export class SettingsView {
         </label>
       </div>
       <div id="title-panel" class="title-panel" hidden={selected === 'none' && !result && !this.busy}>
-        <ModelFields prefix="title" />
+        <div id="title-models" class="model-fields" hidden />
         <p id="title-builtin" class="title-command" hidden={!controls.command}>Command <code id="title-tool-command">{this.titleCommand}</code></p>
         <p id="title-preview-error" class="form-error" role="alert" hidden={!this.titlePreviewError}>{this.titlePreviewError}</p>
         <TitleNotes shown={shown} />

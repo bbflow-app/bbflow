@@ -1,3 +1,4 @@
+import { render } from 'preact';
 import { element } from './dom.js';
 import { currentPluginsRevision, getPlugin, hasDynamicModels, hasModels, hasPermissions, onPluginsChanged } from './plugins.js';
 import { call, errorMessage } from './protocol.js';
@@ -152,18 +153,9 @@ function loadList(server: ServerInfo, type: string, refresh: boolean, send: type
   return list;
 }
 
-// The choices that each menu of a picker shows.
-const shownChoices = new WeakMap<HTMLSelectElement, string>();
-
-// fillMenu shows choices and selects value. It replaces the options only when the choices
-// change, because a replacement resets a menu that the user has open.
-function fillMenu(select: HTMLSelectElement, choices: Choice[], value: string): void {
-  const key = JSON.stringify(choices.map(choice => [choice.value, choice.label]));
-  if (shownChoices.get(select) !== key) {
-    select.replaceChildren(...choices.map(choice => new Option(choice.label, choice.value)));
-    shownChoices.set(select, key);
-  }
-  if (select.value !== value) select.value = value;
+// Keep the same option nodes when a refresh repeats the choices of an open menu.
+function options(choices: Choice[]) {
+  return choices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>);
 }
 
 // ModelPicker shows model, thinking effort, and (for launch pickers) permission controls
@@ -171,13 +163,8 @@ function fillMenu(select: HTMLSelectElement, choices: Choice[], value: string): 
 // the plugin declares that capability. changed runs after each change by the user.
 export class ModelPicker {
   private readonly fields: HTMLElement;
-  private readonly modelSelect: HTMLSelectElement;
-  private readonly otherInput: HTMLInputElement;
-  private readonly help: HTMLElement;
-  private readonly refresh: HTMLButtonElement;
-  private readonly effortSelect: HTMLSelectElement;
-  private readonly effortHelp: HTMLElement;
-  private readonly permissionSelect: HTMLSelectElement | null = null;
+  private typed = '';
+  private inChat = false;
   private type = '';
   private chosen = '';
   private chosenEffort = '';
@@ -192,37 +179,33 @@ export class ModelPicker {
   // shared list, and the next set reads the new one.
   private from: Promise<ToolModels> | undefined;
 
-  constructor(prefix: string, private readonly host: { server(): ServerInfo | null; changed(): void; send?: typeof call; quiet?: boolean; launch?: boolean; hidden?(): boolean }) {
+  constructor(private readonly prefix: 'launch' | 'continue' | 'profile' | 'title', private readonly host: {
+    server(): ServerInfo | null; changed(): void; send?: typeof call; hidden?(): boolean;
+  }) {
     this.fields = element(`${prefix}-models`, HTMLElement);
-    this.modelSelect = element(`${prefix}-model`, HTMLSelectElement);
-    this.otherInput = element(`${prefix}-model-other`, HTMLInputElement);
-    this.help = element(`${prefix}-model-help`, HTMLElement);
-    this.refresh = element(`${prefix}-model-refresh`, HTMLButtonElement);
-    this.effortSelect = element(`${prefix}-effort`, HTMLSelectElement);
-    this.effortHelp = element(`${prefix}-effort-help`, HTMLElement);
-    this.modelSelect.onchange = () => {
-      const value = this.modelSelect.value;
-      const plugin = getPlugin(this.type);
-      this.other = value === otherModel;
-      if (this.other) {
-        this.chosen = this.otherInput.value.trim();
-        if (plugin?.models?.effort?.style === 'model-suffix') this.chosenEffort = '';
-      } else {
-        this.chosen = value;
-        this.chosenEffort = fitEffort(plugin, this.list, value, this.chosenEffort);
-      }
-      this.render();
-      if (this.other) this.otherInput.focus();
-      this.host.changed();
-    };
-    this.otherInput.oninput = () => { this.chosen = this.otherInput.value.trim(); this.render(); this.host.changed(); };
-    this.effortSelect.onchange = () => { this.chosenEffort = this.effortSelect.value; this.render(); this.host.changed(); };
-    if (host.launch) {
-      const select = this.permissionSelect = element(`${prefix}-permission`, HTMLSelectElement);
-      select.onchange = () => { this.chosenPermission = select.value; this.render(); this.host.changed(); };
-    }
-    this.refresh.onclick = () => void this.load(true);
+    this.render();
     pickers.add(this);
+  }
+
+  set chat(chat: boolean) {
+    if (this.inChat === chat) return;
+    this.inChat = chat;
+    this.render();
+  }
+
+  private chooseModel(value: string): void {
+    const plugin = getPlugin(this.type);
+    this.other = value === otherModel;
+    if (this.other) {
+      this.chosen = this.typed.trim();
+      if (plugin?.models?.effort?.style === 'model-suffix') this.chosenEffort = '';
+    } else {
+      this.chosen = value;
+      this.chosenEffort = fitEffort(plugin, this.list, value, this.chosenEffort);
+    }
+    this.render();
+    if (this.other) element(`${this.prefix}-model-other`, HTMLInputElement).focus();
+    this.host.changed();
   }
 
   get model(): string { return this.chosen; }
@@ -240,7 +223,7 @@ export class ModelPicker {
   set(type: string, model: string, effort: string, permission = ''): void {
     const sameType = type === this.type;
     this.type = type; this.chosen = model; this.chosenEffort = effort; this.chosenPermission = permission; this.other = false;
-    this.otherInput.value = '';
+    this.typed = '';
     this.show(!sameType);
   }
 
@@ -345,51 +328,55 @@ export class ModelPicker {
     // A control shows when the plugin supports it. It also shows a saved choice that the
     // plugin no longer supports, so that the user can see it and choose CLI default.
     const showModels = hasModels(plugin) || (!!plugin && !!this.chosen);
-    const showEfforts = (showModels && !!plugin?.models?.effort) || (!!plugin && !!this.chosenEffort);
-    const showPermissions = !!this.permissionSelect && (hasPermissions(plugin) || (!!plugin && !!this.chosenPermission));
+    const prefix = this.prefix;
+    const quiet = prefix === 'launch' || prefix === 'continue';
+    const efforts = effortChoices(plugin, this.list, this.chosen, this.chosenEffort, this.other);
+    const effortHelp = quiet ? '' : efforts.note;
+    const showEfforts = !!plugin && (efforts.show || !!effortHelp);
+    const showPermissions = prefix !== 'title' && (hasPermissions(plugin) || (!!plugin && !!this.chosenPermission));
     this.fields.hidden = !showModels && !showEfforts && !showPermissions;
-    if (this.fields.hidden) return;
-    const quiet = !!this.host.quiet;
-
-    const modelField = this.modelSelect.parentElement;
-    if (modelField) modelField.hidden = !showModels;
-    if (showModels) {
-      const value = this.other ? otherModel : this.chosen;
-      const choices = modelChoices(this.list, this.other ? '' : this.chosen);
-      fillMenu(this.modelSelect, choices, value);
-      this.otherInput.hidden = !this.other;
-      if (this.other) this.otherInput.value = this.otherInput.value || this.chosen;
-      this.refresh.hidden = !hasDynamicModels(plugin) || this.loading;
-      if (quiet) {
-        this.help.textContent = this.error ? `${this.error} Choose Other to type a model name.` : '';
-        this.refresh.hidden = !this.error;
-      } else if (this.loading) this.help.textContent = 'Loading the model list…';
-      else if (this.error) this.help.textContent = `${this.error} Choose Other to type a model name.`;
-      else this.help.textContent = '';
-      const note = this.help.parentElement;
-      if (note) note.hidden = !this.help.textContent && this.refresh.hidden;
-    }
-
-    const effortField = this.effortSelect.parentElement;
-    if (effortField) effortField.hidden = !showEfforts;
-    if (showEfforts) {
-      const efforts = effortChoices(plugin, this.list, this.chosen, this.chosenEffort, this.other);
-      this.effortSelect.hidden = !efforts.show;
-      fillMenu(this.effortSelect, efforts.choices, this.chosenEffort);
-      this.effortHelp.textContent = quiet ? '' : efforts.note;
-      this.effortHelp.hidden = !this.effortHelp.textContent;
-      if (effortField && !efforts.show && !this.effortHelp.textContent) effortField.hidden = true;
-    }
-
-    this.modelSelect.disabled = this.otherInput.disabled = this.effortSelect.disabled = this.refresh.disabled = this.locked;
-    const select = this.permissionSelect;
-    if (select) {
-      const permField = select.parentElement;
-      if (permField) permField.hidden = !showPermissions;
-      if (showPermissions) {
-        fillMenu(select, permissionChoices(plugin, this.chosenPermission), this.chosenPermission);
-        select.disabled = this.locked;
-      }
-    }
+    const help = this.error ? `${this.error} Choose Other to type a model name.` :
+      !quiet && this.loading ? 'Loading the model list…' : '';
+    const refresh = quiet ? !!this.error : hasDynamicModels(plugin) && !this.loading;
+    const changed = () => { this.render(); this.host.changed(); };
+    render(<>
+      <div class="model-field" hidden={!showModels}>
+        <label for={`${prefix}-model`}>Model</label>
+        <select id={`${prefix}-model`} disabled={this.locked} value={this.other ? otherModel : this.chosen}
+          onChange={event => this.chooseModel(event.currentTarget.value)}>
+          {options(modelChoices(this.list, this.other ? '' : this.chosen))}
+        </select>
+        <input id={`${prefix}-model-other`} maxLength={200} spellcheck={false} autoComplete="off"
+          placeholder="Type the full model name" aria-label={prefix === 'title' ? 'Title model name' : 'Model name'}
+          hidden={!this.other} disabled={this.locked} value={this.typed} onInput={event => {
+            this.typed = event.currentTarget.value;
+            this.chosen = this.typed.trim();
+            changed();
+          }} />
+        <p class="model-help" hidden={!help && !refresh}>
+          <span id={`${prefix}-model-help`}>{help}</span>{' '}
+          <button type="button" id={`${prefix}-model-refresh`} class="link-button" disabled={this.locked}
+            hidden={!refresh} onClick={() => void this.load(true)}>Refresh list</button>
+        </p>
+      </div>
+      <div class="model-field" hidden={!showEfforts}>
+        <label for={`${prefix}-effort`}>Thinking effort</label>
+        <select id={`${prefix}-effort`} disabled={this.locked} hidden={!efforts.show} value={this.chosenEffort}
+          onChange={event => { this.chosenEffort = event.currentTarget.value; changed(); }}>
+          {options(efforts.choices)}
+        </select>
+        <p id={`${prefix}-effort-help`} class="model-help" hidden={!effortHelp}>{effortHelp}</p>
+      </div>
+      {prefix !== 'title' && <div class="model-field" hidden={!showPermissions}>
+        <label for={`${prefix}-permission`}>Permissions</label>
+        <select id={`${prefix}-permission`} disabled={this.locked} value={this.chosenPermission}
+          onChange={event => { this.chosenPermission = event.currentTarget.value; changed(); }}>
+          {options(permissionChoices(plugin, this.chosenPermission))}
+        </select>
+        {quiet && <p id={`${prefix}-chat-help`} class="form-help chat-help" hidden={!this.inChat}>
+          A chat shows no approval prompts. Choose the permissions before you send.
+        </p>}
+      </div>}
+    </>, this.fields);
   }
 }

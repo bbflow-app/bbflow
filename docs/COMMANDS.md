@@ -246,7 +246,7 @@ you need no SQLite program.
 
 ```sh
 bbflow query "SELECT id,title,workspace FROM sessions ORDER BY created DESC LIMIT 10"
-bbflow query "SELECT run_id,row,text FROM terminal_rows WHERE text LIKE '%earlier decision%' ORDER BY seq LIMIT 20"
+bbflow query "SELECT run_id,row,text FROM search_rows WHERE text LIKE '%earlier decision%' ORDER BY seq LIMIT 20"
 bbflow query "SELECT seq,kind,text FROM terminal_events('RUN_ID') WHERE seq>0 ORDER BY seq LIMIT 100"
 bbflow query "SELECT name,sql FROM sqlite_schema WHERE type='table' ORDER BY name"
 ```

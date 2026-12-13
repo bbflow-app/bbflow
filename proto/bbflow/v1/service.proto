@@ -181,6 +181,7 @@ message ChatSendRequest {
 message ChatTurnsRequest {
   string session = 1;
   string run = 2;
+  int64 since = 3;
 }
 
 message HistorySearchRequest {

@@ -1,3 +1,4 @@
+import { render } from 'preact';
 import { call, errorMessage } from './protocol.js';
 import type { ChangedFile, DiffRequest, ServerInfo, WorkspaceChanges, WorkspaceFile, WorkspaceFiles } from './protocol.js';
 import { ActionMenu } from './action-menu.js';
@@ -196,7 +197,7 @@ export class DiffPane {
     this.filter.value = '';
     this.setReading(false);
     this.clearFile();
-    this.list.replaceChildren();
+    render(null, this.list);
     this.renderTotal();
     this.setStatus('');
     this.show();
@@ -533,9 +534,10 @@ export class DiffPane {
     this.total.classList.toggle('waiting', waiting);
     if (!changes || waiting) return;
     const total = lineTotal(changes.files, changes.truncated);
-    const added = textSpan('added', `+${lineCount(total.added)}`);
-    const removed = textSpan('removed', `−${lineCount(total.removed)}`);
-    this.total.replaceChildren(...total.minimum ? [textSpan('minimum', '≥')] : [], added, removed);
+    render(<>
+      {total.minimum && <span class="minimum">≥</span>}
+      <span class="added">+{lineCount(total.added)}</span><span class="removed">−{lineCount(total.removed)}</span>
+    </>, this.total);
     this.total.title = total.minimum ? 'The total is a minimum. Some files have no line count, or the list is incomplete.' : '';
   }
 
@@ -547,156 +549,85 @@ export class DiffPane {
     this.scopeMenu.hidden = !this.menuOpen;
     const changes = this.changes;
     if (!this.menuOpen || !changes?.repository) {
-      this.scopeMenu.replaceChildren();
+      render(null, this.scopeMenu);
       return;
     }
-    const active = document.activeElement as HTMLElement | null;
-    const focused = active && this.scopeMenu.contains(active) ? { kind: active.className, item: active.dataset.item } : null;
+    this.preview(null);
     const commits = changes.commits, scope = this.currentScope(), all = scope === 'all';
     const range = scope === 'all' ? { newer: 0, older: commits.length } : scope;
     const pending = this.pendingItem();
     // The dots fill only for a range or All changes. One selected item highlights only
     // its row, because the dots select ranges.
     const linked = all || range.newer !== range.older;
-    const parts: HTMLElement[] = [];
-    if (changes.base) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'scope-all';
-      button.setAttribute('aria-pressed', String(all));
-      button.append(textSpan('scope-subject', 'All changes'), textSpan('scope-meta', baseText(changes.base)));
-      button.onclick = () => {
+    render(<>
+      {changes.base && <button type="button" class="scope-all" aria-pressed={all} onClick={() => {
         this.pending = null;
         this.choose('all');
-      };
-      parts.push(button);
-    }
-    parts.push(textSpan('scope-heading', timelineHeading(changes.base)));
-    const timeline = document.createElement('div');
-    timeline.className = 'scope-timeline';
-    const last = commits.length;
-    for (let item = 0; item <= last; item++) {
-      const commit = commits[item - 1];
-      const selected = item >= range.newer && item <= range.older;
-      const row = document.createElement('div');
-      row.className = 'scope-row' + (selected ? ' in' : '') + (selected && linked ? ' linked' : '') + (item === pending ? ' pending' : '');
-      row.dataset.item = String(item);
-      const gutter = textSpan('scope-gutter', '');
-      // The last rail continues to the notice of omitted commits. All changes includes
-      // those commits.
-      const up = textSpan('scope-rail rail-up' + (item === 0 ? ' none' : '') + (selected && item > range.newer ? ' on' : ''), '');
-      const down = textSpan('scope-rail rail-down' + (item === last && !changes.moreCommits ? ' none' : '') +
-        (selected && (item < range.older || (all && changes.moreCommits)) ? ' on' : ''), '');
-      const name = commit ? `${shortId(commit.id)} ${commit.subject}` : 'Uncommitted changes';
-      const dot = document.createElement('button');
-      dot.type = 'button';
-      dot.className = 'scope-dot' + (commit ? '' : ' uncommitted');
-      dot.dataset.item = String(item);
-      dot.title = pending < 0 ? `Start a range at ${name}` : pending === item ? 'Cancel the range' : `End the range at ${name}`;
-      dot.setAttribute('aria-label', dot.title);
-      dot.onclick = () => this.clickDot(item);
-      gutter.append(up, down, dot);
-      const text = document.createElement('button');
-      text.type = 'button';
-      text.className = 'scope-text';
-      text.dataset.item = String(item);
-      text.setAttribute('aria-pressed', String(selected && range.newer === range.older && !all));
-      if (commit) text.title = commit.subject;
-      const subject = document.createElement('span');
-      subject.className = 'scope-subject';
-      if (commit) subject.append(textSpan('scope-id', shortId(commit.id)), ` ${commit.subject}`);
-      else subject.textContent = 'Uncommitted changes';
-      const count = textSpan('scope-count', commit ? String(commit.files) : '');
-      if (commit) count.title = `${commit.files} ${commit.files === 1 ? 'file' : 'files'} changed`;
-      text.append(subject, count);
-      // The row leaves the page when the menu closes. The focus goes to the scope button,
-      // so that [ and ] still step.
-      text.onclick = () => {
-        this.pending = null;
-        this.menuOpen = false;
-        this.choose({ newer: item, older: item });
-        this.scopeButton.focus();
-      };
-      row.append(gutter, text);
-      timeline.append(row);
-    }
-    parts.push(timeline);
-    if (changes.moreCommits) parts.push(textSpan('scope-note', 'Older commits are not listed.'));
-    this.scopeMenu.replaceChildren(...parts);
-    if (!focused) return;
-    for (const button of this.scopeMenu.querySelectorAll<HTMLElement>('button')) {
-      if (button.className !== focused.kind || button.dataset.item !== focused.item) continue;
-      button.focus({ preventScroll: true });
-      return;
-    }
+      }}>
+        <span class="scope-subject">All changes</span><span class="scope-meta">{baseText(changes.base)}</span>
+      </button>}
+      <span class="scope-heading">{timelineHeading(changes.base)}</span>
+      <div class="scope-timeline">
+        {[undefined, ...commits].map((commit, item) => {
+          const selected = item >= range.newer && item <= range.older;
+          const name = commit ? `${shortId(commit.id)} ${commit.subject}` : 'Uncommitted changes';
+          const title = pending < 0 ? `Start a range at ${name}` : pending === item ? 'Cancel the range' : `End the range at ${name}`;
+          const row = 'scope-row' + (selected ? ' in' : '') + (selected && linked ? ' linked' : '') + (item === pending ? ' pending' : '');
+          // The last rail continues to the notice of older commits. All changes includes them.
+          const up = (item === 0 ? ' none' : '') + (selected && item > range.newer ? ' on' : '');
+          const down = (item === commits.length && !changes.moreCommits ? ' none' : '') +
+            (selected && (item < range.older || (all && changes.moreCommits)) ? ' on' : '');
+          return <div key={commit?.id ?? uncommittedKey} class={row} data-item={item}>
+            <span class="scope-gutter">
+              <span class={'scope-rail rail-up' + up} /><span class={'scope-rail rail-down' + down} />
+              <button type="button" class={commit ? 'scope-dot' : 'scope-dot uncommitted'} data-item={item}
+                title={title} aria-label={title} onClick={() => this.clickDot(item)} />
+            </span>
+            <button type="button" class="scope-text" data-item={item} aria-pressed={selected && !linked}
+              title={commit?.subject} onClick={() => {
+                this.pending = null;
+                this.menuOpen = false;
+                this.choose({ newer: item, older: item });
+                // Keep [ and ] available after the menu closes.
+                this.scopeButton.focus();
+              }}>
+              <span class="scope-subject">{commit
+                ? <><span class="scope-id">{shortId(commit.id)}</span> {commit.subject}</>
+                : 'Uncommitted changes'}</span>
+              <span class="scope-count" title={commit && `${commit.files} ${commit.files === 1 ? 'file' : 'files'} changed`}>{commit?.files}</span>
+            </button>
+          </div>;
+        })}
+      </div>
+      {changes.moreCommits && <span class="scope-note">Older commits are not listed.</span>}
+    </>, this.scopeMenu);
   }
 
   private renderList(): void {
-    if (this.scope === 'files' && !this.searching()) {
-      this.setRows(this.tree.rows(this.changes?.files ?? []).map(row => this.treeItem(row)));
-      return;
-    }
-    const entries = this.entries();
-    if (entries.length === 0) {
-      const empty = document.createElement('li');
-      empty.className = 'diff-empty';
-      empty.textContent = this.filter.value.trim() ? 'No files match the filter.' :
-        this.outsideGit ? `${this.changes?.reason || 'Not a Git repository.'} Files shows the workspace.` : 'No changes.';
-      this.setRows([empty]);
-      return;
-    }
-    this.setRows(entries.map(entry => this.listItem(entry)));
-  }
-
-  // Replace the rows of the list. Keep the keyboard focus on the row of the same path,
-  // so that Tab continues from an opened folder to its entries.
-  private setRows(rows: HTMLLIElement[]): void {
     const active = document.activeElement;
-    const focused = active instanceof HTMLButtonElement && this.list.contains(active) ? { ...active.dataset } : null;
-    this.list.replaceChildren(...rows);
-    if (!focused) return;
-    for (const button of this.list.querySelectorAll('button')) {
-      if (button.dataset.folder !== focused.folder || button.dataset.file !== focused.file) continue;
-      button.focus({ preventScroll: true });
-      return;
-    }
-  }
-
-  // One row of the Files tree. A folder opens and closes. Other entries open in the
-  // file view.
-  private treeItem(row: TreeRow): HTMLLIElement {
-    const item = document.createElement('li');
-    const indent = `${10 + row.depth * 14}px`;
-    if (row.kind === 'note') {
-      item.className = 'diff-empty tree-note';
-      item.style.paddingLeft = indent;
-      item.textContent = row.name;
-      return item;
-    }
-    const folder = row.kind === 'folder';
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'diff-file tree-row' + (row.ignored ? ' ignored' : '');
-    button.style.paddingLeft = indent;
-    const twisty = document.createElement('span');
-    twisty.className = 'tree-twisty';
-    twisty.textContent = folder ? row.expanded ? '▾' : '▸' : '';
-    const status = document.createElement('span');
-    status.className = `diff-status-letter status-${row.change ? row.change.status : 'none'}`;
-    status.textContent = row.change ? row.change.status : row.changed ? '•' : '';
-    button.title = row.change ? `${statusTitle(row.change)}: ${row.path}` : row.changed ? `Has changes: ${row.path}` : row.ignored ? `Ignored by Git: ${row.path}` : row.path;
-    button.append(twisty, pathLabel(row.name), status);
-    if (folder) {
-      button.dataset.folder = row.path;
-      button.setAttribute('aria-expanded', String(row.expanded));
-      button.onclick = () => this.toggleFolder(row.path);
+    const focused = active instanceof HTMLButtonElement && this.list.contains(active) ? active : null;
+    if (this.scope === 'files' && !this.searching()) {
+      render(<>{this.tree.rows(this.changes?.files ?? []).map(row =>
+        <TreeItem key={`${row.kind}:${row.path}`} row={row} selected={row.path === this.selected}
+          choose={() => row.kind === 'folder' ? this.toggleFolder(row.path) : this.open(row.path, true)} />
+      )}</>, this.list);
     } else {
-      button.dataset.file = row.path;
-      button.setAttribute('aria-current', String(row.path === this.selected));
-      button.onclick = () => this.open(row.path, true);
+      const entries = this.entries();
+      const empty = this.filter.value.trim() ? 'No files match the filter.' :
+        this.outsideGit ? `${this.changes?.reason || 'Not a Git repository.'} Files shows the workspace.` : 'No changes.';
+      render(<>{entries.length === 0 ? <li class="diff-empty">{empty}</li> : entries.map(({ path, change }) =>
+        <li key={path}>
+          <button type="button" class={'diff-file' + (change ? '' : ' unchanged')} data-file={path}
+            aria-current={path === this.selected} title={change ? `${statusTitle(change)}: ${path}` : path}
+            onClick={() => this.open(path, this.scope === 'files')}>
+            <span class={`diff-status-letter status-${change?.status ?? 'none'}`}>{change?.status ?? '·'}</span>
+            <PathLabel path={path} />
+          </button>
+        </li>
+      )}</>, this.list);
     }
-    item.append(button);
-    return item;
+    // Moving a row can drop keyboard focus even when the button stays in the list.
+    if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
   }
 
   // Select a file. A file from Files opens in the file view. A file from Changes opens
@@ -704,28 +635,9 @@ export class DiffPane {
   private open(path: string, preview: boolean): void {
     this.picks[this.scope] = { path, preview };
     this.setReading(true);
-    for (const button of this.list.querySelectorAll('button')) {
-      if (button.dataset.file !== undefined) button.setAttribute('aria-current', String(button.dataset.file === path));
-    }
+    this.renderList();
     if (this.file?.path === path) this.renderFile();
     void this.loadFile();
-  }
-
-  private listItem(entry: FileEntry): HTMLLIElement {
-    const item = document.createElement('li');
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'diff-file' + (entry.change ? '' : ' unchanged');
-    button.dataset.file = entry.path;
-    button.setAttribute('aria-current', String(entry.path === this.selected));
-    button.title = entry.change ? `${statusTitle(entry.change)}: ${entry.path}` : entry.path;
-    const status = document.createElement('span');
-    status.className = `diff-status-letter status-${entry.change ? entry.change.status : 'none'}`;
-    status.textContent = entry.change ? entry.change.status : '·';
-    button.append(status, pathLabel(entry.path));
-    button.onclick = () => this.open(entry.path, this.scope === 'files');
-    item.append(button);
-    return item;
   }
 
   private async loadFile(): Promise<void> {
@@ -784,23 +696,14 @@ export class DiffPane {
 
   private renderHeader(): void {
     const change = this.change(this.selected);
-    this.path.replaceChildren(pathLabel(this.selected));
+    render(<PathLabel path={this.selected} />, this.path);
     this.path.title = change?.oldPath ? `${change.oldPath} → ${this.selected}` : this.selected;
     // Files shows no line counts. It shows the current file only.
     const counts = change && this.scope === 'changed' ? countText(change) : { added: '', removed: '' };
-    const added = document.createElement('span');
-    added.className = 'added';
-    added.textContent = counts.added;
-    const removed = document.createElement('span');
-    removed.className = 'removed';
-    removed.textContent = counts.removed;
-    this.counts.replaceChildren(added, removed);
-    if (!change && this.changes?.repository && this.scope === 'changed') {
-      const tag = document.createElement('span');
-      tag.className = 'diff-tag';
-      tag.textContent = 'Unchanged';
-      this.counts.append(tag);
-    }
+    render(<>
+      <span class="added">{counts.added}</span><span class="removed">{counts.removed}</span>
+      {!change && this.changes?.repository && this.scope === 'changed' && <span class="diff-tag">Unchanged</span>}
+    </>, this.counts);
     this.toggleButton.hidden = !change;
     this.toggleButton.textContent = this.pick.preview ? 'View diff' : 'View file';
     this.previewButton.hidden = !this.previewFile();
@@ -900,7 +803,7 @@ export class DiffPane {
   private openPreview(): void {
     const file = this.previewFile();
     if (!file) return;
-    this.previewTitle.replaceChildren(pathLabel(file.path));
+    render(<PathLabel path={file.path} />, this.previewTitle);
     this.previewTitle.title = file.path;
     // renderMarkdown escapes the file text and adds no raw HTML from it.
     this.previewBody.innerHTML = renderMarkdown(file.new.text ?? '');
@@ -966,8 +869,8 @@ export class DiffPane {
   private clearFile(): void {
     this.destroyView();
     this.file = null;
-    this.path.replaceChildren();
-    this.counts.replaceChildren();
+    render(null, this.path);
+    render(null, this.counts);
     this.toggleButton.hidden = this.previewButton.hidden = this.sourceButton.hidden = true;
     this.renderFileMenu();
     this.showNote('');
@@ -979,28 +882,28 @@ export function absolutePath(workspace: string, path: string): string {
   return `${workspace.replace(/\/+$/, '')}/${path}`;
 }
 
-function textSpan(className: string, text: string): HTMLSpanElement {
-  const span = document.createElement('span');
-  span.className = className;
-  span.textContent = text;
-  return span;
+function TreeItem({ row, selected, choose }: { row: TreeRow; selected: boolean; choose(): void }) {
+  const style = { paddingLeft: `${10 + row.depth * 14}px` };
+  if (row.kind === 'note') return <li class="diff-empty tree-note" style={style}>{row.name}</li>;
+  const folder = row.kind === 'folder';
+  const title = row.change ? `${statusTitle(row.change)}: ${row.path}` : row.changed ? `Has changes: ${row.path}` :
+    row.ignored ? `Ignored by Git: ${row.path}` : row.path;
+  return <li>
+    <button type="button" class={'diff-file tree-row' + (row.ignored ? ' ignored' : '')} style={style} title={title}
+      {...(folder ? { 'data-folder': row.path, 'aria-expanded': row.expanded } : { 'data-file': row.path, 'aria-current': selected })}
+      onClick={choose}>
+      <span class="tree-twisty">{folder ? row.expanded ? '▾' : '▸' : ''}</span>
+      <PathLabel path={row.name} />
+      <span class={`diff-status-letter status-${row.change?.status ?? 'none'}`}>{row.change?.status ?? (row.changed ? '•' : '')}</span>
+    </button>
+  </li>;
 }
 
-// Show the file name in full and shorten its folder first. A long path then keeps its
-// most useful part in view.
-function pathLabel(path: string): HTMLSpanElement {
-  const label = document.createElement('span');
-  label.className = 'diff-name';
+// Shorten the folder first to keep the file name in view.
+function PathLabel({ path }: { path: string }) {
   const slash = path.lastIndexOf('/') + 1;
-  if (slash > 0) {
-    const folder = document.createElement('span');
-    folder.className = 'diff-folder';
-    folder.textContent = path.slice(0, slash);
-    label.append(folder);
-  }
-  const name = document.createElement('span');
-  name.className = 'diff-base';
-  name.textContent = path.slice(slash);
-  label.append(name);
-  return label;
+  return <span class="diff-name">
+    {slash > 0 && <span class="diff-folder">{path.slice(0, slash)}</span>}
+    <span class="diff-base">{path.slice(slash)}</span>
+  </span>;
 }

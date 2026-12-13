@@ -84,7 +84,7 @@ func Serve(ctx context.Context, listener net.Listener, store *history.Store, ver
 	s.updates.load(store)
 	s.removeFirstMessages()
 	// Remote access stays off when the settings cannot be read.
-	if settings, err := store.Settings(); err == nil {
+	if settings, err := store.Preferences(); err == nil {
 		s.remote.saved(settings, nil)
 	}
 	if err := s.checkTools(ctx); err != nil {
@@ -123,7 +123,7 @@ func Serve(ctx context.Context, listener net.Listener, store *history.Store, ver
 	}
 	mux := http.NewServeMux()
 	webui.Register(mux, func() (string, error) {
-		settings, err := s.store.Settings()
+		settings, err := s.store.Preferences()
 		return settings.Appearance, err
 	})
 	mux.HandleFunc("GET /client-config", func(w http.ResponseWriter, r *http.Request) {
@@ -196,7 +196,7 @@ func (s *Server) checkPort(port int) error {
 	if port < history.MinPort || port > 65535 || port == s.info.Port {
 		return nil
 	}
-	saved, err := s.store.Settings()
+	saved, err := s.store.Preferences()
 	if err != nil || port == saved.Port {
 		return err
 	}

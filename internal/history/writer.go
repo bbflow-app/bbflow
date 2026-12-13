@@ -24,7 +24,7 @@ type writeRequest struct {
 }
 
 type statements struct {
-	insertEvent, setRecency, markQuiet, insertRow *sql.Stmt
+	insertEvent, insertTerminal, insertChat, insertSession, setRecency, markQuiet, insertRow *sql.Stmt
 }
 
 func prepareStatements(db *sql.DB) (statements, error) {
@@ -34,10 +34,13 @@ func prepareStatements(db *sql.DB) (statements, error) {
 		stmt **sql.Stmt
 		sql  string
 	}{
-		{&s.insertEvent, "INSERT INTO events(session_id,run_id,kind,data,text,created,quiet) VALUES(?,?,?,?,?,?,?)"},
+		{&s.insertEvent, "INSERT INTO event_log(session_id,run_id,kind,created) SELECT ?1,?2,?3,?4 WHERE ?2='' OR NOT EXISTS(SELECT 1 FROM runs WHERE id=?2 AND session_id<>?1)"},
+		{&s.insertTerminal, "INSERT INTO terminal_io(seq,data,text,quiet) VALUES(?,?,?,?)"},
+		{&s.insertChat, "INSERT INTO chat_io(seq,data,text,quiet) VALUES(?,?,?,?)"},
+		{&s.insertSession, "INSERT INTO session_event_data(seq,data,text,quiet) VALUES(?,?,?,?)"},
 		{&s.setRecency, "UPDATE runs SET recency=?,recency_seq=? WHERE id=? AND session_id=?"},
-		{&s.markQuiet, "UPDATE events SET quiet=1 WHERE seq=?"},
-		{&s.insertRow, "INSERT INTO terminal_rows(run_id,row,wrapped,text,seq) VALUES(?,?,?,?,?)"},
+		{&s.markQuiet, "UPDATE terminal_io SET quiet=1 WHERE seq=?"},
+		{&s.insertRow, "INSERT INTO search_rows(run_id,row,wrapped,text,seq) VALUES(?,?,?,?,?)"},
 	} {
 		if *prepare.stmt, err = db.Prepare(prepare.sql); err != nil {
 			s.close()
@@ -48,7 +51,7 @@ func prepareStatements(db *sql.DB) (statements, error) {
 }
 
 func (s statements) close() {
-	for _, stmt := range []*sql.Stmt{s.insertEvent, s.setRecency, s.markQuiet, s.insertRow} {
+	for _, stmt := range []*sql.Stmt{s.insertEvent, s.insertTerminal, s.insertChat, s.insertSession, s.setRecency, s.markQuiet, s.insertRow} {
 		if stmt != nil {
 			stmt.Close()
 		}

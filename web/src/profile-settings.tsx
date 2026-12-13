@@ -1,4 +1,4 @@
-import { ConfirmRemoval, ModelFields, SettingsEditor } from './settings-dialogs.js';
+import { ConfirmRemoval, SettingsEditor } from './settings-dialogs.js';
 import { render } from 'preact';
 import { SettingsActions } from './settings-actions.js';
 import { element, revealCard } from './dom.js';
@@ -52,7 +52,7 @@ export class ProfileSettings {
 
   constructor(private readonly host: Host) {
     this.renderEditor();
-    this.models = new ModelPicker('profile', { server: () => this.host.server(), changed: () => this.editorChanged(), send: this.host.send, launch: true, hidden: () => !this.editorOpen() });
+    this.models = new ModelPicker('profile', { server: () => this.host.server(), changed: () => this.editorChanged(), send: this.host.send, hidden: () => !this.editorOpen() });
     this.previewReq = new PreviewRequester(this.host.send);
     // Escape is Cancel. The dialog stays open while a save runs.
     this.dialog.oncancel = event => {
@@ -177,7 +177,7 @@ export class ProfileSettings {
           <input id="profile-name" maxLength={200} placeholder="Deep work" autoComplete="off"
             disabled={this.busy} value={this.name} onInput={event => { this.name = event.currentTarget.value; this.host.status(); }} />
         </div>
-        <ModelFields prefix="profile" />
+        <div id="profile-models" class="model-fields" hidden />
         <p class="tool-preview"><code id="profile-command" class={this.command ? '' : 'no-command'}>{this.command || '(no startup command)'}</code></p>
       </SettingsEditor>, this.dialog);
   }

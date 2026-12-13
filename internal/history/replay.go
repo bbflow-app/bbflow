@@ -18,20 +18,23 @@ func (s *Store) TerminalPage(sessionID SessionID, runID RunID, after, through in
 	return events, nil
 }
 
-// chatKinds are the events of a chat turn that ran without a PTY. They stay rows.
-var chatKinds = kindSet{EventStdin, EventStdout, EventStderr}
-
 // ChatPage reads the stdin, stdout, and stderr events of a chat turn after the event
 // sequence after and through the sequence through, in sequence order. A page has at most
 // 64 events. No events means the end.
 func (s *Store) ChatPage(sessionID SessionID, runID RunID, after, through int64) ([]Event, error) {
-	page, err := sqlSource{s.db, sessionID, runID}.rows(chatKinds, after, through)
+	rows, err := s.db.Query(`SELECT seq,kind,created,data,text FROM event_log INDEXED BY events_run JOIN chat_io USING(seq)
+    WHERE session_id=? AND run_id=? AND seq>? AND seq<=? ORDER BY seq LIMIT 64`, sessionID, runID, after, through)
 	if err != nil {
 		return nil, err
 	}
-	events := make([]Event, len(page))
-	for i, e := range page {
-		events[i] = e.event(sessionID, runID)
+	defer rows.Close()
+	events := []Event{}
+	for rows.Next() {
+		e := Event{SessionID: sessionID, RunID: runID}
+		if err = rows.Scan(&e.Seq, &e.Kind, &e.Created, &e.Data, &e.Text); err != nil {
+			return nil, err
+		}
+		events = append(events, e)
 	}
-	return events, nil
+	return events, rows.Err()
 }

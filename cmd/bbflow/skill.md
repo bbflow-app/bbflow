@@ -64,7 +64,7 @@ All times are UTC text in RFC 3339 format, for example `2026-01-31T09:30:00.1234
 
 ### `sessions`
 
-One row for each session. A session has one workspace and one or more terminals.
+One row for each session, including drafts.
 
 | Column | Meaning |
 | --- | --- |
@@ -79,10 +79,11 @@ One row for each session. A session has one workspace and one or more terminals.
 | `pinned_at` | Time of the pin when the user pinned the session to the top of the sidebar, else NULL. Only a top-level session that is not archived has a pin. |
 | `fork_source` | ID of the source session of a fork, or NULL for a session that is not a fork. It is set at creation and does not change. The source can be a fork too. |
 | `fork_cutoff` | For a fork, the last event `seq` of the history that it inherits from its source. It is 0 for a session that is not a fork. Events of the source with a larger `seq` are not part of the fork. |
+| `mode` | `terminal` or `chat`. A draft can change mode until it starts. |
 
 ### `runs`
 
-One row for each terminal of a session. Sort by `started` to get the terminal order.
+One row for each terminal or chat turn. Sort by `rowid` for launch order.
 
 | Column | Meaning |
 | --- | --- |
@@ -93,26 +94,125 @@ One row for each terminal of a session. Sort by `started` to get the terminal or
 | `ended` | End time, or empty text while the terminal is live. |
 | `pid` | Process ID of the shell. Do not send signals to it. |
 | `detail` | Failure or interruption detail. It can be empty. |
-| `row_log` | The format of the complete rows of the terminal in `terminal_rows`, now `2`. `0` for a live terminal, and for an ended terminal that the server did not read yet. An earlier format means that the server builds the rows again. |
+| `row_log` | The format of the complete rows of the terminal in `search_rows`, now `2`. `0` for a live terminal, and for an ended terminal that the server did not read yet. An earlier format means that the server builds the rows again. |
 | `blocks` | `1` when the server compacted the recording of the ended terminal into `terminal_blocks`. `0` for a live terminal, and for an ended terminal that waits. |
 | `recency` | Time of the latest recency event of the terminal: its `start`, or an `input` with `quiet` 0. Empty while `recency_seq` is `0`. |
 | `recency_seq` | Sequence of that event. `0` when the recency is not known yet: the server reads it from the blocks of a terminal that an earlier version compacted. |
 
+### `event_log`
+
+One header per unpacked event. Join one payload table by `seq`.
+
+| Column | Meaning |
+| --- | --- |
+| `seq` | Global sequence. Compaction preserves it in the block. |
+| `session_id` | Session ID. |
+| `run_id` | Run ID or empty text for a session event. |
+| `kind` | Event kind. See the list under `events`. |
+| `created` | Recording time. |
+
+### `terminal_io`
+
+PTY input, output, resize, response and screen events.
+
+| Column | Meaning |
+| --- | --- |
+| `seq` | Event sequence in `event_log`. |
+| `data` | Original bytes. See the event kinds below. |
+| `text` | Derived text when available. |
+| `quiet` | 1 for quiet input or output, otherwise 0. |
+
+### `chat_io`
+
+The original `stdin`, `stdout` and `stderr` bytes. A long line can span events.
+
+| Column | Meaning |
+| --- | --- |
+| `seq` | Event sequence in `event_log`. |
+| `data` | Original bytes. See the event kinds below. |
+| `text` | Empty. |
+| `quiet` | 0. |
+
+### `session_event_data`
+
+Starts, run states, notices, drafts, attachments and title requests.
+
+| Column | Meaning |
+| --- | --- |
+| `seq` | Event sequence in `event_log`. |
+| `data` | Original bytes. See the event kinds below. |
+| `text` | Derived text or attachment metadata when available. |
+| `quiet` | 0. |
+
+### `chat_turns`
+
+One row per chat run. A replay can rebuild the derived fields. A missing parse leaves them NULL.
+
+| Column | Meaning |
+| --- | --- |
+| `run_id` | Run ID. Each run belongs to one session. |
+| `protocol` | `print`, `acp`, or `pty` for an earlier terminal recording. NULL if unknown. |
+| `tool_id` | Configured tool ID at launch. |
+| `tool_name` | Tool name at launch. |
+| `model` | Model choice at launch. |
+| `effort` | Effort choice at launch. |
+| `permission` | Permission choice at launch. |
+| `message_seq` | Pending draft sequence, or NULL without an exact link. A link alone does not confirm delivery. |
+| `message_source` | `recorded` for an exact send attempt or a turn with no attempt. `legacy` for an older turn with no exact link. |
+| `parsed_through_seq` | Last run sequence used to derive the result. |
+| `parser_version` | Version of the parser that derived the result. |
+| `native_session_id` | Session ID of the CLI. Several runs can share it. |
+| `has_result` | 1 when the CLI reported a result. |
+| `reply` | Derived reply. |
+| `reply_error` | 1 when the CLI reported a failed result. |
+| `problem` | Diagnostic text for a turn without a result. |
+| `duration_ms` | Duration in milliseconds reported by the CLI, or 0 when absent. |
+
+### `chat_steps`
+
+Derived actions and text. A failed action can have no denial.
+
+| Column | Meaning |
+| --- | --- |
+| `run_id` | Chat run ID. |
+| `position` | Step order starting at 0. |
+| `kind` | `thinking`, `text` or `tool`. |
+| `text` | Text of a thinking or text step. |
+| `name` | Tool name. |
+| `input` | Short form of the tool input. |
+| `output` | Tool result text. The recording keeps the full bytes. |
+| `started` | Time of the line that started a call. |
+| `ended` | Time of the line that ended a call. |
+| `duration_ms` | Duration in milliseconds reported by the CLI, or 0 when absent. |
+| `done` | 1 when the call finished. |
+| `error` | 1 when the call failed. |
+
+### `chat_denials`
+
+Derived permission denials in reporting order. Repeated denials stay separate.
+
+| Column | Meaning |
+| --- | --- |
+| `run_id` | Chat run ID. |
+| `position` | Denial order starting at 0. |
+| `text` | Denial description. |
+| `step_position` | Position in `chat_steps` of the same run, or NULL without a matching call. |
+
 ### `events`
 
-The append-only recording. `seq` gives the order across all sessions.
+A read-only view of the unpacked recording. `seq` gives the order across all sessions.
 
 After a terminal ends, the server compacts its recording. Its `output`, `input`,
-`resize`, and `terminal-response` events then leave this table and go into
+`resize`, and `terminal-response` events then leave this view and go into
 `terminal_blocks`. To read the recording of a terminal, live or ended, use the
 `terminal_events` function. See [The `terminal_events` function](#the-terminal_events-function).
-The `stdin`, `stdout`, and `stderr` events of a chat turn stay in this table.
+The `stdin`, `stdout`, and `stderr` events of a chat turn stay in this view.
 
 | Column | Meaning |
 | --- | --- |
 | `seq` | Sequence number. It is stable and increases with time. |
 | `session_id` | Session of the event. |
-| `run_id` | Terminal of the event. It is empty for `draft` and `attachment` events. |
+| `run_id` | Run ID. Session events such as drafts have an empty ID. |
 | `kind` | Event kind. See the list below. |
 | `data` | Original bytes of the event, as a BLOB. |
 | `text` | Derived text. Only some kinds have it. |
@@ -150,7 +250,7 @@ with `recency_seq` 0 gives its `started` time, and a session without terminals g
 its `created` time. Output and status events do not change the order. The Pinned group
 orders by `pinned_at` instead.
 
-### `terminal_rows`
+### `search_rows`
 
 The row log: the text rows that a terminal showed, without styles. It is derived from
 the `output` events. A row enters the table when it leaves the screen of its terminal.
@@ -161,11 +261,15 @@ its problem, and its denials.
 
 | Column | Meaning |
 | --- | --- |
-| `run_id` | Terminal of the row. See `runs`. |
+| `run_id` | Run of the terminal or chat turn. See `runs`. |
 | `row` | Row number in the terminal. It increases from the oldest row. Numbers can have gaps. |
 | `wrapped` | `1` when the row continues the row before it, because the terminal wrapped a long line. Join such rows without a line break. |
 | `text` | Text of the row. |
-| `seq` | Sequence of the `output` event that moved the row out of the screen. `created` of that event in `terminal_events` gives the time. |
+| `seq` | Sequence of the output that moved the row off the screen, or the last sequence of a finished screen or chat turn. |
+
+### `terminal_rows`
+
+This read-only view has the same columns as `search_rows`.
 
 ### `terminal_blocks`
 
@@ -230,18 +334,94 @@ One row for each session that has launch choices.
 | `session_id` | Session of the choices. |
 | `revision` | Revision of the choices. |
 | `state` | Launch state. `draft` is a session that has not started. |
-| `data` | JSON with the selected tool, its type and command, the chosen `model`, `effort`, and `permission`, optional `inputs` (the values of the launch inputs of the plugin, by input ID), `chat` (true for a chat session, omitted for a terminal session), and the worktree choices. The launch adds the options of the model, the effort, the permission mode, and the inputs to the command. In a managed worktree, an Antigravity launch of a terminal session also adds a `--settings` option that trusts the workspace. A started session from an older release can have the type `custom`, a removed kind of tool that ran its command unchanged. |
+| `data` | JSON with the selected tool, its type and command, the chosen `model`, `effort`, and `permission`, optional `inputs` (the values of the launch inputs of the plugin, by input ID), and the worktree choices. The launch adds the options of the model, the effort, the permission mode, and the inputs to the command. In a managed worktree, an Antigravity launch of a terminal session also adds a `--settings` option that trusts the workspace. A started session from an older release can have the type `custom`, a removed kind of tool that ran its command unchanged. |
 
 ### `settings`
 
-One row with the appearance, tool list, launch defaults, update check, port, remote
-access, and saved prompts of the instance.
+One row for the instance. SQL uses 1 for on and 0 for off.
 
 | Column | Meaning |
 | --- | --- |
-| `id` | Always `1`. |
-| `revision` | Revision of the settings. |
-| `data` | JSON with the appearance, launch defaults, tools, `titleTool`, `updateCheck`, `port`, `remoteOn`, `remoteHost`, and `remoteLogin`. Each tool has an ID, name, startup command, `type`, `profiles`, a list of named choices with an `id`, a `name`, a `model`, an `effort`, and a `permission` mode, `defaultProfile`, the `id` of the profile that new drafts start with, or empty, `firstMessage`, which is `argument` when a session start gives the first message to the CLI, in the startup command or with a startup step of the plugin, and `manual` when the message stays in the message editor, `origin`, which is `builtin` or `external`, `enabled`, which is false for a tool that is off, and `path`, the optional CLI path of a plugin tool. The `type` of a plugin tool is the ID of its plugin. `plugins` lists the manifests of the installed external CLI plugins. A manifest with `title.message` passes the title request to its title command as an argument, so the arguments of that process hold the request. A manifest with `inputs` declares launch inputs, text values that each start of its tool needs. A manifest with `terminal.startup` declares startup steps, which type a launch input, the model, or the first message at a prompt of the CLI. The `env` of `terminal`, `chat`, and `title` holds the environment variables of that command. A manifest with `chat` gives its tool chat sessions, and `chat.protocol` is `acp` for a CLI that talks the Agent Client Protocol. A manifest has `apiVersion` 2. A manifest that bbflow 0.0.40 or earlier saved has `apiVersion` 1 until the next save of the settings: there, `session` is `terminal`, `session.chat` is `chat`, `session.inputs` is `inputs`, and `title.prompt` is `title.message`. `chat` is true when new drafts start as chat sessions. `shellOff` is true when the built-in Shell is off. `titleTool` is `none` or the ID of a plugin with titles. `titleModel` and `titleEffort` are the model and the effort of a title tool with a model choice. `port` is the port of the next server start, or `0` for the automatic port. `remoteOn` is the switch of remote access, and `remoteHost` and `remoteLogin` are its host name and Tailscale login. Remote access is on only while `remoteOn` is true and both values are set. `prompts` lists the saved prompts of the ＋ menu of the message editor, in their order. Each has an `id`, a `name`, its `text`, and `group`, the ID of its group, or empty for the top level of the menu. `promptGroups` lists the groups of the prompts, in the order of the menu. Each has an `id` and a `name`. |
+| `id` | Always 1. |
+| `revision` | Shared settings revision. |
+| `appearance` | `system`, `light` or `dark`. |
+| `default_tool_id` | Configured tool ID, or NULL for Shell. |
+| `shell_enabled` | Whether Shell is available. |
+| `default_mode` | Last draft mode, `terminal` or `chat`. |
+| `use_worktree` | Whether new drafts select a worktree. |
+| `git_base` | Default Git base. |
+| `title_plugin_id` | Plugin for automatic titles, or NULL for none. |
+| `title_model` | Model choice for titles. |
+| `title_effort` | Effort choice for titles. |
+| `check_tools` | Whether the initial tool check still needs to run. |
+| `check_updates` | Whether to check for updates. |
+| `port` | Preferred port on next start, or 0 for automatic selection. |
+| `remote_enabled` | Remote access switch. Both remote values must also be set. |
+| `remote_host` | Host name for remote access. |
+| `remote_login` | Tailscale login for remote access. |
+
+### `tools`
+
+One row per configured session tool. Shell has no row.
+
+| Column | Meaning |
+| --- | --- |
+| `id` | Tool ID. |
+| `position` | Tool order starting at 0. |
+| `plugin_id` | CLI plugin ID. |
+| `origin` | `builtin` or `external`. |
+| `name` | Tool name. |
+| `enabled` | 1 when the tool is on. |
+| `path` | Optional CLI path. |
+| `command` | Saved terminal command. |
+| `first_message` | `argument` for a message at startup or `manual` for a message left in the editor. |
+| `default_profile_id` | Profile of this tool for a new draft, or NULL. |
+
+### `tool_profiles`
+
+A profile belongs to one tool.
+
+| Column | Meaning |
+| --- | --- |
+| `tool_id` | Configured tool ID. |
+| `id` | Profile ID within the tool. |
+| `position` | Profile order starting at 0 within the tool. |
+| `name` | Profile name. |
+| `model` | Model choice. |
+| `effort` | Effort choice. |
+| `permission` | Permission mode. |
+
+### `prompt_groups`
+
+Groups in the message editor menu.
+
+| Column | Meaning |
+| --- | --- |
+| `id` | Group ID. |
+| `position` | Menu order starting at 0. |
+| `name` | Group name. |
+
+### `prompts`
+
+Saved prompts in the message editor.
+
+| Column | Meaning |
+| --- | --- |
+| `id` | Prompt ID. |
+| `position` | Order across all prompts starting at 0. |
+| `group_id` | Group ID, or NULL at the top level. |
+| `name` | Prompt name. |
+| `text` | Message text. |
+
+### `external_plugins`
+
+The executable supplies built-in plugins. A title-only plugin can have no tool row.
+
+| Column | Meaning |
+| --- | --- |
+| `id` | Plugin ID. |
+| `position` | Plugin order starting at 0. |
+| `manifest` | JSON manifest with the commands and bindings of each mode. A settings save converts an earlier version 1 manifest to version 2. |
 
 ### `server`
 
@@ -270,7 +450,7 @@ Read the rows that one terminal showed, in parts. Replace `RUN_ID`. For the next
 replace `-1` with the last `row` of the previous part:
 
 ```sh
-bbflow query "SELECT row,wrapped,text FROM terminal_rows WHERE run_id='RUN_ID' AND row>-1 ORDER BY row LIMIT 500"
+bbflow query "SELECT row,wrapped,text FROM search_rows WHERE run_id='RUN_ID' AND row>-1 ORDER BY row LIMIT 500"
 ```
 
 Read the newest output of your live terminal. The rows are newest first. A live
@@ -312,15 +492,21 @@ Search the rows of all sessions for a word. Replace `WORD`. To read the rows aro
 result, use its `run_id` and `row` in the query for one terminal above:
 
 ```sh
-bbflow query "SELECT t.run_id,t.row,r.session_id,s.title,t.text FROM terminal_rows t JOIN runs r ON r.id=t.run_id JOIN sessions s ON s.id=r.session_id WHERE t.text LIKE '%WORD%' ORDER BY t.seq DESC LIMIT 50"
+bbflow query "SELECT t.run_id,t.row,r.session_id,s.title,t.text FROM search_rows t JOIN runs r ON r.id=t.run_id JOIN sessions s ON s.id=r.session_id WHERE t.text LIKE '%WORD%' ORDER BY t.seq DESC LIMIT 50"
 ```
 
 Search the original output of the terminals of your session for a word. Use this for
-text that `terminal_rows` does not have. Each terminal is read from its start, so a
+text that `search_rows` does not have. Each terminal is read from its start, so a
 search of many sessions can reach the time limit of a query:
 
 ```sh
 bbflow query "SELECT e.seq,r.id AS run_id,e.created,e.text FROM runs r, terminal_events(r.id) e WHERE r.session_id='$BBFLOW_SESSION' AND e.kind='output' AND e.text LIKE '%WORD%' ORDER BY e.seq DESC LIMIT 50"
+```
+
+Read the denials of a chat turn with the matching tool calls when available.
+
+```sh
+bbflow query "SELECT d.position,d.text,s.name,s.input FROM chat_denials d LEFT JOIN chat_steps s ON s.run_id=d.run_id AND s.position=d.step_position WHERE d.run_id='RUN_ID' ORDER BY d.position"
 ```
 
 Read the lines of the chat turns of your session. `stdin` lines are the messages that
@@ -345,7 +531,7 @@ bbflow query "SELECT id,title,created,archived FROM sessions WHERE workspace='PA
 
 ## Limits
 
-- `terminal_rows` has the last text of each row. It does not have text that an
+- `search_rows` has the last text of each row. It does not have text that an
   application erased or wrote over before the row left the screen. It does not have the
   rows that the screen of a live terminal still shows. It has no rows for a terminal
   with `row_log` 0. An application that erases the scrollback of its terminal also

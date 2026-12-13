@@ -311,7 +311,8 @@ type sqlSource struct {
 }
 
 func (s sqlSource) rows(kinds kindSet, after, through int64) ([]recorded, error) {
-	rows, err := s.db.Query(`SELECT seq,kind,created,quiet,data,text FROM events
+	rows, err := s.db.Query(`SELECT seq,kind,created,coalesce(t.quiet,d.quiet),coalesce(t.data,d.data),coalesce(t.text,d.text)
+        FROM event_log INDEXED BY events_run LEFT JOIN terminal_io t USING(seq) LEFT JOIN session_event_data d USING(seq)
         WHERE session_id=? AND run_id=? AND seq>? AND seq<=? AND kind IN `+kinds.sql()+` ORDER BY seq LIMIT 64`,
 		s.session, s.run, after, through)
 	if err != nil {
@@ -367,7 +368,7 @@ func (r *CompactResult) add(other CompactResult) {
 
 // RunsToCompact returns the ended runs that are not compacted, oldest first.
 func (s *Store) RunsToCompact() ([]Run, error) {
-	rows, err := s.db.Query("SELECT "+runColumns+" FROM runs WHERE blocks<>? AND status NOT IN ('starting','running') ORDER BY rowid", BlockFormat)
+	rows, err := s.db.Query("SELECT "+runColumns+" FROM runs WHERE blocks<>? AND NOT EXISTS(SELECT 1 FROM chat_turns WHERE run_id=runs.id AND protocol IN ('print','acp')) AND status NOT IN ('starting','running') ORDER BY rowid", BlockFormat)
 	if err != nil {
 		return nil, err
 	}
@@ -424,7 +425,7 @@ func (s *Store) compactBlock(run Run, after int64) (result CompactResult, next i
 		return result, after, false, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.Query(`SELECT seq,session_id,kind,created,quiet,data FROM events
+	rows, err := tx.Query(`SELECT seq,session_id,kind,created,quiet,data FROM event_log JOIN terminal_io USING(seq)
         WHERE run_id=? AND seq>? AND kind IN `+recordingKinds.sql()+` ORDER BY seq LIMIT ?`, run.ID, after, blockEvents)
 	if err != nil {
 		return result, after, false, err
@@ -480,7 +481,7 @@ func (s *Store) compactBlock(run Run, after int64) (result CompactResult, next i
 		seqs[i] = e.Seq
 	}
 	list, _ := json.Marshal(seqs)
-	removed, err := tx.Exec("DELETE FROM events WHERE run_id=? AND seq IN (SELECT value FROM json_each(?))", run.ID, string(list))
+	removed, err := tx.Exec("DELETE FROM event_log WHERE run_id=? AND seq IN (SELECT value FROM json_each(?))", run.ID, string(list))
 	if err != nil {
 		return result, after, false, err
 	}
@@ -502,7 +503,7 @@ func (s *Store) finishCompaction(run Run) (int64, error) {
 		return 0, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.Query("SELECT seq,data FROM events WHERE run_id=? AND session_id=? AND kind='terminal-screen'", run.ID, run.SessionID)
+	rows, err := tx.Query("SELECT seq,data FROM event_log JOIN terminal_io USING(seq) WHERE run_id=? AND session_id=? AND kind='terminal-screen'", run.ID, run.SessionID)
 	if err != nil {
 		return 0, err
 	}
@@ -530,7 +531,7 @@ func (s *Store) finishCompaction(run Run) (int64, error) {
 		if back, err := decompress(packed, int64(len(item.data))); err != nil || !bytes.Equal(back, item.data) {
 			return 0, errors.Join(err, fmt.Errorf("the compressed screen %d does not give back its data", item.seq))
 		}
-		if _, err = tx.Exec("UPDATE events SET data=? WHERE seq=?", packed, item.seq); err != nil {
+		if _, err = tx.Exec("UPDATE terminal_io SET data=? WHERE seq=?", packed, item.seq); err != nil {
 			return 0, err
 		}
 	}

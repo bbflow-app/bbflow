@@ -190,26 +190,24 @@ func TestDemo(t *testing.T) {
 	}
 	expect("SELECT count(*) FROM events WHERE kind='draft' AND CAST(data AS TEXT)->>'pending'=1", "[[14]]")
 	expect("SELECT count(*) FROM events WHERE kind='draft' AND CAST(data AS TEXT)->>'text'='List the changes since the last release.'", "[[1]]")
-	expect("SELECT group_concat(value->>'name', ','), data->>'$.defaultTool'=data->>'$.tools[4].id', data->>'$.worktree' FROM settings, json_each(data, '$.tools')",
+	expect("SELECT (SELECT group_concat(name,',' ORDER BY position) FROM tools),default_tool_id=(SELECT id FROM tools WHERE position=4),use_worktree FROM settings",
 		"[[Codex,Claude Code,Antigravity,Pi,Demo agent,Detail agent,Busy agent,Answer agent,Desk Agent 1 1]]")
 	// The simulated tools are external plugin tools.
-	expect("SELECT group_concat(value->>'type' || ':' || (value->>'origin'), ',') FROM settings, json_each(data, '$.tools') WHERE value->>'origin'='external'",
+	expect("SELECT group_concat(plugin_id||':'||origin,',' ORDER BY position) FROM tools WHERE origin='external' ",
 		"[[demo/agent:external,demo/detail:external,demo/busy:external,demo/answer:external,demo/desk:external]]")
 	// Claude Code and Codex are on, whatever CLIs this computer has.
-	expect("SELECT group_concat(value->>'name', ',') FROM settings, json_each(data, '$.tools') WHERE value->>'enabled'",
+	expect("SELECT group_concat(name,',' ORDER BY position) FROM tools WHERE enabled",
 		"[[Codex,Claude Code,Demo agent,Detail agent,Busy agent,Answer agent,Desk Agent]]")
-	// Claude Code and Codex have profiles. Daily is the default profile of Claude Code.
-	expect(`SELECT t.value->>'name', group_concat(p.value->>'name', ','), t.value->>'defaultProfile' FROM settings, json_each(data, '$.tools') AS t, json_each(t.value, '$.profiles') AS p
-		GROUP BY t.key ORDER BY t.key`, "[[Codex Review,Full access ] [Claude Code Daily,Deep work,Plan first,Quick fix daily] [Desk Agent Daily,Review daily]]")
-	expect("SELECT group_concat(value->>'name', ',') FROM settings, json_each(data, '$.prompts')",
+	// Claude Code and Desk Agent both use Daily by default.
+	expect(`SELECT t.name,group_concat(p.name,',' ORDER BY p.position),coalesce(t.default_profile_id,'') FROM tools t JOIN tool_profiles p ON p.tool_id=t.id GROUP BY t.position ORDER BY t.position`, "[[Codex Review,Full access ] [Claude Code Daily,Deep work,Plan first,Quick fix daily] [Desk Agent Daily,Review daily]]")
+	expect("SELECT group_concat(name,',' ORDER BY position) FROM prompts",
 		"[[Summarize the branch,Review PR,Review for security,Run all checks,Run the race detector,Update SPEC.md]]")
 	// Each prompt names its group by ID. The first prompt is at the top level.
-	expect(`SELECT group_concat(coalesce(g.value->>'name', '-'), ',') FROM settings, json_each(data, '$.prompts') AS p
-		LEFT JOIN json_each(data, '$.promptGroups') AS g ON g.value->>'id'=p.value->>'group'`,
+	expect(`SELECT group_concat(coalesce(g.name,'-'),',' ORDER BY p.position) FROM prompts p LEFT JOIN prompt_groups g ON g.id=p.group_id`,
 		"[[-,Reviews,Reviews,Checks,Checks,Docs]]")
-	expect("SELECT group_concat(value->>'name', ',') FROM settings, json_each(data, '$.promptGroups')", "[[Reviews,Checks,Docs]]")
+	expect("SELECT group_concat(name,',' ORDER BY position) FROM prompt_groups", "[[Reviews,Checks,Docs]]")
 	// The seed calls no model, so it selects no title tool.
-	expect("SELECT data->>'$.titleTool' FROM settings", "[[none]]")
+	expect("SELECT coalesce(title_plugin_id,'none') FROM settings", "[[none]]")
 	expect(`SELECT count(*) FROM events AS input
 		JOIN events AS start ON start.run_id=input.run_id AND start.kind='start'
 		WHERE input.kind='input' AND CAST(start.data AS TEXT)->>'continues' IS NOT NULL`, "[[3]]")

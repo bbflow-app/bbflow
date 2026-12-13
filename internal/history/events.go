@@ -18,16 +18,38 @@ func (s *Store) append(sid SessionID, rid RunID, kind EventKind, data []byte, te
 	}
 	e := Event{SessionID: sid, RunID: rid, Kind: kind, Data: data, Text: text, Created: Now()}
 	err := s.write(func(tx *sql.Tx) error {
-		result, err := tx.Stmt(s.stmts.insertEvent).Exec(sid, rid, kind, data, text, e.Created, quiet)
-		if err == nil {
-			e.Seq, err = result.LastInsertId()
-		}
+		err := s.insertEvent(tx, &e, quiet)
 		if err == nil && recencyEvent(kind, quiet) {
 			_, err = tx.Stmt(s.stmts.setRecency).Exec(e.Created, e.Seq, rid, sid)
 		}
 		return err
 	})
 	return e, err
+}
+
+// insertEvent allocates the sequence and writes exactly one payload in the same transaction.
+func (s *Store) insertEvent(tx *sql.Tx, e *Event, quiet bool) error {
+	result, err := tx.Stmt(s.stmts.insertEvent).Exec(e.SessionID, e.RunID, e.Kind, e.Created)
+	if err != nil {
+		return err
+	}
+	if err = changedRow(result, nil); err != nil {
+		return err
+	}
+	e.Seq, err = result.LastInsertId()
+	if err != nil {
+		return err
+	}
+	stmt := s.stmts.insertSession
+	switch e.Kind {
+	case EventInput, EventOutput, EventResize, EventTerminalResponse, EventTerminalScreen:
+		stmt = s.stmts.insertTerminal
+	case EventStdin, EventStdout, EventStderr:
+		stmt = s.stmts.insertChat
+	case EventStart, EventRun, EventNotice, EventAttachment, EventDraft, EventTitle:
+	}
+	_, err = tx.Stmt(stmt).Exec(e.Seq, e.Data, e.Text, quiet)
+	return err
 }
 
 // recencyEvent tells whether an event gives the recency of its run: a start, or an input
@@ -47,7 +69,7 @@ func (s *Store) MarkQuiet(seq int64) error {
 
 // lastRunEventData returns the data of the latest event of one kind in one run.
 func (s *Store) lastRunEventData(session SessionID, run RunID, kind EventKind) ([]byte, error) {
-	rows, err := s.db.Query("SELECT data FROM events WHERE session_id=? AND run_id=? AND kind=? ORDER BY seq DESC LIMIT 1", session, run, kind)
+	rows, err := s.db.Query("SELECT data FROM event_log JOIN terminal_io USING(seq) WHERE session_id=? AND run_id=? AND kind=? ORDER BY seq DESC LIMIT 1", session, run, kind)
 	if err != nil {
 		return nil, err
 	}

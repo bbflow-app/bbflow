@@ -59,7 +59,7 @@ func TestFailedWriteKeepsOtherWritesOfTheBatch(t *testing.T) {
 	batch := make([]writeRequest, 6)
 	for i := range batch {
 		batch[i] = writeRequest{done: make(chan error, 1), write: func(tx *sql.Tx) error {
-			if _, err := tx.Exec("INSERT INTO events(session_id,run_id,kind,data,text,created) VALUES(?,?,?,?,?,?)", sid, "run", "output", fmt.Appendf(nil, "write %d", i), "", Now()); err != nil {
+			if err := s.insertEvent(tx, &Event{SessionID: sid, RunID: "run", Kind: EventOutput, Data: fmt.Appendf(nil, "write %d", i), Created: Now()}, false); err != nil {
 				return err
 			}
 			if i%2 == 1 {
@@ -93,7 +93,7 @@ func TestPanicInWriteFailsOnlyThatWrite(t *testing.T) {
 	s := testStore(t)
 	sid := create(t, s).ID
 	err := s.write(func(tx *sql.Tx) error {
-		if _, err := tx.Exec("INSERT INTO events(session_id,run_id,kind,data,text,created) VALUES(?,?,?,?,?,?)", sid, "run", "output", []byte("panic"), "", Now()); err != nil {
+		if err := s.insertEvent(tx, &Event{SessionID: sid, RunID: "run", Kind: EventOutput, Data: []byte("panic"), Created: Now()}, false); err != nil {
 			return err
 		}
 		var rows []int

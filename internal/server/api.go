@@ -204,7 +204,7 @@ func (s *workspaceAPI) ChatSend(ctx context.Context, req *pb.ChatSendRequest) (*
 }
 
 func (s *workspaceAPI) ChatTurns(ctx context.Context, request *pb.ChatTurnsRequest) (*pb.ChatTurns, error) {
-	v, err := s.chatTurnPage(ctx, history.SessionID(request.Session), history.RunID(request.Run))
+	v, err := s.chatTurnPage(ctx, history.SessionID(request.Session), history.RunID(request.Run), request.Since)
 	return bridge.ToChatTurns(v), err
 }
 

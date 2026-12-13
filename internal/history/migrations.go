@@ -12,7 +12,7 @@ import (
 const (
 	// Format 3 shipped in v0.0.1 and is the oldest schema in repository history.
 	oldestSchemaVersion = 3
-	schemaVersion       = 37
+	schemaVersion       = 38
 )
 
 // Keep released scripts unchanged. For each schema or durable data format change, add
@@ -124,7 +124,7 @@ func migrate(db *sql.DB) error {
 	if version == 0 {
 		// A new database selects Use worktree for new drafts. The released migrations keep
 		// the earlier default, so an upgrade keeps the saved choice of the user.
-		if _, err = conn.ExecContext(ctx, "UPDATE settings SET data = json_set(data, '$.worktree', json('true')) WHERE id=1 AND revision=0"); err != nil {
+		if _, err = conn.ExecContext(ctx, "UPDATE settings SET use_worktree=1 WHERE id=1 AND revision=0"); err != nil {
 			return fmt.Errorf("set new history defaults: %w", err)
 		}
 	}

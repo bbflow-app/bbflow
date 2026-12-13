@@ -1,0 +1,107 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { SessionDialogs } from './session-dialogs.js';
+import { mountPage, node } from './test/page.js';
+
+const project = { id: 'orbit', name: 'Orbit', workspace: '/fixture/orbit', created: '' };
+
+test('Add project and Edit project keep edits through errors and reset them on open', () => {
+  mountPage();
+  const dialogs = new SessionDialogs();
+  const saves: string[][] = [];
+  const save = (name: string, workspace: string) => saves.push([name, workspace]);
+  dialogs.show({ kind: 'project', project: null, save });
+  const folder = node<HTMLInputElement>('project-workspace');
+  const name = node<HTMLInputElement>('project-name');
+  assert.ok(folder.required && !name.required);
+  assert.ok(!dialogs.unsaved);
+  folder.value = ' /fixture/new ';
+  name.value = 'New';
+  assert.ok(dialogs.unsaved);
+  node('project-submit').click();
+  assert.deepEqual(saves, [['New', '/fixture/new']]);
+  dialogs.controls(true);
+  assert.ok(folder.disabled && name.disabled);
+  dialogs.error('Cannot save');
+  dialogs.controls(false);
+  assert.equal(node('project-error').textContent, 'Cannot save');
+  assert.equal(folder.value, ' /fixture/new ');
+  assert.ok(dialogs.unsaved);
+  node('cancel-project').click();
+  assert.ok(!dialogs.unsaved);
+
+  dialogs.show({ kind: 'project', project, save });
+  const edit = node<HTMLInputElement>('project-name');
+  assert.equal(edit.value, project.name);
+  assert.ok(edit.required && node('project-error').hidden);
+  assert.equal(document.getElementById('project-workspace'), null);
+  assert.equal(node('project-folder-path').textContent, project.workspace);
+  edit.value = 'Renamed';
+  node('project-submit').click();
+  assert.deepEqual(saves.at(-1), ['Renamed', project.workspace]);
+});
+
+test('Rename session can clear a title and Remove project names the project', () => {
+  mountPage();
+  const dialogs = new SessionDialogs();
+  const saved: string[] = [];
+  dialogs.show({ kind: 'rename', name: 'Review', placeholder: 'Derived title', save: name => saved.push(name) });
+  const name = node<HTMLInputElement>('rename-name');
+  assert.equal(name.value, 'Review');
+  assert.equal(name.placeholder, 'Derived title');
+  name.value = '';
+  assert.ok(dialogs.unsaved);
+  node('rename-submit').click();
+  assert.deepEqual(saved, ['']);
+  node('cancel-rename').click();
+  dialogs.show({ kind: 'remove-project', project, save: () => saved.push(project.id) });
+  assert.match(node('remove-project-summary').textContent, /“Orbit”/);
+  node('remove-project-submit').click();
+  assert.deepEqual(saved, ['', 'orbit']);
+});
+
+test('Archive family submits only the sub-sessions of the list that the user saw', () => {
+  mountPage();
+  const dialogs = new SessionDialogs();
+  const session = { id: 'a', title: 'Parent' };
+  const saved: string[][] = [];
+  const save = (ids: string[]) => saved.push(ids);
+  dialogs.show({ kind: 'archive', session, members: [{ id: 'b', title: '', status: 'draft' }], save });
+  assert.deepEqual([...node('archive-members').children].map(item => item.textContent), ['Parent', 'Untitled draft']);
+  node('archive-submit').click();
+  dialogs.controls(true);
+  dialogs.show({ kind: 'archive', session, members: [], save }, 'Check the list again.');
+  assert.ok(node<HTMLButtonElement>('archive-submit').disabled);
+  dialogs.controls(false);
+  assert.equal(node('archive-error').textContent, 'Check the list again.');
+  assert.equal(node('archive-members').children.length, 1);
+  node('archive-submit').click();
+  assert.deepEqual(saved, [['b'], []]);
+});
+
+test('Stop opens with Close focusable and keeps the dialog open during a stop request', () => {
+  mountPage();
+  const dialogs = new SessionDialogs();
+  const text = { title: 'Stop this family?', summary: 'Group', lines: ['One', 'Two'], note: 'Three stays.', submit: 'Stop family' };
+  dialogs.controls(true);
+  dialogs.show({ kind: 'stop', text, save: () => dialogs.controls(true) });
+  const close = node<HTMLButtonElement>('cancel-stop');
+  const submit = node<HTMLButtonElement>('stop-submit');
+  // happy-dom skips the browser's focus step in showModal().
+  assert.ok(!close.disabled && submit.disabled);
+  close.focus();
+  dialogs.controls(false);
+  assert.equal(document.activeElement, close);
+  assert.equal(node('stop-members').children.length, 2);
+  assert.equal(node('stop-note').textContent, text.note);
+  submit.click();
+  assert.ok(close.disabled && submit.disabled);
+  close.click();
+  assert.ok(node<HTMLDialogElement>('stop-dialog').open);
+  dialogs.error('Could not stop');
+  dialogs.controls(false);
+  assert.equal(node('stop-error').textContent, 'Could not stop');
+  assert.ok(!close.disabled && !submit.disabled);
+  close.click();
+  assert.ok(!node<HTMLDialogElement>('stop-dialog').open);
+});

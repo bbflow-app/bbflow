@@ -1,3 +1,4 @@
+import { mountPage, node } from './dist/test/page.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { effortChoices, fitEffort, forgetModelLists, modelChoices, ModelPicker, otherModel, permissionChoices, profileSummary } from './dist/model-choice.js';
@@ -142,37 +143,7 @@ test('a profile summary names the model, the effort, and the permission mode', (
 });
 
 test('ModelPicker hides controls per capability and refreshes open pickers on pluginsRevision update', async t => {
-  class FakeNode {
-    hidden = false; disabled = false; value = ''; textContent = ''; children = []; parentElement = null;
-    replaceChildren(...nodes) { this.children = nodes; }
-    focus() {}
-  }
-  const fields = new FakeNode();
-  const modelField = new FakeNode();
-  const effortField = new FakeNode();
-  const permField = new FakeNode();
-  const helpBox = new FakeNode();
-  const nodes = {
-    'p-models': fields,
-    'p-model': Object.assign(new FakeNode(), { parentElement: modelField }),
-    'p-model-other': new FakeNode(),
-    'p-model-help': Object.assign(new FakeNode(), { parentElement: helpBox }),
-    'p-model-refresh': new FakeNode(),
-    'p-effort': Object.assign(new FakeNode(), { parentElement: effortField }),
-    'p-effort-help': new FakeNode(),
-    'p-permission': Object.assign(new FakeNode(), { parentElement: permField }),
-  };
-  const globals = {
-    HTMLElement: FakeNode, HTMLSelectElement: FakeNode, HTMLInputElement: FakeNode, HTMLButtonElement: FakeNode,
-    Option: function (label, value) { return { label, value }; },
-    document: { getElementById: id => nodes[id] },
-  };
-  for (const [k, v] of Object.entries(globals)) {
-    const orig = Object.getOwnPropertyDescriptor(globalThis, k);
-    Object.defineProperty(globalThis, k, { value: v, configurable: true });
-    t.after(() => { if (orig) Object.defineProperty(globalThis, k, orig); else delete globalThis[k]; });
-  }
-
+  mountPage();
   forgetModelLists();
   const server = { protocol: 'test', instance: 'inst-1', dataDir: '/d', port: 1 };
   setPlugins([applePlugin, minimalExternal, permsOnlyExternal, dynamicExternal], 1);
@@ -194,7 +165,10 @@ test('ModelPicker hides controls per capability and refreshes open pickers on pl
     return Promise.resolve({});
   };
 
-  const picker = new ModelPicker('p', { server: () => server, changed() {}, send, launch: true });
+  const picker = new ModelPicker('launch', { server: () => server, changed() {}, send });
+  const fields = node('launch-models');
+  const model = node('launch-model'), effort = node('launch-effort'), permission = node('launch-permission');
+  const modelField = model.parentElement, effortField = effort.parentElement, permField = permission.parentElement;
 
   // Minimal plugin (and Apple): hides all fields and never calls tool-models.
   picker.set('acme/minimal', '', '', '');
@@ -219,10 +193,10 @@ test('ModelPicker hides controls per capability and refreshes open pickers on pl
   assert.equal(modelField.hidden, false);
   assert.equal(effortField.hidden, false);
   assert.equal(permField.hidden, false);
-  assert.deepEqual(nodes['p-effort'].children.map(choice => choice.value), ['', 'high']);
+  assert.deepEqual([...effort.children].map(choice => choice.value), ['', 'high']);
   assert.equal(calls.length, 0);
-  nodes['p-permission'].value = '';
-  nodes['p-permission'].onchange();
+  permission.value = '';
+  permission.dispatchEvent(new window.Event('change'));
   assert.equal(permField.hidden, true);
 
   // Dynamic external plugin with an in-flight tool-models request when pluginsRevision advances:
@@ -239,7 +213,7 @@ test('ModelPicker hides controls per capability and refreshes open pickers on pl
   resolveSlowV1({ type: 'acme/dyn', source: 'v1', loaded: 'old', efforts: [], models: [{ id: 'stale-v1', name: 'Stale V1', efforts: [] }] });
   await new Promise(r => setImmediate(r));
   await new Promise(r => setImmediate(r));
-  const values = nodes['p-model'].children.map(o => o.value);
+  const values = [...model.children].map(o => o.value);
   assert.ok(values.includes('fresh-v2'), `expected fresh-v2 in ${JSON.stringify(values)}`);
   assert.ok(!values.includes('stale-v1'), `stale-v1 leaked into picker: ${JSON.stringify(values)}`);
 
@@ -253,17 +227,17 @@ test('ModelPicker hides controls per capability and refreshes open pickers on pl
   t.mock.method(Date, 'now', () => now + 60_000);
   picker.set('acme/dyn', '', '', '');
   assert.equal(calls.filter(c => c.operation === 'tool-models').length, asked + 1);
-  assert.ok(nodes['p-model'].children.some(o => o.value === 'fresh-v2'));
-  assert.equal(nodes['p-model-help'].textContent, '');
+  assert.ok([...model.children].some(o => o.value === 'fresh-v2'));
+  assert.equal(node('launch-model-help').textContent, '');
   await new Promise(r => setImmediate(r));
-  const newer = nodes['p-model'].children.map(o => o.value);
+  const newer = [...model.children].map(o => o.value);
   assert.ok(newer.includes('newer-v3') && !newer.includes('fresh-v2'), JSON.stringify(newer));
 
   // A render with the same choices keeps the options, so that an open menu stays where
-  // the user scrolled it. A change of the choices replaces them.
-  const shown = nodes['p-model'].children;
+  // the user scrolled it. A model that leaves the list loses its option.
+  const shown = model.children[1];
   picker.disabled = false;
-  assert.equal(nodes['p-model'].children, shown);
+  assert.equal(model.children[1], shown);
   picker.set('acme/minimal', 'm1', '', '');
-  assert.notEqual(nodes['p-model'].children, shown);
+  assert.notEqual(model.children[1], shown);
 });

@@ -117,10 +117,11 @@ the place of another. Their values in SQLite and in JSON are plain strings.
 | `plugin.ModelSource`, `plugin.EffortStyle`, `plugin.MessageArgStyle` | The model list source, the thinking effort style, and the style of the `message` argument of a mode of a CLI plugin. |
 | `plugin.Mode` | A [mode](PLUGIN.md#modes) of a CLI plugin: `terminal`, `chat`, or `title`. |
 | `plugin.InputID` | The ID of a [launch input](PLUGIN.md#launch-inputs) of a CLI plugin. |
-| `protocol.ChatStepKind`, `protocol.NativeSessionID` | The kind of a step of a [chat turn](#chat-sessions), and the native session ID that a CLI printed. |
+| `history.ChatStepKind`, `history.NativeSessionID` | The kind of a step of a [chat turn](#chat-sessions) and the native session ID from the CLI. The `protocol` package aliases both types. |
 | `plugin.StepKind` | What a [startup step](PLUGIN.md#startup-steps) of a CLI plugin types. |
 | `protocol.StartupState` | The state of the startup steps of a terminal. |
-| `plugin.ChatProtocol` | The way that a chat turn talks to the CLI: empty for the print mode, or `acp`. |
+| `plugin.ChatProtocol` | The manifest uses an empty value for print mode or `acp` for ACP. |
+| `history.ChatProtocol` | New turns store `print` or `acp`. For older turns, the upgrade can also store `pty` or leave `chat_turns.protocol` NULL if the protocol is unknown. |
 
 ### Build
 
@@ -470,16 +471,18 @@ network access to the origin of the page, and it blocks framing. The server serv
 terminal libraries locally. See [Browser access](PROTOCOL.md#browser-access).
 
 The tab cancels most calls after 12 seconds. A lost reply leaves delivery
-uncertain. The tab never resends the call. Each terminal and subscription has
-its own stream and heartbeat. An upload has 12 seconds plus the time that its
-data needs at 1 Mbit/s.
+uncertain. The tab never resends a command or input after a lost reply. The
+[chat view](#chat-view) can retry a failed read. Each terminal and subscription
+has its own stream and heartbeat. An upload has 12 seconds plus the time that
+its data needs at 1 Mbit/s.
 
 ### Page messages
 
 The page has no general message banner. Each message shows next to the item that it is
 about, such as the [hint below the terminal](#session-toolbar). A failed action
-without such a place shows an error toast. A toast stays until the user closes it, and
-the page keeps the three newest toasts.
+without such a place shows an error toast. Preact renders the three newest
+[error toasts](../web/src/toasts.tsx). Each stays until the user closes it or a
+newer toast takes its place.
 
 - A start warning, such as a failed base fetch, shows in the subtitle line of the
   session until the page reloads. bbflow does not record it.
@@ -585,6 +588,8 @@ has Esc, Tab, Shift+Tab, Ctrl, the arrow keys, and Enter. A held arrow key repea
 
 Preact renders the [session list](../web/src/session-list.tsx) and its row menus.
 An open menu keeps its row while the status watch updates the available actions.
+Preact also renders the [project and session forms](../web/src/session-dialogs.tsx)
+inside native dialogs. An error leaves the edits in place for a retry.
 
 The sidebar lists the saved projects in name order, which ignores the case of ASCII
 letters only. [Pinned](#pinned-sessions) appears above the projects when at least
@@ -645,6 +650,8 @@ terminals continue and the history stays. See [Session stop](PROTOCOL.md#session
 - A dialog asks first when a session to stop is `running`, or when a member of the
   family creates its worktree. That member does not stop. When each session to stop is
   idle, the stop runs at once.
+- The dialog opens with focus on the close button. The button stays disabled while
+  the stop request runs.
 - An idle session can still work or wait for an answer. A stop from the sidebar ends it
   without a dialog. See [Session status](#session-status).
 
@@ -1083,7 +1090,7 @@ A CLI plugin is a JSON manifest that tells bbflow how to start an agent CLI and 
 use its options. [PLUGIN.md](PLUGIN.md) has the manifest format and the commands that
 bbflow builds and runs. The built-in plugins (`codex`, `claude`, `agy`, `pi`, and
 title-only `apple`) use the same format. The bbflow binary includes them in
-`internal/plugin/builtin/`. SQLite stores the external manifests in `settings.plugins`.
+`internal/plugin/builtin/`. SQLite stores the external manifests in `external_plugins.manifest`.
 [`bbflow plugin`](COMMANDS.md#manage-plugins) and the manifest editor of Settings
 manage them while the server runs.
 
@@ -1151,7 +1158,7 @@ removal asks first.
 - An instance holds at most 50 external plugins.
 - One saved external manifest that fails the rules stops the plugin features of the
   instance. A release that makes the manifest rules stricter must migrate
-  `settings.plugins`, or convert each saved manifest when it reads it. See
+  `external_plugins.manifest`, or convert each saved manifest when it reads it. See
   [Database migrations](DEVELOPMENT.md#database-migrations).
 - See [Limits](PLUGIN.md#limits) in PLUGIN.md for the limits of a manifest.
 
@@ -1212,6 +1219,10 @@ same text. Antigravity uses the option for that session only, and it does not sa
 A chat turn of Antigravity gets no trust option. See [ACP turns](#acp-turns).
 
 #### Model lists
+
+Drafts, new terminals, profiles, and automatic titles share the Preact
+[model picker](../web/src/model-choice.tsx). A refresh keeps the menu options
+whose values stay in the list.
 
 The **Model** menus suggest the models of each type. **CLI default** adds no option, and
 **Other…** takes any model name. A saved model that the list does not have stays a
@@ -1422,12 +1433,8 @@ runs, and the editor stays on.
 
 The server copies the defaults when it creates a preparation. A new draft takes the
 mode that the user chose last. See [Session mode](#session-mode). Non-Git folders do not
-enable the worktree default. A change of project saves the new workspace with the
-[preparation revision](PROTOCOL.md#preparation). The editor clears the base and branch
-and checks the new workspace before it allows a start. The session ID, message, and
-attachments stay the same. Forks, sub-sessions, and drafts with children cannot change
-projects. The preparation keeps its tool name and command after a change or removal
-of the tool. Only Settings
+enable the worktree default. The preparation keeps its project, its workspace, and its
+tool name and command, also after a later change or removal of the tool. Only Settings
 edits a startup command. A newly selected tool gives its current name, type, and
 command, and the view selects the choices of its default profile. See
 [Preparation](PROTOCOL.md#preparation) for the save rules.
@@ -1724,7 +1731,7 @@ even after the user clears its title. See [Database upgrades](#database-upgrades
 
 The title tool is None or a plugin with titles: Claude, Codex, Pi, Apple, or an external
 plugin with `title`. None is the default, and it turns automatic titles off. The
-settings JSON stores `titleTool`, and also `titleModel` and `titleEffort` for a plugin
+`settings` table stores `title_plugin_id`, `title_model` and `title_effort` for a plugin
 with `models`. The manifest of the plugin gives the command, and another command needs
 a title-only external plugin. See [Title command](PLUGIN.md#title-command) and
 [`bbflow title-tool`](COMMANDS.md#title-tool).
@@ -2269,11 +2276,10 @@ to the interactive CLI rule of [Agents and launches](../AGENTS.md#agents-and-lau
 
 #### Session mode
 
-The draft chooses the mode. The preparation stores it in `chat`, which is omitted for a
-terminal session. The mode stays fixed after the start.
+The draft chooses the mode. `sessions.mode` stores `terminal` or `chat`. The mode stays fixed after the start.
 
 - A new draft takes the mode that the user chose last in any draft. The settings keep
-  this mode in `chat`, which is omitted for a terminal session. Only a draft save that
+  this mode in `settings.default_mode`. Only a draft save that
   changes the mode sets it. `settings-save` keeps the saved value. A new instance
   starts with terminal sessions.
 - In chat mode, a default tool without chat gives way to the first enabled tool with
@@ -2398,7 +2404,21 @@ and the options of the next turn. The button of the message editor is **Send**.
 [`chat-turns`](PROTOCOL.md#chat-turns) returns the turns of a session. The recorded
 lines stay the original record, and a turn is derived content.
 
-- The message of a turn is the first send after the end of the turn before it.
+- The server creates a `chat_turns` row with the run and its launch choices. It links
+  the pending draft in the transaction that records the send attempt. A failed ACP
+  setup has no link. A later draft can confirm delivery. For turns from before
+  format 38, the first send between the neighboring runs gives the message.
+- The server reads runs in batches of 16, newest first, before the requested run.
+  A refresh skips unchanged turns before it reads saved steps and denials.
+  The server stops at the page limit.
+  Resume checks native IDs from the latest tool back to the first tool change.
+- Live views share a parser for each run. It keeps partial lines for each pipe and
+  reads new events after the last sequence it processed. The recording stays in SQLite.
+- At the end of a pipe turn, the server saves its result, `chat_steps`, `chat_denials`
+  and `search_rows` together. An optional step position links a denial to a tool call.
+  A failed step alone does not imply a denial. A read rebuilds a missing result or one
+  with an old parser version or last sequence. The end of a turn can race with this read.
+  A fork that cuts a turn short always reads the original events through its cutoff.
 - A step is thinking, a text of the agent, or a tool call with its input and output.
   The reply is the result of the CLI. The server cuts long text.
 - A tool step has the times when the server recorded the line that started the call and
@@ -2445,6 +2465,11 @@ message, its steps, its reply, and its denials. It has no terminal, no terminal
 selector, no message bar, and no terminal keys. The [workspace pane](#workspace-pane)
 has no **Messages** view, because the chat shows the messages.
 
+Preact renders the [chat transcript](../web/src/chat.tsx). It keys each turn by its
+run ID and each step by its position in the full turn. A refresh keeps the text
+selection in an unchanged reply. **Earlier turns** keeps the first turn of the
+previous page in place.
+
 - A message without a receipt of its delivery has the **Not confirmed** badge of the
   **Messages** view. See [Sent messages](#sent-messages).
 - When the tool of a turn differs from the tool of the turn before, a rule names the
@@ -2465,10 +2490,14 @@ has no **Messages** view, because the chat shows the messages.
 - The view reads the latest turns that fit in one reply of
   [`chat-turns`](PROTOCOL.md#chat-turns). **Earlier turns** at the top reads the turns
   before them. A large turn shows its latest steps and the number of the steps that it
-  leaves out, and its first 100 denials. A refresh keeps the earlier turns that the view
-  read.
-- While a turn runs, the view reads the turns again each second, on a connection of its
-  own.
+  leaves out, and its first 100 denials. If a refresh skips a changed turn, the view
+  drops earlier turns. **Earlier turns** reads them again.
+- While a turn runs, the view checks for changed turns one second after each reply.
+  Concurrent refreshes share one read. A status change during a read triggers another
+  check after the reply.
+- The view allows 30 seconds for a chat read. On failure it keeps the transcript and
+  shows the error. It retries a failed refresh after five seconds for a timeout or a
+  connection failure. A successful refresh clears the error.
 - In [History search](#history-search), the heading of a result of a chat names its
   turn. **Show in chat** opens the chat and scrolls it to that turn, also when the view
   must read earlier turns first.
@@ -2512,8 +2541,9 @@ has no **Messages** view, because the chat shows the messages.
 - [History search](#history-search) finds the text of a turn only after the turn ends.
   It finds no message of a chat. In a turn of bbflow 0.0.39 or 0.0.40, the rows are the
   JSON lines of the CLI.
-- Pi prints an event for each token, so its recording is large. `chat-turns` reads all
-  recorded lines of each turn at each read.
+- Pi prints an event for each token, so its recording is large. A refresh skips
+  unchanged turns. It returns each changed turn in full within the turn limit,
+  because later events can update earlier steps.
 - A turn can block when the CLI waits for an answer. `codex exec` was seen to wait in a
   loop after it asked a question. **Stop** ends the turn.
 - A resume depends on the session files of the CLI. bbflow keeps no native state.
@@ -2673,10 +2703,11 @@ the latest terminal.
 
 #### Terminal selector
 
-The selector names the shown terminal. It lists every terminal of the session in start
-order, and it steps to the earlier or the later terminal. A session with one terminal
-shows no selector. **Show in terminal** in the **Messages** view can also open an
-earlier terminal. See [Jump to another terminal](#jump-to-another-terminal).
+Preact renders the [terminal selector](../web/src/terminal-picker.tsx). It names
+the shown terminal, lists the terminals in start order, and steps to the earlier
+or later terminal. A session with one terminal shows no selector.
+**Show in terminal** in the **Messages** view can also open an earlier terminal.
+See [Jump to another terminal](#jump-to-another-terminal).
 
 #### Terminal list
 
@@ -2833,6 +2864,10 @@ it.
 The Changes and Files views of the [workspace pane](#workspace-pane) show the files of
 the session workspace. Both views are read-only. They never change files, the Git index,
 or SQLite. [PROTOCOL.md](PROTOCOL.md#workspace-changes) has their operations.
+
+Preact renders the [scope menu, file lists, and line counts](../web/src/diff-pane.tsx)
+and the [image view](../web/src/image-view.tsx). CodeMirror renders text files and
+their diffs.
 
 **Changes** lists the changed files with their line counts and a line total, and it
 shows each file as a diff. A scope menu selects the changes: all changes since the
@@ -3303,6 +3338,21 @@ state, history, and stop. bbflow does not serialize writers or isolate file chan
 
 ### SQLite access
 
+`event_log` allocates a sequence for each event. The same transaction adds its bytes
+to `terminal_io`, `chat_io` or `session_event_data`. The `events` view joins them for
+archive queries. Compaction removes the terminal headers and their payloads together.
+The upgrade copies the unpacked recordings and needs temporary space for both copies.
+It preserves older event references even when the archive has no matching run.
+For a new event, the writer accepts an empty or unknown run ID. It rejects a known
+run ID if the run belongs to another session.
+
+`settings` holds one revision and the scalar preferences. A full read includes the
+ordered tools, profiles, prompt groups, prompts and external manifests in one transaction.
+A save checks the revision before it replaces changed lists. A draft mode change
+updates only `default_mode`. The first tool check changes `check_tools` and enables
+installed tools. Neither operation advances the revision. The RPC fields stay the same.
+SQL that read `settings.data` must use the columns and tables listed in `bbflow skill`.
+
 - SQLite uses WAL, full synchronization, and a busy timeout. Concurrent opens serialize
   schema creation and upgrades. A switch of the journal mode retries for up to five
   seconds, because SQLite can skip its busy handler during that lock upgrade.
@@ -3402,7 +3452,7 @@ directory with `main.instanceDirName=.bbflow`. See
 ### Row log
 
 The row log holds the text rows that left the screen of each terminal, in the
-`terminal_rows` table. [History search](#history-search) reads it. The log is derived:
+`search_rows` table. [History search](#history-search) reads it. The log is derived:
 a replay of the output events gives the same rows. A chat turn has no screen. Its log
 has the lines of its text. See [Chat turns](#chat-turns).
 
@@ -3532,8 +3582,8 @@ reader reads the blocks and the rows of a run together.
 ### Database upgrades
 
 The server upgrades the database by itself at start, in one transaction. A failed
-upgrade changes nothing and stops the start. The current format is 37, and formats 3
-through 37 are supported. See [Database migrations](DEVELOPMENT.md#database-migrations)
+upgrade changes nothing and stops the start. The current format is 38, and formats 3
+through 38 are supported. See [Database migrations](DEVELOPMENT.md#database-migrations)
 for the procedure of a new migration.
 
 - The server opens the archive after it takes the exclusive instance lock, before
@@ -3557,8 +3607,8 @@ for the procedure of a new migration.
 
 #### Formats
 
-An empty database runs the format 3 baseline and migrations 4 through 37. A new database
-also sets `worktree` to true, so new installations select **Use worktree**. In the
+An empty database runs the format 3 baseline and migrations 4 through 38. A new database
+also sets `use_worktree` to 1, so new installations select **Use worktree**. In the
 table, a format is the format before its migration. Unless the table says otherwise, an
 upgrade keeps existing records, IDs, order, and revisions, and each launch submits the
 same command as before. The files of `internal/history/migrations/` have the exact
@@ -3600,6 +3650,7 @@ changes.
 | 34 | 35 | The tool of the built-in Pi plugin, off, after the last built-in tool. `checkTools` stays. |
 | 35 | 36 | No data change. A preparation and the settings can then have `chat`, and a saved manifest can have `session.chat`, so a bbflow that supports only format 35 rejects the database. See [Chat sessions](#chat-sessions). |
 | 36 | 37 | No data change. A saved manifest can then have `apiVersion` 2, with `terminal.startup`, the `env` of a mode, and `chat.protocol`. A chat turn can then record `stdin`, `stdout`, and `stderr` events. Thus a bbflow that supports only format 36 rejects the database. A saved manifest of version 1 stays as it is until the next save of the settings. See [Version 1 manifests](PLUGIN.md#version-1-manifests) and [Turn recording](#turn-recording). |
+| 37 | 38 | Moves the session mode to `sessions.mode`. Splits event headers and payloads. Keeps `events` and `terminal_rows` as read-only views. Adds chat launch facts and derived results. Converts settings to columns and ordered tables. Keeps each external manifest as JSON. |
 
 Format 33 can also hold `session.inputs` in a saved manifest and `inputs` in a
 preparation, for [launch inputs](PLUGIN.md#launch-inputs), without a new format. bbflow
@@ -3741,6 +3792,8 @@ of an archive with a live run or an unfinished launch claim. A test of a real te
 server restores an archived draft after a restart, and replays the output of an archived
 shell session. A restore starts no process. Web fixtures check the default sidebar
 width, and overlapping opens of sessions and drafts, which show the latest open.
+[Dialog tests](../web/src/session-dialogs.test.ts) check edits after an error,
+the list of sub-sessions on an archive retry, and the controls during a stop.
 
 ### Checks of Home
 
@@ -3961,7 +4014,9 @@ input with a startup step, and whose chat passes it as an option. Web fixtures c
 the tool cards, the **Not confirmed** badge of a message in a chat, the time of a tool
 call, the line of the steps, the rule at a change of tool, the details of a turn,
 **Show in chat**, and the join of the pages of a chat after a refresh and after a
-repeated read. A fixture of the draft checks that the command preview of a chat draft
+repeated read. The [chat view tests](../web/src/chat.test.ts) also check scroll
+position, open steps and outputs, and **Change permissions** after a refresh.
+A fixture of the draft checks that the command preview of a chat draft
 asks for the command of a chat turn. Composer fixtures check **Stop** and **Stop and
 send** during a turn, the send shortcut with and without a message, the lock of the
 message during a slow stop, a draft from another view during the stop, a rejected save
@@ -4005,9 +4060,11 @@ leave the workspace, folders outside Git, and missing workspaces. They check eac
 the merge base, shallow clones, rebases, and the line totals. Line change fixtures check
 changed lines and words, CRLF text, and a reply that joins blocks to stay under the
 message limit. Other fixtures check the Files tree, the image sides and their limits,
-the SVG root rule, and the Markdown preview of raw HTML and script links. Fixtures of
-the file menu and of **Open in browser** replace the opener, and they check the accepted
-files, paths that leave the workspace, and late replies.
+the SVG root rule, and the Markdown preview of raw HTML and script links. Web tests
+check keyboard focus when a folder opens, zoom on both sides of an image diff,
+and an image that fails to load. Fixtures of the file menu and **Open in browser**
+replace the opener. They check accepted files, paths that leave the workspace,
+and late replies.
 
 After a change of the image view, open an SVG file with a script, an `onload` attribute,
 and an external image in a browser, and check that nothing runs or loads.

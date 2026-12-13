@@ -76,33 +76,37 @@ func numbered(first, seq int64, rows []TerminalRow) []LoggedRow {
 
 func (s *Store) writeRows(run RunID, erase bool, retract int, rows []LoggedRow, complete bool) error {
 	return s.write(func(tx *sql.Tx) error {
-		if erase {
-			if _, err := tx.Exec("DELETE FROM terminal_rows WHERE run_id=?", run); err != nil {
-				return err
-			}
-		} else if retract > 0 {
-			// The row that starts the last line number retract. Without it, the log has
-			// fewer lines, and each row goes.
-			if _, err := tx.Exec(`DELETE FROM terminal_rows WHERE run_id=? AND row>=COALESCE(
-            (SELECT row FROM terminal_rows WHERE run_id=? AND wrapped=0 ORDER BY row DESC LIMIT 1 OFFSET ?),0)`, run, run, retract-1); err != nil {
-				return err
-			}
-		}
-		if len(rows) > 0 {
-			insert := tx.Stmt(s.stmts.insertRow)
-			for _, row := range rows {
-				if _, err := insert.Exec(run, row.Row, row.Wrapped, row.Text, row.Seq); err != nil {
-					return err
-				}
-			}
-		}
-		if complete {
-			if _, err := tx.Exec("UPDATE runs SET row_log=? WHERE id=?", RowLogFormat, run); err != nil {
-				return err
-			}
-		}
-		return nil
+		return s.writeRowsTx(tx, run, erase, retract, rows, complete)
 	})
+}
+
+func (s *Store) writeRowsTx(tx *sql.Tx, run RunID, erase bool, retract int, rows []LoggedRow, complete bool) error {
+	if erase {
+		if _, err := tx.Exec("DELETE FROM search_rows WHERE run_id=?", run); err != nil {
+			return err
+		}
+	} else if retract > 0 {
+		// The row that starts the last line number retract. Without it, the log has
+		// fewer lines, and each row goes.
+		if _, err := tx.Exec(`DELETE FROM search_rows WHERE run_id=? AND row>=COALESCE(
+            (SELECT row FROM search_rows WHERE run_id=? AND wrapped=0 ORDER BY row DESC LIMIT 1 OFFSET ?),0)`, run, run, retract-1); err != nil {
+			return err
+		}
+	}
+	if len(rows) > 0 {
+		insert := tx.Stmt(s.stmts.insertRow)
+		for _, row := range rows {
+			if _, err := insert.Exec(run, row.Row, row.Wrapped, row.Text, row.Seq); err != nil {
+				return err
+			}
+		}
+	}
+	if complete {
+		if _, err := tx.Exec("UPDATE runs SET row_log=? WHERE id=?", RowLogFormat, run); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // RunsWithoutRows returns the ended runs that have no complete row log in the current

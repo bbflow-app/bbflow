@@ -51,7 +51,7 @@ func (s *Store) FillRecency(ctx context.Context) error {
 func (s *Store) fillRunRecency(ctx context.Context, run Run) error {
 	var seq int64
 	var created string
-	err := s.db.QueryRow(`SELECT seq,created FROM events WHERE run_id=? AND session_id=?
+	err := s.db.QueryRow(`SELECT seq,created FROM event_log LEFT JOIN terminal_io USING(seq) WHERE run_id=? AND session_id=?
         AND (kind=? OR (kind=? AND quiet=0)) ORDER BY seq DESC LIMIT 1`,
 		run.ID, run.SessionID, EventStart, EventInput).Scan(&seq, &created)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {

@@ -16,7 +16,7 @@ type connSource struct {
 // larger row has no data, and its tooLarge flag is set. Only a read of its data then
 // fails, as a read of the same row of events does.
 func (s connSource) rows(kinds kindSet, after, through int64) ([]recorded, error) {
-	stmt, err := searchStatement(s.conn, `SELECT seq,kind,created,quiet,CASE WHEN octet_length(data)<=? THEN data END,text FROM events
+	stmt, err := searchStatement(s.conn, `SELECT seq,kind,created,quiet,CASE WHEN octet_length(data)<=? THEN data END,text FROM event_log JOIN terminal_io USING(seq)
         WHERE run_id=? AND seq>? AND seq<=? AND kind IN `+kinds.sql()+` ORDER BY seq LIMIT 64`, int64(valueLimit), s.run, after, through)
 	if err != nil {
 		return nil, err
@@ -54,7 +54,7 @@ func (s connSource) find(query string, args ...any) (*storedBlock, error) {
 // eventCreated returns the time of an event of a run, from its row or from its block. It
 // returns an empty string for an event that the archive does not have.
 func eventCreated(conn *sqlite3.Conn, run RunID, seq int64) (string, error) {
-	stmt, err := searchStatement(conn, "SELECT created FROM events WHERE seq=?", seq)
+	stmt, err := searchStatement(conn, "SELECT created FROM event_log WHERE seq=?", seq)
 	if err != nil {
 		return "", err
 	}

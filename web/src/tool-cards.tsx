@@ -29,14 +29,8 @@ function badgeText(name: string, type: string): string {
   return type ? (name.trim()[0] ?? '?').toUpperCase() : '$';
 }
 
-// The chat transcript inserts a badge into a DOM node.
-export function toolBadge(name: string, type: string): HTMLElement {
-  const badge = document.createElement('span');
-  badge.className = 'tool-badge';
-  badge.setAttribute('aria-hidden', 'true');
-  badge.setAttribute('style', `--badge: ${badgeColor(type)}`);
-  badge.textContent = badgeText(name, type);
-  return badge;
+export function showToolBadge(root: HTMLElement, name: string, type: string): void {
+  render(<ToolBadge name={name} type={type} />, root);
 }
 
 export function ToolBadge({ name, type }: { name: string; type: string }) {

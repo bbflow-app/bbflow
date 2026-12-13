@@ -97,7 +97,7 @@ func (s *Server) draftDefaults(ctx context.Context, projectID history.ProjectID)
 	if err != nil {
 		return history.Preparation{}, "", err
 	}
-	settings, err := s.store.Settings()
+	settings, err := s.store.ToolSettings()
 	if err != nil {
 		return history.Preparation{}, "", err
 	}
@@ -202,7 +202,7 @@ func (s *Server) savePreparation(request *protocol.Configure) (history.Session, 
 	// the effort, and the permission mode, also the defaults of a newly selected tool.
 	if edit.ToolID != p.ToolID {
 		p.ToolID, p.ToolName, p.ToolType, p.Command = edit.ToolID, "Shell", "", ""
-		settings, err := s.store.Settings()
+		settings, err := s.store.ToolSettings()
 		if err != nil {
 			return history.Session{}, err
 		}

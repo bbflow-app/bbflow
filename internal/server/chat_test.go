@@ -663,13 +663,13 @@ func TestChatTurnsThroughTheServer(t *testing.T) {
 		t.Fatalf("the times of the command: %+v", step)
 	}
 	// A page before a turn has the turns before it.
-	if page, err := s.chatTurnPage(ctx, draft.ID, ""); err != nil || len(page.Turns) != 4 || page.More {
+	if page, err := s.chatTurnPage(ctx, draft.ID, "", 0); err != nil || len(page.Turns) != 4 || page.More {
 		t.Fatalf("the latest page: %+v, %v", page, err)
 	}
-	if page, err := s.chatTurnPage(ctx, draft.ID, turns[2].Run); err != nil || len(page.Turns) != 2 || page.Turns[1].Number != 2 || page.More {
+	if page, err := s.chatTurnPage(ctx, draft.ID, turns[2].Run, 0); err != nil || len(page.Turns) != 2 || page.Turns[1].Number != 2 || page.More {
 		t.Fatalf("the page before turn 3: %+v, %v", page, err)
 	}
-	if _, err := s.chatTurnPage(ctx, draft.ID, "unknown"); err == nil {
+	if _, err := s.chatTurnPage(ctx, draft.ID, "unknown", 0); err == nil {
 		t.Fatal("a page before an unknown run")
 	}
 	// When the tool of the latest turns is off, no turn can resume, and the server offers
@@ -767,11 +767,34 @@ func TestChatStartAndSend(t *testing.T) {
 		t.Fatalf("chat-start: %+v, %v", detail, err)
 	}
 	firstRun := detail.Run.ID
+	api := workspaceAPI{s}
+	read := func(since int64) *pb.ChatTurns {
+		t.Helper()
+		page, err := api.ChatTurns(ctx, &pb.ChatTurnsRequest{Session: string(draft.ID), Since: since})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return page
+	}
+	live := read(0)
+	if len(live.Turns) != 1 || live.Through == 0 || live.Turns[0].Ended != "" {
+		t.Fatalf("live page: %v", live)
+	}
 	os.Remove(hold)
 	ended()
 	turns, err := s.chatTurns(ctx, draft.ID)
 	if err != nil || len(turns) != 1 || turns[0].Run != firstRun || turns[0].Reply != "The zebra reply" || turns[0].Message == nil || turns[0].Message.Text != "first" {
 		t.Fatalf("turns: %+v, %v", turns, err)
+	}
+	final := read(live.Through)
+	if final.Through <= live.Through || len(final.Turns) != 1 || final.Turns[0].Ended == "" || final.Turns[0].Reply != "The zebra reply" {
+		t.Fatalf("final page: %v", final)
+	}
+	if unchanged := read(final.Through); len(unchanged.Turns) != 0 || unchanged.Through != final.Through {
+		t.Fatalf("unchanged page: %v", unchanged)
+	}
+	if _, err := s.chatTurnPage(ctx, draft.ID, firstRun, final.Through); err == nil {
+		t.Fatal("accepted both a run and a sequence")
 	}
 	if mustDraft(t, s, draft.ID).Pending {
 		t.Fatal("the draft is still pending after the start")
@@ -781,8 +804,11 @@ func TestChatStartAndSend(t *testing.T) {
 		t.Fatalf("search: %+v, %v", page, err)
 	}
 	// A server start builds the row log of a chat turn from its events.
-	if rows, err := s.runRows(ctx, history.Run{ID: turns[0].Run, SessionID: draft.ID}); err != nil || len(rows) != 1 || rows[0].Text != "The zebra reply" {
-		t.Fatalf("the rows of the turn: %+v, %v", rows, err)
+	if err := s.rebuildRows(ctx, history.Run{ID: turns[0].Run, SessionID: draft.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if page, err = s.store.Search(ctx, history.SearchFilter{Query: "zebra", Session: draft.ID}, s.liveRows); err != nil || len(page.Matches) != 1 || page.Matches[0].Anchor.Run != firstRun {
+		t.Fatal(page, err)
 	}
 	current, err := s.store.Session(draft.ID)
 	if err != nil {
@@ -805,6 +831,10 @@ func TestChatStartAndSend(t *testing.T) {
 		t.Fatalf("stop: %v, %v", result, err)
 	}
 	ended()
+	if nextPage := read(final.Through); len(nextPage.Turns) != 1 || nextPage.Turns[0].Number != 2 ||
+		nextPage.Turns[0].Message.GetText() != "second" || !nextPage.More || nextPage.Through <= final.Through {
+		t.Fatalf("only the new turn should follow the first page: %v", nextPage)
+	}
 	if turns, err = s.chatTurns(ctx, draft.ID); err != nil || len(turns) != 2 || turns[1].Status != history.RunStopped || turns[1].Result {
 		t.Fatalf("the stopped turn: %+v, %v", turns, err)
 	}
@@ -1130,4 +1160,193 @@ func mustDraft(t *testing.T, s *Server, id history.SessionID) protocol.Draft {
 		t.Fatal(err)
 	}
 	return state.Draft
+}
+
+func (s *Server) chatTurns(ctx context.Context, sid history.SessionID) ([]protocol.ChatTurn, error) {
+	page, err := s.chatTurnPage(ctx, sid, "", 0)
+	return page.Turns, err
+}
+
+func pageTurns(turns []protocol.ChatTurn) protocol.ChatTurns {
+	var p protocol.ChatTurns
+	var size int
+	for _, t := range slices.Backward(turns) {
+		if !addTurn(&p, &size, t) {
+			break
+		}
+	}
+	slices.Reverse(p.Turns)
+	p.More = len(turns) > len(p.Turns)
+	return p
+}
+
+// A live view can stop between parts of a line. A fork there must never use
+// the cached reply, the result of the call, or the later send confirmation.
+func TestChatReplayAndFork(t *testing.T) {
+	s, _ := composerServer(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	project, err := s.addProject("Project", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	se, err := s.store.CreatePreparation("Chat", dir, project.ID, history.Preparation{Chat: true, ToolID: "builtin-claude", ToolName: "Claude Code", ToolType: "claude", Command: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := s.store.NewChatRun(se.ID, history.ChatPrint, "builtin-claude", "Claude Code", history.Choices{Model: "opus"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &runningSession{id: se.ID, chat: true}
+	s.sessions = map[history.SessionID]*runningSession{se.ID: r}
+	add := func(k history.EventKind, line string) int64 {
+		t.Helper()
+		e, err := s.store.Append(se.ID, run.ID, k, []byte(line), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.Seq
+	}
+	add(history.EventStart, `{"chat":"print","toolId":"builtin-claude"}`)
+	pending, err := s.store.SaveChatDraft(se.ID, run.ID, 0, []byte(`{"text":"Try","pending":true,"attachments":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	add(history.EventStdout, `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Read","input":{"file_path":"a.go"}}]}}`+"\n")
+	cutoff := add(history.EventStdout, `{"type":"user","message":`)
+	get := func() protocol.ChatTurn {
+		t.Helper()
+		page, err := s.chatTurnPage(ctx, se.ID, "", 0)
+		if err != nil || len(page.Turns) != 1 {
+			t.Fatal(page, err)
+		}
+		return page.Turns[0]
+	}
+	live := get()
+	if len(live.Steps) != 1 || live.Steps[0].Done || live.Message == nil || live.Message.Confirmed || r.replay == nil || r.replay.after != cutoff {
+		t.Fatal(live)
+	}
+	first := r.replay
+	earlier, err := s.store.RunRecord(se.ID, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add(history.EventStderr, "diagnostic\n")
+	add(history.EventStdout, `{"content":[{"type":"tool_result","tool_use_id":"a","is_error":true,"content":"denied"}]}}`+"\n")
+	refresh, err := s.chatTurnPage(ctx, se.ID, "", cutoff)
+	if err != nil || refresh.Through <= cutoff || len(refresh.Turns) != 1 || refresh.More {
+		t.Fatal(refresh, err)
+	}
+	if next := refresh.Turns[0]; r.replay != first || len(next.Steps) != 1 || !next.Steps[0].Done || live.Steps[0].Done {
+		t.Fatal(live, next)
+	}
+	// Another view started a read at cutoff and reaches the shared parser later.
+	var older protocol.ChatTurn
+	if err = s.readResult(ctx, earlier, nil, &older); err != nil || len(older.Steps) != 1 || older.Steps[0].Done || r.replay != first || first.after != refresh.Through {
+		t.Fatal("overlapping reads crossed the sequence boundary", older, err)
+	}
+	if _, err = s.store.SaveLatestDraft(se.ID, pending, []byte(`{"text":"","pending":false,"attachments":[]}`)); err != nil {
+		t.Fatal(err)
+	}
+	add(history.EventStdout, `{"type":"result","session_id":"session-one","result":"later reply","permission_denials":[{"tool_use_id":"a","tool_name":"Read"},{"tool_use_id":"missing","tool_name":"Read"}]}`+"\n")
+	run.Status, run.Ended = history.RunExited, history.Now()
+	if err = s.store.SaveRun(run); err != nil {
+		t.Fatal(err)
+	}
+	delete(s.sessions, se.ID)
+	for range 2 {
+		turn := get()
+		if turn.Reply != "later reply" || turn.Native != "session-one" || turn.Message == nil || !turn.Message.Confirmed || turn.Choices.Model != "opus" || len(turn.Denials) != 2 {
+			t.Fatal(turn)
+		}
+	}
+	result, err := s.store.Query(ctx, "SELECT position,step_position FROM chat_denials ORDER BY position")
+	if err != nil || len(result.Rows) != 2 || result.Rows[0][1] != int64(0) || result.Rows[1][1] != nil {
+		t.Fatal(result, err)
+	}
+	inherited, err := s.sessionHistory(se, "source/", cutoff)
+	if err != nil || len(inherited.Terminals) != 1 || len(inherited.Messages) != 1 || inherited.Messages[0].Confirmed {
+		t.Fatal(inherited, err)
+	}
+	terminal := inherited.Terminals[0]
+	if !terminal.Cut || !strings.Contains(terminal.Text, "a.go") || strings.Contains(terminal.Text, "later reply") || strings.Contains(terminal.Text, "denied") {
+		t.Fatal(terminal)
+	}
+}
+
+// Cursor validation and the byte limit apply before earlier recordings are parsed.
+func TestChatPageStopsBeforeOldRecordings(t *testing.T) {
+	s, _ := composerServer(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	project, err := s.addProject("Project", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	se, err := s.store.CreatePreparation("Chat", dir, project.ID, history.Preparation{Chat: true, Command: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []history.RunID
+	for i := range 20 {
+		run, err := s.store.NewChatRun(se.ID, history.ChatPrint, "test", "Test", history.Choices{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, run.ID)
+		if _, err = s.store.Append(se.ID, run.ID, history.EventStart, []byte(`{"chat":"print"}`), ""); err != nil {
+			t.Fatal(err)
+		}
+		run.Status = history.RunExited
+		if err = s.store.SaveRun(run); err != nil {
+			t.Fatal(err)
+		}
+		if i < 10 {
+			continue
+		}
+		record, err := s.store.RunRecord(se.ID, run.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		steps := make([]history.ChatStep, 100)
+		for j := range steps {
+			steps[j] = history.ChatStep{Kind: history.ChatText, Text: strings.Repeat("x", chatStepText)}
+		}
+		if err = s.store.SaveChatResult(record, history.ChatResult{Steps: steps}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := s.chatTurnPage(ctx, se.ID, "", 0)
+	if err != nil || !page.More || len(page.Turns) != 1 || page.Turns[0].Number != 20 || page.Turns[0].Run != ids[19] || page.Through == 0 {
+		t.Fatal(len(page.Turns), err)
+	}
+	if _, err = s.chatTurnPage(ctx, se.ID, "", -1); err == nil {
+		t.Fatal("accepted a negative since")
+	}
+	unchanged, err := s.chatTurnPage(ctx, se.ID, "", page.Through)
+	if err != nil || !unchanged.More || len(unchanged.Turns) != 0 || unchanged.Through != page.Through {
+		t.Fatal(unchanged, err)
+	}
+	// The new run has no start event yet. Its zero sequence must not hide it.
+	starting, err := s.store.NewChatRun(se.ID, history.ChatPrint, "test", "Test", history.Choices{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refresh, err := s.chatTurnPage(ctx, se.ID, "", page.Through)
+	if err != nil || !refresh.More || refresh.Through != 0 || len(refresh.Turns) != 1 || refresh.Turns[0].Run != starting.ID || refresh.Turns[0].Number != 21 {
+		t.Fatal(refresh, err)
+	}
+	count, err := s.store.Query(ctx, "SELECT count(*) FROM chat_turns WHERE parser_version IS NULL")
+	if err != nil || count.Rows[0][0] != int64(11) {
+		t.Fatal(count, err)
+	}
+	page, err = s.chatTurnPage(ctx, se.ID, ids[3], 0)
+	if err != nil || page.More || len(page.Turns) != 3 || page.Turns[2].Run != ids[2] || page.Through != 0 {
+		t.Fatal(len(page.Turns), err)
+	}
+	count, err = s.store.Query(ctx, "SELECT count(*) FROM chat_turns WHERE parser_version IS NULL")
+	if err != nil || count.Rows[0][0] != int64(8) {
+		t.Fatal(count, err)
+	}
 }
