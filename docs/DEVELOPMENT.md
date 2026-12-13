@@ -293,6 +293,12 @@ Scripts run inside the transaction of the migration runner. Do not include trans
 control, `VACUUM`, or version PRAGMAs. Fresh databases run the same chain from the
 format 3 baseline.
 
+Increase `history.ChatParserVersion` when a change can alter the saved result of a
+chat turn. This includes changes to print mode or ACP parsing and to limits such as
+`chatStepText`. The server then parses older turns again when it reads them. Changes
+that only trim a page for display do not need a new version. If the rules for deriving
+search rows change, increase `history.RowLogFormat` too.
+
 The saved settings hold durable data of the CLI plugins. Follow these rules for them:
 
 - When you make a manifest rule stricter, migrate the manifests in `external_plugins.manifest`.

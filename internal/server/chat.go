@@ -607,6 +607,7 @@ const codexRejected = `Rejected(\"approval request failed\")`
 // or a step to its step in turn. reply is the latest text of the agent, the reply of a
 // format whose result does not repeat it. at is the time when the server recorded the
 // end of the current line. unknown counts the denials without an open tool step.
+// Increase history.ChatParserVersion when parsing or limits change the saved result.
 type chatParser struct {
 	turn    *protocol.ChatTurn
 	tools   map[string]int

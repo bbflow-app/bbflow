@@ -501,7 +501,7 @@ These descriptor fields need a note:
 | --- | --- |
 | `id` | `codex`, `claude`, `agy`, `pi`, `apple`, or `namespace/name`. |
 | `program` | The default CLI executable name or path. |
-| `hasSession` | The plugin has interactive sessions and a row in `settings.tools`. |
+| `hasSession` | The plugin has interactive sessions and a row in the `tools` table. |
 | `hasTitle` | The plugin makes automatic session titles, and it is in `title-tools`. |
 | `titleUsesPath` | The plugin has sessions and titles, so its CLI path override also applies to its title command. It is false for a title-only plugin, such as `apple`. |
 | `titleInArguments` | The title command passes the request in its arguments, because the manifest has `title.message`. |

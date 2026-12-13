@@ -117,10 +117,11 @@ the place of another. Their values in SQLite and in JSON are plain strings.
 | `plugin.ModelSource`, `plugin.EffortStyle`, `plugin.MessageArgStyle` | The model list source, the thinking effort style, and the style of the `message` argument of a mode of a CLI plugin. |
 | `plugin.Mode` | A [mode](PLUGIN.md#modes) of a CLI plugin: `terminal`, `chat`, or `title`. |
 | `plugin.InputID` | The ID of a [launch input](PLUGIN.md#launch-inputs) of a CLI plugin. |
-| `protocol.ChatStepKind`, `protocol.NativeSessionID` | The kind of a step of a [chat turn](#chat-sessions), and the native session ID that a CLI printed. |
+| `history.ChatStepKind`, `history.NativeSessionID` | The kind of a step of a [chat turn](#chat-sessions) and the native session ID from the CLI. The `protocol` package aliases both types. |
 | `plugin.StepKind` | What a [startup step](PLUGIN.md#startup-steps) of a CLI plugin types. |
 | `protocol.StartupState` | The state of the startup steps of a terminal. |
-| `plugin.ChatProtocol` | The way that a chat turn talks to the CLI: empty for the print mode, or `acp`. |
+| `plugin.ChatProtocol` | The manifest uses an empty value for print mode or `acp` for ACP. |
+| `history.ChatProtocol` | New turns store `print` or `acp`. For older turns, the upgrade can also store `pty` or leave `chat_turns.protocol` NULL if the protocol is unknown. |
 
 ### Build
 
@@ -3294,6 +3295,8 @@ to `terminal_io`, `chat_io` or `session_event_data`. The `events` view joins the
 archive queries. Compaction removes the terminal headers and their payloads together.
 The upgrade copies the unpacked recordings and needs temporary space for both copies.
 It preserves older event references even when the archive has no matching run.
+For a new event, the writer accepts an empty or unknown run ID. It rejects a known
+run ID if the run belongs to another session.
 
 `settings` holds one revision and the scalar preferences. A full read includes the
 ordered tools, profiles, prompt groups, prompts and external manifests in one transaction.
