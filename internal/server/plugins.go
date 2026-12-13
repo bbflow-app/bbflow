@@ -27,7 +27,7 @@ func (CLIRunner) ExecUntil(ctx context.Context, command, input string, done func
 // registry returns the active plugin registry built from built-in plugins and the
 // external manifests stored in SQLite.
 func (s *Server) registry() (*plugin.Registry, history.Settings, error) {
-	settings, err := s.store.Settings()
+	settings, err := s.store.ToolSettings()
 	if err != nil {
 		return nil, history.Settings{}, err
 	}
@@ -125,7 +125,7 @@ func (s *Server) checkPlugin(data []byte) (protocol.PluginCheck, error) {
 	if err != nil {
 		return protocol.PluginCheck{}, err
 	}
-	settings, err := s.store.Settings()
+	settings, err := s.store.ToolSettings()
 	if err != nil {
 		return protocol.PluginCheck{}, err
 	}

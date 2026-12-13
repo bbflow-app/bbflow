@@ -70,7 +70,7 @@ type checkResult struct {
 // through saved.
 func (u *updates) load(store *history.Store) {
 	u.revision, u.wake = -1, make(chan struct{}, 1)
-	if settings, err := store.Settings(); err == nil {
+	if settings, err := store.Preferences(); err == nil {
 		u.enabled, u.revision = settings.UpdateCheck, settings.Revision
 	}
 }

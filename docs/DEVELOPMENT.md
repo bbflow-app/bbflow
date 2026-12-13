@@ -295,7 +295,7 @@ format 3 baseline.
 
 The saved settings hold durable data of the CLI plugins. Follow these rules for them:
 
-- When you make a manifest rule stricter, migrate the manifests in `settings.plugins`.
+- When you make a manifest rule stricter, migrate the manifests in `external_plugins.manifest`.
   One saved manifest that fails the rules stops the plugin features of the instance.
 - bbflow reads two versions of the manifest: the current `apiVersion` and the version
   before it. The reader of the earlier version is in `internal/plugin`, as `v1.go` is
@@ -311,11 +311,11 @@ The saved settings hold durable data of the CLI plugins. Follow these rules for 
   2. Remove the reader of the version before that one, with its tests, its frozen
      built-in manifests, and its section of [PLUGIN.md](PLUGIN.md).
   3. Add a migration that converts each saved manifest of the removed version in
-     `settings.plugins` to the version that was current. Without it, a database that
+     `external_plugins.manifest` to the version that was current. Without it, a database that
      still has such a manifest loses the plugin features of its instance.
 - When you add a built-in plugin with sessions, add a migration that adds its tool to
-  `settings.tools`. The server adds no tool at a start.
-- When you change the stored JSON of the settings, also update `cmd/bbflow/skill.md`.
+  the `tools` table. The server adds no tool at a start.
+- When you change the settings tables, also update `cmd/bbflow/skill.md`.
 - When you add a manifest field, add a migration, even one that changes no data. An
   earlier bbflow that opens the database drops an unknown field when it saves the
   settings. The new format makes it reject the database.

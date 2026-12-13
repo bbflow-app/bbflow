@@ -38,11 +38,11 @@ func TestSkillCommandPrintsGuideWithoutInstance(t *testing.T) {
 	}
 }
 
-// The guide must name every table and column of the current schema, and no others.
+// The guide must name every table, view and column of the current schema, and no others.
 // This test fails after a migration until the guide is updated.
 func TestSkillTablesMatchSchema(t *testing.T) {
 	store := archive(t, t.TempDir())
-	tables, err := store.Query(context.Background(), "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*' ORDER BY name")
+	tables, err := store.Query(context.Background(), "SELECT name FROM sqlite_schema WHERE type IN ('table','view') AND name NOT GLOB 'sqlite_*' ORDER BY name")
 	if err != nil || len(tables.Rows) == 0 {
 		t.Fatal(tables, err)
 	}
@@ -60,6 +60,10 @@ func TestSkillTablesMatchSchema(t *testing.T) {
 		} else if match := row.FindStringSubmatch(line); match != nil && table != "" {
 			documented[table] = append(documented[table], match[1])
 		}
+	}
+	// The guide documents the columns of the compatibility view once.
+	if _, ok := documented["terminal_rows"]; ok {
+		documented["terminal_rows"] = documented["search_rows"]
 	}
 	for _, values := range tables.Rows {
 		name := values[0].(string)

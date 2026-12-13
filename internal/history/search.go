@@ -433,7 +433,7 @@ func newRowSource(conn *sqlite3.Conn, session SessionID, run RunID, live LiveRow
 
 // forward gives each row from the row number from, in order, until each returns false.
 func (s *rowSource) forward(from int64, each func(LoggedRow) (bool, error)) error {
-	stmt, err := searchStatement(s.conn, "SELECT row,wrapped,text,seq FROM terminal_rows WHERE run_id=? AND row>=? AND row<? ORDER BY row", s.run, from, s.limit)
+	stmt, err := searchStatement(s.conn, "SELECT row,wrapped,text,seq FROM search_rows WHERE run_id=? AND row>=? AND row<? ORDER BY row", s.run, from, s.limit)
 	if err != nil {
 		return err
 	}
@@ -467,7 +467,7 @@ func (s *rowSource) backward(before int64, count int) ([]LoggedRow, error) {
 		}
 	}
 	if len(rows) < count {
-		stmt, err := searchStatement(s.conn, "SELECT row,wrapped,text,seq FROM terminal_rows WHERE run_id=? AND row<? AND row<? ORDER BY row DESC", s.run, before, s.limit)
+		stmt, err := searchStatement(s.conn, "SELECT row,wrapped,text,seq FROM search_rows WHERE run_id=? AND row<? AND row<? ORDER BY row DESC", s.run, before, s.limit)
 		if err != nil {
 			return nil, err
 		}
@@ -573,7 +573,7 @@ func (r *searchReader) run(sid SessionID, rid RunID) (*searchRunInfo, error) {
 	}
 	stmt, err := searchStatement(r.conn, `SELECT COALESCE(p.data,'{}'),
         (SELECT count(*) FROM runs prior WHERE prior.session_id=r.session_id AND prior.rowid<=r.rowid)
-        FROM runs r LEFT JOIN preparations p ON p.session_id=r.session_id WHERE r.id=? AND r.session_id=?`, rid, sid)
+        ,s.mode='chat' FROM runs r JOIN sessions s ON s.id=r.session_id LEFT JOIN preparations p ON p.session_id=r.session_id WHERE r.id=? AND r.session_id=?`, rid, sid)
 	if err != nil {
 		return nil, err
 	}
@@ -582,7 +582,7 @@ func (r *searchReader) run(sid SessionID, rid RunID) (*searchRunInfo, error) {
 		stmt.Close()
 		return nil, err
 	}
-	run := &searchRunInfo{number: stmt.ColumnInt(1)}
+	run := &searchRunInfo{number: stmt.ColumnInt(1), chat: stmt.ColumnInt(2) != 0}
 	var preparation Preparation
 	json.Unmarshal([]byte(stmt.ColumnText(0)), &preparation)
 	stmt.Close()
@@ -599,7 +599,7 @@ func (r *searchReader) run(sid SessionID, rid RunID) (*searchRunInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	run.tool, run.chat = RunTool(start, run.number == 1, &preparation), preparation.Chat
+	run.tool = RunTool(start, run.number == 1, &preparation)
 	if r.runs == nil {
 		r.runs = map[RunID]*searchRunInfo{}
 	}
@@ -607,7 +607,7 @@ func (r *searchReader) run(sid SessionID, rid RunID) (*searchRunInfo, error) {
 	return run, nil
 }
 
-const startEventSQL = `SELECT data FROM events WHERE run_id=? AND session_id=? AND kind='start'`
+const startEventSQL = `SELECT data FROM event_log JOIN session_event_data USING(seq) WHERE run_id=? AND session_id=? AND kind='start'`
 
 func searchStatement(conn *sqlite3.Conn, sql string, args ...any) (*sqlite3.Stmt, error) {
 	stmt, _, err := conn.Prepare(sql)

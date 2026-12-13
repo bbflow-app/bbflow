@@ -134,7 +134,7 @@ func serve(target client.Target) error {
 // that port again. The server holds each port at 127.0.0.1 and ::1, because the UI URL
 // uses localhost.
 func listen(store *history.Store) (net.Listener, error) {
-	settings, err := store.Settings()
+	settings, err := store.Preferences()
 	if err != nil {
 		return nil, err
 	}

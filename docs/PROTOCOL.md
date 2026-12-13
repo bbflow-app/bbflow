@@ -742,7 +742,8 @@ with `chat-turns`, and the [status watch](#status-watch) shows that the session 
 
 `chat-turns` lists turns of a [chat session](SPEC.md#chat-sessions) in start order.
 Each run is one turn. The server derives turns from the recorded lines of their runs.
-It starts no process and writes no files. A disconnect cancels the read.
+A read can rebuild missing or stale derived rows in SQLite. It starts no process.
+A disconnect cancels the read.
 
 - The reply has `turns`, a list of `ChatTurn` objects. A session that is not a chat has
   no turns.

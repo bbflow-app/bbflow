@@ -3,6 +3,7 @@ package history
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/binary"
 	"fmt"
 	"math"
@@ -226,7 +227,9 @@ func TestCompactionKeepsTheRecording(t *testing.T) {
 	if _, err := s.Append(session.ID, run.ID, "input", large, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec("INSERT INTO events(session_id,run_id,kind,data,text,created) VALUES(?,?,'output',X'41','A','2026-10-01T01:00:03.000Z')", session.ID, run.ID); err != nil {
+	if err := s.write(func(tx *sql.Tx) error {
+		return s.insertEvent(tx, &Event{SessionID: session.ID, RunID: run.ID, Kind: EventOutput, Data: []byte("A"), Text: "A", Created: "2026-10-01T01:00:03.000Z"}, false)
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Append(session.ID, run.ID, "run", []byte(`{"status":"exited"}`), ""); err != nil {

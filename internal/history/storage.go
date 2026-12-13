@@ -282,8 +282,10 @@ func (s *Store) StorageReport(ctx context.Context) (report StorageReport, err er
 	// One plain scan of all event rows, in sequence order. The lengths come from the
 	// record headers, so SQLite does not read or copy the payloads. Only start events
 	// return their small data and run ID.
-	err = each(conn, `SELECT session_id, kind, created, octet_length(run_id), octet_length(data), octet_length(text),
-        CASE WHEN kind='start' THEN run_id END, CASE WHEN kind='start' THEN data END FROM events`, func(stmt *sqlite3.Stmt) {
+	err = each(conn, `SELECT session_id, kind, created, octet_length(run_id), coalesce(octet_length(c.data),octet_length(t.data),octet_length(d.data)),
+        coalesce(octet_length(c.text),octet_length(t.text),octet_length(d.text)),
+        CASE WHEN kind='start' THEN run_id END, CASE WHEN kind='start' THEN d.data END FROM event_log
+        LEFT JOIN chat_io c USING(seq) LEFT JOIN terminal_io t USING(seq) LEFT JOIN session_event_data d USING(seq)`, func(stmt *sqlite3.Stmt) {
 		id, kind, created := stmt.ColumnRawText(0), stmt.ColumnRawText(1), stmt.ColumnRawText(2)
 		usage := StorageUsage{Events: 1, Data: stmt.ColumnInt64(4), Text: stmt.ColumnInt64(5)}
 		report.Columns.SessionID += int64(len(id))
