@@ -22,7 +22,7 @@ import (
 	agent "bbflow/internal/runtime"
 )
 
-// A chat session runs the CLI once for each message, without a PTY. Each turn is a run
+// A chat session runs the CLI without a PTY. Each turn is a run
 // of the session. The stdin, stdout, and stderr events of the run are the original
 // evidence, and the steps and the reply of a turn are derived from them. See
 // agent.RunChat. The turns of bbflow 0.0.39 and 0.0.40 ran in a PTY, and the server reads
@@ -42,7 +42,7 @@ func (s *Server) chatLaunch(m plugin.Manifest, command string, choices history.C
 		return "", nil, errors.New("this tool has no chat mode; choose another tool")
 	}
 	if message == 0 {
-		return "", nil, errors.New("write a message first; each message of a chat starts the CLI with it")
+		return "", nil, errors.New("write a message before starting a chat turn")
 	}
 	chat := &agent.Chat{Version: s.version}
 	if m.Chat.ACP() {
@@ -166,6 +166,9 @@ pages:
 		}
 		upper = next
 	}
+	if before == "" {
+		page.ACP = s.connection(sid).Snapshot()
+	}
 	slices.Reverse(page.Turns)
 	page.More = number > 0
 	return page, nil
@@ -266,11 +269,22 @@ func jsonSize(value any) int {
 // chatResume returns the tool of the latest chat turns and the native session ID that
 // the next turn with that tool resumes. Only the turns of that tool since the last turn
 // of another tool count. Both are empty when the latest run is not a chat turn, when
-// that tool is off or has no chat now, and when no such turn printed an ID. A turn with
-// another tool starts a new native session.
+// that tool is off or has no chat now, or when there is no way to continue.
+// A live ACP connection needs no native ID.
 func (s *Server) chatResume(session history.Session) (string, protocol.NativeSessionID, error) {
 	if session.Run == nil || !isChat(session) {
 		return "", "", nil
+	}
+	// A reused turn has no second initialize exchange. Use the open
+	// connection before looking for the earlier handshake in history.
+	if c := s.connection(session.ID); c != nil {
+		if a := c.Snapshot(); a != nil && a.Run == session.Run.ID && s.chatReady(a.Tool) {
+			id := c.ResumeID()
+			if !plugin.ValidNativeID(string(id)) {
+				id = ""
+			}
+			return a.Tool, id, nil
+		}
 	}
 	var tool string
 	for upper := int64(math.MaxInt64); ; {
@@ -458,7 +472,7 @@ func (r *runningSession) liveChat(ctx context.Context, store *history.Store, run
 	if a := &p.acp; a.open && a.chunk >= 0 {
 		t.Steps[a.chunk].Text = cut(strings.TrimSpace(a.text.String()), chatStepText)
 	}
-	snapshot := chatParser{turn: t, denied: p.denied, unknown: p.unknown, links: map[int]int{}}
+	snapshot := chatParser{acp: acpState{context: p.acp.context, usage: p.acp.usage}, turn: t, denied: p.denied, unknown: p.unknown, links: map[int]int{}}
 	snapshot.finish()
 	return nil
 }
@@ -788,8 +802,11 @@ func (p *chatParser) finish() {
 		turn.Denials = append(turn.Denials, unknownDenial)
 	}
 	// The result repeats the last text of the turn.
-	if n := len(turn.Steps); turn.Result && n > 0 && turn.Steps[n-1].Kind == protocol.ChatText && turn.Steps[n-1].Text == cut(strings.TrimSpace(turn.Reply), chatStepText) {
+	if n := len(turn.Steps); turn.Result && n > 0 && turn.Steps[n-1].Kind == protocol.ChatText && turn.Steps[n-1].Name == "" && turn.Steps[n-1].Text == cut(strings.TrimSpace(turn.Reply), chatStepText) {
 		turn.Steps = turn.Steps[:n-1]
+	}
+	if summary := strings.Trim(strings.Join([]string{p.acp.usage, p.acp.context}, " · "), " ·"); summary != "" {
+		turn.Steps = append(turn.Steps, protocol.ChatStep{Kind: protocol.ChatText, Name: "Usage", Text: summary})
 	}
 	if !turn.Result && len(p.other) > 0 {
 		turn.Problem = cut(strings.Join(p.other, "\n"), chatProblem)
@@ -1118,7 +1135,7 @@ func chatRows(turn *protocol.ChatTurn, seq int64) []history.LoggedRow {
 // the fork of the folder, so that its transcript ends at the fork.
 func chatTranscript(turn protocol.ChatTurn, cut bool) string {
 	var b strings.Builder
-	b.WriteString("This chat turn ran the CLI once. bbflow derived this text from its recorded output, and it cut long text.\n\n## Steps\n\n")
+	b.WriteString("bbflow derived this text from its recorded output, and it cut long text.\n\n## Steps\n\n")
 	if len(turn.Steps) == 0 {
 		b.WriteString("None.\n")
 	}
@@ -1153,7 +1170,7 @@ func chatTranscript(turn protocol.ChatTurn, cut bool) string {
 		b.WriteString("The turn ended without a result.\n")
 	}
 	if len(turn.Denials) > 0 {
-		b.WriteString("\n## Denied without a prompt\n\n")
+		b.WriteString("\n## Denied actions\n\n")
 		for _, denial := range turn.Denials {
 			b.WriteString("- " + code(denial) + "\n")
 		}

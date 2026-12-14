@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -446,16 +447,16 @@ func TestChatLaunch(t *testing.T) {
 	agy := builtinManifest("agy")
 	plan := history.Choices{Model: "gemini-4-neon", Effort: "high", Permission: "plan"}
 	agyTurn, chat, err := s.chatLaunch(agy, turn(agy, plan), plan, "", "/data/handoff/x", 7)
-	if err != nil || agyTurn != "agy acp" || *chat.ACP != (acp.Turn{Folder: "/data/handoff/x", Model: "gemini-4-neon", Effort: "high", Mode: "plan"}) || chat.Version != "1.2.3" {
+	if err != nil || agyTurn != "agy acp" || !reflect.DeepEqual(*chat.ACP, acp.Turn{Folder: "/data/handoff/x", Model: "gemini-4-neon", Effort: "high", Mode: "plan"}) || chat.Version != "1.2.3" {
 		t.Fatalf("agy turn = %q, %+v, %v", agyTurn, chat, err)
 	}
 	// Skip permissions is an option of the ACP command of agy, not a session mode.
 	skip := history.Choices{Permission: "skip-permissions"}
-	if got, chat, _ := s.chatLaunch(agy, turn(agy, skip), skip, "", "", 7); got != "agy acp --dangerously-skip-permissions" || *chat.ACP != (acp.Turn{}) {
+	if got, chat, _ := s.chatLaunch(agy, turn(agy, skip), skip, "", "", 7); got != "agy acp --dangerously-skip-permissions" || !reflect.DeepEqual(*chat.ACP, acp.Turn{}) {
 		t.Fatalf("agy turn with Skip permissions = %q, %+v", got, chat.ACP)
 	}
 	// A turn that resumes gets no folder.
-	if _, chat, _ = s.chatLaunch(agy, turn(agy, none), none, "agy-1", "/data/handoff/x", 7); *chat.ACP != (acp.Turn{Resume: "agy-1"}) {
+	if _, chat, _ = s.chatLaunch(agy, turn(agy, none), none, "agy-1", "/data/handoff/x", 7); !reflect.DeepEqual(*chat.ACP, acp.Turn{Resume: "agy-1"}) {
 		t.Fatalf("resumed agy turn = %+v", chat.ACP)
 	}
 	// The launch inputs go on the command of the CLI, at the place that the mode gives.

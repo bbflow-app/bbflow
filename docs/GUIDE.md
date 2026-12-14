@@ -390,10 +390,22 @@ again, the prompt goes away.
 A line above the message of a turn names a new tool, for example **Codex · new session
 with the handoff prompt**.
 
-A chat cannot show the approval prompts of an agent. The agent denies each action that
-needs an approval, and the turn lists these actions under **Denied without a prompt**.
-To allow them, click **Change permissions**, select other **Permissions**, and send the
-message again.
+In an ACP chat such as Antigravity, review each permission request. Expand **Tool
+request** to inspect the full request when the agent provides arguments. Select
+**Allow once** or **Deny**. You can answer in any tab. Only the first answer counts.
+**Allow once** appears only when the agent offers it.
+
+Print mode cannot ask for approval. For a blocked action, see **Denied actions**.
+To change the next turn, click **Change permissions** and select **Permissions**.
+Check what the agent already did before you send another message.
+
+After the first ACP turn, click the tool name to see the options the agent offers.
+Type `/` in an empty editor to see its commands. Select one or use the arrow keys
+and Tab. Add arguments if needed, then click **Send**.
+
+When the agent reports a plan, expand the work line to see its progress.
+Open an edit to see removed and added lines. Token counts appear below the reply
+when the agent reports them.
 
 While the agent works, write a follow-up or attach a file. Click **Queue** or press
 Command+Enter or Ctrl+Enter. You can queue one message. To edit it, click **Unqueue**

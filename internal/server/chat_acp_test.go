@@ -74,7 +74,7 @@ func TestParseACPTurn(t *testing.T) {
 		t.Fatalf("turn = %+v", turn)
 	}
 	// The reply repeats the last text, so the steps end with the tools.
-	if len(turn.Steps) != 3 {
+	if len(turn.Steps) != 4 {
 		t.Fatalf("steps = %+v", turn.Steps)
 	}
 	if s := turn.Steps[0]; s.Kind != protocol.ChatThinking || s.Text != "Look first." {
@@ -83,15 +83,18 @@ func TestParseACPTurn(t *testing.T) {
 	if s := turn.Steps[1]; s.Name != "run_command" || s.Input != "rm x" || !s.Done || !s.Error || !strings.Contains(s.Output, "denied permission") {
 		t.Fatalf("rm = %+v", s)
 	}
-	if s := turn.Steps[2]; s.Name != "write_file" || s.Input != "/w/notes.txt" || !s.Done || s.Error || s.Output != "[diff /w/notes.txt]" {
+	if s := turn.Steps[2]; s.Name != "write_file" || s.Input != "/w/notes.txt" || !s.Done || s.Error || s.Output != "[diff /w/notes.txt] line 1\n+ hi" {
 		t.Fatalf("write = %+v", s)
+	}
+	if step := turn.Steps[3]; step.Name != "Usage" || step.Text != "9444 tokens · 10029 of 1048576 context tokens" {
+		t.Fatalf("usage: %+v", step)
 	}
 	if len(turn.Denials) != 1 || turn.Denials[0] != "run_command: rm x" {
 		t.Fatalf("denials = %v", turn.Denials)
 	}
 	// A live turn shows the steps so far.
 	running := parseLines(upTo(`"text":"remove x."`))
-	if running.Result || len(running.Steps) != 4 || running.Steps[3].Text != "I could not" || running.Steps[1].Done != true {
+	if running.Result || len(running.Steps) != 5 || running.Steps[3].Text != "I could not" || running.Steps[1].Done != true {
 		t.Fatalf("live turn = %+v", running)
 	}
 	// A line of the standard error is a problem line, also when it is a JSON-RPC message.
@@ -107,7 +110,7 @@ func TestParseACPTurnEnds(t *testing.T) {
 	prefix := upTo(`"sessionUpdate":"agent_thought_chunk"`)
 	for end, want := range map[string]string{
 		`{"jsonrpc":"2.0","error":{"code":-32603,"message":"quota exceeded"},"id":3}`: "quota exceeded",
-		`{"jsonrpc":"2.0","result":{"stopReason":"refusal"},"id":3}`:                  "The agent stopped: refusal.",
+		`{"jsonrpc":"2.0","result":{"stopReason":"refusal"},"id":3}`:                  "The agent declined the request.",
 	} {
 		turn := parseLines(append(slices.Clone(prefix), received(end)))
 		if !turn.Result || !turn.ReplyError || turn.Reply != want {
@@ -228,20 +231,28 @@ func TestACPChatTurnsThroughTheServer(t *testing.T) {
 }
 
 // An external plugin with the ACP protocol needs no first message. Its launch input goes
-// on the command of the CLI, at the start and in the next turn, which resumes.
+// on the command once. The second turn shares the session without resume.
 func TestExternalACPChat(t *testing.T) {
 	t.Setenv("SHELL", "/bin/sh")
 	s, _ := composerServer(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	s.ctx = ctx
-	t.Cleanup(func() { cancel(); s.jobs.Wait() })
+	s.sessions = map[history.SessionID]*runningSession{}
+	t.Cleanup(func() {
+		cancel()
+		s.wg.Wait()
+		s.jobs.Wait()
+		for _, c := range s.connections {
+			c.Close()
+		}
+	})
 	project, err := s.addProject("ACP project", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	bin := t.TempDir()
 	program, requests := filepath.Join(bin, "ticket-agent"), filepath.Join(bin, "requests")
-	if err := os.WriteFile(program, []byte("#!/bin/sh\necho \"$@\" >> "+filepath.Join(bin, "arguments")+"\n"+acpAgent(requests)), 0755); err != nil {
+	if err := os.WriteFile(program, []byte("#!/bin/sh\necho \"$@\" >> "+filepath.Join(bin, "arguments")+"\n"+strings.Replace(acpAgent(requests), `"resume":{},`, "", 1)), 0755); err != nil {
 		t.Fatal(err)
 	}
 	// The terminal of this plugin types the issue at a prompt, and it takes no first
@@ -279,7 +290,10 @@ func TestExternalACPChat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runTurn(t, s, session, run)
+	if err = s.startChat(session, run); err != nil {
+		t.Fatal(err)
+	}
+	s.wg.Wait()
 	current, err := s.store.Session(draft.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -288,16 +302,26 @@ func TestExternalACPChat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if run.Chat.ACP.Resume != "a-1" || run.Chat.ACP.Message != "second" {
+	if !run.Chat.RequireConnection || run.Chat.ACP.Resume != "" || run.Handoff != "" || run.Chat.ACP.Message != "second" {
 		t.Fatalf("the second turn: %+v", run.Chat.ACP)
 	}
-	runTurn(t, s, session, run)
-	if args, err := os.ReadFile(filepath.Join(bin, "arguments")); err != nil || string(args) != "--issue XYZ-1 acp\n--issue XYZ-1 acp\n" {
+	if err = s.startChat(session, run); err != nil {
+		t.Fatal(err)
+	}
+	s.wg.Wait()
+	if args, err := os.ReadFile(filepath.Join(bin, "arguments")); err != nil || string(args) != "--issue XYZ-1 acp\n" {
 		t.Fatalf("the arguments of the agent: %q, %v", args, err)
 	}
 	turns, err := s.chatTurns(ctx, draft.ID)
 	if err != nil || len(turns) != 2 || turns[1].Reply != "Agy reply" || turns[1].Message == nil || turns[1].Message.Text != "second" {
 		t.Fatalf("turns: %+v, %v", turns, err)
+	}
+
+	if h, err := s.handoffInfo(draft.ID); err != nil || h.Resume != tool {
+		t.Fatalf("live handoff: %+v %v", h, err)
+	}
+	if err = s.archiveSession(draft.ID, true, nil); err != nil || s.connection(draft.ID) != nil {
+		t.Fatalf("archive left an agent: %v", err)
 	}
 }
 
@@ -344,5 +368,30 @@ func TestACPChatKeepsTheMessageOfAFailedSetup(t *testing.T) {
 	turns, err := s.chatTurns(ctx, draft.ID)
 	if err != nil || len(turns) != 1 || turns[0].Message != nil || !strings.Contains(turns[0].Problem, "ACP version 2") {
 		t.Fatalf("turns: %+v, %v", turns, err)
+	}
+}
+
+func TestACPMessageBoundariesAndPlan(t *testing.T) {
+	lines := upTo(`"sessionUpdate":"agent_thought_chunk"`)
+	lines = append(lines,
+		received(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"agy-1","update":{"sessionUpdate":"plan","entries":[{"status":"pending","content":"Read"}]}}}`),
+		received(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"agy-1","update":{"sessionUpdate":"agent_message_chunk","messageId":"first","content":{"type":"text","text":"One"}}}}`),
+		received(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"other","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Ignore"}}}}`),
+		received(`{"jsonrpc":"2.0","id":1234,"result":{"stopReason":"refusal"}}`),
+		received(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"agy-1","update":{"sessionUpdate":"agent_message_chunk","messageId":"second","content":{"type":"text","text":"Two"}}}}`),
+		received(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"agy-1","update":{"sessionUpdate":"plan","entries":[{"status":"completed","content":"Read"}]}}}`),
+		received(`{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}`))
+	turn := parseLines(lines)
+	if turn.Reply != "Two" || len(turn.Steps) != 2 || turn.Steps[0].Text != "✓ Read" || turn.Steps[1].Text != "One" {
+		t.Fatal(turn)
+	}
+	approved := slices.Clone(acpRecording)
+	for i, line := range approved {
+		if line.kind == history.EventStdin {
+			approved[i].text = strings.ReplaceAll(line.text, `"optionId":"deny"`, `"optionId":"allow"`)
+		}
+	}
+	if got := parseLines(approved).Denials; len(got) > 0 {
+		t.Fatalf("approval became a denial: %v", got)
 	}
 }

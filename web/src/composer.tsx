@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { element } from './dom.js';
 import { DraftWatch } from './draft-watch.js';
 import { call, errorMessage, upload as sendFile } from './protocol.js';
-import type { Attachment, ComposerState, Draft, Peer, ServerInfo } from './protocol.js';
+import type { ChatTurns, Attachment, ComposerState, Draft, Peer, ServerInfo } from './protocol.js';
 
 const encoder = new TextEncoder();
 const empty = (): ComposerState => ({ draft: { revision: 0, text: '', attachments: [], pending: false }, attachments: [] });
@@ -146,13 +146,62 @@ export class Composer {
   // then waits, so that it does not go out without the prompt.
   private held = 0;
 
+  private available: NonNullable<ChatTurns['acp']>['commands'] = [];
+  private readonly suggestions = document.createElement('div');
+  private index = 0;
+
+  commands(commands: NonNullable<ChatTurns['acp']>['commands']): void {
+    this.available = commands;
+    this.complete();
+  }
+
+  private complete(): void {
+    const prefix = this.text.value;
+    const matches = !this.text.disabled && document.activeElement === this.text && /^\/[^\s/]*$/.test(prefix)
+      ? this.available.filter(c => c.name.startsWith(prefix.slice(1))) : [];
+    if (this.index >= matches.length) this.index = 0;
+    render(<>{matches.map((c, i) => <button type="button" key={c.name} class={i === this.index ? 'selected' : ''}
+      onMouseDown={event => event.preventDefault()} onClick={() => {
+        if (this.text.value !== prefix || this.text.disabled) return;
+        this.text.select();
+        this.insert('/' + c.name + ' ');
+        this.suggestions.hidden = true;
+      }}><strong>/{c.name}</strong> {c.hint} <span>{c.description}</span></button>)}</>, this.suggestions);
+    this.suggestions.hidden = !matches.length;
+  }
+
   constructor(private readonly host: Host) {
-    this.text.oninput = () => this.edited();
     this.expandButton.onclick = () => {
       this.expand(!this.panel.classList.contains('expanded'));
       this.text.focus({ preventScroll: true });
     };
+    this.suggestions.className = 'chat-commands';
+    this.suggestions.hidden = true;
+    this.suggestions.setAttribute('aria-label', 'Agent commands');
+    this.text.before(this.suggestions);
+    this.text.addEventListener('focus', () => this.complete());
+    this.panel.addEventListener('focusout', event => {
+      if (!(event.relatedTarget instanceof Node && this.suggestions.contains(event.relatedTarget))) this.suggestions.hidden = true;
+    });
+    this.text.oninput = () => { this.index = 0; this.edited(); this.complete(); };
     this.text.onkeydown = event => {
+      if (!this.suggestions.hidden && !event.isComposing) {
+        const n = this.suggestions.children.length;
+        if (event.key === 'Escape') { this.suggestions.hidden = true; event.preventDefault(); return; }
+        if (event.key === 'Tab' && !event.shiftKey) {
+          event.preventDefault();
+          this.suggestions.querySelector<HTMLButtonElement>('.selected')?.click();
+          this.suggestions.hidden = true;
+          return;
+        }
+        if (n && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+          event.preventDefault();
+          this.index = (this.index + n + (event.key === 'ArrowDown' ? 1 : -1)) % n;
+          this.complete();
+          this.suggestions.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
+          return;
+        }
+      }
       if (!sendShortcut(event)) return;
       event.preventDefault();
       if (event.repeat || this.submit.disabled || this.state.queued) return;
@@ -252,6 +301,7 @@ export class Composer {
     this.text.readOnly = !!this.state.queued;
     this.panel.classList.toggle('queued', !!this.state.queued);
     this.text.disabled = !this.loaded || this.sending || this.starting || this.state.draft.pending;
+    if (this.text.disabled || !this.text.value.startsWith('/')) this.suggestions.hidden = true;
     this.attach.disabled = this.filesOff;
     // On a draft, the button starts the session, also without a message. A chat needs a
     // message.

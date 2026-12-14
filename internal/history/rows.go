@@ -4,7 +4,7 @@ import "database/sql"
 
 // RowLogFormat is the format of the row log. Increase it when the rules that derive the
 // rows change. The server then builds the log of each earlier terminal again.
-const RowLogFormat = 2
+const RowLogFormat = 3
 
 // TerminalRow is one text row of a terminal without styles. Wrapped tells that the row
 // continues the row before it, because the terminal wrapped a long line.

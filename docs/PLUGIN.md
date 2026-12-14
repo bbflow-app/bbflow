@@ -417,13 +417,13 @@ message. The manifest also has `inputs` with `issue`, and `models`:
 
 ## Chat sessions
 
-A plugin with `chat` has [chat sessions](SPEC.md#chat-sessions). Each message of a chat
-runs the CLI once, without a terminal. A chat turn talks to the CLI in one of two ways:
+A plugin with `chat` has [chat sessions](SPEC.md#chat-sessions). Each message starts a turn
+without a terminal. A chat turn talks to the CLI in one of two ways:
 
 - Without `protocol`, the turn runs the print mode of the CLI. The CLI prints its steps
   and its result as JSON events, and bbflow reads them.
-- With `"protocol": "acp"`, the turn runs the ACP server of the CLI, and the bbflow
-  server talks to it. See [ACP chat](#acp-chat).
+- With `"protocol": "acp"`, the bbflow server opens or reuses a connection to the ACP
+  server of the CLI. See [ACP chat](#acp-chat).
 
 See [Turn process](SPEC.md#turn-process) for the shell, the environment, and the
 standard input of a turn. `chat` is a [mode](#modes) with these other fields:
@@ -468,8 +468,8 @@ The options of Codex stay before its `exec` command, so `exec --json` is in
 
 An ACP chat needs `"protocol": "acp"` and the arguments that start the ACP server of
 the CLI on its standard input and output, such as `"args": ["acp"]`. The bbflow server
-starts the command of `chat`, acts as the ACP client, and passes the message and the
-other choices over ACP:
+starts the command of `chat` on the first turn. See [ACP turns](SPEC.md#acp-turns)
+for connection reuse and attachment limits. The client sends these choices over ACP.
 
 | Choice | Way to the CLI |
 | --- | --- |
@@ -479,7 +479,8 @@ other choices over ACP:
 | Launch input | The `args` of its binding in the command. |
 | Handoff folder | An additional directory of `session/new`, when the agent declares `sessionCapabilities.additionalDirectories`. |
 | Resume | `session/resume`, or else `session/load`. The next turn resumes only when the agent declares one of them. |
-| Message | One text block in `session/prompt`. |
+| Message | Text and supported attachment blocks in `session/prompt`. |
+| Other agent options | The agent advertises select and Boolean options at runtime. bbflow sends changes by ID with `session/set_config_option`. |
 
 - An ACP chat has no `model`, `effort`, `message`, `resume`, or `handoff`, because the
   turn passes them over ACP.
@@ -645,8 +646,7 @@ version 2 before that release.
   input in one mode only.
 - A manifest declares only fixed environment variables, and no settings of its own. A
   CLI that needs a variable from a choice of the user needs a wrapper.
-- A chat has no permission prompts. An ACP chat rejects each permission request of the
-  CLI, and the turn lists it as a denial.
+- Only ACP chat supports [permission requests](SPEC.md#approvals-in-a-chat).
 - The first message and `title.message` need a shell that accepts `"$(command)"`. See
   [Limits of the message at the start](SPEC.md#limits-of-the-message-at-the-start).
 - A version 1 manifest is larger in version 2, because each mode has its own bindings.

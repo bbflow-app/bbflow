@@ -385,6 +385,11 @@ func (s *Server) removeWorktree(ctx context.Context, id history.SessionID) error
 	for sid := range s.sessions {
 		ids = append(ids, sid)
 	}
+	for sid := range s.connections {
+		if s.sessions[sid] == nil {
+			ids = append(ids, sid)
+		}
+	}
 	for sid := range s.sides {
 		ids = append(ids, sid)
 	}
@@ -395,6 +400,9 @@ func (s *Server) removeWorktree(ctx context.Context, id history.SessionID) error
 			return err
 		}
 		if within(w.Path, active.Workspace) || within(active.Workspace, w.Path) {
+			if s.running(sid) == nil && s.side(sid) == nil && s.closeConnection(sid) {
+				continue
+			}
 			return errors.New("stop all sessions and side terminals using this worktree before removing it")
 		}
 	}

@@ -417,8 +417,8 @@ func (r *runningSession) finish(code int, status history.RunStatus, err error) {
 	}
 }
 
-// startChat starts a chat turn. It returns after the start of the process, with the error
-// of the start, and the turn then runs on. The turn has no view. A view reads its steps
+// startChat returns when the process starts or the turn takes the open
+// connection. The turn then runs on. The turn has no view. A view reads its steps
 // with chat-turns, and the status watch shows that it runs. A server stop ends the turn.
 // After the turn ends, the server writes its text to the row log, so that search finds
 // it. A failed write leaves the log incomplete, and the next server start builds it
@@ -428,6 +428,19 @@ func (s *Server) startChat(session history.Session, run *agent.Launch, queued in
 	// The first value is the result of the start. A failed start gives its error at the
 	// end of the turn, after the run records the failure.
 	started := make(chan error, 2)
+	if run.Chat.UsesACP() {
+		s.mu.Lock()
+		if s.connections == nil {
+			s.connections = make(map[history.SessionID]*agent.Connection)
+		}
+		if s.connections[session.ID] == nil {
+			s.connections[session.ID] = &agent.Connection{}
+		}
+		run.Chat.Connection = s.connections[session.ID]
+		s.mu.Unlock()
+	} else {
+		s.closeConnection(session.ID)
+	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	task := fmt.Sprintf("session %s: chat turn", session.ID)
 	r := &runningSession{id: session.ID, cancel: cancel, done: make(chan struct{}), chat: true, tool: run.Tool, toolID: run.ToolID}
@@ -942,8 +955,9 @@ func (s *Server) archiveSession(id history.SessionID, archived bool, members []h
 	if err != nil || !archived {
 		return err
 	}
-	// An archived session keeps no side terminal.
+	// An archived session keeps no side terminal or agent.
 	for _, id := range ids {
+		s.closeConnection(id)
 		if _, err = s.stopSide(id, ""); err != nil {
 			return err
 		}
@@ -973,6 +987,7 @@ func (s *Server) stopRun(id history.SessionID, members []history.SessionID, expe
 	} else {
 		members = []history.SessionID{id}
 	}
+	closed := false
 	var stopping []*runningSession
 	for _, member := range members {
 		if r := s.running(member); r != nil && !slices.Contains(stopping, r) {
@@ -981,6 +996,12 @@ func (s *Server) stopRun(id history.SessionID, members []history.SessionID, expe
 			}
 			r.cancel()
 			stopping = append(stopping, r)
+		} else if r == nil {
+			s.launchMu.Lock()
+			if s.running(member) == nil && s.closeConnection(member) {
+				closed = true
+			}
+			s.launchMu.Unlock()
 		}
 	}
 	if !family && len(stopping) == 0 {
@@ -999,7 +1020,7 @@ func (s *Server) stopRun(id history.SessionID, members []history.SessionID, expe
 			return false, errors.New("session has not finished stopping")
 		}
 	}
-	return len(stopping) > 0, nil
+	return closed || len(stopping) > 0, nil
 }
 
 // checkFamily reports an error unless id is a top-level session and each member is id or

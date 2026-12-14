@@ -150,6 +150,12 @@ func run(t *testing.T, scenario string, turn Turn) (map[string]map[string]any, e
 			line, err := reader.ReadBytes('\n')
 			if len(line) > 0 {
 				client.Receive(line)
+				if state := client.Snapshot(); state != nil && len(state.Requests) > 0 {
+					req := state.Requests[0]
+					if !req.Allow || client.Respond(req.ID, turn.Message == "Allow") != nil || client.Respond(req.ID, true) == nil {
+						t.Error("invalid permission decision")
+					}
+				}
 			}
 			if err != nil {
 				client.End()
@@ -171,7 +177,7 @@ func params(m map[string]any) map[string]any {
 }
 
 // A new session gets the handoff folder as an additional directory and the choices. A
-// mode without a mode option is a session mode. The client rejects the permission
+// mode without a mode option is a session mode. The user rejects the permission
 // request once, and it offers no file reads.
 func TestTurnSetsTheChoicesAndRejectsPermissions(t *testing.T) {
 	messages, err := run(t, "full", Turn{Folder: "/data/handoff", Model: "deep", Effort: "high", Mode: "auto", Message: "Fix it"})
@@ -258,5 +264,68 @@ func TestTurnFailures(t *testing.T) {
 		if _, err := run(t, scenario, Turn{}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("%s: %v", scenario, err)
 		}
+	}
+}
+
+func TestAllowOnce(t *testing.T) {
+	messages, err := run(t, "full", Turn{Message: "Allow"})
+	if err != nil || fmt.Sprint(messages["p1"]["result"]) != "map[outcome:map[optionId:yes outcome:selected]]" {
+		t.Fatalf("approval: %v, %v", messages["p1"], err)
+	}
+}
+
+func TestNativePrompt(t *testing.T) {
+	turn := Turn{Message: "Check", Files: []File{
+		{Reference: "'a'", MediaType: "image/png", Data: []byte{1, 2}},
+		{Reference: "'b'", MediaType: "audio/wav", Data: []byte{3, 4}},
+		{Reference: "'c'", Path: "/a b", MediaType: "text/plain", Data: []byte("abc")},
+		{Reference: "'d'", Path: "/binary", Data: []byte{0xff}},
+	}}
+	var caps capabilities
+	encoded := func() string { data, _ := json.Marshal(caps.blocks(turn)); return string(data) }
+	if got := encoded(); got != `[{"text":"Check\n\n'a'\n'b'\n'c'\n'd'","type":"text"}]` {
+		t.Fatal(got)
+	}
+	caps.Prompt.Image, caps.Prompt.Audio, caps.Prompt.EmbeddedContext = true, true, true
+	for _, want := range []string{`"data":"AQI=","mimeType":"image/png","type":"image"`, `"data":"AwQ=","mimeType":"audio/wav","type":"audio"`, `"text":"abc","uri":"file:///a%20b"`, `"blob":"/w=="`} {
+		if got := encoded(); !strings.Contains(got, want) {
+			t.Fatalf("%s missing %s", got, want)
+		}
+	}
+}
+
+func TestLiveChoicesAndCommands(t *testing.T) {
+	var client *Client
+	var changes []string
+	client = NewClient(func(line []byte) error {
+		var msg incoming
+		json.Unmarshal(line, &msg)
+		switch msg.Method {
+		case "session/set_config_option":
+			changes = append(changes, string(msg.Params))
+			client.Receive(fmt.Appendf(nil, `{"jsonrpc":"2.0","id":%s,"result":{}}`, msg.ID))
+		case "session/prompt":
+			client.Receive(fmt.Appendf(nil, `{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"end_turn"}}`, msg.ID))
+		default:
+			t.Fatalf("unexpected request: %s", line)
+		}
+		return nil
+	})
+	client.SessionID = "one"
+	client.Receive([]byte(`{"method":"session/update","params":{"sessionId":"one","update":{"sessionUpdate":"config_option_update","configOptions":[{"id":"fast","type":"boolean","currentValue":false},{"id":"window","type":"select","currentValue":"short","options":[{"group":"test","options":[{"value":"long","name":"Long"}]}]}]}}}`))
+	client.Receive([]byte(`{"method":"session/update","params":{"sessionId":"one","update":{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"check","input":{"hint":"files"}}]}}}`))
+	client.Receive([]byte(`{"method":"session/update","params":{"sessionId":"another","update":{"sessionUpdate":"available_commands_update","availableCommands":[]}}}`))
+	a := client.Snapshot()
+	if len(a.Commands) != 1 || a.Commands[0].Hint != "files" || len(a.Options) != 2 || a.Options[1].Values[0].Name != "Long" {
+		t.Fatalf("unexpected options: %+v", a)
+	}
+	if err := client.Turn(Turn{Config: map[string]string{"window": "long", "fast": "true"}}, "test", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(changes) != 2 || !strings.Contains(changes[0], `"value":true`) || !strings.Contains(changes[1], `"value":"long"`) {
+		t.Fatal(changes)
+	}
+	if err := client.Turn(Turn{Config: map[string]string{"fast": "sometimes"}}, "test", nil, nil); err == nil {
+		t.Fatal("sent an invalid option")
 	}
 }

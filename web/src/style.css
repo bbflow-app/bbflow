@@ -416,6 +416,16 @@ button.chat-info:hover, button.chat-info:focus-visible, button.chat-info[aria-ex
 .chat-steps > .chat-note { padding: 4px 6px; color: var(--text-muted); }
 .chat-denied { border: 1px solid var(--warning); background: var(--warning-surface); color: var(--warning-text); }
 .chat-stopped { border: 1px solid var(--danger); background: var(--danger-surface); color: var(--danger); }
+.chat-permission { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--warning); background: var(--warning-surface); overflow-wrap: anywhere; }
+.chat-permission pre { font-size: 12px; max-height: 240px; overflow: auto; white-space: pre-wrap; }
+.chat-permission summary { cursor: pointer; font-size: 12px; }
+.chat-permission > div { display: flex; margin-top: 8px; justify-content: flex-end; gap: 8px; }
+.chat-plan { white-space: pre-wrap; overflow-wrap: anywhere; padding: 5px 8px; font-size: 13px; line-height: 1.7; }
+.chat-plan strong { display: block; }
+.chat-usage { color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.chat-media { max-width: 100%; max-height: 320px; align-self: flex-start; }
+.chat-added { color: var(--positive); }
+.chat-removed { color: var(--danger); }
 .chat-problem { color: var(--danger); }
 /* A vertical finger drag scrolls the terminal. See terminal-touch.ts. Thus the browser
    does not pan the page for it. The drag shifts the rows by a part of a row, and the
@@ -504,6 +514,10 @@ button.chat-info:hover, button.chat-info:focus-visible, button.chat-info[aria-ex
 /* A device without a pointer that hovers has no Command key. */
 @media (hover: none) { .send-keys { display: none; } }
 #composer-status.form-error { color: var(--danger); }
+.chat-commands { max-height: min(24vh, 190px); overflow-y: auto; }
+.chat-commands button { display: block; width: 100%; padding: 6px; text-align: left; border: none; background: transparent; overflow-wrap: anywhere; }
+.chat-commands button.selected, .chat-commands button:hover { background: var(--selected); }
+.chat-commands button span { color: var(--text-muted); font-size: 12px; }
 #composer-files { display: flex; flex-wrap: wrap; gap: 6px; }
 #composer-files:empty { display: none; }
 .composer-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 1px solid var(--border); border-radius: 6px; padding-left: 9px; background: var(--inset); font-size: 11px; }

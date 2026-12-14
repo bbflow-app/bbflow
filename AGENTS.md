@@ -130,15 +130,16 @@ it.
   depend on an SDK, an app server, a structured output mode, or a native session API.
   The one exception is a [chat session](docs/SPEC.md#chat-sessions). Its turns run
   without a PTY: the server starts the CLI with pipes and records each line. A turn runs
-  the print mode of the CLI with structured output, or the Agent Client Protocol (ACP)
-  server of the CLI, with the bbflow server as the ACP client.
+  the print mode of the CLI with structured output, or uses the Agent Client Protocol
+  (ACP) server of the CLI. The bbflow server can reuse an ACP connection across turns.
 - Preserve normal CLI arguments, terminal interaction, authentication, and permission
   prompts. Add to a command only what the user chose in bbflow, such as a
   [permission mode](docs/SPEC.md#permission-modes) or the
   [first message](docs/SPEC.md#message-at-the-start) of a draft or of a new terminal.
   A chat turn also adds the chat arguments, the resume option, and the handoff read
-  access option of its plugin. An ACP turn passes the same choices over ACP. A chat has
-  no permission prompts. The folder trust of Antigravity is another exception. See
+  access option of its plugin. An ACP turn passes the same choices over ACP. Only ACP chat
+  can ask for permission. Accept a decision only for a live request and only once.
+  The folder trust of Antigravity is another exception. See
   [Tool types and models](docs/SPEC.md#tool-types-and-models).
 - Do not inject prompts into a new run. The first message of a draft or of a new
   terminal is a message of the user, so a start can pass it in the startup command. A

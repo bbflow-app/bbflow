@@ -20,10 +20,13 @@ import (
 	"bbflow/internal/acp"
 	"bbflow/internal/guard"
 	"bbflow/internal/history"
+	"bbflow/internal/protocol"
 )
 
 // Chat makes a launch a chat turn, which runs its CLI without a PTY. See RunChat.
 type Chat struct {
+	Connection        *Connection
+	RequireConnection bool
 	// RunID links the pending message to this turn at the send attempt.
 	RunID history.RunID
 	// ACP is the turn of a CLI with the ACP protocol, or nil for the print mode.
@@ -59,9 +62,8 @@ var (
 // input from the null device. In an ACP turn, bbflow is the ACP client: it records each
 // line that it writes to the standard input of the CLI before the write, and each line of
 // the CLI before it handles the line. The turn ends when the CLI answers the prompt.
-// Then RunChat closes the standard input of the CLI, and it stops a CLI that does not end
-// within chatExitWait. The end of ctx stops the turn with SIGHUP, and with SIGKILL after
-// two seconds.
+// A compatible connection stays open between turns. Stop asks the agent
+// to cancel the prompt before terminating the process group.
 func RunChat(ctx context.Context, store *history.Store, session history.Session, request Launch) (exit int, failure error) {
 	protocol := history.ChatPrint
 	if request.Chat.UsesACP() {
@@ -120,200 +122,337 @@ func RunChat(ctx context.Context, store *history.Store, session history.Session,
 	if err = record(history.EventStart, metadata); err != nil {
 		return fail(err)
 	}
-	cmd = exec.Command(command[0], command[1:]...)
-	cmd.Dir = session.Workspace
-	cmd.Env = append(request.Env, "BBFLOW_SESSION="+string(session.ID), "BBFLOW_DIR="+filepath.Dir(store.Path))
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	// The pipes are files of their own, so that Wait does not close the ends that the
-	// readers use, and a close interrupts a read.
-	pipe := func() (*os.File, *os.File, error) {
-		r, w, err := os.Pipe()
-		if err == nil {
-			files = append(files, r, w)
+	// A process can outlive a turn. Only the server can supply a connection.
+	var proc *chatProcess
+	keep := false
+	defer func() {
+		if proc != nil && !keep {
+			select {
+			case <-proc.done:
+			default:
+				proc.close()
+			}
 		}
-		return r, w, err
+	}()
+	conn := request.Chat.Connection
+	if conn != nil {
+		proc = conn.get()
+		if proc != nil && !conn.Matches(request, session.Workspace) {
+			proc.close()
+			proc = nil
+		}
 	}
-	stdout, childOut, err := pipe()
-	if err != nil {
-		return fail(err)
-	}
-	stderr, childErr, err := pipe()
-	if err != nil {
-		return fail(err)
-	}
-	cmd.Stdout, cmd.Stderr = childOut, childErr
-	var stdin, childIn *os.File
-	if request.Chat.ACP != nil {
-		if childIn, stdin, err = pipe(); err != nil {
+	if proc == nil {
+		if request.Chat.RequireConnection {
+			return fail(errors.New("the agent disconnected and cannot resume this chat. Check the handoff before sending again"))
+		}
+		cmd = exec.Command(command[0], command[1:]...)
+		cmd.Dir = session.Workspace
+		cmd.Env = append(request.Env, "BBFLOW_SESSION="+string(session.ID), "BBFLOW_DIR="+filepath.Dir(store.Path))
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		pipe := func() (*os.File, *os.File, error) {
+			r, w, e := os.Pipe()
+			if e == nil {
+				files = append(files, r, w)
+			}
+			return r, w, e
+		}
+		stdout, childOut, err := pipe()
+		if err != nil {
 			return fail(err)
 		}
-		cmd.Stdin = childIn
-	}
-	// The command of the print mode has the message, so the start of the process is its
-	// delivery. An ACP turn sends the message later, in session/prompt. See Launch.
-	acpTurn := request.Chat.ACP != nil
-	if request.Before != nil && !acpTurn {
-		if err = request.Before(); err != nil {
+		stderr, childErr, err := pipe()
+		if err != nil {
 			return fail(err)
 		}
+		cmd.Stdout, cmd.Stderr = childOut, childErr
+		var stdin, childIn *os.File
+		if request.Chat.UsesACP() {
+			if childIn, stdin, err = pipe(); err != nil {
+				return fail(err)
+			}
+			cmd.Stdin = childIn
+		} else if request.Before != nil {
+			if err = request.Before(); err != nil {
+				return fail(err)
+			}
+		}
+		err = cmd.Start()
+		if request.After != nil && !request.Chat.UsesACP() {
+			request.After(err)
+		}
+		if err != nil {
+			if request.Chat.Started != nil {
+				request.Chat.Started(err)
+			}
+			return fail(err)
+		}
+		for _, file := range []*os.File{childOut, childErr, childIn} {
+			if file != nil {
+				file.Close()
+			}
+		}
+		proc = &chatProcess{store: store, sid: session.ID, run: run.ID, latest: run.ID, tool: request.ToolID, stdin: stdin, cmd: cmd, done: make(chan struct{})}
+		proc.start(task, stdout, stderr)
+		if conn != nil {
+			conn.mu.Lock()
+			conn.proc = proc
+			conn.mu.Unlock()
+		}
+	} else {
+		proc.mu.Lock()
+		proc.run, proc.latest = run.ID, run.ID
+		proc.mu.Unlock()
 	}
-	err = cmd.Start()
-	if request.After != nil && !acpTurn {
-		request.After(err)
+	run.PID, run.Status = proc.cmd.Process.Pid, history.RunRunning
+	if err = status(); err != nil {
+		return fail(err)
 	}
 	if request.Chat.Started != nil {
-		request.Chat.Started(err)
+		request.Chat.Started(nil)
 	}
-	if err != nil {
-		return fail(err)
-	}
-	for _, file := range []*os.File{childOut, childErr, childIn} {
-		if file != nil {
-			file.Close()
-		}
-	}
-	group := cmd.Process.Pid
-	run.PID, run.Status = group, history.RunRunning
-	failures := make(chan error, 4)
-	report := func(err error) {
-		if err != nil {
+	var turnErr error
+	if proc.client != nil {
+		turn := *request.Chat.ACP
+		turn.Dir = session.Workspace
+		turnErr = proc.turn(ctx, task, turn, request)
+	} else {
+		select {
+		case <-ctx.Done():
+			proc.kill(syscall.SIGHUP)
 			select {
-			case failures <- err:
-			default:
+			case <-proc.done:
+			case <-time.After(2 * time.Second):
+				proc.kill(syscall.SIGKILL)
+				<-proc.done
 			}
+		case <-proc.done:
 		}
 	}
-	report(status())
-	var client *acp.Client
-	// After a stop, the input of the CLI is closed, and the client records and writes no
-	// other message. inputMu orders the record of a message and the close.
-	var inputMu sync.Mutex
-	inputClosed := false
-	closeInput := func() {
-		inputMu.Lock()
-		defer inputMu.Unlock()
-		inputClosed = true
-		stdin.Close()
+	keep = conn != nil && turnErr == nil && ctx.Err() == nil && proc.client.Active()
+	if !keep {
+		proc.close()
 	}
-	if acpTurn {
-		client = acp.NewClient(func(line []byte) error {
-			// The lock covers the check and the record, not the write. A close at a stop
-			// then interrupts a write that a full pipe blocks.
-			inputMu.Lock()
-			if inputClosed {
-				inputMu.Unlock()
-				return errors.New("the turn stopped")
-			}
-			data := append(bytes.Clone(line), '\n')
-			if err := record(history.EventStdin, data); err != nil {
-				inputMu.Unlock()
-				report(err)
+	proc.mu.Lock()
+	proc.run = ""
+	captureErr := proc.failure
+	proc.mu.Unlock()
+	run.Status, run.Ended = history.RunExited, history.Now()
+	switch {
+	case captureErr != nil:
+		run.Status, run.Detail = history.RunFailed, captureErr.Error()
+	case ctx.Err() != nil:
+		run.Status = history.RunStopped
+	case turnErr != nil:
+		run.Detail = turnErr.Error()
+	case !keep && proc.waitErr != nil:
+		run.Detail = proc.waitErr.Error()
+	}
+	code := 0
+	if !keep {
+		code = proc.cmd.ProcessState.ExitCode()
+		if ws, ok := proc.cmd.ProcessState.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+			code = 128 + int(ws.Signal())
+		}
+	}
+	return code, errors.Join(captureErr, status())
+}
+
+// Connection belongs to one bbflow chat. The server serializes launches.
+// A reader may still receive notifications between prompts.
+type Connection struct {
+	mu   sync.Mutex
+	proc *chatProcess
+}
+
+type chatProcess struct {
+	cmd         *exec.Cmd
+	stdin       *os.File
+	client      *acp.Client
+	store       *history.Store
+	sid         history.SessionID
+	tool        string
+	done        chan struct{}
+	waitErr     error
+	mu          sync.Mutex
+	run, latest history.RunID
+	failure     error
+}
+
+func (c *Connection) get() *chatProcess {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.proc
+}
+
+func (c *Connection) Matches(r Launch, dir string) bool {
+	p := c.get()
+	return p != nil && p.tool == r.ToolID && p.cmd.Dir == dir && p.cmd.Args[0] == r.Shell && p.cmd.Args[2] == r.Command && p.client.Active()
+}
+
+func (c *Connection) ResumeID() history.NativeSessionID {
+	if p := c.get(); p != nil {
+		return history.NativeSessionID(p.client.ResumeID())
+	}
+	return ""
+}
+
+func (c *Connection) Snapshot() *protocol.ChatAgent {
+	if c == nil {
+		return nil
+	}
+	p := c.get()
+	if p == nil {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	a := p.client.Snapshot()
+	if a != nil {
+		a.Tool, a.Run = p.tool, p.latest
+	}
+	return a
+}
+
+func (c *Connection) Respond(run history.RunID, id protocol.ChatPermissionID, allow bool) error {
+	if c == nil {
+		return errors.New("the turn ended")
+	}
+	p := c.get()
+	if p == nil {
+		return errors.New("the turn ended")
+	}
+	p.mu.Lock()
+	current := p.run
+	p.mu.Unlock()
+	if run == "" || current != run {
+		return errors.New("the turn ended")
+	}
+	return p.client.Respond(id, allow)
+}
+
+func (c *Connection) Close() {
+	if c != nil {
+		if p := c.get(); p != nil {
+			p.close()
+		}
+	}
+}
+
+func (p *chatProcess) kill(signal syscall.Signal) {
+	select {
+	case <-p.done:
+		return
+	default:
+		syscall.Kill(-p.cmd.Process.Pid, signal)
+	}
+}
+
+func (p *chatProcess) close() {
+	if p.client != nil {
+		p.client.End()
+		p.stdin.Close()
+	}
+	select {
+	case <-p.done:
+	case <-time.After(chatExitWait):
+		p.kill(syscall.SIGKILL)
+		<-p.done
+	}
+}
+
+func (p *chatProcess) record(kind history.EventKind, data []byte) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for len(data) > 0 {
+		n := min(len(data), chatPiece)
+		if _, err := p.store.Append(p.sid, p.run, kind, data[:n], ""); err != nil {
+			p.failure = err
+			p.kill(syscall.SIGKILL)
+			return err
+		}
+		data = data[n:]
+	}
+	return nil
+}
+
+func (p *chatProcess) start(task string, stdout, stderr *os.File) {
+	if p.stdin != nil {
+		p.client = acp.NewClient(func(line []byte) error {
+			data := append(line, '\n')
+			if err := p.record(history.EventStdin, data); err != nil {
 				return err
 			}
-			inputMu.Unlock()
-			stdin.SetWriteDeadline(time.Now().Add(chatWriteWait))
-			_, err := stdin.Write(data)
+			p.stdin.SetWriteDeadline(time.Now().Add(chatWriteWait))
+			_, err := p.stdin.Write(data)
+			if err != nil {
+				p.kill(syscall.SIGKILL)
+			}
 			return err
 		})
 	}
 	var readers sync.WaitGroup
-	readers.Add(2)
-	guard.Go(task+" stdout", func() {
+	read := func(file *os.File, kind history.EventKind) {
 		defer readers.Done()
+		defer file.Close()
 		var each func([]byte)
-		if client != nil {
-			defer client.End()
-			each = client.Receive
+		if kind == history.EventStdout && p.client != nil {
+			defer p.client.End()
+			each = p.client.Receive
 		}
-		report(readLines(stdout, func(data []byte) error { return record(history.EventStdout, data) }, each))
-	})
-	guard.Go(task+" stderr", func() {
-		defer readers.Done()
-		report(readLines(stderr, func(data []byte) error { return record(history.EventStderr, data) }, nil))
-	})
-	var turnDone chan error
-	if client != nil {
-		turnDone = make(chan error, 1)
-		turn := *request.Chat.ACP
-		turn.Dir = session.Workspace
-		guard.Go(task+" ACP", func() { turnDone <- client.Turn(turn, request.Chat.Version, request.Before, request.After) })
-	}
-	exited := make(chan error, 1)
-	guard.Go(task+" exit", func() { exited <- cmd.Wait() })
-	var waitErr, captureErr, turnErr error
-	var deadline <-chan time.Time
-	stopping := false
-wait:
-	for {
-		select {
-		case waitErr = <-exited:
-			break wait
-		case err := <-failures:
-			captureErr = errors.Join(captureErr, err)
-			syscall.Kill(-group, syscall.SIGKILL)
-		case turnErr = <-turnDone:
-			// The CLI ends when its input closes.
-			turnDone = nil
-			closeInput()
-			if deadline == nil {
-				deadline = time.After(chatExitWait)
-			}
-		case <-deadline:
-			syscall.Kill(-group, syscall.SIGKILL)
-			deadline = nil
-		case <-ctx.Done():
-			stopping = true
-			// A CLI that ignores SIGHUP can still answer. The turn sends it nothing more.
-			if client != nil {
-				client.End()
-				closeInput()
-			}
-			syscall.Kill(-group, syscall.SIGHUP)
-			deadline = time.After(2 * time.Second)
-			ctx = context.Background()
+		if err := readLines(file, func(data []byte) error { return p.record(kind, data) }, each); err != nil {
+			p.mu.Lock()
+			p.failure = err
+			p.mu.Unlock()
+			p.kill(syscall.SIGKILL)
 		}
 	}
-	// End the rest of the process group. A process outside the group can keep a pipe
-	// open, so the readers get a time limit.
-	syscall.Kill(-group, syscall.SIGKILL)
-	if stdin != nil {
-		stdin.Close()
-	}
-	read := make(chan struct{})
-	guard.Go(task+" readers", func() { readers.Wait(); close(read) })
+	readers.Add(2)
+	guard.Go(task+" stdout", func() { read(stdout, history.EventStdout) })
+	guard.Go(task+" stderr", func() { read(stderr, history.EventStderr) })
+	guard.Go(task+" exit", func() {
+		defer close(p.done)
+		p.waitErr = p.cmd.Wait()
+		p.kill(syscall.SIGKILL)
+		if p.stdin != nil {
+			p.stdin.Close()
+		}
+		timer := time.AfterFunc(3*time.Second, func() { stdout.Close(); stderr.Close() })
+		readers.Wait()
+		if !timer.Stop() {
+			p.mu.Lock()
+			p.failure = errors.Join(p.failure, errors.New("timed out reading the output of the CLI"))
+			p.mu.Unlock()
+		}
+	})
+}
+
+func (p *chatProcess) turn(ctx context.Context, task string, t acp.Turn, r Launch) error {
+	result := make(chan error, 1)
+	guard.Go(task+" ACP", func() {
+		var err error
+		failure := guard.Run(task, func() { err = p.client.Turn(t, r.Chat.Version, r.Before, r.After) })
+		result <- errors.Join(err, failure)
+	})
 	select {
-	case <-read:
-	case <-time.After(3 * time.Second):
-		stdout.Close()
-		stderr.Close()
-		<-read
-		captureErr = errors.Join(captureErr, errors.New("timed out reading the output of the CLI"))
+	case err := <-result:
+		return err
+	case <-ctx.Done():
+		cancelled := make(chan struct{})
+		guard.Go(task+" cancel", func() { defer close(cancelled); p.client.Cancel() })
+		timer := time.AfterFunc(2*time.Second, func() {
+			p.stdin.Close()
+			p.client.End()
+			p.kill(syscall.SIGKILL)
+		})
+		<-cancelled
+		err := <-result
+		if timer.Stop() {
+			p.stdin.Close()
+			p.kill(syscall.SIGHUP)
+		}
+		return err
 	}
-	stdout.Close()
-	stderr.Close()
-	if turnDone != nil {
-		turnErr = <-turnDone
-	}
-	for len(failures) > 0 {
-		captureErr = errors.Join(captureErr, <-failures)
-	}
-	run.Status, run.Ended = history.RunExited, history.Now()
-	if stopping {
-		run.Status = history.RunStopped
-	}
-	switch {
-	case captureErr != nil:
-		run.Status, run.Detail = history.RunFailed, captureErr.Error()
-	case turnErr != nil && !stopping:
-		run.Detail = turnErr.Error()
-	case waitErr != nil:
-		run.Detail = waitErr.Error()
-	}
-	code := cmd.ProcessState.ExitCode()
-	if ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
-		code = 128 + int(ws.Signal())
-	}
-	return code, errors.Join(captureErr, status())
 }
 
 // readLines reads r to its end. It records each line with its line end, in pieces of at

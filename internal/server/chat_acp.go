@@ -16,6 +16,7 @@ import (
 
 // acpMessage is a JSON-RPC message of an ACP turn.
 type acpMessage struct {
+	ID      json.RawMessage `json:"id"`
 	JSONRPC string          `json:"jsonrpc"`
 	Method  string          `json:"method"`
 	Params  json.RawMessage `json:"params"`
@@ -39,18 +40,27 @@ type acpToolCall struct {
 	RawOutput  json.RawMessage `json:"rawOutput"`
 }
 
+type acpPermission struct {
+	step   int
+	reject string
+}
+
 // acpState is the ACP part of a chatParser. The agent sends a text or a thought in
 // chunks. The chunks of one kind in a row make one step. text collects the chunks of the
 // open step, and chunk is the index of that step, or -1 until a chunk has a character
 // other than a space. base is the number of steps when the chunks began.
 type acpState struct {
-	resume   bool
-	prompted bool
-	open     bool
-	kind     protocol.ChatStepKind
-	chunk    int
-	base     int
-	text     strings.Builder
+	session, prompt, message string
+	permissions              map[string]acpPermission
+	context, usage           string
+	plan                     int
+	resume                   bool
+	prompted                 bool
+	open                     bool
+	kind                     protocol.ChatStepKind
+	chunk                    int
+	base                     int
+	text                     strings.Builder
 }
 
 // acpMessageOf reads a JSON-RPC message, and tells if the line was one.
@@ -65,7 +75,23 @@ func acpMessageOf(line []byte) (acpMessage, bool) {
 // acpSent handles a message that bbflow sent to the CLI.
 func (p *chatParser) acpSent(line []byte) {
 	m, ok := acpMessageOf(line)
-	if !ok || m.Method != "session/prompt" {
+	if !ok {
+		return
+	}
+	if m.Method == "" {
+		key := string(m.ID)
+		if pending, ok := p.acp.permissions[key]; ok {
+			delete(p.acp.permissions, key)
+			var result struct {
+				Outcome struct{ Outcome, OptionID string }
+			}
+			if json.Unmarshal(m.Result, &result) == nil && result.Outcome.Outcome == "selected" &&
+				result.Outcome.OptionID == pending.reject && pending.reject != "" {
+				p.denied = append(p.denied, pending.step)
+			}
+		}
+	}
+	if m.Method != "session/prompt" {
 		return
 	}
 	var params struct {
@@ -73,6 +99,7 @@ func (p *chatParser) acpSent(line []byte) {
 	}
 	json.Unmarshal(m.Params, &params)
 	p.acp.prompted = true
+	p.acp.session, p.acp.prompt = params.SessionID, string(m.ID)
 	// The next turn resumes the session only when the agent can.
 	if p.acp.resume {
 		p.turn.Native = nativeID(params.SessionID, p.turn.Native)
@@ -101,30 +128,64 @@ func (p *chatParser) acpReceived(line []byte) bool {
 		if m.Method == "" && json.Unmarshal(m.Result, &result) == nil && result.Capabilities != nil {
 			p.acp.resume = result.Capabilities.LoadSession || result.Capabilities.Session.Resume != nil
 		}
+	case p.turn.Result:
 	case m.Method == "session/update":
 		p.acpUpdate(m.Params)
 	case m.Method == "session/request_permission":
 		var params struct {
-			ToolCall acpToolCall `json:"toolCall"`
+			SessionID string
+			ToolCall  acpToolCall `json:"toolCall"`
+			Options   []struct{ Kind, OptionID string }
 		}
 		json.Unmarshal(m.Params, &params)
-		// bbflow rejects each permission request.
+		if params.SessionID != p.acp.session {
+			return true
+		}
 		p.acpTool(params.ToolCall)
-		p.denied = append(p.denied, p.tools[params.ToolCall.ToolCallID])
-	case m.Method != "":
+		if p.acp.permissions == nil {
+			p.acp.permissions = map[string]acpPermission{}
+		}
+		for _, o := range params.Options {
+			if o.Kind == "reject_once" {
+				p.acp.permissions[string(m.ID)] = acpPermission{p.tools[params.ToolCall.ToolCallID], o.OptionID}
+			}
+		}
+	case m.Method != "" || string(m.ID) != p.acp.prompt:
 	case m.Error != nil:
 		p.endChunk()
 		p.turn.Result, p.turn.ReplyError, p.turn.Reply = true, true, m.Error.Message
 	default:
 		var result struct {
 			StopReason string `json:"stopReason"`
+			Usage      struct{ TotalTokens, InputTokens, OutputTokens int64 }
 		}
 		if json.Unmarshal(m.Result, &result) != nil || result.StopReason == "" {
 			break
 		}
 		p.endChunk()
 		p.turn.Result, p.turn.Reply = true, p.reply
-		if result.StopReason != "end_turn" {
+		u := result.Usage
+		if u.TotalTokens > 0 || u.InputTokens > 0 || u.OutputTokens > 0 {
+			total := u.TotalTokens
+			if total == 0 {
+				total = u.InputTokens + u.OutputTokens
+			}
+			p.acp.usage = fmt.Sprintf("%d tokens", total)
+			if u.InputTokens > 0 || u.OutputTokens > 0 {
+				p.acp.usage += fmt.Sprintf(" (%d input, %d output)", u.InputTokens, u.OutputTokens)
+			}
+		}
+		switch result.StopReason {
+		case "end_turn":
+		case "cancelled":
+			p.turn.Reply = "Cancelled."
+		case "max_tokens":
+			p.turn.ReplyError, p.turn.Reply = true, "The agent reached its token limit."
+		case "max_turn_requests":
+			p.turn.ReplyError, p.turn.Reply = true, "The agent reached its request limit for this turn."
+		case "refusal":
+			p.turn.ReplyError, p.turn.Reply = true, "The agent declined the request."
+		default:
 			p.turn.ReplyError, p.turn.Reply = true, "The agent stopped: "+result.StopReason+"."
 		}
 	}
@@ -134,7 +195,11 @@ func (p *chatParser) acpReceived(line []byte) bool {
 // acpUpdate handles a session update of the turn.
 func (p *chatParser) acpUpdate(raw json.RawMessage) {
 	var params struct {
-		Update struct {
+		SessionID string
+		Update    struct {
+			MessageID  string
+			Used, Size int64
+			Entries    []struct{ Content, Status string }
 			acpToolCall
 			SessionUpdate string `json:"sessionUpdate"`
 		} `json:"update"`
@@ -142,12 +207,43 @@ func (p *chatParser) acpUpdate(raw json.RawMessage) {
 	if json.Unmarshal(raw, &params) != nil {
 		return
 	}
+	if params.SessionID != p.acp.session {
+		return
+	}
 	update := params.Update
+	if (update.SessionUpdate == "agent_message_chunk" || update.SessionUpdate == "agent_thought_chunk") && p.acp.message != update.MessageID {
+		p.endChunk()
+		p.acp.message = update.MessageID
+	}
 	switch update.SessionUpdate {
 	case "agent_message_chunk":
-		p.acpChunk(protocol.ChatText, acpBlockText(update.Content))
+		if !p.media(update.Content) {
+			p.acpChunk(protocol.ChatText, acpBlockText(update.Content))
+		}
 	case "agent_thought_chunk":
 		p.acpChunk(protocol.ChatThinking, acpBlockText(update.Content))
+	case "plan":
+		var lines []string
+		for _, entry := range update.Entries {
+			mark := "○"
+			switch entry.Status {
+			case "completed":
+				mark = "✓"
+			case "in_progress":
+				mark = "▶"
+			}
+			lines = append(lines, mark+" "+entry.Content)
+		}
+		step := protocol.ChatStep{Kind: protocol.ChatText, Name: "Plan", Text: cut(strings.Join(lines, "\n"), chatStepText)}
+		if p.acp.plan == 0 {
+			p.endChunk()
+			p.turn.Steps = append(p.turn.Steps, step)
+			p.acp.plan = len(p.turn.Steps)
+		} else {
+			p.turn.Steps[p.acp.plan-1] = step
+		}
+	case "usage_update":
+		p.acp.context = fmt.Sprintf("%d of %d context tokens", update.Used, update.Size)
 	case "tool_call", "tool_call_update":
 		p.acpTool(update.acpToolCall)
 	}
@@ -205,8 +301,8 @@ func (p *chatParser) acpTool(call acpToolCall) {
 		step.Input = cut(strings.Join(strings.Fields(call.Title), " "), chatInputText)
 	}
 	switch call.Status {
-	case "completed", "failed":
-		step.Done, step.Error = true, call.Status == "failed"
+	case "completed", "failed", "cancelled":
+		step.Done, step.Error = true, call.Status != "completed"
 	case "pending", "in_progress":
 		step.Done, step.Error = false, false
 	}
@@ -221,8 +317,10 @@ func (p *chatParser) acpTool(call acpToolCall) {
 // acpBlockText gives the text of a content block, or its type for another block.
 func acpBlockText(raw json.RawMessage) string {
 	var block struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
+		Type      string `json:"type"`
+		Text      string `json:"text"`
+		URI, Name string
+		Resource  struct{ URI, Text string }
 	}
 	if json.Unmarshal(raw, &block) != nil || block.Type == "" {
 		return ""
@@ -230,15 +328,22 @@ func acpBlockText(raw json.RawMessage) string {
 	if block.Type == "text" {
 		return block.Text
 	}
+	switch block.Type {
+	case "resource":
+		return strings.TrimSpace(block.Resource.URI + "\n" + block.Resource.Text)
+	case "resource_link":
+		return strings.TrimSpace(block.Name + " " + block.URI)
+	}
 	return fmt.Sprintf("[%s]", block.Type)
 }
 
 // acpOutput gives the text of the content of a tool call.
 func acpOutput(raw json.RawMessage) string {
 	var items []struct {
-		Type    string          `json:"type"`
-		Content json.RawMessage `json:"content"`
-		Path    string          `json:"path"`
+		Type             string          `json:"type"`
+		Content          json.RawMessage `json:"content"`
+		Path             string          `json:"path"`
+		OldText, NewText string
 	}
 	if json.Unmarshal(raw, &items) != nil {
 		return ""
@@ -249,7 +354,7 @@ func acpOutput(raw json.RawMessage) string {
 		case "content":
 			parts = append(parts, acpBlockText(item.Content))
 		case "diff":
-			parts = append(parts, fmt.Sprintf("[diff %s]", item.Path))
+			parts = append(parts, acpDiff(item.Path, item.OldText, item.NewText))
 		default:
 			parts = append(parts, fmt.Sprintf("[%s]", item.Type))
 		}
@@ -272,4 +377,48 @@ func acpRawText(raw json.RawMessage) string {
 		return output
 	}
 	return ""
+}
+
+// acpDiff leaves out the common prefix and suffix and shows the changed range.
+func acpDiff(path, oldText, newText string) string {
+	lines := func(text string) []string {
+		if text == "" {
+			return nil
+		}
+		return strings.Split(text, "\n")
+	}
+	a, b := lines(oldText), lines(newText)
+	start := 1
+	for len(a) > 0 && len(b) > 0 && a[0] == b[0] {
+		a, b = a[1:], b[1:]
+		start++
+	}
+	for len(a) > 0 && len(b) > 0 && a[len(a)-1] == b[len(b)-1] {
+		a, b = a[:len(a)-1], b[:len(b)-1]
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "[diff %s] line %d", path, start)
+	for _, line := range a {
+		out.WriteString("\n- " + line)
+	}
+	for _, line := range b {
+		out.WriteString("\n+ " + line)
+	}
+	return out.String()
+}
+
+// Only preview small, embedded media. Never fetch a URI from an agent.
+func (p *chatParser) media(raw json.RawMessage) bool {
+	var b struct{ Type, MimeType, Data string }
+	if json.Unmarshal(raw, &b) != nil || b.Type != "image" && b.Type != "audio" {
+		return false
+	}
+	p.endChunk()
+	step := protocol.ChatStep{Kind: protocol.ChatText, Name: b.Type, Text: cut("["+b.Type+" "+b.MimeType+"]", chatInputText)}
+	if len(b.Data) <= 256<<10 && len(b.MimeType) <= 128 {
+		step.Input = b.MimeType
+		step.Output = b.Data
+	}
+	p.turn.Steps = append(p.turn.Steps, step)
+	return true
 }

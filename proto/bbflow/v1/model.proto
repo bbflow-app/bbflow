@@ -89,10 +89,45 @@ message ChatTurn {
   optional int32 omitted = 19;
 }
 
+message ChatOption {
+  string id = 1;
+  string name = 2;
+  string category = 3;
+  string current = 4;
+  repeated ChatValue values = 5;
+}
+
+message ChatValue {
+  string value = 1;
+  string name = 2;
+}
+
+message ChatCommand {
+  string name = 1;
+  string description = 2;
+  string hint = 3;
+}
+
+message ChatPermission {
+  string id = 1;
+  string title = 2;
+  string input = 3;
+  bool allow = 4;
+}
+
+message ChatAgent {
+  string tool = 1;
+  string run = 2;
+  repeated ChatOption options = 3;
+  repeated ChatCommand commands = 4;
+  repeated ChatPermission requests = 5;
+}
+
 message ChatTurns {
   repeated ChatTurn turns = 1;
   bool more = 2;
   int64 through = 3;
+  ChatAgent acp = 4;
 }
 
 message Choices {

@@ -29,7 +29,7 @@ The CLI reads `GET /client-config` on the TCP connection that will carry the RPC
 The reported `dataDir` must match the canonical selected directory. The `protocol`,
 `instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
 
-Each unary request carries `Bbflow-Protocol: bbflow/74` and `Bbflow-Instance` with
+Each unary request carries `Bbflow-Protocol: bbflow/75` and `Bbflow-Instance` with
 the verified instance ID. A missing or mismatched header returns HTTP 409 with
 Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -57,7 +57,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/74' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/75' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -117,6 +117,7 @@ nulls, and 64-bit integers.
 | `worktree-remove` | Remove the managed worktree of a session. It keeps the branch and the history. See [Managed worktrees](#managed-worktrees). |
 | `session-terminals` | List the terminals of a session in start order. See [session-terminals](#session-terminals). |
 | `chat-start` | Start a chat draft with its preparation `revision` and the first turn. See [chat-start and chat-send](#chat-start-and-chat-send). |
+| `chat-permission` | Answer a live request. See [chat-permission](#chat-permission). |
 | `chat-send` | Start the next turn of an ended chat. See [chat-start and chat-send](#chat-start-and-chat-send). |
 | `chat-viewed` | Report the visible result of `run` in `session`. The server cancels a pending [chat notification](SPEC.md#chat-notifications) for that turn and returns `viewed`. |
 | `chat-queue` | Queue or unqueue the current draft for a running chat turn. See [chat-queue](#chat-queue). |
@@ -737,8 +738,9 @@ from the start event of the run.
 ### chat-start and chat-send
 
 A turn of a [chat session](SPEC.md#chat-sessions) has no terminal and no stream. The
-request starts the turn and replies after its CLI started. Then a view reads the turn
-with `chat-turns`, and the [status watch](#status-watch) shows that the session runs.
+request starts the turn and replies when the process starts or the server reuses it.
+A view reads the turn with `chat-turns`. The [status watch](#status-watch) shows
+that the session runs.
 `session-stop` ends the turn.
 
 - `chat-start` has the fields of `session-start` without `size`. It starts a chat draft,
@@ -746,8 +748,11 @@ with `chat-turns`, and the [status watch](#status-watch) shows that the session 
   base and creates the worktree, no reply comes, so a client waits longer for this
   reply. The reply is the session with its `status` and its new `run`, and `notice`
   when the start used a local commit after a failed fetch.
-- `chat-send` has the fields of `session-continue` without `size`. It starts the next
-  turn of an ended chat, and it rejects a terminal session. `message` is required. The
+- `chat-send` has the fields of `session-continue` without `size`. Its optional `config`
+  maps ACP option IDs to selected strings or the strings `true` and `false`.
+  The server checks each value against the agent before sending the message.
+  The request starts the next turn of an ended chat. It rejects a terminal session.
+  `message` is required. The
   server takes the mode from the session, so the request has no mode field. It rejects
   a tool without chat. A turn that resumes the native session of the same tool writes no
   handoff folder and records no `handoff`. The reply is the session with its `status`
@@ -772,6 +777,12 @@ The reply and `composer-watch` carry the new composer revision. The optional `qu
 flag on the composer is true while the live turn holds the message. See
 [Chat sessions](SPEC.md#chat-sessions) for delivery and recovery.
 
+### chat-permission
+
+Send `session`, `run`, the live `request` ID from `acp.requests`, and `allow`.
+The server returns `answered: true` after writing the decision. It rejects a stale
+ID or an approval the agent did not offer. Never retry a lost answer automatically.
+
 ### chat-turns
 
 `chat-turns` lists turns of a [chat session](SPEC.md#chat-sessions) in start order.
@@ -779,6 +790,11 @@ Each run is one turn. The server derives turns from the recorded lines of their 
 A read can rebuild missing or stale derived rows in SQLite. It starts no process.
 A disconnect cancels the read.
 
+- A latest page can include `acp`, even when `turns` is empty. Replace the live state
+  on every refresh. An absent field clears it. The snapshot identifies the `tool` and
+  `run`. It lists `commands` with input hints, `options` with current and available
+  values, and pending `requests` with the tool call JSON and one-time approval flag.
+  Earlier pages carry no live state.
 - The reply has `turns`, a list of `ChatTurn` objects. A session that is not a chat has
   no turns.
 - `more` is true when turns precede the first turn on the page, even if the client
@@ -806,9 +822,9 @@ A disconnect cancels the read.
 | `toolType` | The plugin ID of the tool, which gives the labels of the choices. It is absent when the settings no longer have the tool, except for the first turn. |
 | `message` | The sent message of the turn, as in `composer-sent`, or absent. |
 | `native` | The native session ID that the CLI printed, or absent. |
-| `steps` | The steps of the turn. Each `ChatStep` has a `kind` (`thinking`, `text`, or `tool`). A text step has `text`. A tool step has `name`, a short `input`, and `output`, `done`, and `error` after its result. `started` and `ended` are the times when the server recorded the line that started the call and the line that ended it. A call that is done in its first line has neither, and a running call has no `ended`. `durationMs` is the duration that the CLI reported for the call, when it reported one. |
+| `steps` | The steps of the turn. Each `ChatStep` has a `kind` (`thinking`, `text`, or `tool`). A text step has `text`. ACP can set `name` to `Plan`, `Usage`, `image` or `audio`. A media preview carries its MIME type in `input` and base64 data in `output`. A tool step has `name`, a short `input`, and `output`, `done`, and `error` after its result. `started` and `ended` are the times when the server recorded the line that started the call and the line that ended it. A call that is done in its first line has neither, and a running call has no `ended`. `durationMs` is the duration that the CLI reported for the call, when it reported one. |
 | `reply`, `result`, `replyError` | The reply of the CLI. `result` is true when the CLI printed its result. `replyError` is true when the result is an error. |
-| `denials` | The actions that the CLI denied without a prompt. |
+| `denials` | Actions the CLI denied or the user rejected. |
 | `durationMs` | The duration of the turn, when it is known. |
 | `problem` | For a turn that ended without a result: the output lines that are not events, such as the standard error of the CLI, and the run detail, such as an exit status or an error of an ACP turn. A stopped turn has no run detail. |
 | `omitted` | The number of the earliest steps that the reply leaves out, or absent. |
@@ -1126,7 +1142,7 @@ the transfer. Send the file bytes as the body of this request:
 
 ```text
 POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/74
+Bbflow-Protocol: bbflow/75
 Bbflow-Instance: INSTANCE
 Content-Type: MEDIA-TYPE
 ```
@@ -1341,6 +1357,7 @@ starts at protocol 15.
 - 74: Requires unique project names for project lookup by name. Adds `latest` to
   `composer-draft`, `screenOnly` to `session-resume`, and the `submit` terminal control.
   SQLite format 40.
+- 75: Adds `chat-permission`, live ACP state in `chat-turns` and `config` in `chat-send`.
 
 ## Source files
 

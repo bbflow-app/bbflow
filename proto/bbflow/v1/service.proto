@@ -39,6 +39,7 @@ service WorkspaceService {
   rpc PushUnsubscribe(PushEndpoint) returns (PushState);
   rpc PushTest(PushEndpoint) returns (PushTestResult);
   rpc ChatQueue(ChatQueueRequest) returns (.bbflow.v1.Composer);
+  rpc ChatPermission(ChatPermissionRequest) returns (.bbflow.v1.ChatAnswer);
   rpc ChatTurns(ChatTurnsRequest) returns (.bbflow.v1.ChatTurns);
   rpc HistorySearch(HistorySearchRequest) returns (.bbflow.v1.SearchPage);
   rpc HistoryContext(HistoryContextRequest) returns (.bbflow.v1.SearchContext);
@@ -210,6 +211,18 @@ message ChatSendRequest {
   string permission = 6;
   map<string, string> inputs = 7;
   int64 message = 8;
+  map<string, string> config = 9;
+}
+
+message ChatPermissionRequest {
+  string session = 1;
+  string run = 2;
+  string request = 3;
+  bool allow = 4;
+}
+
+message ChatAnswer {
+  bool answered = 1;
 }
 
 message ChatQueueRequest {

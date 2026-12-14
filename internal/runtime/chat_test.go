@@ -367,3 +367,63 @@ func TestReadLines(t *testing.T) {
 		t.Fatalf("a failed record: %v", err)
 	}
 }
+
+// This agent cannot load or resume. The second turn must use the open session.
+func TestACPConnection(t *testing.T) {
+	store, s := chatStore(t)
+	c := &Connection{}
+	defer c.Close()
+	launch := Launch{ToolID: "test", Command: acpAgent(false), Chat: &Chat{Connection: c, ACP: &acp.Turn{Message: "one"}}}
+	first, _ := runChat(t, context.Background(), store, s, launch)
+	launch.Chat.ACP.Message = "two"
+	second, lines := runChat(t, context.Background(), store, s, launch)
+	if first.PID != second.PID || first.ID == second.ID || strings.Count(lines[history.EventStdin], "\n") != 1 || !strings.Contains(lines[history.EventStdin], `"text":"two"`) || !strings.Contains(lines[history.EventStdout], "Done") {
+		t.Fatalf("wrong connection or recording: %+v %+v %v", first, second, lines)
+	}
+	launch.Command = "echo changed >&2; " + launch.Command
+	third, lines := runChat(t, context.Background(), store, s, launch)
+	if third.PID == second.PID || !strings.Contains(lines[history.EventStdin], "initialize") {
+		t.Fatalf("did not replace the process: %v", lines)
+	}
+	c.Close()
+	if c.Snapshot() != nil {
+		t.Fatal("connection survived close")
+	}
+}
+
+func TestACPCancelDuringPermission(t *testing.T) {
+	store, s := chatStore(t)
+	c := &Connection{}
+	defer c.Close()
+	script := `read -r init
+echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
+read -r new
+echo '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"a"}}'
+read -r prompt
+echo '{"jsonrpc":"2.0","method":"session/request_permission","id":7,"params":{"sessionId":"a","toolCall":{"toolCallId":"edit","title":"Edit file"},"options":[{"kind":"allow_once","optionId":"yes"}]}}'
+read -r cancel
+read -r answer
+echo '{"jsonrpc":"2.0","id":3,"result":{"stopReason":"cancelled"}}'
+cat >/dev/null`
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for ctx.Err() == nil {
+			if a := c.Snapshot(); a != nil && len(a.Requests) == 1 {
+				if err := c.Respond("earlier", a.Requests[0].ID, true); err == nil {
+					t.Error("accepted a stale approval")
+				}
+				cancel()
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	run, lines := runChat(t, ctx, store, s, Launch{Command: script, Chat: &Chat{Connection: c, ACP: &acp.Turn{Message: "one"}}})
+	<-done
+	if run.Status != history.RunStopped || !strings.Contains(lines[history.EventStdin], `"method":"session/cancel"`) || !strings.Contains(lines[history.EventStdin], `"outcome":"cancelled"`) || !strings.Contains(lines[history.EventStdout], `"stopReason":"cancelled"`) {
+		t.Fatalf("cancel: %+v %v", run, lines)
+	}
+}

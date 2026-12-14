@@ -378,3 +378,26 @@ test('a chat acknowledges a visible result once when its window gains focus', as
   window.dispatchEvent(new window.Event('focus'));
   assert.deepEqual(viewed, [{ operation: 'chat-viewed', session: 'chat', run: 'run-1' }]);
 });
+
+test('only live requests have permission controls, including on an empty refresh', async t => {
+  const live = chatTurn({ ended: '', result: false, steps: [
+    { kind: 'text', name: 'Plan', text: '▶ Read' },
+    { kind: 'tool', name: 'edit', output: '[diff file] line 1\n- old\n+ new', done: true },
+    { kind: 'text', name: 'Usage', text: '40 tokens' },
+  ] });
+  const acp = { tool: live.toolId, run: live.run, options: [], commands: [],
+    requests: [{ id: 'current', title: 'Edit file', input: '{"rawInput":"<script>"}', allow: true }] };
+  const { view, root } = fixture(t, { turns: [live], more: false, through: 4 },
+    { turns: [], more: true, through: 4, acp }, { turns: [], more: true, through: 4 });
+  await Promise.resolve();
+  assert.equal(root.querySelector('.chat-permission'), null);
+  await view.refresh();
+  assert.match(root.querySelector('.chat-plan')!.textContent!, /Read/);
+  assert.equal(root.querySelector('.chat-usage')!.textContent, '40 tokens');
+  assert.match(root.querySelector('.chat-added')!.textContent!, /new/);
+  assert.equal(root.querySelector('.chat-permission script'), null);
+  assert.equal(root.querySelector('.chat-permission pre')!.textContent, '<script>');
+  assert.equal(root.querySelector('.chat-permission .primary')!.textContent, 'Allow once');
+  await view.refresh();
+  assert.equal(root.querySelector('.chat-permission'), null);
+});

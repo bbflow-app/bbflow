@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { element } from './dom.js';
 import { currentPluginsRevision, getPlugin, hasDynamicModels, hasModels, hasPermissions, onPluginsChanged } from './plugins.js';
 import { call, errorMessage } from './protocol.js';
-import type { PluginDescriptor, ServerInfo, ToolModels } from './protocol.js';
+import type { ChatTurns, PluginDescriptor, ServerInfo, ToolModels } from './protocol.js';
 
 export function effortName(effort: string): string {
   if (effort === 'xhigh') return 'XHigh';
@@ -165,6 +165,17 @@ export class ModelPicker {
   private readonly fields: HTMLElement;
   private typed = '';
   private inChat = false;
+  private agent: ChatTurns['acp'];
+  private changes = new Map<string, string>();
+
+  setAgent(agent: ChatTurns['acp']): void {
+    if (this.agent === agent) return;
+    if (this.agent?.run !== agent?.run) this.changes.clear();
+    this.agent = agent;
+    this.render();
+  }
+
+  get config(): Record<string, string> { return Object.fromEntries(this.changes); }
   private type = '';
   private chosen = '';
   private chosenEffort = '';
@@ -327,24 +338,41 @@ export class ModelPicker {
     const plugin = getPlugin(this.type);
     // A control shows when the plugin supports it. It also shows a saved choice that the
     // plugin no longer supports, so that the user can see it and choose CLI default.
+    const live = this.agent?.options ?? [];
+    const model = hasModels(plugin) && live.find(o => o.category === 'model');
+    const effort = plugin?.models?.effort && live.find(o => o.category === 'thought_level');
+    const mode = hasPermissions(plugin) && live.find(o => o.category === 'mode');
+    const extra = live.filter(o => o !== model && o !== effort && o !== mode);
+    const choices = (option: typeof live[number], chosen: string) => {
+      const items = option.values.map(v => ({ value: v.value, label: v.name || v.value }));
+      const current = items.find(v => v.value === option.current)?.label ?? option.current;
+      if (chosen && !items.some(v => v.value === chosen)) items.push({ value: chosen, label: chosen });
+      return [{ value: '', label: current ? `Keep ${current}` : 'CLI default' }, ...items];
+    };
+    const permissions = permissionChoices(plugin, this.chosenPermission);
+    if (mode) {
+      const current = mode.values.find(v => v.value === mode.current);
+      permissions[0]!.label = 'Keep ' + (current?.name || mode.current);
+    }
     const showModels = hasModels(plugin) || (!!plugin && !!this.chosen);
     const prefix = this.prefix;
     const quiet = prefix === 'launch' || prefix === 'continue';
     const efforts = effortChoices(plugin, this.list, this.chosen, this.chosenEffort, this.other);
+    if (effort) { efforts.show = true; efforts.choices = choices(effort, this.chosenEffort); }
     const effortHelp = quiet ? '' : efforts.note;
     const showEfforts = !!plugin && (efforts.show || !!effortHelp);
     const showPermissions = prefix !== 'title' && (hasPermissions(plugin) || (!!plugin && !!this.chosenPermission));
-    this.fields.hidden = !showModels && !showEfforts && !showPermissions;
-    const help = this.error ? `${this.error} Choose Other to type a model name.` :
+    this.fields.hidden = !showModels && !showEfforts && !showPermissions && !extra.length;
+    const help = model ? '' : this.error ? `${this.error} Choose Other to type a model name.` :
       !quiet && this.loading ? 'Loading the model list…' : '';
-    const refresh = quiet ? !!this.error : hasDynamicModels(plugin) && !this.loading;
+    const refresh = !model && (quiet ? !!this.error : hasDynamicModels(plugin) && !this.loading);
     const changed = () => { this.render(); this.host.changed(); };
     render(<>
       <div class="model-field" hidden={!showModels}>
         <label for={`${prefix}-model`}>Model</label>
         <select id={`${prefix}-model`} disabled={this.locked} value={this.other ? otherModel : this.chosen}
           onChange={event => this.chooseModel(event.currentTarget.value)}>
-          {options(modelChoices(this.list, this.other ? '' : this.chosen))}
+          {options(model ? choices(model, this.chosen) : modelChoices(this.list, this.other ? '' : this.chosen))}
         </select>
         <input id={`${prefix}-model-other`} maxLength={200} spellcheck={false} autoComplete="off"
           placeholder="Type the full model name" aria-label={prefix === 'title' ? 'Title model name' : 'Model name'}
@@ -371,12 +399,21 @@ export class ModelPicker {
         <label for={`${prefix}-permission`}>Permissions</label>
         <select id={`${prefix}-permission`} disabled={this.locked} value={this.chosenPermission}
           onChange={event => { this.chosenPermission = event.currentTarget.value; changed(); }}>
-          {options(permissionChoices(plugin, this.chosenPermission))}
+          {options(permissions)}
         </select>
-        {quiet && <p id={`${prefix}-chat-help`} class="form-help chat-help" hidden={!this.inChat}>
-          A chat shows no approval prompts. Choose the permissions before you send.
+        {quiet && <p id={`${prefix}-chat-help`} class="form-help chat-help" hidden={!this.inChat || !!mode}>
+          Only ACP agents can ask for approval in chat.
         </p>}
       </div>}
+      {extra.map(o => <label class="model-field" key={o.id}>
+        <span>{o.name}</span>
+        <select aria-label={o.name} disabled={this.locked} value={this.changes.get(o.id) ?? o.current} onChange={event => {
+          const value = event.currentTarget.value;
+          if (value === o.current) this.changes.delete(o.id);
+          else this.changes.set(o.id, value);
+          changed();
+        }}>{o.values.map(v => <option key={v.value} value={v.value}>{v.name || v.value}</option>)}</select>
+      </label>)}
     </>, this.fields);
   }
 }
