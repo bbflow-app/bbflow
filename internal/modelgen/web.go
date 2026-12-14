@@ -113,6 +113,7 @@ var values = map[string][]string{
 // Proto3 scalars have defaults. Require callers to supply the other fields
 // even when the protobuf initializer would accept an empty object.
 var optionalInputs = map[string]string{
+	"ProjectEdit": "name workspace",
 	"SessionList": "limit offset session archived query", "SessionConfig": "preparation name",
 	"SessionArchive": "members", "SessionStop": "members run", "SideTerminalStop": "shell",
 	"ChatSend": "inputs", "ChatTurns": "run since", "ComposerDraft": "draft", "ComposerSent": "revision",

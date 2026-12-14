@@ -61,7 +61,17 @@ func TestProjectsLaunchAndRemovalThroughServer(t *testing.T) {
 			return strings.Contains(text.String(), "WORKSPACE="+project.Workspace)
 		})
 	}
-	testRPC(t, target, rpc.WorkspaceServiceClient.ProjectRename, &pb.ProjectRenameRequest{Project: string(custom.ID), Name: "Renamed"})
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	testRPC(t, target, rpc.WorkspaceServiceClient.ProjectEdit, &pb.ProjectEditRequest{
+		Project: string(custom.ID), Name: new("Renamed"), Workspace: &folder,
+	})
+	updated := testRPC(t, target, rpc.WorkspaceServiceClient.ProjectDraft, &pb.ProjectDraftRequest{Project: string(custom.ID)})
+	if updated.Workspace != folder {
+		t.Fatalf("new draft workspace = %q, want %q", updated.Workspace, folder)
+	}
 	testRPC(t, target, rpc.WorkspaceServiceClient.SessionRename, &pb.SessionRenameRequest{Session: string(customID), Name: "Keep working"})
 	testRPC(t, target, rpc.WorkspaceServiceClient.ProjectRemove, &pb.ProjectRemoveRequest{Project: string(custom.ID)})
 	found := false

@@ -25,26 +25,45 @@ func expandWorkspace(workspace string) (string, error) {
 	return workspace, nil
 }
 
-func (s *Server) addProject(name, workspace string) (history.Project, error) {
+func (s *Server) projectFolder(id history.ProjectID, workspace string) (string, error) {
 	path, err := expandWorkspace(workspace)
 	if err != nil {
-		return history.Project{}, err
+		return "", err
 	}
 	path, err = agent.Canonical(path)
+	if err != nil {
+		return "", err
+	}
+	projects, err := s.store.Projects()
+	if err != nil {
+		return "", err
+	}
+	for _, p := range projects {
+		if p.ID != id && p.Workspace == path {
+			return "", fmt.Errorf("this folder already belongs to project %q", p.Name)
+		}
+	}
+	return path, nil
+}
+
+func (s *Server) addProject(name, workspace string) (history.Project, error) {
+	path, err := s.projectFolder("", workspace)
 	if err != nil {
 		return history.Project{}, err
 	}
 	if strings.TrimSpace(name) == "" {
 		name = filepath.Base(path)
 	}
-	projects, err := s.store.Projects()
-	if err != nil {
-		return history.Project{}, err
-	}
-	for _, p := range projects {
-		if p.Workspace == path {
-			return history.Project{}, fmt.Errorf("this folder already belongs to project %q", p.Name)
-		}
-	}
 	return s.store.CreateProject(name, path)
+}
+
+func (s *Server) editProject(id history.ProjectID, name, workspace *string) error {
+	if workspace != nil {
+		path, err := s.projectFolder(id, *workspace)
+		if err != nil {
+			return err
+		}
+		workspace = &path
+	}
+	return s.store.EditProject(id, name, workspace)
 }

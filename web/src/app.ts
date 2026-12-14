@@ -2105,8 +2105,10 @@ function showProject(project: Project | null = null) {
     void action(async () => {
       if (!server) return;
       try {
-        if (project) await call(server, { operation: 'project-rename', project: project.id, name });
-        else {
+        if (project) {
+          await call(server, { operation: 'project-edit', project: project.id,
+            ...(name !== project.name && { name }), ...(workspace !== project.workspace && { workspace }) });
+        } else {
           await call(server, { operation: 'project-add', name, workspace });
           // The archived list shows only groups with archived sessions. Show the new project.
           if (archivedList) { archivedList = false; $('filter').value = ''; }
