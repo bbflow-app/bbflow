@@ -1192,8 +1192,6 @@ body.resizing-file-list, body.resizing-file-list * { cursor: col-resize !importa
 .markdown-body a:hover { text-decoration-color: currentColor; }
 .markdown-body .md-link { text-decoration: underline dotted var(--text-muted); text-underline-offset: 2px; }
 .markdown-body img { max-width: 100%; height: auto; vertical-align: middle; }
-/* Align the image center with the middle of the capital letters in the title. */
-.markdown-body h1 img { margin-bottom: calc(1cap - 1ex); }
 .markdown-body .md-image { display: inline-block; padding: 6px 10px; border: 1px dashed var(--selected-border); border-radius: 7px; background: var(--inset); color: var(--text-muted); font-size: 12.5px; }
 .markdown-body li.task-item { list-style: none; }
 /* A disabled checkbox of the browser is gray. These rules draw the box and its check mark in the accent color. */
