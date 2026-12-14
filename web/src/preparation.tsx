@@ -96,7 +96,6 @@ export class PreparationEditor {
     // Manage… of the Profile row opens the profiles of the tool in Settings.
     manage(toolId: string): void;
   }) {
-    render(<DraftHeading />, this.heading);
     const writing = () => this.writing || this.editor.parentElement?.classList.contains('chat-mode');
     // iOS pans the whole page to a visible caret even when the editor fits.
     // Move only the textarea offscreen during focus and restore it before paint.
@@ -297,11 +296,16 @@ export class PreparationEditor {
     if (this.writing) this.setStep(true);
   }
 
+  private showEditor(): void {
+    this.heading.hidden = this.editorSlot.hidden = !this.writing;
+    render(this.writing ? <DraftHeading /> : null, this.heading);
+  }
+
   private setStep(settings: boolean): void {
     if (!this.session) return;
     this.configuring = settings ? this.session.id : '';
     this.settings.hidden = !settings;
-    this.heading.hidden = this.editorSlot.hidden = settings;
+    this.showEditor();
     this.showRequired();
     this.panel.scrollTop = 0;
     this.host.controls();
@@ -318,9 +322,9 @@ export class PreparationEditor {
     if (this.editor.parentElement !== target) target.append(this.editor);
     if (visible) {
       this.settings.hidden = this.configuring !== this.session?.id;
-      this.heading.hidden = this.editorSlot.hidden = !this.settings.hidden;
       this.panel.scrollTop = 0;
     } else this.placeSubmit();
+    this.showEditor();
   }
 
   // The open reads all of its data before it changes the form. A stopped or failed open

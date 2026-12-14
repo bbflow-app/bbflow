@@ -839,6 +839,10 @@ focus on its row. Text typed during creation goes into that draft only.
 If the page cannot create or open the draft, a dialog offers to copy the unsaved
 text. Closing the dialog discards that text. The next draft starts empty.
 
+The harbor above the draft editor changes on the hour using the browser's local
+time. It shows the sun from 06:00 through 18:59 and the moon at other hours.
+The sky, water, and lighthouse follow the same cycle in both light and dark mode.
+
 The editor starts at two rows and grows downward to ten rows as the user types.
 Wrapped lines count as rows. The harbor stays in place. The editor scrolls when
 the text exceeds ten rows or fills the available space.
