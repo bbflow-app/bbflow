@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -30,6 +31,7 @@ func testRPC(t *testing.T, s *Server, remote bool) (rpc.WorkspaceServiceClient, 
 	s.info.Instance = fixtureInstance
 	ts := httptest.NewServer(s.rpcHandler(func(*http.Request) bool { return !remote }))
 	t.Cleanup(ts.Close)
+	s.info.Port = ts.Listener.Addr().(*net.TCPAddr).Port
 	t.Cleanup(s.cancel)
 	c := rpc.NewWorkspaceServiceClient(connect.NewClient(connecthttp.NewTransport(ts.Client(), ts.URL, connecthttp.WithReadMaxBytes(protocol.MaxMessage))))
 	return c, func() (context.Context, context.CancelFunc) {

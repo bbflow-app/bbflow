@@ -336,6 +336,28 @@ One row for each session that has launch choices.
 | `state` | Launch state. `draft` is a session that has not started. |
 | `data` | JSON with the selected tool, its type and command, the chosen `model`, `effort`, and `permission`, optional `inputs` (the values of the launch inputs of the plugin, by input ID), and the worktree choices. The launch adds the options of the model, the effort, the permission mode, and the inputs to the command. In a managed worktree, an Antigravity launch of a terminal session also adds a `--settings` option that trusts the workspace. A started session from an older release can have the type `custom`, a removed kind of tool that ran its command unchanged. |
 
+### Push credentials
+
+`bbflow query` denies reads of both tables below.
+
+### `push_keys`
+
+| Column | Meaning |
+| --- | --- |
+| `id` | The only row has ID 1. |
+| `private_key` | VAPID signing key of the instance. |
+| `public_key` | VAPID public key for browser subscriptions. |
+
+### `push_subscriptions`
+
+| Column | Meaning |
+| --- | --- |
+| `endpoint` | Push service URL for this subscription. |
+| `auth` | Authentication secret of the subscription. |
+| `p256dh` | Encryption public key of the browser. |
+| `host` | HTTP Host of the page that subscribed, including the port when present. |
+| `login` | Tailscale login, or empty for local access. |
+
 ### `settings`
 
 One row for the instance. SQL uses 1 for on and 0 for off.

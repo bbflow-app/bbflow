@@ -32,6 +32,12 @@ service WorkspaceService {
   rpc WorktreeRemove(WorktreeRemoveRequest) returns (.bbflow.v1.Removed);
   rpc ChatStart(ChatStartRequest) returns (.bbflow.v1.SessionDetail);
   rpc ChatSend(ChatSendRequest) returns (.bbflow.v1.SessionDetail);
+  rpc ChatViewed(ChatViewedRequest) returns (ChatViewedResult);
+  rpc PushKey(PushKeyRequest) returns (PushKeyResult);
+  rpc PushStatus(PushEndpoint) returns (PushState);
+  rpc PushSubscribe(PushSubscribeRequest) returns (PushState);
+  rpc PushUnsubscribe(PushEndpoint) returns (PushState);
+  rpc PushTest(PushEndpoint) returns (PushTestResult);
   rpc ChatTurns(ChatTurnsRequest) returns (.bbflow.v1.ChatTurns);
   rpc HistorySearch(HistorySearchRequest) returns (.bbflow.v1.SearchPage);
   rpc HistoryContext(HistoryContextRequest) returns (.bbflow.v1.SearchContext);
@@ -59,6 +65,32 @@ service WorkspaceService {
   rpc TitleToolSet(TitleToolSetRequest) returns (.bbflow.v1.TitleToolSet);
   // A terminal or a subscription. The opening control selects the view once.
   rpc View(stream Control) returns (stream Event);
+}
+
+message ChatViewedRequest {
+  string session = 1;
+  string run = 2;
+}
+message ChatViewedResult {
+  bool viewed = 1;
+}
+message PushKeyRequest {}
+message PushKeyResult {
+  string publicKey = 1;
+}
+message PushEndpoint {
+  string endpoint = 1;
+}
+message PushSubscribeRequest {
+  string endpoint = 1;
+  string auth = 2;
+  string p256dh = 3;
+}
+message PushState {
+  bool enabled = 1;
+}
+message PushTestResult {
+  bool accepted = 1;
 }
 
 message StopRequest {

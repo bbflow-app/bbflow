@@ -36,6 +36,10 @@ type Server struct {
 	sides    map[history.SessionID]*runningSession // Side terminals by session ID.
 	watchMu  sync.Mutex
 	watchers map[history.SessionID]map[*draftWatcher]struct{} // Draft watchers by session ID.
+	// Pending chat notifications share the lifetime of the server.
+	push        pushClient
+	pendingPush map[history.RunID]context.CancelFunc // Protected by mu.
+
 	// ctx ends at server stop. Background jobs use it, and Serve waits for them before
 	// the caller closes the archive.
 	ctx  context.Context
@@ -159,7 +163,7 @@ func Serve(ctx context.Context, listener net.Listener, store *history.Store, ver
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", fmt.Sprintf("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' %s; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", connect))
+		w.Header().Set("Content-Security-Policy", fmt.Sprintf("default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' %s; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", connect))
 		mux.ServeHTTP(w, r)
 	})
 	httpServer := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}

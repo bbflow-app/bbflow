@@ -26,7 +26,8 @@ import (
 // The server owns the active session. Attachments are replaceable views. Their
 // cancellation must never cancel the process or recording.
 type runningSession struct {
-	chatMu    sync.Mutex // Serializes reads of live chat lines from all views.
+	viewed    history.RunID // An early view of the ended chat turn. Protected by Server.mu.
+	chatMu    sync.Mutex    // Serializes reads of live chat lines from all views.
 	replay    *chatReplay
 	id        history.SessionID
 	controls  chan agent.Control
@@ -465,6 +466,9 @@ func (s *Server) startChat(session history.Session, run *agent.Launch) error {
 			r.mu.Unlock()
 		}
 		r.finish(code, status, errors.Join(err, failure))
+		if latest != nil && latest.ID == run.Chat.RunID && ctx.Err() == nil {
+			s.schedulePush(r, *latest, 30*time.Second)
+		}
 		leave()
 		if latest == nil || !status.Ended() {
 			return

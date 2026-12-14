@@ -29,7 +29,7 @@ The CLI reads `GET /client-config` on the TCP connection that will carry the RPC
 The reported `dataDir` must match the canonical selected directory. The `protocol`,
 `instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
 
-Each unary request carries `Bbflow-Protocol: bbflow/70` and `Bbflow-Instance` with
+Each unary request carries `Bbflow-Protocol: bbflow/71` and `Bbflow-Instance` with
 the verified instance ID. A missing or mismatched header returns HTTP 409 with
 Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -56,7 +56,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/70' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/71' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -117,6 +117,7 @@ nulls, and 64-bit integers.
 | `session-terminals` | List the terminals of a session in start order. See [session-terminals](#session-terminals). |
 | `chat-start` | Start a chat draft with its preparation `revision` and the first turn. See [chat-start and chat-send](#chat-start-and-chat-send). |
 | `chat-send` | Start the next turn of an ended chat. See [chat-start and chat-send](#chat-start-and-chat-send). |
+| `chat-viewed` | Report the visible result of `run` in `session`. The server cancels a pending [chat notification](SPEC.md#chat-notifications) for that turn and returns `viewed`. |
 | `chat-turns` | List the turns of a chat session in start order, with their derived steps and replies. See [chat-turns](#chat-turns). |
 | `session-handoff` | Read the handoff `folder`, `prompt`, `available`, `offer`, and `resume` of a session. It writes no files and starts no process. See [Handoff folder](#handoff-folder). |
 | `session-continue` | Write the handoff folder, start one new terminal in an ended terminal session, and stream it. See [session-continue](#session-continue). |
@@ -152,6 +153,11 @@ nulls, and 64-bit integers.
 
 | Operation | Purpose |
 | --- | --- |
+| `push-key` | Get the VAPID `publicKey` for this instance. The first request creates the key pair. |
+| `push-status` | Return `enabled` for the browser subscription at `endpoint`. |
+| `push-subscribe` | Save the browser's HTTPS `endpoint` and its base64url keys `auth` and `p256dh`. Return `enabled`. |
+| `push-unsubscribe` | Remove the subscription at `endpoint` and return `enabled` as false. |
+| `push-test` | Send a test to the active subscription at `endpoint` immediately. Return `accepted` when the push service accepts the request. |
 | `settings-get` | Read the saved settings and their revision. See [Settings and prepared launches](#settings-and-prepared-launches). |
 | `settings-save` | Save the settings with the current revision. It keeps the saved `titleTool`, `titleModel`, `titleEffort`, `chat`, and `plugins`. |
 | `plugin-list` | List the descriptors of all active built-in and external plugins. See [Plugins and command preview](#plugins-and-command-preview). |
@@ -1094,7 +1100,7 @@ the transfer. Send the file bytes as the body of this request:
 
 ```text
 POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/70
+Bbflow-Protocol: bbflow/71
 Bbflow-Instance: INSTANCE
 Content-Type: MEDIA-TYPE
 ```
@@ -1210,7 +1216,9 @@ The embedded UI reads `GET /client-config` for the current `ServerInfo`. Before 
 a request, it checks the protocol, directory, instance ID, and port of each WebSocket
 greeting against that information. Unary calls and uploads send the instance ID
 and protocol in headers. The UI requires a reload when the identity changes.
-Static assets are under `/assets/`.
+The UI serves static assets under `/assets/` and two files at the root.
+`GET /manifest.webmanifest` returns the web app manifest for standalone installation.
+`GET /push.js` returns the service worker for [chat notifications](SPEC.md#chat-notifications).
 
 A UI that the instance serves uses its own local origin. A client that connects to an
 endpoint that it found elsewhere must also verify the expected instance identity.
@@ -1300,6 +1308,8 @@ starts at protocol 15.
 - 69: Uses Connect RPC and Protobuf for unary calls and bidirectional views.
   SQLite format 37 stays the same.
 - 70: Adds `since` and `through` to `chat-turns` for incremental reads.
+- 71: Adds `chat-viewed`, `push-key`, `push-status`, `push-subscribe`, `push-unsubscribe`
+  and `push-test` for chat notifications.
 
 ## Source files
 

@@ -410,6 +410,23 @@ fills the page, click **Chat** to return to the conversation. In search, a resul
 has **Show in chat**, which scrolls the chat to the turn of the result. See
 [Chat sessions](SPEC.md#chat-sessions) for the rules and the limits.
 
+### Turn on chat notifications
+
+On an iPhone or iPad, use iOS or iPadOS 16.4 or later. Open the
+[remote HTTPS address](REMOTE.md) in Safari. Tap **Share**, then **Add to Home Screen**.
+Turn on **Open as Web App** if Safari offers it. Open bbflow from the Home Screen.
+
+1. Open **Settings** and select **General**.
+2. Turn on **Chat notifications** and allow notifications when the browser asks.
+3. Click **Test** to send a notification to this device immediately. Check the device
+   for the notification. If it does not appear, check notification permissions and Focus.
+
+Click a chat notification to open its session. Connect Tailscale first on a remote device.
+To stop notifications, turn off **Chat notifications** at the same address in the same
+browser profile or Home Screen app. Use only one local address to avoid duplicate
+notifications. If the server changes ports, turn on notifications at the new address.
+See [Chat notifications](SPEC.md#chat-notifications) for the delay and delivery limits.
+
 ## See the live sessions on Home
 
 Click the bbflow name in the sidebar to open Home.

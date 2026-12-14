@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -48,8 +49,8 @@ func TestSkillTablesMatchSchema(t *testing.T) {
 	}
 	documented := make(map[string][]string)
 	table := ""
-	heading := regexp.MustCompile("^### `([a-z_]+)`$")
-	row := regexp.MustCompile("^\\| `([a-z_]+)` \\|")
+	heading := regexp.MustCompile("^### `([a-z0-9_]+)`$")
+	row := regexp.MustCompile("^\\| `([a-z0-9_]+)` \\|")
 	for _, line := range strings.Split(skillText, "\n") {
 		if strings.HasPrefix(line, "#") || strings.HasPrefix(line, "Event kinds") {
 			table = ""
@@ -65,14 +66,25 @@ func TestSkillTablesMatchSchema(t *testing.T) {
 	if _, ok := documented["terminal_rows"]; ok {
 		documented["terminal_rows"] = documented["search_rows"]
 	}
+	// Read the schema directly. Archive queries cannot read push credentials.
+	db, err := sql.Open("sqlite3", store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
 	for _, values := range tables.Rows {
 		name := values[0].(string)
-		result, err := store.Query(context.Background(), "SELECT * FROM "+name+" LIMIT 0")
+		rows, err := db.Query("SELECT * FROM " + name + " LIMIT 0")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Join(documented[name], ",") != strings.Join(result.Columns, ",") {
-			t.Errorf("table %s: guide has %v, schema has %v", name, documented[name], result.Columns)
+		columns, err := rows.Columns()
+		rows.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Join(documented[name], ",") != strings.Join(columns, ",") {
+			t.Errorf("table %s: guide has %v, schema has %v", name, documented[name], columns)
 		}
 		delete(documented, name)
 	}

@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import { NotificationSettings } from './notifications.js';
 import { ToolTable, ToolEditor } from './tool-settings.js';
 import { element, revealCard } from './dom.js';
 import { ProfileSettings } from './profile-settings.js';
@@ -59,6 +60,7 @@ function TitleNotes({ shown }: { shown: TitleTool | undefined }) {
 
 export class SettingsView {
   private readonly panel = element('settings-view', HTMLElement);
+  private readonly notifications = new NotificationSettings();
   private readonly theme = element('settings-theme', HTMLElement);
   private readonly updateOption = element('settings-update-option', HTMLElement);
   private base = '';
@@ -214,6 +216,7 @@ export class SettingsView {
     } else void this.refreshTitleTools(server);
     await this.reload(server);
     this.panel.hidden = false;
+    void this.notifications.open(server, this.send);
     this.titleModels.check();
     void this.checkInstalled(server);
   }

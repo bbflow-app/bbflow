@@ -95,7 +95,9 @@ an older server use `github.com/gorilla/websocket`.
 
 The core uses `github.com/creack/pty`, `golang.org/x/sys`, `golang.org/x/term`,
 and the pure Go SQLite driver
-`github.com/ncruces/go-sqlite3`. Deployment builds use no CGO. The headless emulator is
+`github.com/ncruces/go-sqlite3`. The server uses `github.com/SherClockHolmes/webpush-go`
+to encrypt [chat notifications](#chat-notifications) and sign Web Push requests.
+Deployment builds use no CGO. The headless emulator is
 the pinned pure-Go `github.com/eugenioenko/xterm-go`. This fork of
 `github.com/gitpod-io/xterm-go` fixes a panic when a narrower size reflows more rows
 than the scrollback holds. The reflow drops the oldest rows. On macOS,
@@ -984,6 +986,34 @@ The shared model picker manages the model, effort, and permission controls.
 Settings is an instance-wide page at `/settings`, without a session ID. **Port** sets
 the port of the next server start. The page saves only a whole number from 1024 to
 65535, or an empty field for the automatic port. See [Port selection](#port-selection).
+
+#### Chat notifications
+
+[Chat notifications](GUIDE.md#turn-on-chat-notifications) start off. The switch applies
+to the current browser profile or Home Screen app at this web address. It saves a Web
+Push subscription separately from the shared settings. **Test** uses that subscription
+immediately. The push service can accept a message even if the device never shows it.
+
+- When a chat turn exits or fails, the server waits 30 seconds. A stop or interruption
+  starts no timer. The server sends at most once per subscription for the turn.
+- A focused, visible page reports the latest ended turn when its result enters the
+  chat pane. A report from any device cancels the pending notification for that run.
+  A background read alone leaves the timer running.
+- The server checks the subscription again before sending. A local subscription
+  works only on the current server port. The browser treats `localhost` and
+  `127.0.0.1` as separate origins. Subscribing at both gives two notifications.
+  A remote subscription requires active remote access with the same host and login.
+- A server stop cancels pending timers. The server does not replay sends after a restart.
+- The server needs outbound HTTPS to the browser's push service. It supports Apple,
+  Google, Mozilla and Windows push endpoints. It encrypts a short status and the
+  session path. It sends no title, prompt, or reply. The push service can keep a
+  message for up to five minutes. HTTP 404 or 410 removes the subscription.
+- Each page links the web app manifest at `/manifest.webmanifest`, even when
+  notifications are off. It requests standalone display so the Home Screen icon
+  opens bbflow as a web app on iOS and iPadOS.
+- The service worker at `/push.js` shows each push immediately. It can receive one
+  while the page is closed. Opening a session still needs a connection to the server.
+  The worker caches no pages or session data.
 
 #### Theme
 
@@ -3611,8 +3641,8 @@ reader reads the blocks and the rows of a run together.
 ### Database upgrades
 
 The server upgrades the database by itself at start, in one transaction. A failed
-upgrade changes nothing and stops the start. The current format is 38, and formats 3
-through 38 are supported. See [Database migrations](DEVELOPMENT.md#database-migrations)
+upgrade changes nothing and stops the start. The current format is 39, and formats 3
+through 39 are supported. See [Database migrations](DEVELOPMENT.md#database-migrations)
 for the procedure of a new migration.
 
 - The server opens the archive after it takes the exclusive instance lock, before
@@ -3636,7 +3666,7 @@ for the procedure of a new migration.
 
 #### Formats
 
-An empty database runs the format 3 baseline and migrations 4 through 38. A new database
+An empty database runs the format 3 baseline and migrations 4 through 39. A new database
 also sets `use_worktree` to 1, so new installations select **Use worktree**. In the
 table, a format is the format before its migration. Unless the table says otherwise, an
 upgrade keeps existing records, IDs, order, and revisions, and each launch submits the
@@ -3680,6 +3710,7 @@ changes.
 | 35 | 36 | No data change. A preparation and the settings can then have `chat`, and a saved manifest can have `session.chat`, so a bbflow that supports only format 35 rejects the database. See [Chat sessions](#chat-sessions). |
 | 36 | 37 | No data change. A saved manifest can then have `apiVersion` 2, with `terminal.startup`, the `env` of a mode, and `chat.protocol`. A chat turn can then record `stdin`, `stdout`, and `stderr` events. Thus a bbflow that supports only format 36 rejects the database. A saved manifest of version 1 stays as it is until the next save of the settings. See [Version 1 manifests](PLUGIN.md#version-1-manifests) and [Turn recording](#turn-recording). |
 | 37 | 38 | Moves the session mode to `sessions.mode`. Splits event headers and payloads. Keeps `events` and `terminal_rows` as read-only views. Adds chat launch facts and derived results. Converts settings to columns and ordered tables. Keeps each external manifest as JSON. |
+| 38 | 39 | Adds the VAPID key pair and browser subscriptions for [chat notifications](#chat-notifications). Existing data stays unchanged. |
 
 Format 33 can also hold `session.inputs` in a saved manifest and `inputs` in a
 preparation, for [launch inputs](PLUGIN.md#launch-inputs), without a new format. bbflow
@@ -3696,6 +3727,7 @@ has no SQL parser.
   file and extension functions. It denies PRAGMAs, transactions, schema changes, ATTACH,
   and all other operations. The only function of bbflow is
   [`terminal_events`](#reading-compacted-terminals).
+- The authorizer denies reads of the two [push credential tables](../cmd/bbflow/skill.md#push-credentials).
 - The server rejects a second statement. The result must be read-only and have columns.
 - A five-second cancellation applies to the preparation and the row steps. See
   [COMMANDS.md](COMMANDS.md#query-sqlite) for the result and the size limits.
@@ -3998,6 +4030,14 @@ and Codex, send the handoff prompt, and check that each agent reads the handoff 
 Also check `bbflow query` in the default Codex sandbox. In Codex 0.160.0, that sandbox
 blocked it. The [v0.0.5 release notes](releases/0.0.5.md#validation) record an earlier
 run.
+
+### Checks of chat notifications
+
+Server fixtures use a simulated push service. They check encrypted requests, the test
+action, cancellation, subscription removal and error logs without subscription URLs.
+Storage fixtures check repeated opens, local port changes, remote access changes and
+access from SQL. Web fixtures check the switch, visibility, the iPhone setup hint and
+notification clicks.
 
 ### Checks of chat sessions
 
