@@ -11,6 +11,10 @@ import { ToolBadge } from './tool-cards.js';
 // While a turn runs, the view checks for changed turns each second.
 export class ChatView {
   private session = '';
+  private viewed = '';
+  private readonly observer = new window.IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) this.markViewed();
+  });
   private controller = new AbortController();
   private pending: Promise<void> | undefined;
   private changedDuringRead = false;
@@ -40,6 +44,8 @@ export class ChatView {
     // The handoff prompt of the session, or an empty string.
     handoff(): string;
   }) {
+    window.addEventListener('focus', () => this.markViewed());
+    document.addEventListener('visibilitychange', () => this.markViewed());
     // A click outside the details or Escape closes them.
     document.addEventListener('click', event => {
       if (this.details && !(event.target instanceof Element && event.target.closest('.chat-details, .chat-info'))) this.showDetails('');
@@ -66,7 +72,26 @@ export class ChatView {
     void this.refresh();
   }
 
+  // A background refresh or a view scrolled to an earlier turn does not count.
+  private latestResult(): Element | null {
+    return this.root.querySelector('.chat-turn:last-of-type > :is(.chat-reply, .chat-output, .chat-stopped)');
+  }
+
+  private markViewed(): void {
+    const server = this.host.server(), turn = this.pages.turns.at(-1);
+    if (!server || !this.session || !turn?.ended || this.viewed === turn.run ||
+        document.visibilityState !== 'visible' || !document.hasFocus()) return;
+    const rect = this.latestResult()?.getBoundingClientRect(), pane = this.root.getBoundingClientRect();
+    if (!rect || !rect.width || rect.bottom <= pane.top || rect.top >= pane.bottom) return;
+    this.viewed = turn.run;
+    void call(server, { operation: 'chat-viewed', session: this.session, run: turn.run }).catch(() => {
+      if (this.viewed === turn.run) this.viewed = '';
+    });
+  }
+
   hide(): void {
+    this.observer.disconnect();
+    this.viewed = '';
     this.session = '';
     this.controller.abort();
     this.pending = undefined;
@@ -230,6 +255,12 @@ export class ChatView {
       })}
       {this.problem && <p class="chat-problem">Cannot read the chat. {this.problem}</p>}
     </div>, this.root);
+    this.observer.disconnect();
+    const latest = turns.at(-1);
+    if (latest?.ended && latest.run !== this.viewed) {
+      const result = this.latestResult();
+      if (result) this.observer.observe(result);
+    }
   }
 }
 

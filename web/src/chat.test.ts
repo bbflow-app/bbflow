@@ -327,3 +327,22 @@ test('a failed earlier read keeps the latest turns and can retry from the same r
   assert.equal(root.querySelectorAll('article').length, 3);
   assert.deepEqual(requests.map(r => r.run ?? r.since), [undefined, 'run-2', 'run-2', 2]);
 });
+
+test('a chat acknowledges a visible result once when its window gains focus', async t => {
+  const { root, requests, view } = fixture(t, page([1], false));
+  await view.refresh();
+  const reply = root.querySelector('.chat-reply')!;
+  t.mock.method(root, 'getBoundingClientRect', () => ({ top: 0, bottom: 300 }));
+  let top = 400;
+  t.mock.method(reply, 'getBoundingClientRect', () => ({ top, bottom: top + 60, width: 100 }));
+  t.mock.method(document, 'hasFocus', () => true);
+  const viewed: RequestFor[] = [];
+  t.mock.method(transport, 'unary', async (_server: ServerInfo, request: RequestFor) => { viewed.push(request); });
+  window.dispatchEvent(new window.Event('focus'));
+  assert.equal(requests.length, 1);
+  assert.equal(viewed.length, 0);
+  top = 80;
+  window.dispatchEvent(new window.Event('focus'));
+  window.dispatchEvent(new window.Event('focus'));
+  assert.deepEqual(viewed, [{ operation: 'chat-viewed', session: 'chat', run: 'run-1' }]);
+});

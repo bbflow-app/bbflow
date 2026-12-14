@@ -38,6 +38,15 @@ func oldDatabase(t *testing.T, version int) (string, *sql.DB) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "history.sqlite")
 	db := rawDatabase(t, path)
+	// Format 38 split the events table. Its fixture has its own records.
+	if version == 38 {
+		data, err := os.ReadFile("testdata/format-38.sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		execSQL(t, db, string(data))
+		return path, db
+	}
 	for _, file := range []string{fmt.Sprintf("format-%d.sql", version), "records.sql"} {
 		data, err := os.ReadFile(filepath.Join("testdata", file))
 		if err != nil {
@@ -142,7 +151,7 @@ func assertSnapshot(t *testing.T, db *sql.DB, snapshot map[string][][]any, inclu
 			got = [][]any{{int64(1), settings.Revision, string(data)}}
 		case !includeSchema && strings.Contains(query, " FROM events ORDER BY rowid"):
 			got = sqlRows(t, db, strings.Replace(query, "ORDER BY rowid", "ORDER BY seq", 1))
-		case !includeSchema && strings.Contains(query, " FROM sqlite_sequence "):
+		case !includeSchema && strings.Contains(query, " FROM sqlite_sequence ") && len(want) > 0 && want[0][0] == "events":
 			got = sqlRows(t, db, "SELECT CASE name WHEN 'event_log' THEN 'events' ELSE name END,seq FROM sqlite_sequence ORDER BY rowid")
 		default:
 			got = sqlRows(t, db, query)
@@ -478,7 +487,7 @@ func inferredType(command string) string {
 }
 
 func TestMigrationsPreserveReleasedArchives(t *testing.T) {
-	for _, version := range []int{3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37} {
+	for _, version := range []int{3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) {
 			path, db := oldDatabase(t, version)
 			before := snapshotDatabase(t, db)
@@ -620,6 +629,7 @@ func TestMigrationFailureRollsBackEntireUpgrade(t *testing.T) {
 		{"parent-script", "CREATE INDEX sessions_parent ON sessions(title)", "apply history migration 13"},
 		{"pin-script", "ALTER TABLE sessions ADD COLUMN pinned_at TEXT", "apply history migration 19"},
 		{"quiet-script", "ALTER TABLE events ADD COLUMN quiet INTEGER", "apply history migration 21"},
+		{"push-script", "CREATE TABLE push_subscriptions (original TEXT)", "apply history migration 39"},
 		{"schema-validation", "ALTER TABLE events RENAME COLUMN data TO evidence", "apply history migration 38"},
 		{"foreign-keys", "PRAGMA foreign_keys=OFF; UPDATE runs SET session_id='missing' WHERE id='finished'", "invalid foreign keys"},
 	} {
@@ -1518,7 +1528,7 @@ func TestUnsupportedDatabasesRemainUnchanged(t *testing.T) {
 }
 
 func TestConcurrentUpgrade(t *testing.T) {
-	for _, version := range []int{3, 6, 7, 8, 9, 11, 12, 17, 18, 19, 20, 21, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37} {
+	for _, version := range []int{3, 6, 7, 8, 9, 11, 12, 17, 18, 19, 20, 21, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) { concurrentUpgrade(t, version) })
 	}
 }

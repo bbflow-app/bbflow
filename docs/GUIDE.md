@@ -405,6 +405,22 @@ A chat has no **Messages** view, because the chat shows your messages. **Changes
 has **Show in chat**, which scrolls the chat to the turn of the result. See
 [Chat sessions](SPEC.md#chat-sessions) for the rules and the limits.
 
+### Turn on chat notifications
+
+On an iPhone or iPad, use iOS or iPadOS 16.4 or later. Open the
+[remote HTTPS address](REMOTE.md) in Safari. Tap **Share**, then **Add to Home Screen**.
+Turn on **Open as Web App** if Safari offers it. Open bbflow from the Home Screen.
+
+1. Open **Settings** and select **General**.
+2. Turn on **Chat notifications** and allow notifications when the browser asks.
+3. Tap **Test** to send a notification to this device immediately. Check the device
+   for the notification. If it does not appear, check notification permissions and Focus.
+
+Tap a chat notification to open its session. Connect Tailscale first on a remote device.
+Turn off **Chat notifications** in the same browser or Home Screen app to stop them.
+Each installation has its own switch. See [Chat notifications](SPEC.md#chat-notifications)
+for the delay and the delivery limits.
+
 ## See the live sessions on Home
 
 Click the bbflow name in the sidebar to open Home.

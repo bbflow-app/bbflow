@@ -129,7 +129,7 @@ func TestEmbeddedWebUI(t *testing.T) {
 	port := startTestServer(t, t.TempDir())
 	address := "127.0.0.1:" + port
 	client := &http.Client{Timeout: 3 * time.Second}
-	for _, path := range []string{"/", "/assets/app.js", "/assets/app.css", "/assets/favicon.svg", "/assets/apple-touch-icon.png", "/assets/menubar.png", "/assets/licenses.txt", "/client-config"} {
+	for _, path := range []string{"/", "/manifest.webmanifest", "/push.js", "/assets/app.js", "/assets/app.css", "/assets/favicon.svg", "/assets/apple-touch-icon.png", "/assets/menubar.png", "/assets/licenses.txt", "/client-config"} {
 		response, err := client.Get("http://" + address + path)
 		if err != nil {
 			t.Fatal(err)
@@ -141,6 +141,12 @@ func TestEmbeddedWebUI(t *testing.T) {
 		}
 		if response.Header.Get("Cache-Control") != "no-store" || response.Header.Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(response.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 			t.Fatalf("missing browser protections: %v", response.Header)
+		}
+		if path == "/manifest.webmanifest" && (!strings.Contains(response.Header.Get("Content-Type"), "application/manifest+json") || !json.Valid(data)) {
+			t.Fatal("invalid web app manifest")
+		}
+		if path == "/push.js" && !strings.Contains(response.Header.Get("Content-Type"), "javascript") {
+			t.Fatal("invalid service worker type")
 		}
 		if path == "/assets/app.js" && (!strings.Contains(string(data), protocol.Version) || !strings.Contains(response.Header.Get("Content-Type"), "javascript")) {
 			t.Fatal("browser protocol or MIME type differs from server")

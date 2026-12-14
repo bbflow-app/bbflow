@@ -121,9 +121,15 @@ func (s *Store) Query(ctx context.Context, query string) (result QueryResult, er
 	return result, stmt.Err()
 }
 
-func authorizeQuery(action sqlite3.AuthorizerActionCode, _, function, _, _ string) sqlite3.AuthorizerReturnCode {
+func authorizeQuery(action sqlite3.AuthorizerActionCode, table, function, _, _ string) sqlite3.AuthorizerReturnCode {
 	switch action {
-	case sqlite3.AUTH_SELECT, sqlite3.AUTH_READ, sqlite3.AUTH_RECURSIVE:
+	case sqlite3.AUTH_READ:
+		// Push service credentials must not appear in archive queries.
+		if table == "push_keys" || table == "push_subscriptions" {
+			return sqlite3.AUTH_DENY
+		}
+		return sqlite3.AUTH_OK
+	case sqlite3.AUTH_SELECT, sqlite3.AUTH_RECURSIVE:
 		return sqlite3.AUTH_OK
 	case sqlite3.AUTH_FUNCTION:
 		// bbflow installs no file or extension functions. Never allow them here.

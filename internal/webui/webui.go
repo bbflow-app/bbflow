@@ -28,6 +28,14 @@ func Register(mux *http.ServeMux, appearance func() (string, error)) {
 	}
 	// The client selects the view from these paths.
 	mux.HandleFunc("GET /{$}", page)
+	mux.HandleFunc("GET /push.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript")
+		http.ServeFileFS(w, r, files, "dist/push.js")
+	})
+	mux.HandleFunc("GET /manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/manifest+json")
+		http.ServeFileFS(w, r, files, "dist/manifest.webmanifest")
+	})
 	mux.HandleFunc("GET /sessions/{id}", page)
 	mux.HandleFunc("GET /settings", page)
 	mux.HandleFunc("GET /assets/{path...}", func(w http.ResponseWriter, r *http.Request) {

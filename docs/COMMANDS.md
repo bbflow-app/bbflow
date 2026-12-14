@@ -242,7 +242,7 @@ bbflow [--dir DIR] query SQL
 
 Pass one quoted SQL query. SQL chooses the sessions and records to read. There is no
 implicit session filter, also inside an agent. The query goes through the server, so
-you need no SQLite program.
+you need no SQLite program. It cannot read the [push credential tables](../cmd/bbflow/skill.md#push-credentials).
 
 ```sh
 bbflow query "SELECT id,title,workspace FROM sessions ORDER BY created DESC LIMIT 10"

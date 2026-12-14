@@ -15,7 +15,9 @@ const result = await build({
   metafile: true,
   outfile: fileURLToPath(new URL('assets/app.js', output)),
 });
-await copyFile(new URL('index.html', import.meta.url), new URL('index.html', output));
+for (const file of ['index.html', 'push.js', 'manifest.webmanifest']) {
+  await copyFile(new URL(file, import.meta.url), new URL(file, output));
+}
 const logo = await readFile(new URL('src/bbflow.svg', import.meta.url), 'utf8');
 // macOS shows the status item image at 22 points. Render it at 2x (44 pixels) with a
 // 4-unit margin around the 32-unit viewBox, so the mark fills roughly 16 points.
