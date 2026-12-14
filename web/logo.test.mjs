@@ -10,7 +10,6 @@ const shapes = (svg) => {
   const letter = pathByClass(svg, 'letter');
   const prompt = pathByClass(svg, 'prompt');
   return {
-    viewBox: attribute(svg, 'viewBox'),
     letter: { d: attribute(letter, 'd'), rule: attribute(letter, 'fill-rule') },
     prompt: {
       d: attribute(prompt, 'd'),
@@ -40,7 +39,7 @@ const darkColors = (svg) => {
 test('the logo draws the b> monogram with light and dark colors', async () => {
   const logo = await read('src/bbflow.svg');
   const parsed = shapes(logo);
-  assert.equal(parsed.viewBox, '0 0 32 32');
+  assert.equal(attribute(logo, 'viewBox'), '0 0 32 32');
   assert.equal(parsed.letter.rule, 'evenodd');
   assert.ok(parsed.letter.d);
   assert.equal(parsed.prompt.fill, 'none');
@@ -55,20 +54,33 @@ test('the logo draws the b> monogram with light and dark colors', async () => {
   assert.match(darkColors(logo).prompt ?? '', /^#[0-9a-f]{6}$/);
 });
 
-// GitHub shows the README logo with <img> and selects a <picture> source from its own
-// theme, so the README uses fixed-color copies of the light and dark logo.
-test('the README logos fit the title line and keep the shape and colors of the main logo', async () => {
-  const logo = await read('src/bbflow.svg');
+test('the README heading names the image and keeps the bbflow link target', async () => {
   const heading = (await read('../README.md')).match(/<h1\b[^>]*>[\s\S]*?<\/h1>/)?.[0] ?? '';
+  assert.equal(attribute(heading, 'id'), 'bbflow');
+  assert.equal(heading.replace(/<[^>]*>/g, '').trim(), '');
+  const source = heading.match(/<source\b[^>]*>/)?.[0] ?? '';
+  assert.equal(attribute(source, 'media'), '(prefers-color-scheme: dark)');
+  assert.equal(attribute(source, 'srcset'), 'docs/images/bbflow-dark.svg');
   const image = heading.match(/<img\b[^>]*>/)?.[0] ?? '';
-  assert.equal(attribute(image, 'width'), '30');
-  assert.equal(attribute(image, 'align'), 'top');
+  assert.equal(attribute(image, 'src'), 'docs/images/bbflow-light.svg');
+  assert.equal(attribute(image, 'alt'), 'bbflow');
+});
+
+test('both README images use the same lettering and the main logo in the matching colors', async () => {
+  const logo = await read('src/bbflow.svg');
+  const light = await read('../docs/images/bbflow-light.svg');
+  const lettering = attribute(pathByClass(light, 'wordmark'), 'd');
+  assert.ok(lettering);
   for (const [name, colors] of [['light', lightColors(logo)], ['dark', darkColors(logo)]]) {
     const copy = await read(`../docs/images/bbflow-${name}.svg`);
     const root = copy.match(/<svg\b[^>]*>/)?.[0] ?? '';
-    assert.equal(attribute(root, 'width'), '30');
+    assert.equal(attribute(root, 'width'), '137');
     assert.equal(attribute(root, 'height'), '40');
-    assert.ok(!copy.includes('<style>'), `docs/images/bbflow-${name}.svg should have fixed colors`);
+    assert.equal(attribute(root, 'viewBox'), '0 -4 137 40');
+    assert.doesNotMatch(copy, /<(?:style|text)\b/);
+    const wordmark = pathByClass(copy, 'wordmark');
+    assert.equal(attribute(wordmark, 'd'), lettering);
+    assert.equal(attribute(wordmark, 'fill'), colors.letter);
     assert.deepEqual(shapes(copy), shapes(logo), `docs/images/bbflow-${name}.svg shape`);
     assert.deepEqual(lightColors(copy), colors, `docs/images/bbflow-${name}.svg colors`);
   }
