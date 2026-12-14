@@ -46,7 +46,7 @@ const (
 	ChatPrint ChatProtocol = "print"
 	ChatACP   ChatProtocol = "acp"
 	// Bump this when the parser changes the derived result.
-	ChatParserVersion = 1
+	ChatParserVersion = 3
 )
 
 // NewChatRun records the launch choices even if the process fails before its start event.
@@ -322,4 +322,16 @@ func (s *Store) ChatResume(sid SessionID, upper int64) (next int64, id RunID, to
 		err = nil
 	}
 	return
+}
+
+// ChatInit reads only the first stdout event. An oversized or incomplete
+// initialization line cannot advertise commands.
+func (s *Store) ChatInit(sid SessionID, run RunID, through int64) ([]byte, error) {
+	var data []byte
+	err := s.db.QueryRow(`SELECT data FROM event_log INDEXED BY events_run JOIN chat_io USING(seq)
+ WHERE session_id=? AND run_id=? AND kind='stdout' AND seq<=? ORDER BY seq LIMIT 1`, sid, run, through).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return data, err
 }

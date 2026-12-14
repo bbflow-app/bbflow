@@ -1,5 +1,5 @@
 import { clientConfig, call, errorMessage, sessionTitle, VERSION } from './protocol.js';
-import type { Handoff, HistoryHit, InputValues, PreparedSession, Project, StartedChat, Preparation, Run, Settings, TerminalInfo, Tool, Worktree, ServerInfo, SessionInfo, Size, StreamRequest } from './protocol.js';
+import type { ChatTurns, Handoff, HistoryHit, InputValues, PreparedSession, Project, StartedChat, Preparation, Run, Settings, TerminalInfo, Tool, Worktree, ServerInfo, SessionInfo, Size, StreamRequest } from './protocol.js';
 import { ChatView, workingTime } from './chat.js';
 import { ComposerMenu } from './composer-menu.js';
 import { HistorySearch } from './history-search.js';
@@ -40,7 +40,7 @@ import { familyGroup, mergeSessions, pinLimit, pinnedGroup, sessionWindow } from
 import { HomeView, serverReads } from './home.js';
 import { SessionConnection } from './session-connection.js';
 import { PreparationEditor } from './preparation.js';
-import { ModelPicker } from './model-choice.js';
+import { ModelPicker, permissionLabel } from './model-choice.js';
 import { InputFields } from './launch-inputs.js';
 import { applyPluginsRevision, getPlugin, loadPlugins, PreviewRequester } from './plugins.js';
 import { ProfileRow } from './profile-row.js';
@@ -152,7 +152,7 @@ interface SessionView {
 
 // start claims a prepared draft. continue starts a new terminal in an ended session.
 // message names the draft revision that the startup command passes to the agent, or zero.
-type Launch = { kind: 'start'; message: number } | { kind: 'continue'; tool: string; name: string; model: string; effort: string; permission: string; inputs: InputValues; message: number };
+type Launch = { kind: 'start'; message: number } | { kind: 'continue'; tool: string; name: string; model: string; effort: string; permission: string; inputs: InputValues; config: Record<string, string>; message: number };
 
 let server: ServerInfo | null = null;
 let connection: SessionConnection | null = null;
@@ -244,6 +244,15 @@ const composer = new Composer({
   delivered: () => { closeEditor(); startupHint(); },
   turn: () => chatActive() && live(selected?.status) ? chatView.current?.run ?? '' : undefined,
 });
+let chatAgent: ChatTurns['acp'];
+let latestChatTurn: ChatTurns['turns'][number] | undefined;
+function syncAgent(): void {
+  const agent = chatAgent && chatAgent.tool === $('continue-tool').value && chatAgent.run === selected?.run?.id ? chatAgent : undefined;
+  continueModels.setAgent(agent);
+  const print = latestChatTurn && latestChatTurn.toolId === $('continue-tool').value && latestChatTurn.run === selected?.run?.id ? latestChatTurn : undefined;
+  composer.commands(agent?.commands ?? print?.commands ?? []);
+}
+
 const chatView = new ChatView($('chat-view'), {
   server: () => server,
   // The status watch can miss a short turn, so the turns tell the end of a turn too.
@@ -252,10 +261,11 @@ const chatView = new ChatView($('chat-view'), {
     showWorking();
     composer.controls();
   },
+  agent: (state, latest) => { chatAgent = state; latestChatTurn = latest; syncAgent(); },
   change: () => { continueOpen = true; controls(); },
   changeable: () => chatChangeable,
   handoff: () => (handoff && handoff.session === selected?.id ? handoff.info.prompt : ''),
-  permission: (type, value) => getPlugin(type)?.permissions?.find(item => item.value === value)?.label,
+  permission: (type, value) => permissionLabel(getPlugin(type), value, true),
 });
 // When the editor shows the tool button, Change permissions opens the same dialog.
 let chatChangeable = false;
@@ -1357,7 +1367,7 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
       if (launch.kind === 'start') {
         started = await call(server, { operation: 'chat-start', session: id, revision: session.preparation.revision, message: launch.message });
       } else if (session.run) {
-        started = await call(server, { operation: 'chat-send', session: id, latestRun: session.run.id, tool: launch.tool, model: launch.model, effort: launch.effort, permission: launch.permission, inputs: launch.inputs, message: launch.message });
+        started = await call(server, { operation: 'chat-send', session: id, latestRun: session.run.id, tool: launch.tool, model: launch.model, effort: launch.effort, permission: launch.permission, inputs: launch.inputs, config: launch.config, message: launch.message });
       }
     } catch (error) {
       current(open);
@@ -1784,6 +1794,7 @@ function continueTool(): Tool | undefined {
 // profile, as in a draft.
 function selectContinueTool(): void {
   const tool = continueTool();
+  syncAgent();
   const latest = $('continue-tool').value === continueLast.tool;
   chatToolChanged();
   const choices = latest && continueLast.choices ? continueLast.choices : defaultProfileChoices(tool);
@@ -1816,13 +1827,13 @@ function refreshContinueTools(settings: Settings): void {
 // line of the bar.
 function previewContinue(): void {
   const tool = continueTool(), type = tool?.type ?? '';
-  continueCards.show(continueCardChoices(), $('continue-tool').value, continueModels.options);
+  continueCards.show(continueCardChoices(), $('continue-tool').value, continueModels.options, false, chatActive());
   continueProfiles.show(tool, continueModels.options);
   const name = tool?.name ?? (chatActive() ? 'No tool' : 'Shell');
   showToolBadge($('continue-badge'), name, type);
   $('continue-badge').hidden = !tool && chatActive();
   $('continue-summary-tool').textContent = name;
-  $('continue-summary-choices').textContent = continueSummary(tool, getPlugin(type), continueModels.options, continueInputs.values);
+  $('continue-summary-choices').textContent = continueSummary(tool, getPlugin(type), continueModels.options, continueInputs.values, chatActive());
   if (chatActive()) {
     const { permission } = continueModels.options;
     const plugin = getPlugin(type);
@@ -1830,7 +1841,7 @@ function previewContinue(): void {
     element('chat-tool', HTMLElement).textContent = name;
     element('chat-profile', HTMLElement).textContent = $('continue-summary-choices').textContent;
     element('chat-permission', HTMLElement).textContent = permission
-      ? plugin?.permissions?.find(mode => mode.value === permission)?.label ?? permission
+      ? permissionLabel(plugin, permission, true)
       : plugin?.permissions?.length ? 'CLI default' : '';
   }
   const base = tool?.command ?? '';
@@ -1862,7 +1873,7 @@ function setContinuePreviewProblem(problem: string): void {
 // The choices of the bar after the last load. A reload would discard a change, so a
 // server restart keeps the page while the bar has one.
 let continueLoaded = '';
-const continueValues = () => JSON.stringify([$('continue-tool').value, continueModels.options, continueInputs.values]);
+const continueValues = () => JSON.stringify([$('continue-tool').value, continueModels.options, continueInputs.values, continueModels.config]);
 
 function continueChanged(): boolean {
   return continueShown() && continueReady && continueValues() !== continueLoaded;
@@ -1985,7 +1996,7 @@ async function startContinue(message: number): Promise<void> {
   continueStarting = true;
   controls();
   try {
-    await openSession(selected, { kind: 'continue', tool, name, model, effort, permission, inputs: continueInputs.values, message });
+    await openSession(selected, { kind: 'continue', tool, name, model, effort, permission, inputs: continueInputs.values, config: continueModels.config, message });
   } finally {
     continueStarting = false;
     controls();

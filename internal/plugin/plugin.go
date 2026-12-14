@@ -402,6 +402,7 @@ type Descriptor struct {
 	StartupSteps bool `json:"startupSteps,omitempty"`
 	MessageStep  bool `json:"messageStep,omitempty"`
 	Chat         bool `json:"chat,omitempty"`
+	ACP          bool `json:"acp,omitempty"`
 	HasUsage     bool `json:"hasUsage,omitempty"`
 }
 
@@ -421,6 +422,7 @@ func Describe(p *Plugin) Descriptor {
 		StartupSteps:     m.Terminal != nil && len(m.Terminal.Startup) > 0,
 		MessageStep:      hasMessageStep(m),
 		Chat:             m.Chat != nil,
+		ACP:              m.Chat.ACP(),
 		HasUsage:         m.Usage != nil,
 	}
 	if m.Models != nil {

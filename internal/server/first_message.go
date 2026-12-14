@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"bbflow/internal/acp"
 	"bbflow/internal/history"
 	"bbflow/internal/plugin"
 	"bbflow/internal/protocol"
@@ -29,10 +30,11 @@ const firstMessageDirectory = "start-message"
 
 // firstMessage is the first message of a session, from a draft revision.
 type firstMessage struct {
-	session history.SessionID
-	draft   protocol.Draft
-	text    string // The message as the message editor sends it, with the attachment paths.
-	file    string // The quoted path of the file that the startup command reads.
+	session     history.SessionID
+	draft       protocol.Draft
+	attachments []protocol.Attachment
+	text        string // The message as the message editor sends it, with the attachment paths.
+	file        string // The quoted path of the file that the startup command reads.
 }
 
 // firstMessage reads the draft revision that the start names. The revision must be the
@@ -60,7 +62,7 @@ func (s *Server) firstMessage(session history.Session, m plugin.Manifest, mode p
 		return nil, errors.New("invalid session ID for a first message")
 	}
 	file := filepath.Join(s.info.DataDir, firstMessageDirectory, string(session.ID)+".txt")
-	return &firstMessage{session: session.ID, draft: state.Draft, text: editorMessage(state.Draft.Text, paths), file: shellQuote(file)}, nil
+	return &firstMessage{session: session.ID, draft: state.Draft, attachments: state.Attachments, text: editorMessage(state.Draft.Text, paths), file: shellQuote(file)}, nil
 }
 
 // inCommand reports that a command of a mode of the plugin passes its message as an
@@ -94,14 +96,37 @@ func inCommand(m plugin.Manifest, mode plugin.Mode) bool {
 // and the server saves nothing over it.
 func (s *Server) sendAtStart(run *agent.Launch, m plugin.Manifest, mode plugin.Mode, command string, first *firstMessage) error {
 	if run.Chat.UsesACP() {
-		run.Chat.ACP.Message = first.text
-	} else {
-		if err := s.writeFirstMessage(first); err != nil {
-			return fmt.Errorf("write the first message: %w", err)
+		turn := run.Chat.ACP
+		turn.Message = editorMessage(first.draft.Text, nil)
+		// Bound the JSON line after base64 encoding and JSON escaping. Larger
+		// attachments still have their quoted path in the prompt.
+		budget := 10 << 20
+		for _, file := range first.attachments {
+			f := acp.File{Path: file.Path, Reference: editorMessage("", []string{file.Path}), MediaType: file.MediaType}
+			if file.Size <= budget {
+				event, err := s.store.Attachment(first.session, file.ID)
+				if err != nil {
+					return err
+				}
+				f.Data = event.Data
+				budget -= len(f.Data)
+			}
+			turn.Files = append(turn.Files, f)
 		}
+	} else {
 		withMessage := plugin.WithMessage(m, mode, run.Command, first.file)
+		if mode == plugin.ModeChat && len(first.attachments) > 0 {
+			var err error
+			withMessage, first.text, err = s.printFiles(m, run.Command, first)
+			if err != nil {
+				return err
+			}
+		}
 		if plugin.ValidateCommand(withMessage) != nil {
 			withMessage = plugin.WithMessage(m, mode, command, first.file)
+		}
+		if err := s.writeFirstMessage(first); err != nil {
+			return fmt.Errorf("write the first message: %w", err)
 		}
 		run.Command = withMessage
 	}

@@ -59,7 +59,7 @@ The Web client section has these features:
 | [Message editor](#message-editor) | Send, the ＋ menu, saved prompts and their groups, the shared draft, sent messages, and attachments. |
 | [Sent messages in the terminal](#sent-messages-in-the-terminal) | The positions of the sent messages in the terminal: the message bar, the marks, the steps, and the jump to another terminal. |
 | [Continue in a new terminal](#continue-in-a-new-terminal) | A new terminal in an ended session, with the handoff folder, the prompt, and the handoff block. |
-| [Chat sessions](#chat-sessions) | Sessions that run the CLI once for each message and show the steps and the reply of each turn. |
+| [Chat sessions](#chat-sessions) | Sessions that show the steps and reply for each message. |
 | [Session forks](#session-forks) | A new session that inherits the history of another session up to the time of the fork. |
 | [Earlier terminals](#earlier-terminals) | The terminal selector and the read-only view of an earlier terminal. |
 | [History search](#history-search) | Search of the rows that the terminals showed, and the jump to a result in its terminal. |
@@ -123,6 +123,8 @@ the place of another. Their values in SQLite and in JSON are plain strings.
 | `plugin.StepKind` | What a [startup step](PLUGIN.md#startup-steps) of a CLI plugin types. |
 | `protocol.StartupState` | The state of the startup steps of a terminal. |
 | `plugin.ChatProtocol` | The manifest uses an empty value for print mode or `acp` for ACP. |
+| `protocol.ChatPermissionID` | ID of a pending ACP permission request. |
+| `protocol.ChatOptionID` | ID of an ACP configuration option. |
 | `history.ChatProtocol` | New turns store `print` or `acp`. For older turns, the upgrade can also store `pty` or leave `chat_turns.protocol` NULL if the protocol is unknown. |
 
 ### Build
@@ -1331,7 +1333,7 @@ the value. The launch adds the options after the model and effort options:
 
 | Type | Choice | Value | Options |
 | --- | --- | --- | --- |
-| Codex | **Ask for approval** | `ask` | Terminal uses `--sandbox workspace-write --ask-for-approval on-request -c approvals_reviewer=user`. Chat uses `--sandbox workspace-write -c approval_policy=on-request -c approvals_reviewer=user`. |
+| Codex | **Ask for approval** in a terminal, **Workspace write** in chat | `ask` | Terminal uses `--sandbox workspace-write --ask-for-approval on-request -c approvals_reviewer=user`. Chat uses `--sandbox workspace-write -c approval_policy=on-request -c approvals_reviewer=user`. |
 | Codex | **Approve for me** | `approve-for-me` | `--approve-for-me` |
 | Codex | **Read Only** | `read-only` | Terminal uses `--sandbox read-only --ask-for-approval on-request -c approvals_reviewer=user`. Chat uses `--sandbox read-only -c approval_policy=on-request -c approvals_reviewer=user`. |
 | Codex | **Full Access** | `full-access` | Terminal uses `--sandbox danger-full-access --ask-for-approval never`. Chat uses `--sandbox danger-full-access -c approval_policy=never`. |
@@ -1345,7 +1347,7 @@ the value. The launch adds the options after the model and effort options:
 | Antigravity | **Auto** | `auto` | `--mode auto` |
 | Antigravity | **Plan** | `plan` | `--mode plan` |
 | Antigravity | **Skip permissions** | `skip-permissions` | `--dangerously-skip-permissions` |
-| Pi | **Read only** | `read-only` | `--tools read,grep,find,ls` |
+| Pi | **Read only** | `read-only` | `--tools read,grep,find,ls --no-extensions --no-mcp` |
 
 The Codex choices are those of its `/permissions` menu. **Ask for approval** and **Read
 Only** select the user as the reviewer, so a saved `approvals_reviewer = "auto_review"`
@@ -1367,8 +1369,8 @@ limits. See [Title models](#title-models).
 - bbflow does not limit the choice of a mode. The help of each CLI says that **Full
   Access**, **Bypass Permissions**, and **Skip permissions** skip its approval or
   confirmation prompts.
-- The help of Pi 1.8.0 says that `--tools` keeps the tools of MCP servers. Thus **Read
-  only** of Pi keeps them, also a tool that writes.
+- Pi 1.8.0 keeps MCP tools with `--tools` alone. **Read only** also disables MCP
+  and extensions in both modes. This limits the tool list. It provides no OS sandbox.
 
 #### Message at the start
 
@@ -2318,8 +2320,8 @@ next request below it, and one send or start sends both. bbflow sends nothing by
 ### Chat sessions
 
 A session is a terminal session or a chat session. A chat session runs the agent CLI
-once for each message, without a PTY. Each run is a turn. A turn runs the print mode of
-the CLI with structured output, or it talks to the CLI over the Agent Client Protocol
+without a PTY. Each message has its own run, called a turn. A turn runs the print
+mode of the CLI with structured output, or it talks to the CLI over the Agent Client Protocol
 (ACP). The server records the lines of the CLI, and it derives the steps and the reply
 of each turn from them. The chat view shows the turns in place of a terminal. Only a
 plugin with [`chat`](PLUGIN.md#chat-sessions) offers chat. This mode is the exception
@@ -2365,7 +2367,12 @@ process group of its own.
   [message at the start](#message-at-the-start) does. The limit of 1,000 bytes of a
   startup command applies. See [Chat sessions](PLUGIN.md#chat-sessions) in PLUGIN.md
   for the options of each plugin.
-- A print mode CLI reads its standard input from the null device.
+- A print mode CLI reads standard input from the null device except for Claude Code
+  with images. See [Chat sessions](PLUGIN.md#chat-sessions) for the command forms.
+- Built-in print mode chats accept PNG, JPEG, GIF and WebP attachments by MIME type.
+  Pi also accepts `text/*`. Each turn has a 10 MiB budget for native attachments.
+  Other files, empty files and files that exceed the budget or command limit keep
+  their quoted paths in the message. The original attachments stay in SQLite.
 - The archive records the message as a sent message. In the print mode, the draft
   becomes pending before the process starts, and it clears after the start. In an ACP
   turn, it becomes pending before the write of the prompt, and it clears after that
@@ -2374,7 +2381,7 @@ process group of its own.
   [Message at the start](#message-at-the-start).
 - The start event has `chat` (`print` or `acp`) and the `command` of the process, with
   the choices of the turn, as for a new terminal. See [Request rules](#request-rules).
-- A stop and a server stop send SIGHUP to the process group, and SIGKILL after two
+- In print mode a stop sends SIGHUP to the process group and SIGKILL after two
   seconds. The end of the process also ends the rest of its group.
 - A chat turn has no [startup steps](PLUGIN.md#startup-steps), because it has no prompt
   where a step can type.
@@ -2402,18 +2409,35 @@ permission mode when its binding has them, and the `args` of the launch inputs. 
 bbflow server is the ACP client. See [ACP chat](PLUGIN.md#acp-chat) for the way that
 each choice reaches the CLI.
 
-- The prompt is the message of the turn. The server sends it after the CLI answers
-  `session/new`, `session/resume`, or `session/load`, and the requests that set the
-  choices. It sends no other prompt.
-- The steps of a turn come from the session updates after the prompt. Updates before it
-  replay the history of `session/load`.
-- The native session ID is the `sessionId` of the prompt. It counts only when the CLI
-  declared `session/resume` or `session/load` in its answer to `initialize`.
-- The turn ends when the CLI answers the prompt. The server then closes the standard
-  input of the CLI, and it stops a CLI that does not end within 5 seconds.
-- An error of the protocol ends the turn. The run detail has the error.
-- The server rejects each permission request of the CLI once, because a chat has no
-  permission prompts. The turn lists the request as a denial.
+- The first turn initializes ACP v1 and opens a session with `session/new`,
+  `session/resume` or `session/load`. The server keeps the process after the reply.
+  The same chat can reuse it when the tool ID, workspace, shell and command match.
+  Each turn still has a separate run ID. Lines between turns have an empty run ID.
+- A tool or command change closes the old process. Stop, archive, worktree removal
+  and server shutdown also close idle connections. A stop that names an ended run
+  leaves the idle connection open. Closing a view leaves it open too.
+  An agent has five seconds to exit after its input closes.
+- The server applies the selected options before sending one `session/prompt`.
+  It uses the latest config options and command list the agent reports.
+  Setup responses and live option or command updates have a 1 MiB limit.
+  The server records requests and responses, including changes of options.
+- A prompt carries the message text. The server reads attachment bytes from SQLite.
+  It uses native image or audio blocks when supported, then embedded resources
+  when supported. Unsupported files and files beyond a 10 MiB inline budget use
+  the quoted path. The budget leaves room for escaping in a 64 MiB JSON line.
+- The parser matches the session and prompt IDs. It ignores history replay before
+  the prompt. A new message ID starts a separate step. Plan updates replace the plan.
+  An edit shows the range between the common prefix and suffix of the files.
+  The view separates turn and context token counts. It previews embedded
+  raster images and audio up to 256 KiB of base64. It never fetches agent URLs.
+- A reply ends the turn. The server preserves partial steps for a cancellation,
+  refusal, limit or error. Stop sends `session/cancel` during a prompt and cancels
+  pending permissions. A stop ends the connection even when the agent answers.
+  After two seconds the server can kill an unresponsive process.
+  A protocol error ends the connection. The run detail has the error.
+- After a disconnect the server can reuse a native session ID only if the agent
+  advertised resume or load. Otherwise the next message starts a new native
+  session with the [handoff folder](#handoff-folder). The server never resends a prompt on reconnect.
 - An ACP turn gets no trust option of a managed worktree. `agy acp` has no
   `--settings` option, and it does not ask about folder trust.
 
@@ -2429,7 +2453,8 @@ fills the mobile layout. **Done** stays visible while the fields scroll. Closing
 dialog keeps the choices and message. Missing inputs and preview errors block **Send**.
 The editor shows the problem when the dialog closes.
 
-- The server reads the native session ID of the CLI from the recorded lines of the
+- An open ACP connection continues the conversation even for a CLI without resume.
+  Otherwise the server reads the native session ID of the CLI from the recorded lines of the
   turns. The lines are untrusted, so an ID counts only when it has 1 to 128 characters
   of `A` to `Z`, `a` to `z`, `0` to `9`, `.`, `_`, and `-`, and starts with a letter or
   a digit. The next turn resumes that native session only when the latest turns used
@@ -2479,6 +2504,18 @@ lines stay the original record, and a turn is derived content.
   A fork that cuts a turn short always reads the original events through its cutoff.
 - A step is thinking, a text of the agent, or a tool call with its input and output.
   The reply is the result of the CLI. The server cuts long text.
+- Claude Code and Pi can send text before a message ends. A live read shows the
+  partial text once. The complete message replaces it. A stop preserves unfinished text.
+- The server uses recorded patches from Claude Code and Pi, and previews the contents
+  of writes when available. It never reads current files to reconstruct old edits.
+  Codex reports file actions and paths. MCP calls can include arguments and results.
+  A plan update replaces the earlier list. Pi can update a tool before it ends.
+- Token counts come from the CLI. Claude Code reports turn usage. Pi adds the usage
+  of the assistant messages. Codex reports cumulative thread usage. Input includes
+  cached tokens and output includes reasoning. A reported cost comes from the CLI.
+  Pi can mark a cost as an estimate. bbflow does not calculate prices.
+- The latest completed Claude Code turn can offer `/context` and `/usage` from the
+  `slash_commands` list in its first stdout event. Selection only edits the draft.
 - A tool step has the times when the server recorded the line that started the call and
   the line that ended it. A line has the time of the event that holds its line end. A
   call that is done in its first line, such as a file change of Codex, has no times.
@@ -2497,20 +2534,29 @@ lines stay the original record, and a turn is derived content.
   of such a chat resumes the same conversation over ACP.
 - The end of a turn writes its text to the [row log](#row-log): the lines of its steps,
   its reply, its problem, and its denials. Each row has the last event of the turn. A
-  server start builds the rows of a turn whose log is not complete.
+  server start builds the rows of a turn whose log is not complete. The row log
+  and handoff transcript omit usage metadata.
 
 #### Approvals in a chat
 
-A chat has no terminal for approval prompts. The CLI denies each action that needs an
-approval. In an ACP turn, the server rejects each permission request once. The turn
-lists the denials, and the view links them to the permissions of the next turn. Thus
-the user chooses the permissions before a send.
+Print mode cannot ask for approval. An ACP agent can ask during a prompt.
+The server assigns a fresh ID to each request. Any view can answer once.
+Approval selects `allow_once`. Denial selects `reject_once` or cancels the request
+when the agent offers no such choice. The server never selects a permanent option.
+It cancels requests without a one-time choice, requests over 128 KiB of tool data
+and requests beyond eight pending ones. A recorded request has no authority.
+The transcript derives denials from recorded selections.
+
+A pending request has no time limit. The turn can keep running until a web view
+answers or the user stops it. [Chat notifications](#chat-notifications) report turn
+completion or failure. They do not announce permission requests.
+`bbflow session send` can start a turn that asks for permission. The CLI cannot answer it.
 
 | Type | Source of a denial |
 | --- | --- |
 | Claude Code | `permission_denials` of the result. |
-| Codex | The line `Rejected("approval request failed")` of the standard error. It marks the running command. The standard error and the standard output have separate readers, so the line can come before the start or after the end of the command. The denial then has no command. |
-| ACP, such as Antigravity | Each `session/request_permission` of the CLI. |
+| Codex | Standard error reports `Rejected("approval request failed")` or the tool router reports `error=approval request failed`. The server links the denial only when one call is open. The order of the two pipes can leave a denial without a matching call. |
+| ACP, such as Antigravity | A `reject_once` response to `session/request_permission`. |
 | Pi | None. Pi has no approvals. Its **Read only** permission limits the tools. |
 
 A stream-json turn of Antigravity from before ACP shows a tool error with
@@ -2552,15 +2598,18 @@ previous page in place.
   two lines. A call of 5 s or more stands out. A running call counts whole seconds with
   the clock of the device. A click on a call opens its output. A refresh keeps the
   steps and the outputs that the user opened.
-- **Details** (ⓘ) shows the tool, the model, the thinking effort, the permissions, and
-  the time of the turn. A hover shows the same values. A click outside the details or
-  Escape closes them.
+- **Details** (ⓘ) shows the tool, model, thinking effort, permissions, and time on hover.
+  After a turn ends, the button includes a short token count when available.
+  It labels thread totals and uses a context label when ACP reports only context usage.
+  A click opens the same details with exact counts, a breakdown, and cost when available.
+  A click outside the details or Escape closes them.
 - The view reads the latest turns that fit in one reply of
   [`chat-turns`](PROTOCOL.md#chat-turns). **Earlier turns** at the top reads the turns
   before them. A large turn shows its latest steps and the number of the steps that it
   leaves out, and its first 100 denials. If a refresh skips a changed turn, the view
   drops earlier turns. **Earlier turns** reads them again.
 - While a turn runs, the view checks for changed turns one second after each reply.
+  While an ACP connection stays open between turns, the view checks every five seconds.
   Concurrent refreshes share one read. A status change during a read triggers another
   check after the reply.
 - The view allows 30 seconds for a chat read. On failure it keeps the transcript and
@@ -2592,7 +2641,10 @@ previous page in place.
 - The server sends the queued revision once if the process exits successfully, the CLI
   reports a successful result, and the same tool can resume its native session. It
   uses the choices and launch inputs of the completed turn. It checks the run and
-  draft revision again before starting the next turn.
+  draft revision again before starting the next turn. For a queued follow-up, the
+  server checks for a usable native session ID before it closes the ACP connection.
+  It checks the exit before it resumes. Without resume or load, the connection
+  stays open and the follow-up returns to the editor for a manual send.
 - A stop, a failed or incomplete turn, or a failure to resume leaves the message in
   the editor. A send that reached the pending revision follows the usual
   [delivery rules](#message-at-the-start). A newer draft always stays.
@@ -2604,8 +2656,7 @@ previous page in place.
 
 #### Limits of chat sessions
 
-- A step appears when the CLI completes it, not token by token. The view polls once a
-  second during a turn.
+- The view polls once a second during a turn. A refresh can include partial text.
 - [History search](#history-search) finds the text of a turn only after the turn ends.
   It finds no message of a chat. In a turn of bbflow 0.0.39 or 0.0.40, the rows are the
   JSON lines of the CLI.
@@ -2636,9 +2687,13 @@ previous page in place.
   is a little short.
 - The times of tool calls were verified in a PTY with Claude Code 2.1.345 and Codex CLI
   0.177.0, but not with Pi.
-- The print mode without a PTY was verified with Claude Code 2.1.345 and Codex CLI
-  0.177.0. Pi 1.8.0 gave only a usage limit error there, which bbflow read. The denials
-  of Codex were verified with Codex CLI 0.174.0 in a PTY, and not without one.
+- Claude Code 2.1.346, Codex CLI 0.177.3 and Pi 1.8.0 resumed a chat with a PNG.
+  Claude Code and Pi streamed text. Claude Code edited a file and ran a queued
+  `/context`. Codex reported a file change and denied a later edit in **Read Only**.
+  It still denied the edit on resume with **CLI default**. Pi read a file in **Read only**.
+- Antigravity 1.5.30 with Gemini 4 Hydrogen at low effort continued two prompts in
+  one process. A separate turn wrote a file after a one-time approval in the browser.
+  The view showed the diff, commands, model options and token counts.
 - The ACP chat was verified with Antigravity 1.5.29: its session modes, the model and
   the effort as config options, **Skip permissions** as an option of `agy acp`, a tool
   call, and the resume of a session. Other versions can change these.
@@ -4102,9 +4157,10 @@ parses an ACP turn with the message shapes of Antigravity 1.5.28: a replay befor
 prompt, thought and text chunks, a denied tool call, a diff, a failed prompt, another
 stop reason, and a CLI that cannot resume. Tests of the ACP client run a fake agent
 over pipes. They check the choices, the session modes, the additional directory,
-`session/resume` and `session/load`, the rejection of permission requests and of file
-reads, a choice that the agent lacks, a login error, another protocol version, and an
-agent that ends early. A server test runs a Claude Code turn and two ACP turns with a
+`session/resume` and `session/load`, one-time approvals and denials, stale decisions,
+native attachment blocks, live commands and settings, and rejection of file reads. They also
+check an unavailable choice, a login error, another protocol version and an agent
+that ends early. A server test runs a Claude Code turn and two ACP turns with a
 stand-in agent. It checks the handoff folder, the model, and the resume. Another
 server test runs two turns of an external ACP plugin whose terminal types its launch
 input with a startup step, and whose chat passes it as an option. Web fixtures check

@@ -32,9 +32,13 @@ export class ChatView {
   private details = '';
   // The keyboard and the editor resize the transcript without a new turn.
   private height = 0;
+  private agent: ChatTurns['acp'];
+  private deciding = new Set<string>();
+  private decisionProblem = '';
 
   constructor(private readonly root: HTMLElement, private readonly host: {
     server(): ServerInfo | null;
+    agent?(state: ChatTurns['acp'], latest?: ChatTurn): void;
     // Tell whether the latest turn runs, after each read of the latest turns.
     running(running: boolean): void;
     // Open the choices of the next message.
@@ -102,6 +106,9 @@ export class ChatView {
     this.observer.disconnect();
     this.viewed = '';
     this.session = '';
+    this.agent = undefined;
+    this.host.agent?.(undefined);
+    this.decisionProblem = '';
     this.controller.abort();
     this.pending = undefined;
     this.changedDuringRead = false;
@@ -142,6 +149,8 @@ export class ChatView {
     if (signal.aborted) return;
     this.problem = '';
     this.pages.latest(page);
+    this.agent = page.acp;
+    this.host.agent?.(this.agent, this.pages.turns.at(-1));
     this.renderLatest();
     if (this.changedDuringRead) return this.refresh();
   }
@@ -164,7 +173,7 @@ export class ChatView {
     this.render();
     if (!this.problem && !this.changedDuringRead) {
       const running = !!this.current;
-      if (running) this.timer = setTimeout(() => void this.refresh(), 1000);
+      if (running || this.agent) this.timer = setTimeout(() => void this.refresh(), running ? 1000 : 5000);
       this.host.running(running);
     }
     this.height = this.root.clientHeight;
@@ -235,6 +244,23 @@ export class ChatView {
   private showDetails(run: string): void {
     this.details = run;
     this.render();
+    if (run) this.root.querySelector('.chat-details:not([hidden])')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  private async decide(run: string, request: string, allow: boolean): Promise<void> {
+    const server = this.host.server(), { signal } = this.controller;
+    if (!server || this.deciding.has(request)) return;
+    this.deciding.add(request);
+    this.decisionProblem = '';
+    this.render();
+    try {
+      await call(server, { operation: 'chat-permission', session: this.session, run, request, allow }, signal);
+    } catch (error) {
+      if (!signal.aborted) this.decisionProblem = errorMessage(error);
+    } finally {
+      if (!signal.aborted) this.changed();
+      this.deciding.delete(request);
+    }
   }
 
   private render(): void {
@@ -249,23 +275,34 @@ export class ChatView {
         const value = turn.choices?.permission ?? '';
         const permission = value && (this.host.permission(turn.toolType ?? '', value) ?? value);
         const open = this.details === turn.run;
-        const last = turn.steps.at(-1);
+        const last = turn.steps.filter(workStep).at(-1);
+        const partial = turn.steps.find(step => step.kind === 'text' && step.name === 'Partial');
+        const requests = !turn.ended && this.agent?.run === turn.run ? this.agent.requests : [];
         return <Fragment key={turn.run}>
           {switched && <ToolSwitch turn={turn} prompt={prompt} />}
           <article class="chat-turn" data-turn={turn.run}>
             {turn.message && <Message message={turn.message} prompt={prompt} />}
             <div class="chat-agent">
-              <Work turn={turn} expanded={this.expanded} />
               <Details turn={turn} permission={permission} open={open} toggle={() => this.showDetails(open ? '' : turn.run)} />
+              <Work turn={turn} expanded={this.expanded} />
             </div>
-            {!turn.ended && last && <div class="chat-now">
+            {!turn.ended && !partial && last && <div class="chat-now">
               <span class="chat-spinner" />
               <span>{last.kind === 'tool' ? `${last.name} ${last.input ?? ''}` : last.text}</span>
             </div>}
+            {requests.map(req => <div key={req.id} class="chat-permission" role="group" aria-label="Permission request">
+              <strong>{req.title || 'Permission request'}</strong>
+              <PermissionInput input={req.input} />
+              <div>
+                <button disabled={this.deciding.has(req.id)} onClick={() => void this.decide(turn.run, req.id, false)}>Deny</button>
+                {req.allow && <button class="primary" disabled={this.deciding.has(req.id)} onClick={() => void this.decide(turn.run, req.id, true)}>Allow once</button>}
+              </div>
+            </div>)}
+            {partial?.text && !turn.result && <Reply text={partial.text} error={false} />}
             {turn.result && <Reply text={turn.reply} error={!!turn.replyError} />}
             {turn.problem && <pre class="chat-output">{turn.problem}</pre>}
             {turn.denials.length > 0 && <div class="chat-note chat-denied">
-              <strong>Denied without a prompt: </strong><span>{turn.denials.join(', ')}</span>
+              <strong>Denied actions </strong><span>{turn.denials.join(', ')}</span>
               {i === turns.length - 1 && this.host.changeable() &&
                 <button type="button" class="link-button" onClick={() => this.host.change()}>Change permissions</button>}
             </div>}
@@ -275,6 +312,7 @@ export class ChatView {
           </article>
         </Fragment>;
       })}
+      {this.decisionProblem && <p class="chat-problem" role="alert">{this.decisionProblem}</p>}
       {this.problem && <p class="chat-problem">Cannot read the chat. {this.problem}</p>}
     </div>, this.root);
     this.observer.disconnect();
@@ -284,6 +322,20 @@ export class ChatView {
       if (result) this.observer.observe(result);
     }
   }
+}
+
+function PermissionInput({ input }: { input: string }) {
+  let args: unknown;
+  try {
+    const tool = JSON.parse(input);
+    args = tool.rawInput ?? tool.args;
+    if (args != null && typeof args !== 'string') args = JSON.stringify(args, null, 2);
+  } catch { return <pre>{input}</pre>; }
+  if (typeof args !== 'string' || !args) return <pre>{input}</pre>;
+  return <>
+    <pre>{args}</pre>
+    <details><summary>Tool request</summary><pre>{input}</pre></details>
+  </>;
 }
 
 function Reply({ text, error }: { text: string; error: boolean }) {
@@ -305,12 +357,16 @@ function Message({ message, prompt }: { message: SentMessage; prompt: string }) 
   </div>;
 }
 
+function workStep(step: ChatStep): boolean {
+  return step.kind !== 'text' || (step.name !== 'Usage' && step.name !== 'Partial');
+}
+
 function Work({ turn, expanded }: { turn: ChatTurn; expanded: Map<string, boolean> }) {
   const live = !turn.ended;
   const text = workText(turn);
   if (!text) return null;
   const label = <>{live ? <span class="chat-spinner" /> : <Chevron />}<span>{text}</span></>;
-  if (!live && !turn.steps.length) return <div class="chat-work">{label}</div>;
+  if (!live && !turn.steps.some(workStep)) return <div class="chat-work">{label}</div>;
   const open = expanded.get(turn.run) ?? live;
   return <details class="chat-work" open={open} onToggle={event => {
     // The browser also sends a toggle when a render changes the default.
@@ -330,6 +386,13 @@ function Work({ turn, expanded }: { turn: ChatTurn; expanded: Map<string, boolea
 }
 
 function Step({ step, live, id, expanded }: { step: ChatStep; live: boolean; id: string; expanded: Map<string, boolean> }) {
+  if (!workStep(step)) return null;
+  if (step.kind === 'text' && step.name === 'Plan') return <div class="chat-plan"><strong>Plan</strong>{step.text}</div>;
+  if (step.kind === 'text' && step.input && step.output) {
+    const url = `data:${step.input};base64,${step.output}`;
+    if (step.name === 'image' && /^image\/(png|jpeg|webp|gif)$/.test(step.input)) return <img class="chat-media" src={url} alt="Agent output" />;
+    if (step.name === 'audio' && /^audio\/(wav|mpeg|ogg|mp4|webm)$/.test(step.input)) return <audio class="chat-media" controls preload="none" src={url} />;
+  }
   if (step.kind !== 'tool') return <div class={`chat-step chat-step-${step.kind}`}>
     <span class="chat-step-mark">{step.kind === 'thinking' ? '✻' : '›'}</span>
     <span class="chat-step-text">{step.text}</span>
@@ -342,15 +405,17 @@ function Step({ step, live, id, expanded }: { step: ChatStep; live: boolean; id:
     <strong class="chat-step-name">{step.name}</strong>
     <code class="chat-step-input">{step.input}</code>
     <span class={`chat-time${time?.long ? ' chat-time-long' : ''}${time && !step.done ? ' chat-time-running' : ''}`}>{time?.text}</span>
-    {step.done ? <Chevron /> : <span />}
+    {step.done || step.output || step.text ? <Chevron /> : <span />}
   </>;
-  if (!step.done) return <div class="chat-step chat-step-tool"><div class="chat-step-row">{row}</div></div>;
+  if (!step.done && !step.output && !step.text) return <div class="chat-step chat-step-tool"><div class="chat-step-row">{row}</div></div>;
   return <details class="chat-step chat-step-tool" open={expanded.has(id)} onToggle={event => {
     if (event.currentTarget.open) expanded.set(id, true);
     else expanded.delete(id);
   }}>
     <summary class="chat-step-row">{row}</summary>
-    <pre class="chat-step-output">{step.output || '(empty)'}</pre>
+    {step.text && <details class="chat-args"><summary>Arguments</summary><pre class="chat-step-output">{step.text}</pre></details>}
+    <pre class="chat-step-output">{step.output?.includes('[diff ') ? step.output.split('\n').map((line, n) =>
+      <span key={n} class={line.startsWith('+') && !line.startsWith('+++ ') ? 'chat-added' : line.startsWith('-') && !line.startsWith('--- ') ? 'chat-removed' : ''}>{line}{'\n'}</span>) : step.output || '(empty)'}</pre>
   </details>;
 }
 
@@ -362,22 +427,60 @@ function ToolSwitch({ turn, prompt }: { turn: ChatTurn; prompt: string }) {
   </span></div>;
 }
 
+const compactTokens = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+const exactTokens = new Intl.NumberFormat('en');
+
+// The server puts ACP counts in the summary and print mode counts in the breakdown.
+function usageDetails(step: ChatStep) {
+  const rows: [string, string][] = [];
+  let label = '';
+  let cost = '';
+  const summary = step.text?.replace(/ \((\d+) input, (\d+) output\)/, ' · $1 input · $2 output');
+  for (const part of [summary, step.output].filter(Boolean).join(' · ').split(' · ')) {
+    const total = /^(\d+)( thread)? tokens$/.exec(part);
+    const context = /^(\d+) of (\d+) context tokens$/.exec(part);
+    const count = /^(\d+) (input|output|cache read|cache write|reasoning)$/.exec(part);
+    if (total) {
+      label = compactTokens.format(Number(total[1])) + (total[2] ? ' thread tokens' : ' tokens');
+      rows.push([total[2] ? 'Thread tokens' : 'Tokens', exactTokens.format(Number(total[1]))]);
+    } else if (context) {
+      label ||= compactTokens.format(Number(context[1])) + ' context tokens';
+      rows.push(['Context tokens', `${exactTokens.format(Number(context[1]))} of ${exactTokens.format(Number(context[2]))}`]);
+    } else if (count) {
+      const name = count[2]!;
+      rows.push([name.charAt(0).toUpperCase() + name.slice(1), exactTokens.format(Number(count[1]))]);
+    } else if (part.startsWith('$')) {
+      cost = part;
+    } else if (part) {
+      rows.push(['Usage', part]);
+    }
+  }
+  if (cost) rows.push(['Cost', cost]);
+  return { label: label.replace('K', 'k'), rows };
+}
+
 function Details({ turn, permission, open, toggle }: { turn: ChatTurn; permission: string; open: boolean; toggle(): void }) {
   const all = [
     ['Tool', turn.tool], ['Model', turn.choices?.model], ['Thinking effort', turn.choices?.effort],
     ['Permissions', permission], ['Time', turn.durationMs ? seconds(turn.durationMs) : ''],
   ];
   const rows = all.filter(([, value]) => value);
-  if (!rows.length) return null;
+  const step = turn.ended && turn.steps.find(step => step.kind === 'text' && step.name === 'Usage');
+  const usage = step ? usageDetails(step) : null;
+  if (!rows.length && !usage?.rows.length) return null;
   return <>
-    <button type="button" class="chat-info" aria-label="Details" aria-expanded={open}
+    <button type="button" class="chat-info" aria-label={usage?.label ? `Details, ${usage.label}` : 'Details'} aria-expanded={open}
       data-tip={rows.map(([, value]) => value).join(' · ')} onClick={toggle}>
+      {usage?.label && <span class="chat-tokens">{usage.label}</span>}
       <svg viewBox="0 0 16 16" aria-hidden="true">
         <circle cx="8" cy="8" r="6.25" /><path d="M8 7.6v3.6" /><circle class="dot" cx="8" cy="4.85" r=".85" />
       </svg>
     </button>
     <dl class="chat-details" hidden={!open}>
       {rows.map(([name, value]) => <Fragment key={name}><dt>{name}</dt><dd>{value}</dd></Fragment>)}
+      {usage?.rows.map(([name, value], i) => <Fragment key={name}>
+        <dt class={i === 0 ? 'chat-total' : ''}>{name}</dt><dd>{value}</dd>
+      </Fragment>)}
     </dl>
   </>;
 }
@@ -440,7 +543,7 @@ function seconds(ms: number): string {
 export function workText(turn: ChatTurn): string {
   const tools = turn.steps.filter(step => step.kind === 'tool');
   const names = [...new Set(tools.map(step => step.name))].join(', ');
-  if (turn.ended && !turn.steps.length) return turn.durationMs && turn.durationMs >= 500 ? `Worked for ${seconds(turn.durationMs)}` : '';
+  if (turn.ended && !turn.steps.some(workStep)) return turn.durationMs && turn.durationMs >= 500 ? `Worked for ${seconds(turn.durationMs)}` : '';
   const lead = turn.ended ? (turn.durationMs ? `Worked for ${seconds(turn.durationMs)}` : 'Steps') : 'Working';
   return tools.length ? `${lead} · ${tools.length} tool ${tools.length === 1 ? 'call' : 'calls'}: ${names}` : lead;
 }

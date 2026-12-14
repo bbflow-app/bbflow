@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -232,7 +233,7 @@ func TestLongReplyIsNotAStep(t *testing.T) {
 	for command, recording := range recordings {
 		var turn protocol.ChatTurn
 		parseTerminalTurn([]byte(recording), nil, command, &turn)
-		if !turn.Result || strings.TrimSpace(turn.Reply) != strings.TrimSpace(long) || len(turn.Steps) != 0 {
+		if !turn.Result || strings.TrimSpace(turn.Reply) != strings.TrimSpace(long) || (len(turn.Steps) != 0 && !(len(turn.Steps) == 1 && turn.Steps[0].Name == "Usage")) {
 			t.Fatalf("%s: reply %d bytes, steps = %d", command, len(turn.Reply), len(turn.Steps))
 		}
 	}
@@ -268,7 +269,7 @@ func TestParseCodexTurn(t *testing.T) {
 		t.Fatalf("turn = %+v", turn)
 	}
 	// The last agent message is the reply, so it is not a step.
-	if len(turn.Steps) != 4 {
+	if len(turn.Steps) != 5 || turn.Steps[4].Text != "15 thread tokens" {
 		t.Fatalf("steps = %+v", turn.Steps)
 	}
 	if s := turn.Steps[0]; s.Kind != protocol.ChatText || s.Text != "I will look first." {
@@ -280,7 +281,7 @@ func TestParseCodexTurn(t *testing.T) {
 	if s := turn.Steps[2]; s.Input != "touch x.txt" || !s.Done || !s.Error {
 		t.Fatalf("touch = %+v", s)
 	}
-	if s := turn.Steps[3]; s.Name != "file_change" || !strings.Contains(s.Input, "b.go") || !s.Done {
+	if s := turn.Steps[3]; s.Name != "File changes" || !strings.Contains(s.Input, "b.go") || !s.Done {
 		t.Fatalf("file change = %+v", s)
 	}
 	if len(turn.Denials) != 1 || turn.Denials[0] != "Shell: touch x.txt" {
@@ -384,6 +385,22 @@ func TestChatTranscript(t *testing.T) {
 	}
 }
 
+func TestChatUsageIsNotAgentText(t *testing.T) {
+	turn := parseLines([]acpLine{
+		received(`{"type":"item.completed","item":{"type":"agent_message","text":"Done."}}`),
+		received(`{"type":"turn.completed","usage":{"input_tokens":15,"output_tokens":4}}`),
+	})
+	if len(turn.Steps) != 1 || turn.Steps[0].Name != "Usage" {
+		t.Fatalf("missing usage: %+v", turn.Steps)
+	}
+	if rows := chatRows(&turn, 2); len(rows) != 1 || rows[0].Text != "Done." {
+		t.Fatalf("search rows: %+v", rows)
+	}
+	if text := chatTranscript(turn, false); !strings.Contains(text, "## Steps\n\nNone.") || strings.Contains(text, "tokens") {
+		t.Fatal(text)
+	}
+}
+
 func builtinManifest(id plugin.ID) plugin.Manifest {
 	for _, manifest := range builtin.Manifests() {
 		if manifest.ID == id {
@@ -406,11 +423,11 @@ func TestChatLaunch(t *testing.T) {
 	}
 	sonnet := history.Choices{Model: "sonnet"}
 	first, chat, err := s.chatLaunch(m, turn(m, sonnet), sonnet, "", "", 7)
-	if err != nil || first != "claude --model sonnet -p --output-format stream-json --verbose" || chat == nil || chat.UsesACP() {
+	if err != nil || first != "claude --model sonnet -p --output-format stream-json --verbose --include-partial-messages" || chat == nil || chat.UsesACP() {
 		t.Fatalf("first turn = %q, %+v, %v", first, chat, err)
 	}
 	next, _, _ := s.chatLaunch(m, turn(m, none), none, "s-1", "/data/handoff/x", 7)
-	if next != "claude -p --output-format stream-json --verbose --resume s-1" {
+	if next != "claude -p --output-format stream-json --verbose --include-partial-messages --resume s-1" {
 		t.Fatalf("next turn = %q", next)
 	}
 	if _, _, err := s.chatLaunch(plugin.Manifest{Terminal: &plugin.TerminalSpec{}}, "pi", none, "", "", 7); err == nil {
@@ -419,12 +436,12 @@ func TestChatLaunch(t *testing.T) {
 	// A new native session after another tool can read the handoff folder. The path is a
 	// quoted shell word, also with a quote in it.
 	switched, _, _ := s.chatLaunch(m, turn(m, none), none, "", "/data/it's/handoff", 7)
-	if switched != `claude -p --output-format stream-json --verbose --add-dir '/data/it'\''s/handoff'` {
+	if switched != `claude -p --output-format stream-json --verbose --include-partial-messages --add-dir '/data/it'\''s/handoff'` {
 		t.Fatalf("switched turn = %q", switched)
 	}
 	// An ID that the shell could read as code starts a new native session.
 	unsafe, _, _ := s.chatLaunch(m, turn(m, none), none, "'$(touch MARK)'", "", 7)
-	if unsafe != "claude -p --output-format stream-json --verbose" {
+	if unsafe != "claude -p --output-format stream-json --verbose --include-partial-messages" {
 		t.Fatalf("turn with an unsafe ID = %q", unsafe)
 	}
 	// Each explicit policy must override the policy that Codex saved on the thread.
@@ -446,16 +463,16 @@ func TestChatLaunch(t *testing.T) {
 	agy := builtinManifest("agy")
 	plan := history.Choices{Model: "gemini-4-neon", Effort: "high", Permission: "plan"}
 	agyTurn, chat, err := s.chatLaunch(agy, turn(agy, plan), plan, "", "/data/handoff/x", 7)
-	if err != nil || agyTurn != "agy acp" || *chat.ACP != (acp.Turn{Folder: "/data/handoff/x", Model: "gemini-4-neon", Effort: "high", Mode: "plan"}) || chat.Version != "1.2.3" {
+	if err != nil || agyTurn != "agy acp" || !reflect.DeepEqual(*chat.ACP, acp.Turn{Folder: "/data/handoff/x", Model: "gemini-4-neon", Effort: "high", Mode: "plan"}) || chat.Version != "1.2.3" {
 		t.Fatalf("agy turn = %q, %+v, %v", agyTurn, chat, err)
 	}
 	// Skip permissions is an option of the ACP command of agy, not a session mode.
 	skip := history.Choices{Permission: "skip-permissions"}
-	if got, chat, _ := s.chatLaunch(agy, turn(agy, skip), skip, "", "", 7); got != "agy acp --dangerously-skip-permissions" || *chat.ACP != (acp.Turn{}) {
+	if got, chat, _ := s.chatLaunch(agy, turn(agy, skip), skip, "", "", 7); got != "agy acp --dangerously-skip-permissions" || !reflect.DeepEqual(*chat.ACP, acp.Turn{}) {
 		t.Fatalf("agy turn with Skip permissions = %q, %+v", got, chat.ACP)
 	}
 	// A turn that resumes gets no folder.
-	if _, chat, _ = s.chatLaunch(agy, turn(agy, none), none, "agy-1", "/data/handoff/x", 7); *chat.ACP != (acp.Turn{Resume: "agy-1"}) {
+	if _, chat, _ = s.chatLaunch(agy, turn(agy, none), none, "agy-1", "/data/handoff/x", 7); !reflect.DeepEqual(*chat.ACP, acp.Turn{Resume: "agy-1"}) {
 		t.Fatalf("resumed agy turn = %+v", chat.ACP)
 	}
 	// The launch inputs go on the command of the CLI, at the place that the mode gives.

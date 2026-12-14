@@ -385,17 +385,26 @@ func (s *Server) removeWorktree(ctx context.Context, id history.SessionID) error
 	for sid := range s.sessions {
 		ids = append(ids, sid)
 	}
+	for sid := range s.connections {
+		if s.sessions[sid] == nil {
+			ids = append(ids, sid)
+		}
+	}
 	for sid := range s.sides {
 		ids = append(ids, sid)
 	}
 	s.mu.Unlock()
+	var idle []history.SessionID
 	for _, sid := range ids {
 		active, err := s.store.Session(sid)
 		if err != nil {
 			return err
 		}
 		if within(w.Path, active.Workspace) || within(active.Workspace, w.Path) {
-			return errors.New("stop all sessions and side terminals using this worktree before removing it")
+			if s.running(sid) != nil || s.side(sid) != nil {
+				return errors.New("stop all sessions and side terminals using this worktree before removing it")
+			}
+			idle = append(idle, sid)
 		}
 	}
 	root, err := git(ctx, w.Path, "rev-parse", "--show-toplevel")
@@ -434,6 +443,9 @@ func (s *Server) removeWorktree(ctx context.Context, id history.SessionID) error
 	}
 	if dirty != "" {
 		return errors.New("worktree contains modified, untracked, or ignored files; preserve or remove them before removing the worktree")
+	}
+	for _, sid := range idle {
+		s.closeConnection(sid)
 	}
 	// Do not force removal. Git also protects locks and initialized submodules. Keep
 	// branches.

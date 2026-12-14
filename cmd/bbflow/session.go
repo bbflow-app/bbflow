@@ -43,7 +43,8 @@ continue and send keep the session mode and workspace.
 Launches print the ID and leave the session running. Ctrl+] detaches a view.
 --fit resizes the shared terminal to this view.
 An empty title clears the user title. Pin a top-level session to pin its family.
-Archive and restore include sub-sessions. Stop ends the terminal or chat turn.
+Archive and restore include sub-sessions.
+Stop ends the terminal, chat turn or idle ACP agent.
 Use --family to stop a top-level session and its sub-sessions together.`
 
 func sessionCommand(target client.Target, args []string) error {
@@ -160,14 +161,14 @@ func sessionCommand(target client.Target, args []string) error {
 			req.Members = &pb.Family{Ids: ids}
 		}
 		if !yes {
-			fmt.Printf("Stop the live terminals and chat turns in %s?\n", strings.Join(ids, ", "))
+			fmt.Printf("Stop the terminals, chat turns and idle ACP agents in %s?\n", strings.Join(ids, ", "))
 			if err := confirm("stop"); err != nil {
 				return err
 			}
 		}
 		result, err := client.Call(target, rpc.WorkspaceServiceClient.SessionStop, req)
 		if err == nil && !result.Stopped {
-			fmt.Println("No terminal or chat turn stopped.")
+			fmt.Println("No terminal, chat turn or idle ACP agent stopped.")
 		}
 		return err
 	}

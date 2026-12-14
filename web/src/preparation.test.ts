@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { applyPluginsRevision, setPlugins } from './plugins.js';
 import { PreparationEditor } from './preparation.js';
 import { followKeyboard } from './keyboard.js';
+import { permissionChoices, permissionHelp } from './model-choice.js';
 import { VERSION } from './protocol.js';
 
 const defaultPlugins: PluginDescriptor[] = [
@@ -774,4 +775,14 @@ test('a draft keeps the Profile row of its tool after the tool turned off', asyn
   profileChips(nodes)[1]!.click();
   await editor.flush();
   assert.deepEqual([prepared.at(-1)!.toolId, prepared.at(-1)!.model, prepared.at(-1)!.effort, prepared.at(-1)!.permission], ['builtin-claude', 'sonnet', 'low', '']);
+});
+
+test('Codex chat distinguishes workspace writes from interactive approval and warns on resume', () => {
+  const tool = { ...defaultPlugins[0]!, permissions: [{ value: 'ask', label: 'Ask for approval' }] };
+  assert.equal(permissionChoices(tool, 'ask')[1]?.label, 'Ask for approval');
+  assert.equal(permissionChoices(tool, 'ask', true)[1]?.label, 'Workspace write');
+  assert.match(permissionHelp('codex', 'ask', false), /denies/);
+  assert.equal(permissionHelp('codex', '', false), '');
+  assert.match(permissionHelp('codex', '', true), /Full Access/);
+  assert.match(permissionHelp('pi', 'read-only', false), /MCP/);
 });

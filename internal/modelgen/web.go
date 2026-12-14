@@ -73,7 +73,7 @@ import { integer, required, encodeBytes, choice } from '../wire.js';
 			case "UsageWindow.used":
 				expr = "required(" + v + ")"
 				optional = false
-			case "DiffRequest.folders":
+			case "DiffRequest.folders", "ChatTurn.commands":
 				optional = true
 			}
 			if choices := values[name+"."+k]; len(choices) > 0 {
@@ -116,7 +116,7 @@ var optionalInputs = map[string]string{
 	"ProjectEdit": "name workspace",
 	"SessionList": "limit offset session archived query", "SessionConfig": "preparation name",
 	"SessionArchive": "members", "SessionStop": "members run", "SideTerminalStop": "shell",
-	"ChatSend": "inputs", "ChatTurns": "run since", "ComposerDraft": "draft latest", "ComposerSent": "revision",
+	"ChatSend": "inputs config", "ChatTurns": "run since", "ComposerDraft": "draft latest", "ComposerSent": "revision",
 	"PluginAdd": "enable resetInvalidDefaults", "ToolModels": "refresh", "ToolUsage": "refresh",
 	"ToolPreview": "toolType base path titleTool chat model effort permission inputs",
 }

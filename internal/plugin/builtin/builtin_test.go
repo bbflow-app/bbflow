@@ -20,6 +20,9 @@ func TestBuiltinRegistryAndDescriptors(t *testing.T) {
 	var ids []plugin.ID
 	for _, p := range reg.All() {
 		ids = append(ids, p.Manifest().ID)
+		if plugin.Describe(p).ACP != (p.Manifest().ID == AgyID) {
+			t.Errorf("wrong chat protocol for %s", p.Manifest().ID)
+		}
 		if p.Origin() != plugin.OriginBuiltin {
 			t.Errorf("%s: origin %q", p.Manifest().ID, p.Origin())
 		}
@@ -97,7 +100,7 @@ func TestBuiltinCommandEquivalence(t *testing.T) {
 		{AgyID, "agy", "gemini-4-neon", "high", "plan", "agy --model gemini-4-neon-high --mode plan"},
 		{AgyID, "agy", "", "", "skip-permissions", "agy --dangerously-skip-permissions"},
 		{PiID, "pi --tui-mode regular", "openai/gpt-6-luna", "low", "", "pi --tui-mode regular --model openai/gpt-6-luna --thinking low"},
-		{PiID, "pi --tui-mode regular", "", "off", "read-only", "pi --tui-mode regular --thinking off --tools read,grep,find,ls"},
+		{PiID, "pi --tui-mode regular", "", "off", "read-only", "pi --tui-mode regular --thinking off --tools read,grep,find,ls --no-extensions --no-mcp"},
 	} {
 		m := get(tc.id)
 		if got := plugin.WithChoices(m, plugin.ModeTerminal, tc.base, tc.model, tc.effort, tc.permission, nil); got != tc.wantCommand {
@@ -113,12 +116,12 @@ func TestBuiltinCommandEquivalence(t *testing.T) {
 		{CodexID, "gpt-6-luna", "low", "ask", "", "codex --no-alt-screen --model gpt-6-luna -c model_reasoning_effort=low --sandbox workspace-write -c approval_policy=on-request -c approvals_reviewer=user exec --json"},
 		{CodexID, "gpt-6-luna", "low", "read-only", "abc", "codex --no-alt-screen --model gpt-6-luna -c model_reasoning_effort=low --sandbox read-only -c approval_policy=on-request -c approvals_reviewer=user exec --json"},
 		{CodexID, "gpt-6-luna", "low", "full-access", "", "codex --no-alt-screen --model gpt-6-luna -c model_reasoning_effort=low --sandbox danger-full-access -c approval_policy=never exec --json"},
-		{ClaudeID, "opus", "high", "auto", "abc", "claude --model opus --effort high --permission-mode auto -p --output-format stream-json --verbose"},
+		{ClaudeID, "opus", "high", "auto", "abc", "claude --model opus --effort high --permission-mode auto -p --output-format stream-json --verbose --include-partial-messages"},
 		// Antigravity talks ACP in a chat. Its turn passes the model, the effort, and a
 		// session mode over ACP. Skip permissions is an option of the ACP command.
 		{AgyID, "gemini-4-neon", "high", "plan", "abc", "agy acp"},
 		{AgyID, "", "", "skip-permissions", "abc", "agy acp --dangerously-skip-permissions"},
-		{PiID, "openai/gpt-6-luna", "low", "read-only", "abc", "pi --tui-mode regular --model openai/gpt-6-luna --thinking low --tools read,grep,find,ls -p --mode json"},
+		{PiID, "openai/gpt-6-luna", "low", "read-only", "abc", "pi --tui-mode regular --model openai/gpt-6-luna --thinking low --tools read,grep,find,ls --no-extensions --no-mcp -p --mode json"},
 	} {
 		m := get(tc.id)
 		first := plugin.WithChoices(m, plugin.ModeChat, plugin.BaseCommand(m, plugin.ModeChat, ""), tc.model, tc.effort, tc.permission, nil)
@@ -172,6 +175,15 @@ func TestBuiltinManifestsMatchTheirVersion1Files(t *testing.T) {
 		converted, err := plugin.DecodeManifest(data)
 		if err != nil {
 			t.Fatalf("%s: %v", current.ID, err)
+		}
+		if current.ID == PiID {
+			for _, mode := range []*plugin.ModeSpec{&converted.Terminal.ModeSpec, &converted.Chat.ModeSpec} {
+				mode.Permissions = maps.Clone(mode.Permissions)
+				mode.Permissions["read-only"] = plugin.Binding{Args: []string{"--tools", "read,grep,find,ls", "--no-extensions", "--no-mcp"}}
+			}
+		}
+		if current.ID == ClaudeID {
+			converted.Chat.ArgsSuffix = append(converted.Chat.ArgsSuffix, "--include-partial-messages")
 		}
 		if current.ID == CodexID {
 			// Version 1 used the terminal approval options in chat too.

@@ -81,7 +81,7 @@
       "dont-ask": {"args": ["--permission-mode", "dontAsk"]},
       "bypass-permissions": {"args": ["--permission-mode", "bypassPermissions"]}
     },
-    "argsSuffix": ["-p", "--output-format", "stream-json", "--verbose"],
+    "argsSuffix": ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"],
     "message": {"style": "positional-after-dash"},
     "resume": ["--resume", "{id}"],
     "handoff": ["--add-dir", "{folder}"]

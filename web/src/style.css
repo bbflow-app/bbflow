@@ -358,8 +358,8 @@ h1 { margin: 0; font-size: 18px; font-weight: 600; overflow: hidden; text-overfl
 .chat-file { margin-top: 4px; font-size: 12px; font-weight: 400; color: var(--text-muted); }
 .chat-file::before { content: "📎 "; }
 /* The line of the work of the agent: the steps, and the button of the details. */
-.chat-agent { position: relative; }
-.chat-work > summary, div.chat-work { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: calc(100% - 26px); padding: 3px 8px 3px 6px; margin-left: -6px; border-radius: 6px; color: var(--text-muted); font-size: 13px; }
+.chat-agent { position: relative; display: flow-root; }
+.chat-work > summary, div.chat-work { display: flex; align-items: center; gap: 7px; width: fit-content; overflow-wrap: anywhere; padding: 3px 8px 3px 6px; margin-left: -6px; border-radius: 6px; color: var(--text-muted); font-size: 13px; }
 .chat-work > summary { cursor: pointer; list-style: none; }
 .chat-work > summary::-webkit-details-marker, .chat-step > summary::-webkit-details-marker { display: none; }
 .chat-work > summary:hover { background: var(--hover); color: var(--text); }
@@ -385,7 +385,7 @@ summary.chat-step-row:hover { background: var(--hover); }
 .chat-step-output, .chat-output { margin: 0 6px 6px 28px; max-height: 240px; overflow: auto; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--inset); font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-output { margin: 0; }
 /* The details of a turn open below their button, over the turn. */
-button.chat-info { position: absolute; top: -1px; right: -4px; display: inline-flex; padding: 4px; border-color: transparent; background: none; color: var(--text-muted); }
+button.chat-info { float: right; display: flex; align-items: center; gap: 5px; margin: -1px -4px 0 6px; padding: 4px; font-size: 12px; font-variant-numeric: tabular-nums; border-color: transparent; background: none; color: var(--text-muted); }
 .chat-info svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
 .chat-info svg .dot { fill: currentColor; stroke: none; }
 button.chat-info:hover, button.chat-info:focus-visible, button.chat-info[aria-expanded="true"] { border-color: transparent; background: var(--hover); color: var(--text); }
@@ -393,7 +393,9 @@ button.chat-info:hover, button.chat-info:focus-visible, button.chat-info[aria-ex
 .chat-details { position: absolute; z-index: 5; top: 28px; right: -4px; margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 16px; width: max-content; max-width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 10px 28px var(--shadow-overlay); font-size: 12px; line-height: 1.45; }
 .chat-details dt { color: var(--text-muted); }
 .chat-details dd { margin: 0; font-weight: 550; overflow-wrap: anywhere; }
-@media (pointer: coarse) { button.chat-info { top: -9px; padding: 13px; } .chat-details { top: 35px; } .chat-work > summary, div.chat-work { max-width: calc(100% - 42px); } }
+.chat-total, .chat-total + dd { margin-top: 9px; }
+.chat-total::before { content: ""; position: absolute; left: 12px; right: 12px; margin-top: -6px; border-top: 1px solid var(--border); }
+@media (pointer: coarse) { button.chat-info { margin-block: -10px; padding: 14px 8px; } .chat-details { top: 35px; } }
 /* A running turn shows its latest step when its steps are closed. */
 .chat-now { display: none; align-items: center; gap: 8px; color: var(--text-muted); font-size: 13px; overflow-wrap: anywhere; }
 .chat-agent:has(> details.chat-work:not([open])) + .chat-now { display: flex; }
@@ -402,8 +404,8 @@ button.chat-info:hover, button.chat-info:focus-visible, button.chat-info[aria-ex
 @media (prefers-reduced-motion: reduce) { .chat-spinner { animation: none; } }
 .chat-reply.markdown-body { padding: 0; overflow: visible; font-size: 16px; line-height: 1.55; }
 .chat-reply > :first-child { margin-top: 0; }
-.chat-agent:not(:has(.chat-work)) { height: 0; margin-bottom: -12px; }
-.chat-agent:not(:has(.chat-work)) + :is(.chat-reply, .chat-note, .chat-output) { margin-right: 40px; }
+.chat-agent:not(:has(.chat-work, .chat-tokens)) { height: 0; margin-bottom: -12px; }
+.chat-agent:not(:has(.chat-work, .chat-tokens)) + :is(.chat-reply, .chat-note, .chat-output) { margin-right: 40px; }
 @media (max-width: 700px) {
   .chat-user { max-width: 94%; padding: 9px 12px; }
   .chat-reply.markdown-body { font-size: 15px; }
@@ -416,6 +418,19 @@ button.chat-info:hover, button.chat-info:focus-visible, button.chat-info[aria-ex
 .chat-steps > .chat-note { padding: 4px 6px; color: var(--text-muted); }
 .chat-denied { border: 1px solid var(--warning); background: var(--warning-surface); color: var(--warning-text); }
 .chat-stopped { border: 1px solid var(--danger); background: var(--danger-surface); color: var(--danger); }
+.chat-permission { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--warning); background: var(--warning-surface); overflow-wrap: anywhere; }
+.chat-permission pre { font-size: 12px; max-height: 240px; overflow: auto; white-space: pre-wrap; }
+.chat-permission summary { cursor: pointer; font-size: 12px; }
+.chat-permission > div { display: flex; margin-top: 8px; justify-content: flex-end; gap: 8px; }
+.chat-plan { white-space: pre-wrap; overflow-wrap: anywhere; padding: 5px 8px; font-size: 13px; line-height: 1.7; }
+.chat-plan strong { display: block; }
+.chat-args summary { cursor: pointer; width: fit-content; }
+.chat-args summary:hover { color: var(--text); }
+.chat-args { margin: 3px 0 6px 28px; font-size: 12px; color: var(--text-muted); }
+.chat-args .chat-step-output { margin-left: 0; color: var(--text); }
+.chat-media { max-width: 100%; max-height: 320px; align-self: flex-start; }
+.chat-added { color: var(--positive); }
+.chat-removed { color: var(--danger); }
 .chat-problem { color: var(--danger); }
 /* A vertical finger drag scrolls the terminal. See terminal-touch.ts. Thus the browser
    does not pan the page for it. The drag shifts the rows by a part of a row, and the
@@ -504,6 +519,10 @@ button.chat-info:hover, button.chat-info:focus-visible, button.chat-info[aria-ex
 /* A device without a pointer that hovers has no Command key. */
 @media (hover: none) { .send-keys { display: none; } }
 #composer-status.form-error { color: var(--danger); }
+.chat-commands { max-height: min(24vh, 190px); overflow-y: auto; }
+.chat-commands button { display: block; width: 100%; padding: 6px; text-align: left; border: none; background: transparent; overflow-wrap: anywhere; }
+.chat-commands button.selected, .chat-commands button:hover { background: var(--selected); }
+.chat-commands button span { color: var(--text-muted); font-size: 12px; }
 #composer-files { display: flex; flex-wrap: wrap; gap: 6px; }
 #composer-files:empty { display: none; }
 .composer-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 1px solid var(--border); border-radius: 6px; padding-left: 9px; background: var(--inset); font-size: 11px; }

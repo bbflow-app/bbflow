@@ -952,3 +952,17 @@ test('the handoff prompt does not go into a message that it would make too long'
   await composer.flush();
   assert.equal(saved.at(-1)!.text, `${handoff}\n\nshort`);
 });
+
+test('Tab completes an advertised command without sending the draft', async t => {
+  const { composer, nodes, writes } = await fixture(t, () => Promise.resolve());
+  const text = nodes['composer-text'];
+  composer.commands([{ name: 'review', description: 'Review files', hint: 'path' }]);
+  text.focus();
+  text.value = '/re';
+  text.dispatchEvent(new window.Event('input'));
+  text.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab' }));
+  assert.equal(text.value, '/review ');
+  assert.deepEqual(writes, []);
+  composer.commands([]);
+  assert.equal(document.querySelector('.chat-commands button'), null);
+});

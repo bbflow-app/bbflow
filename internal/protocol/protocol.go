@@ -6,7 +6,7 @@ import (
 	"bbflow/internal/plugin"
 )
 
-const Version = "bbflow/74"
+const Version = "bbflow/75"
 const MaxMessage = 16 << 20
 
 // UploadPath is the HTTP path of an upload. In an upload, ProtocolHeader carries Version,
@@ -94,6 +94,7 @@ type Start struct {
 }
 
 type Continue struct {
+	Config     map[string]string         `json:"config,omitempty"`
 	Session    history.SessionID         `json:"session,omitempty"`
 	LatestRun  history.RunID             `json:"latestRun,omitempty"` // The latest run that the view saw.
 	Message    int64                     `json:"message,omitempty"`
@@ -350,21 +351,62 @@ const (
 	ChatTool     = history.ChatTool
 )
 
+// ChatAgent describes only the current connection. Recorded requests cannot be answered.
+type ChatAgent struct {
+	Tool     string           `json:"tool"`
+	Run      history.RunID    `json:"run"`
+	Options  []ChatOption     `json:"options"`
+	Commands []ChatCommand    `json:"commands"`
+	Requests []ChatPermission `json:"requests"`
+}
+
+type ChatOptionID string
+
+type ChatOption struct {
+	ID       ChatOptionID `json:"id"`
+	Name     string       `json:"name"`
+	Category string       `json:"category"`
+	Current  string       `json:"current"`
+	Values   []ChatValue  `json:"values"`
+}
+
+type ChatValue struct {
+	Value string `json:"value"`
+	Name  string `json:"name"`
+}
+
+type ChatCommand struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Hint        string `json:"hint"`
+}
+
+type ChatPermissionID string
+
+type ChatPermission struct {
+	ID    ChatPermissionID `json:"id"`
+	Title string           `json:"title"`
+	Input string           `json:"input"`
+	Allow bool             `json:"allow"`
+}
+
 // ChatTurns is a page of chat-turns: turns in start order, and More when earlier turns
 // exist. Through is the last run event sequence covered by a latest page.
 type ChatTurns struct {
+	ACP     *ChatAgent `json:"acp,omitempty"`
 	Turns   []ChatTurn `json:"turns"`
 	More    bool       `json:"more"`
 	Through int64      `json:"through"`
 }
 
-// ChatTurn is one turn of a chat session: one run of the CLI. Tool and ToolID name the
+// ChatTurn is one message and its result in a chat. Tool and ToolID name the
 // tool of the run. ToolType is its plugin ID when the settings still have the tool, or
 // when the turn is the first one. Message is the sent message of the turn, or nil. Result tells that the
 // CLI printed its result, and Reply is that result. Problem holds the output lines that
 // are not events, for example an error of the CLI, when the run ended without a result.
 // Omitted counts the earliest steps that a page leaves out of a large turn.
 type ChatTurn struct {
+	Commands   []ChatCommand     `json:"commands,omitempty"`
 	Number     int               `json:"number"`
 	Run        history.RunID     `json:"run"`
 	Status     history.RunStatus `json:"status"`

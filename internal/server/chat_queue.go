@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"bbflow/internal/history"
+	"bbflow/internal/plugin"
 	"bbflow/internal/protocol"
 	agent "bbflow/internal/runtime"
 )
@@ -81,6 +82,16 @@ func (s *Server) sendQueued(ctx context.Context, r *runningSession, previous *ag
 	}
 	if !turn.Result || turn.ReplyError {
 		return errors.New("the turn ended without a successful result")
+	}
+	// A queued send requires a successful exit, even for a reusable ACP
+	// process. Only a resumable native session can receive the next turn.
+	if c := previous.Chat.Connection; c != nil {
+		if !plugin.ValidNativeID(string(c.ResumeID())) {
+			return errors.New("the agent cannot resume after exit")
+		}
+		if _, err = c.Close(); err != nil {
+			return err
+		}
 	}
 	choices := previous.Choices
 	request := protocol.Continue{

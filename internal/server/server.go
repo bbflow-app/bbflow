@@ -22,6 +22,7 @@ import (
 	"bbflow/internal/history"
 	"bbflow/internal/instance"
 	"bbflow/internal/protocol"
+	agent "bbflow/internal/runtime"
 	"bbflow/internal/webui"
 )
 
@@ -40,6 +41,7 @@ type Server struct {
 	push        pushClient
 	pendingPush map[history.RunID]context.CancelFunc // Protected by mu.
 
+	connections map[history.SessionID]*agent.Connection
 	// ctx ends at server stop. Background jobs use it, and Serve waits for them before
 	// the caller closes the archive.
 	ctx  context.Context
@@ -163,7 +165,7 @@ func Serve(ctx context.Context, listener net.Listener, store *history.Store, ver
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", fmt.Sprintf("default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' %s; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", connect))
+		w.Header().Set("Content-Security-Policy", fmt.Sprintf("default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' %s; img-src 'self' data:; media-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", connect))
 		mux.ServeHTTP(w, r)
 	})
 	httpServer := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
@@ -186,6 +188,12 @@ func Serve(ctx context.Context, listener net.Listener, store *history.Store, ver
 	<-stopped
 	s.wg.Wait()
 	s.jobs.Wait()
+	var closing sync.WaitGroup
+	for _, c := range s.connections {
+		closing.Add(1)
+		guard.Go("close ACP connection", func() { defer closing.Done(); c.Close() })
+	}
+	closing.Wait()
 	if errors.Is(err, http.ErrServerClosed) || errors.Is(err, net.ErrClosed) {
 		return s.info, nil
 	}

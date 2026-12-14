@@ -41,9 +41,9 @@ export function ToolBadge({ name, type }: { name: string; type: string }) {
 
 // toolDetail is the second line of a card: the choices of the selected tool, or the
 // default profile of another tool. Shell and a plugin without options have none.
-export function toolDetail(tool: Tool | undefined, selected: boolean, choices: ProfileChoices): string {
+export function toolDetail(tool: Tool | undefined, selected: boolean, choices: ProfileChoices, chat = false): string {
   if (!tool || !hasProfiles(tool)) return 'No options';
-  if (selected) return profileSummary(getPlugin(tool.type), choices);
+  if (selected) return profileSummary(getPlugin(tool.type), choices, chat);
   return tool.profiles.find(profile => profile.id === tool.defaultProfile)?.name ?? 'CLI defaults';
 }
 
@@ -55,7 +55,7 @@ export class ToolCards {
 
   // Only the new terminal bar passes choices for a second line. The draft
   // shows the choices below the cards. A refresh keeps focus on the same tool.
-  show(cards: readonly ToolCardChoice[], selected: string, choices: ProfileChoices | undefined, disabled = false): void {
+  show(cards: readonly ToolCardChoice[], selected: string, choices: ProfileChoices | undefined, disabled = false, chat = false): void {
     render(<>{cards.map(card => {
       const on = card.id === selected;
       return (
@@ -64,7 +64,7 @@ export class ToolCards {
           <ToolBadge name={card.name} type={card.type} />
           <span class="tool-card-text">
             <strong>{card.name}</strong>
-            {choices && <small>{toolDetail(card.tool, on, choices)}</small>}
+            {choices && <small>{toolDetail(card.tool, on, choices, chat)}</small>}
           </span>
         </button>
       );

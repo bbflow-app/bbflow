@@ -177,10 +177,10 @@ Derived actions and text. A failed action can have no denial.
 | `run_id` | Chat run ID. |
 | `position` | Step order starting at 0. |
 | `kind` | `thinking`, `text` or `tool`. |
-| `text` | Text of a thinking or text step. |
-| `name` | Tool name. |
-| `input` | Short form of the tool input. |
-| `output` | Tool result text. The recording keeps the full bytes. |
+| `text` | Text of a thinking or text step, or the recorded arguments of a tool. |
+| `name` | Tool name or the text step label `Partial`, `Plan`, `Usage`, `image` or `audio`. |
+| `input` | Short tool input or the MIME type of a media preview. |
+| `output` | Tool output, a usage breakdown or a base64 preview. The recording keeps the full bytes. |
 | `started` | Time of the line that started a call. |
 | `ended` | Time of the line that ended a call. |
 | `duration_ms` | Duration in milliseconds reported by the CLI, or 0 when absent. |
@@ -257,7 +257,7 @@ the `output` events. A row enters the table when it leaves the screen of its ter
 Thus a status line or a progress bar that an application draws again is not in the
 table many times. The end of a terminal adds the rows that its screen still shows. A
 chat turn has no screen. The end of the turn adds the lines of its steps, its reply,
-its problem, and its denials.
+its problem, and its denials. The row log skips usage metadata.
 
 | Column | Meaning |
 | --- | --- |
@@ -560,8 +560,8 @@ bbflow query "SELECT id,title,created,archived FROM sessions WHERE workspace='PA
   removes the earlier rows of that terminal.
 - `text` of an `output` event is not a screen copy or a chat transcript. Screen redraws
   can repeat text. Cursor movement can remove spaces.
-- In a chat session, each run is one turn: one run of the CLI for one message, without a
-  terminal. Its `stdout` events hold the JSON event lines of the CLI. In an ACP turn,
+- Each chat run is one turn. ACP turns can share a process. Between turns the
+  connection records lines with an empty run ID. In an ACP turn,
   the `stdin` and `stdout` events hold the JSON-RPC messages in both directions. A line
   longer than 1 MiB takes more than one event. A chat turn of bbflow 0.0.39 or 0.0.40
   ran in a terminal, so its `output` events hold these lines.

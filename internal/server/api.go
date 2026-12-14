@@ -197,7 +197,7 @@ func (s *workspaceAPI) ChatSend(ctx context.Context, req *pb.ChatSendRequest) (*
 	request := protocol.Continue{
 		Session: history.SessionID(req.Session), LatestRun: history.RunID(req.LatestRun),
 		Tool: req.Tool, Model: req.Model, Effort: req.Effort, Permission: req.Permission,
-		Inputs: inputs(req.Inputs), Message: req.Message,
+		Inputs: inputs(req.Inputs), Message: req.Message, Config: req.Config,
 	}
 	v, err := s.sendChat(&request)
 	return bridge.ToSessionDetail(v), err
@@ -206,6 +206,11 @@ func (s *workspaceAPI) ChatSend(ctx context.Context, req *pb.ChatSendRequest) (*
 func (s *workspaceAPI) ChatQueue(ctx context.Context, req *pb.ChatQueueRequest) (*pb.Composer, error) {
 	v, err := s.queueChat(history.SessionID(req.Session), history.RunID(req.Run), req.Revision, req.Queued)
 	return bridge.ToComposer(v), err
+}
+
+func (s *workspaceAPI) ChatPermission(ctx context.Context, request *pb.ChatPermissionRequest) (*pb.ChatAnswer, error) {
+	err := s.connection(history.SessionID(request.Session)).Respond(history.RunID(request.Run), protocol.ChatPermissionID(request.Request), request.Allow)
+	return &pb.ChatAnswer{Answered: err == nil}, err
 }
 
 func (s *workspaceAPI) ChatTurns(ctx context.Context, request *pb.ChatTurnsRequest) (*pb.ChatTurns, error) {

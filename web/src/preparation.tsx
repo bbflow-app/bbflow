@@ -50,8 +50,7 @@ export class PreparationEditor {
   private repository = '';
   private readonly error = element('launch-error', HTMLElement);
   private readonly command = element('launch-command', HTMLElement);
-  // The mode of the session. A chat runs the CLI once for each message, and only a
-  // plugin with chat offers it. A terminal session offers each tool.
+  // The mode of the session. Only a plugin with chat offers chat mode. A terminal session offers each tool.
   private readonly mode = element('launch-mode', HTMLElement);
   private chat = false;
   private shellOff = false;

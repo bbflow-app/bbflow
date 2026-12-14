@@ -270,8 +270,18 @@ func (s *Server) prepareNext(request *protocol.Continue, turn, resumeOnly bool) 
 	if err != nil {
 		return session, nil, err
 	}
-	// A chat turn that resumes the native session of the CLI needs no handoff folder.
-	if chat == nil || native == "" {
+	run.ToolID = request.Tool
+	if chat != nil && chat.ACP != nil {
+		chat.ACP.Config = request.Config
+		if c := s.connection(session.ID); c != nil && c.Matches(*run, session.Workspace) {
+			chat.RequireConnection = native == ""
+			chat.ACP.Folder = ""
+		}
+	} else if len(request.Config) > 0 {
+		return session, nil, errors.New("this tool has no ACP options")
+	}
+	// A live or resumed session needs no handoff.
+	if chat == nil || native == "" && !chat.RequireConnection {
 		if err = s.writeHandoff(session); err != nil {
 			return session, nil, fmt.Errorf("write the handoff folder: %w", err)
 		}
@@ -284,7 +294,7 @@ func (s *Server) prepareNext(request *protocol.Continue, turn, resumeOnly bool) 
 		}
 	}
 	run.Startup = startup
-	run.Tool, run.ToolID, run.Inputs, run.Continues = tool, request.Tool, inputs, session.Run.ID
+	run.Tool, run.Inputs, run.Continues = tool, inputs, session.Run.ID
 	run.Choices = choices
 	return session, run, nil
 }
