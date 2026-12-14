@@ -524,6 +524,43 @@ mode:
 }
 ```
 
+## Code Puppy
+
+The [Code Puppy manifest](../examples/code-puppy.json) supports terminals, ACP chat
+and automatic titles. Make sure the server can find `code-puppy` on its PATH.
+Run `code-puppy` once to finish setup and choose a model. The example uses that
+model because `--model` also changes the default for future Code Puppy sessions.
+
+Check approvals before you start. Code Puppy 0.0.969 can run commands and edit files
+without asking. To require approval, run `/set yolo_mode false` in Code Puppy before
+you start the ACP process. In this version, `--acp --yolo false` can still report
+`auto`. The ACP approval setting is read-only.
+
+[Install the manifest](COMMANDS.md#manage-plugins). To use Code Puppy for
+[automatic titles](COMMANDS.md#title-tool), run `bbflow title-tool set community/code-puppy`.
+This tests the command with a sample message and saves the choice if the test passes.
+
+Try both modes with the name of an existing project in place of `My project`.
+
+```sh
+bbflow session start --project "My project" --mode terminal --tool "Code Puppy" --message "Explain this project"
+bbflow session start --project "My project" --mode chat --tool "Code Puppy" --message "/help"
+```
+
+- **Terminal** runs `code-puppy`. With a first message, bbflow passes it after `--`
+  and Code Puppy stays interactive. Code Puppy can strip quotes and collapse line
+  breaks. A message such as `!pwd` runs a shell command directly.
+- **Chat** runs `code-puppy --acp`. Code Puppy answers `/help` without a model
+  call. Automatic titles can still make a separate call.
+- **Automatic titles** run `code-puppy --no-tools --prompt="$(cat)"`. Code Puppy
+  sends the request to its model and saves it in its own history. The request is
+  visible in the process arguments. In 0.0.969, `--no-tools` still exposes
+  `read_tool_result`, which reads saved tool output.
+
+Code Puppy 0.0.969 with `agent-client-protocol` 0.11.1 advertises `session/resume`
+but returns `Method not found`. Reconnecting needs the
+[`session/load` fallback](SPEC.md#acp-turns) in bbflow.
+
 ## Example
 
 This manifest describes a sample CLI, `ticket-agent`. It has two models with their
