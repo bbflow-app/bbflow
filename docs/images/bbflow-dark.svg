@@ -1,6 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="137" height="40" viewBox="0 -4 137 40"
-     stroke="#0d1117" stroke-width="3" stroke-linejoin="round" paint-order="stroke">
+<svg xmlns="http://www.w3.org/2000/svg" width="137" height="40" viewBox="0 -4 137 40">
   <title>bbflow</title>
+  <style>
+    @media (prefers-color-scheme: light) {
+      .wordmark, .letter { fill: #7d858c }
+      .prompt { stroke: #438e6d }
+    }
+  </style>
   <path class="letter" fill="#efeff1" fill-rule="evenodd" d="M2.5 6.9A1.9 1.9 0 0 1 6.3 6.9V12.976A7.5 7.5 0 1 1 6.3 26.024V27H4A1.5 1.5 0 0 1 2.5 25.5ZM13.65 19.5A3.65 3.65 0 1 0 6.35 19.5A3.65 3.65 0 1 0 13.65 19.5Z"/>
   <path class="prompt" fill="none" stroke="#6ee7a8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M21.5 13L28.2 19.5L21.5 26"/>
   <path class="wordmark" fill="#efeff1" fill-rule="evenodd" d="
