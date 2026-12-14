@@ -290,7 +290,7 @@ func TestExternalACPChat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.startChat(session, run); err != nil {
+	if err = s.startChat(session, run, 0); err != nil {
 		t.Fatal(err)
 	}
 	s.wg.Wait()
@@ -305,7 +305,7 @@ func TestExternalACPChat(t *testing.T) {
 	if !run.Chat.RequireConnection || run.Chat.ACP.Resume != "" || run.Handoff != "" || run.Chat.ACP.Message != "second" {
 		t.Fatalf("the second turn: %+v", run.Chat.ACP)
 	}
-	if err = s.startChat(session, run); err != nil {
+	if err = s.startChat(session, run, 0); err != nil {
 		t.Fatal(err)
 	}
 	s.wg.Wait()

@@ -1333,7 +1333,7 @@ the value. The launch adds the options after the model and effort options:
 
 | Type | Choice | Value | Options |
 | --- | --- | --- | --- |
-| Codex | **Ask for approval** | `ask` | Terminal uses `--sandbox workspace-write --ask-for-approval on-request -c approvals_reviewer=user`. Chat uses `--sandbox workspace-write -c approval_policy=on-request -c approvals_reviewer=user`. |
+| Codex | **Ask for approval** in a terminal, **Workspace write** in chat | `ask` | Terminal uses `--sandbox workspace-write --ask-for-approval on-request -c approvals_reviewer=user`. Chat uses `--sandbox workspace-write -c approval_policy=on-request -c approvals_reviewer=user`. |
 | Codex | **Approve for me** | `approve-for-me` | `--approve-for-me` |
 | Codex | **Read Only** | `read-only` | Terminal uses `--sandbox read-only --ask-for-approval on-request -c approvals_reviewer=user`. Chat uses `--sandbox read-only -c approval_policy=on-request -c approvals_reviewer=user`. |
 | Codex | **Full Access** | `full-access` | Terminal uses `--sandbox danger-full-access --ask-for-approval never`. Chat uses `--sandbox danger-full-access -c approval_policy=never`. |
@@ -1347,7 +1347,7 @@ the value. The launch adds the options after the model and effort options:
 | Antigravity | **Auto** | `auto` | `--mode auto` |
 | Antigravity | **Plan** | `plan` | `--mode plan` |
 | Antigravity | **Skip permissions** | `skip-permissions` | `--dangerously-skip-permissions` |
-| Pi | **Read only** | `read-only` | `--tools read,grep,find,ls` |
+| Pi | **Read only** | `read-only` | `--tools read,grep,find,ls --no-extensions --no-mcp` |
 
 The Codex choices are those of its `/permissions` menu. **Ask for approval** and **Read
 Only** select the user as the reviewer, so a saved `approvals_reviewer = "auto_review"`
@@ -1369,8 +1369,8 @@ limits. See [Title models](#title-models).
 - bbflow does not limit the choice of a mode. The help of each CLI says that **Full
   Access**, **Bypass Permissions**, and **Skip permissions** skip its approval or
   confirmation prompts.
-- The help of Pi 1.8.0 says that `--tools` keeps the tools of MCP servers. Thus **Read
-  only** of Pi keeps them, also a tool that writes.
+- Pi 1.8.0 keeps MCP tools with `--tools` alone. **Read only** also disables MCP
+  and extensions in both modes. This limits the tool list. It provides no OS sandbox.
 
 #### Message at the start
 
@@ -2367,7 +2367,12 @@ process group of its own.
   [message at the start](#message-at-the-start) does. The limit of 1,000 bytes of a
   startup command applies. See [Chat sessions](PLUGIN.md#chat-sessions) in PLUGIN.md
   for the options of each plugin.
-- A print mode CLI reads its standard input from the null device.
+- A print mode CLI reads standard input from the null device except for Claude Code
+  with images. See [Chat sessions](PLUGIN.md#chat-sessions) for the command forms.
+- Built-in print mode chats accept PNG, JPEG, GIF and WebP attachments by MIME type.
+  Pi also accepts `text/*`. Each turn has a 10 MiB budget for native attachments.
+  Other files, empty files and files that exceed the budget or command limit keep
+  their quoted paths in the message. The original attachments stay in SQLite.
 - The archive records the message as a sent message. In the print mode, the draft
   becomes pending before the process starts, and it clears after the start. In an ACP
   turn, it becomes pending before the write of the prompt, and it clears after that
@@ -2496,6 +2501,18 @@ lines stay the original record, and a turn is derived content.
   A fork that cuts a turn short always reads the original events through its cutoff.
 - A step is thinking, a text of the agent, or a tool call with its input and output.
   The reply is the result of the CLI. The server cuts long text.
+- Claude Code and Pi can send text before a message ends. A live read shows the
+  partial text once. The complete message replaces it. A stop preserves unfinished text.
+- The server uses recorded patches from Claude Code and Pi, and previews the contents
+  of writes when available. It never reads current files to reconstruct old edits.
+  Codex reports file actions and paths. MCP calls can include arguments and results.
+  A plan update replaces the earlier list. Pi can update a tool before it ends.
+- Token counts come from the CLI. Claude Code reports turn usage. Pi adds the usage
+  of the assistant messages. Codex reports cumulative thread usage. Input includes
+  cached tokens and output includes reasoning. A reported cost comes from the CLI.
+  Pi can mark a cost as an estimate. bbflow does not calculate prices.
+- The latest completed Claude Code turn can offer `/context` and `/usage` from the
+  `slash_commands` list in its first stdout event. Selection only edits the draft.
 - A tool step has the times when the server recorded the line that started the call and
   the line that ended it. A line has the time of the event that holds its line end. A
   call that is done in its first line, such as a file change of Codex, has no times.
@@ -2529,7 +2546,7 @@ The transcript derives denials from recorded selections.
 | Type | Source of a denial |
 | --- | --- |
 | Claude Code | `permission_denials` of the result. |
-| Codex | The line `Rejected("approval request failed")` of the standard error. It marks the running command. The standard error and the standard output have separate readers, so the line can come before the start or after the end of the command. The denial then has no command. |
+| Codex | Standard error reports `Rejected("approval request failed")` or the tool router reports `error=approval request failed`. The server links the denial only when one call is open. The order of the two pipes can leave a denial without a matching call. |
 | ACP, such as Antigravity | A `reject_once` response to `session/request_permission`. |
 | Pi | None. Pi has no approvals. Its **Read only** permission limits the tools. |
 
@@ -2613,7 +2630,9 @@ previous page in place.
 - The server sends the queued revision once if the process exits successfully, the CLI
   reports a successful result, and the same tool can resume its native session. It
   uses the choices and launch inputs of the completed turn. It checks the run and
-  draft revision again before starting the next turn.
+  draft revision again before starting the next turn. For a queued follow-up, the
+  server closes the ACP connection and checks the exit before it resumes. An agent
+  without native resume or load leaves the follow-up in the editor.
 - A stop, a failed or incomplete turn, or a failure to resume leaves the message in
   the editor. A send that reached the pending revision follows the usual
   [delivery rules](#message-at-the-start). A newer draft always stays.
@@ -2625,7 +2644,7 @@ previous page in place.
 
 #### Limits of chat sessions
 
-- The view polls once a second during a turn. A refresh can include partial ACP text.
+- The view polls once a second during a turn. A refresh can include partial text.
 - [History search](#history-search) finds the text of a turn only after the turn ends.
   It finds no message of a chat. In a turn of bbflow 0.0.39 or 0.0.40, the rows are the
   JSON lines of the CLI.
@@ -2656,9 +2675,10 @@ previous page in place.
   is a little short.
 - The times of tool calls were verified in a PTY with Claude Code 2.1.345 and Codex CLI
   0.177.0, but not with Pi.
-- Two print mode turns retained their native session ID with Claude Code 2.1.346,
-  Codex CLI 0.177.3 and Pi 1.8.0. The denials
-  of Codex were verified with Codex CLI 0.174.0 in a PTY, and not without one.
+- Claude Code 2.1.346, Codex CLI 0.177.3 and Pi 1.8.0 resumed a chat with a PNG.
+  Claude Code and Pi streamed text. Claude Code edited a file and ran a queued
+  `/context`. Codex reported a file change and denied a later edit in **Read Only**.
+  It still denied the edit on resume with **CLI default**. Pi read a file in **Read only**.
 - Antigravity 1.5.30 with Gemini 4 Hydrogen at low effort continued two prompts in
   one process. A separate turn wrote a file after a one-time approval in the browser.
   The view showed the diff, commands, model options and token counts.

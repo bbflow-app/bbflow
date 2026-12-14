@@ -1,7 +1,7 @@
 // Package builtin provides the built-in CLI plugins of bbflow: Codex, Claude Code,
 // Antigravity, Pi, and Apple Foundation Models. Each one is a manifest file in the format
-// of an external plugin. The managed-worktree trust option of Antigravity is the only
-// built-in behavior outside a manifest.
+// of an external plugin. The server handles the managed-worktree trust
+// option of Antigravity and native attachments for built-in print mode chats.
 package builtin
 
 import (

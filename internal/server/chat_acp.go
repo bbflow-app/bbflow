@@ -53,7 +53,6 @@ type acpState struct {
 	session, prompt, message string
 	permissions              map[string]acpPermission
 	context, usage           string
-	plan                     int
 	resume                   bool
 	prompted                 bool
 	open                     bool
@@ -199,7 +198,7 @@ func (p *chatParser) acpUpdate(raw json.RawMessage) {
 		Update    struct {
 			MessageID  string
 			Used, Size int64
-			Entries    []struct{ Content, Status string }
+			Entries    []planEntry
 			acpToolCall
 			SessionUpdate string `json:"sessionUpdate"`
 		} `json:"update"`
@@ -223,25 +222,7 @@ func (p *chatParser) acpUpdate(raw json.RawMessage) {
 	case "agent_thought_chunk":
 		p.acpChunk(protocol.ChatThinking, acpBlockText(update.Content))
 	case "plan":
-		var lines []string
-		for _, entry := range update.Entries {
-			mark := "○"
-			switch entry.Status {
-			case "completed":
-				mark = "✓"
-			case "in_progress":
-				mark = "▶"
-			}
-			lines = append(lines, mark+" "+entry.Content)
-		}
-		step := protocol.ChatStep{Kind: protocol.ChatText, Name: "Plan", Text: cut(strings.Join(lines, "\n"), chatStepText)}
-		if p.acp.plan == 0 {
-			p.endChunk()
-			p.turn.Steps = append(p.turn.Steps, step)
-			p.acp.plan = len(p.turn.Steps)
-		} else {
-			p.turn.Steps[p.acp.plan-1] = step
-		}
+		p.plan(update.Entries)
 	case "usage_update":
 		p.acp.context = fmt.Sprintf("%d of %d context tokens", update.Used, update.Size)
 	case "tool_call", "tool_call_update":

@@ -56,9 +56,9 @@ command one time, type it in a Shell session.
 - The plugin system stays small. It covers launch options, launch inputs, startup
   steps, chat sessions, automatic titles, model lists, and usage checks. See
   [Code and durable data](../AGENTS.md#code-and-durable-data).
-- Built-in and external plugins have the same capabilities, with one exception. Only
-  the built-in `agy` plugin gets the folder trust option of a managed worktree. A
-  manifest cannot declare a trust option.
+- Only the built-in `agy` plugin gets the folder trust option of a managed worktree.
+  Only the built-in print mode plugins get [native attachments](#chat-sessions).
+  External print mode plugins receive quoted paths.
 
 ## What a plugin can declare
 
@@ -449,13 +449,13 @@ The command of a turn in the print mode has these parts, in this order:
    path of the tool at the time of the turn.
 2. `resume` for a turn that continues the native session. Otherwise, `handoff` when the
    turn has a handoff folder.
-3. The message, with the style of `chat.message`.
+3. The message, with the style of `chat.message`, except for the attachments below.
 
 The built-in plugins have these values:
 
 | Plugin | Output | `args` | `argsSuffix` | `resume` | `handoff` | `message` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `claude` | The events of `--output-format stream-json` | None | `-p --output-format stream-json --verbose` | `--resume {id}` | `--add-dir {folder}` | `positional-after-dash` |
+| `claude` | The events of `--output-format stream-json` | None | `-p --output-format stream-json --verbose --include-partial-messages` | `--resume {id}` | `--add-dir {folder}` | `positional-after-dash` |
 | `codex` | The events of `codex exec --json` | `--no-alt-screen` | `exec --json` | `resume {id}` | None | `positional-after-dash` |
 | `pi` | The events of `--mode json` | `--tui-mode regular` | `-p --mode json` | `--session {id}` | None | `positional-after-dash` |
 | `agy` | ACP | `acp` | None | None | None | None |
@@ -463,6 +463,14 @@ The built-in plugins have these values:
 The options of Codex stay before its `exec` command, so `exec --json` is in
 `argsSuffix`. A turn that resumes is
 `codex OPTIONS exec --json resume ID -- "$(cat FILE)"`.
+
+For [supported attachments](SPEC.md#turn-process), the built-in plugins use these
+forms on the first turn and on resume.
+
+- Codex adds `--image PATH` for each image before the message.
+- Pi adds one `@PATH` argument per file before the message.
+- Claude Code replaces the message argument with `--input-format stream-json < FILE`.
+  The private file holds one user message with text and base64 image blocks.
 
 ### ACP chat
 

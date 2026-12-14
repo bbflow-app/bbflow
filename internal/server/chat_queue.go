@@ -82,6 +82,11 @@ func (s *Server) sendQueued(ctx context.Context, r *runningSession, previous *ag
 	if !turn.Result || turn.ReplyError {
 		return errors.New("the turn ended without a successful result")
 	}
+	// A queued send requires a successful exit, even for a reusable ACP
+	// process. Only a resumable native session can receive the next turn.
+	if err = previous.Chat.Connection.Close(); err != nil {
+		return err
+	}
 	choices := previous.Choices
 	request := protocol.Continue{
 		Session: r.id, LatestRun: record.ID, Message: r.queued,

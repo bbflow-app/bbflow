@@ -18,12 +18,12 @@ export function continueAction(session: ContinueTarget | null, live: boolean, sh
 // continueSummary tells the choices of a new terminal on one line: the matching
 // profile, the model, the effort, the permission mode, and the values of the launch
 // inputs. Shell and a tool without these options give no choices.
-export function continueSummary(tool: Tool | undefined, plugin: PluginDescriptor | undefined, choices: ProfileChoices, inputs: InputValues): string {
+export function continueSummary(tool: Tool | undefined, plugin: PluginDescriptor | undefined, choices: ProfileChoices, inputs: InputValues, chat = false): string {
   const parts: string[] = [];
   if (tool && hasProfiles(tool)) {
     const profile = matchingProfile(tool.profiles, choices);
     if (profile) parts.push(profile.name);
-    parts.push(profileSummary(plugin, choices));
+    parts.push(profileSummary(plugin, choices, chat));
   }
   for (const input of plugin?.inputs ?? []) {
     const value = Object.hasOwn(inputs, input.id) ? inputs[input.id] : '';

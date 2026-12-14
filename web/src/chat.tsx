@@ -38,7 +38,7 @@ export class ChatView {
 
   constructor(private readonly root: HTMLElement, private readonly host: {
     server(): ServerInfo | null;
-    agent?(state: ChatTurns['acp']): void;
+    agent?(state: ChatTurns['acp'], latest?: ChatTurn): void;
     // Tell whether the latest turn runs, after each read of the latest turns.
     running(running: boolean): void;
     // Open the choices of the next message.
@@ -150,7 +150,7 @@ export class ChatView {
     this.problem = '';
     this.pages.latest(page);
     this.agent = page.acp;
-    this.host.agent?.(this.agent);
+    this.host.agent?.(this.agent, this.pages.turns.at(-1));
     this.renderLatest();
     if (this.changedDuringRead) return this.refresh();
   }
@@ -274,8 +274,9 @@ export class ChatView {
         const value = turn.choices?.permission ?? '';
         const permission = value && (this.host.permission(turn.toolType ?? '', value) ?? value);
         const open = this.details === turn.run;
-        const last = turn.steps.filter(step => step.kind !== 'text' || step.name !== 'Usage').at(-1);
+        const last = turn.steps.filter(workStep).at(-1);
         const usage = turn.steps.find(step => step.kind === 'text' && step.name === 'Usage');
+        const partial = turn.steps.find(step => step.kind === 'text' && step.name === 'Partial');
         const requests = !turn.ended && this.agent?.run === turn.run ? this.agent.requests : [];
         return <Fragment key={turn.run}>
           {switched && <ToolSwitch turn={turn} prompt={prompt} />}
@@ -285,7 +286,7 @@ export class ChatView {
               <Work turn={turn} expanded={this.expanded} />
               <Details turn={turn} permission={permission} open={open} toggle={() => this.showDetails(open ? '' : turn.run)} />
             </div>
-            {!turn.ended && last && <div class="chat-now">
+            {!turn.ended && !partial && last && <div class="chat-now">
               <span class="chat-spinner" />
               <span>{last.kind === 'tool' ? `${last.name} ${last.input ?? ''}` : last.text}</span>
             </div>}
@@ -297,8 +298,11 @@ export class ChatView {
                 {req.allow && <button class="primary" disabled={this.deciding.has(req.id)} onClick={() => void this.decide(turn.run, req.id, true)}>Allow once</button>}
               </div>
             </div>)}
+            {partial?.text && !turn.result && <Reply text={partial.text} error={false} />}
             {turn.result && <Reply text={turn.reply} error={!!turn.replyError} />}
-            {usage && <div class="chat-usage">{usage.text}</div>}
+            {usage && (usage.output ? <details class="chat-usage">
+              <summary>{usage.text}</summary>{usage.output}
+            </details> : <div class="chat-usage">{usage.text}</div>)}
             {turn.problem && <pre class="chat-output">{turn.problem}</pre>}
             {turn.denials.length > 0 && <div class="chat-note chat-denied">
               <strong>Denied actions </strong><span>{turn.denials.join(', ')}</span>
@@ -356,12 +360,16 @@ function Message({ message, prompt }: { message: SentMessage; prompt: string }) 
   </div>;
 }
 
+function workStep(step: ChatStep): boolean {
+  return step.kind !== 'text' || (step.name !== 'Usage' && step.name !== 'Partial');
+}
+
 function Work({ turn, expanded }: { turn: ChatTurn; expanded: Map<string, boolean> }) {
   const live = !turn.ended;
   const text = workText(turn);
   if (!text) return null;
   const label = <>{live ? <span class="chat-spinner" /> : <Chevron />}<span>{text}</span></>;
-  if (!live && !turn.steps.some(step => step.kind !== 'text' || step.name !== 'Usage')) return <div class="chat-work">{label}</div>;
+  if (!live && !turn.steps.some(workStep)) return <div class="chat-work">{label}</div>;
   const open = expanded.get(turn.run) ?? live;
   return <details class="chat-work" open={open} onToggle={event => {
     // The browser also sends a toggle when a render changes the default.
@@ -381,7 +389,7 @@ function Work({ turn, expanded }: { turn: ChatTurn; expanded: Map<string, boolea
 }
 
 function Step({ step, live, id, expanded }: { step: ChatStep; live: boolean; id: string; expanded: Map<string, boolean> }) {
-  if (step.kind === 'text' && step.name === 'Usage') return null;
+  if (!workStep(step)) return null;
   if (step.kind === 'text' && step.name === 'Plan') return <div class="chat-plan"><strong>Plan</strong>{step.text}</div>;
   if (step.kind === 'text' && step.input && step.output) {
     const url = `data:${step.input};base64,${step.output}`;
@@ -400,16 +408,17 @@ function Step({ step, live, id, expanded }: { step: ChatStep; live: boolean; id:
     <strong class="chat-step-name">{step.name}</strong>
     <code class="chat-step-input">{step.input}</code>
     <span class={`chat-time${time?.long ? ' chat-time-long' : ''}${time && !step.done ? ' chat-time-running' : ''}`}>{time?.text}</span>
-    {step.done ? <Chevron /> : <span />}
+    {step.done || step.output || step.text ? <Chevron /> : <span />}
   </>;
-  if (!step.done && !step.output) return <div class="chat-step chat-step-tool"><div class="chat-step-row">{row}</div></div>;
+  if (!step.done && !step.output && !step.text) return <div class="chat-step chat-step-tool"><div class="chat-step-row">{row}</div></div>;
   return <details class="chat-step chat-step-tool" open={expanded.has(id)} onToggle={event => {
     if (event.currentTarget.open) expanded.set(id, true);
     else expanded.delete(id);
   }}>
     <summary class="chat-step-row">{row}</summary>
+    {step.text && <details class="chat-args"><summary>Arguments</summary><pre class="chat-step-output">{step.text}</pre></details>}
     <pre class="chat-step-output">{step.output?.includes('[diff ') ? step.output.split('\n').map((line, n) =>
-      <span key={n} class={line.startsWith('+ ') ? 'chat-added' : line.startsWith('- ') ? 'chat-removed' : ''}>{line}{'\n'}</span>) : step.output || '(empty)'}</pre>
+      <span key={n} class={line.startsWith('+') && !line.startsWith('+++ ') ? 'chat-added' : line.startsWith('-') && !line.startsWith('--- ') ? 'chat-removed' : ''}>{line}{'\n'}</span>) : step.output || '(empty)'}</pre>
   </details>;
 }
 
@@ -499,7 +508,7 @@ function seconds(ms: number): string {
 export function workText(turn: ChatTurn): string {
   const tools = turn.steps.filter(step => step.kind === 'tool');
   const names = [...new Set(tools.map(step => step.name))].join(', ');
-  if (turn.ended && !turn.steps.length) return turn.durationMs && turn.durationMs >= 500 ? `Worked for ${seconds(turn.durationMs)}` : '';
+  if (turn.ended && !turn.steps.some(workStep)) return turn.durationMs && turn.durationMs >= 500 ? `Worked for ${seconds(turn.durationMs)}` : '';
   const lead = turn.ended ? (turn.durationMs ? `Worked for ${seconds(turn.durationMs)}` : 'Steps') : 'Working';
   return tools.length ? `${lead} · ${tools.length} tool ${tools.length === 1 ? 'call' : 'calls'}: ${names}` : lead;
 }

@@ -177,10 +177,10 @@ Derived actions and text. A failed action can have no denial.
 | `run_id` | Chat run ID. |
 | `position` | Step order starting at 0. |
 | `kind` | `thinking`, `text` or `tool`. |
-| `text` | Text of a thinking or text step. |
-| `name` | Tool name or the ACP text step label `Plan`, `Usage`, `image` or `audio`. |
+| `text` | Text of a thinking or text step, or the recorded arguments of a tool. |
+| `name` | Tool name or the text step label `Partial`, `Plan`, `Usage`, `image` or `audio`. |
 | `input` | Short tool input or the MIME type of a media preview. |
-| `output` | Tool result text or base64 preview. The recording keeps the full bytes. |
+| `output` | Tool output, a usage breakdown or a base64 preview. The recording keeps the full bytes. |
 | `started` | Time of the line that started a call. |
 | `ended` | Time of the line that ended a call. |
 | `duration_ms` | Duration in milliseconds reported by the CLI, or 0 when absent. |

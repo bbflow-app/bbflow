@@ -18,6 +18,7 @@ import (
 	"bbflow/internal/acp"
 	"bbflow/internal/history"
 	"bbflow/internal/plugin"
+	"bbflow/internal/plugin/builtin"
 	"bbflow/internal/protocol"
 	agent "bbflow/internal/runtime"
 )
@@ -152,6 +153,13 @@ pages:
 			turn, err := s.readChatTurn(ctx, session, r, number, cached[r.ID])
 			if err != nil {
 				return protocol.ChatTurns{}, err
+			}
+			if before == "" && len(page.Turns) == 0 && turn.ToolType == string(builtin.ClaudeID) && turn.Ended != "" {
+				init, err := s.store.ChatInit(sid, r.ID, r.Last)
+				if err != nil {
+					return protocol.ChatTurns{}, err
+				}
+				turn.Commands = claudeCommands(init)
 			}
 			if !addTurn(&page, &size, turn) {
 				break pages
@@ -472,7 +480,7 @@ func (r *runningSession) liveChat(ctx context.Context, store *history.Store, run
 	if a := &p.acp; a.open && a.chunk >= 0 {
 		t.Steps[a.chunk].Text = cut(strings.TrimSpace(a.text.String()), chatStepText)
 	}
-	snapshot := chatParser{acp: acpState{context: p.acp.context, usage: p.acp.usage}, turn: t, denied: p.denied, unknown: p.unknown, links: map[int]int{}}
+	snapshot := chatParser{print: p.print, acp: acpState{context: p.acp.context, usage: p.acp.usage}, turn: t, denied: p.denied, unknown: p.unknown, links: map[int]int{}}
 	snapshot.finish()
 	return nil
 }
@@ -533,7 +541,7 @@ var terminalEscape = regexp.MustCompile(`\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*
 type streamEvent struct {
 	Type           string          `json:"type"`
 	Subtype        string          `json:"subtype"`
-	Event          string          `json:"event"`
+	Event          json.RawMessage `json:"event"`
 	ID             string          `json:"id"`
 	SessionID      string          `json:"session_id"`
 	ThreadID       string          `json:"thread_id"`
@@ -552,6 +560,14 @@ type streamEvent struct {
 		ToolName  string          `json:"tool_name"`
 		ToolInput json.RawMessage `json:"tool_input"`
 	} `json:"permission_denials"`
+	Usage                 json.RawMessage `json:"usage"`
+	TotalCost             float64         `json:"total_cost_usd"`
+	ToolResult            json.RawMessage `json:"tool_use_result"`
+	PartialResult         json.RawMessage `json:"partialResult"`
+	AssistantMessageEvent struct {
+		Type  string
+		Delta json.RawMessage
+	} `json:"assistantMessageEvent"`
 	ToolCallID  string `json:"toolCallId"`
 	ToolIsError bool   `json:"isError"`
 	Aborted     bool   `json:"aborted"`
@@ -574,14 +590,19 @@ type streamBlock struct {
 
 // codexItem is the item of an item.started or an item.completed event of Codex.
 type codexItem struct {
-	ID       string `json:"id"`
-	Type     string `json:"type"`
-	Text     string `json:"text"`
-	Command  string `json:"command"`
-	Output   string `json:"aggregated_output"`
-	ExitCode *int   `json:"exit_code"`
-	Status   string `json:"status"`
-	Error    *struct {
+	ID                string `json:"id"`
+	Type              string `json:"type"`
+	Text              string `json:"text"`
+	Command           string `json:"command"`
+	Changes           []struct{ Path, Kind string }
+	Items             []planEntry
+	Plan              []planEntry
+	Server, Tool      string
+	Arguments, Result json.RawMessage
+	Output            string `json:"aggregated_output"`
+	ExitCode          *int   `json:"exit_code"`
+	Status            string `json:"status"`
+	Error             *struct {
 		Message string `json:"message"`
 	} `json:"error"`
 }
@@ -623,23 +644,25 @@ const codexRejected = `Rejected(\"approval request failed\")`
 // end of the current line. unknown counts the denials without an open tool step.
 // Increase history.ChatParserVersion when parsing or limits change the saved result.
 type chatParser struct {
-	turn    *protocol.ChatTurn
-	tools   map[string]int
-	texts   map[string]string
-	reply   string
-	denied  []int
-	links   map[int]int
-	unknown int
-	other   []string
-	echo    string
-	at      string
-	acp     acpState
+	turn      *protocol.ChatTurn
+	tools     map[string]int
+	texts     map[string]string
+	reply     string
+	denied    []int
+	links     map[int]int
+	unknown   int
+	other     []string
+	echo      string
+	at        string
+	acp       acpState
+	print     printState
+	planIndex int
 }
 
 // unknownDenial is a denial whose command the parser cannot tell. Codex prints its
 // rejection on the standard error, and the order of that line and the events of the
 // standard output is not fixed.
-const unknownDenial = "Shell: a command that the parser cannot identify"
+const unknownDenial = "Codex did not identify the blocked action"
 
 // echoMark returns the end of a startup command without its spaces. The shell echoes the
 // command when it reads it. Where the echo wraps at the end of a row, the line editor of
@@ -716,18 +739,33 @@ func (p *chatParser) output(line []byte) {
 		return
 	}
 	var event streamEvent
-	if start < 0 || json.Unmarshal(line[start:], &event) != nil || (event.Type == "" && event.Event == "") {
+	if start < 0 || json.Unmarshal(line[start:], &event) != nil || (event.Type == "" && len(event.Event) == 0) {
 		p.text(strings.TrimSpace(string(line)))
 		return
 	}
 	turn := p.turn
 	turn.Native = nativeID(event.SessionID, turn.Native)
-	if event.Event != "" {
-		p.agy(event)
+	if event.Type == "stream_event" {
+		var chunk struct {
+			Type  string
+			Delta struct{ Type, Text string }
+		}
+		if json.Unmarshal(event.Event, &chunk) == nil && chunk.Type == "content_block_delta" && chunk.Delta.Type == "text_delta" {
+			p.print.delta(chunk.Delta.Text)
+		}
+		return
+	}
+	if len(event.Event) > 0 && event.Event[0] == '"' {
+		var name string
+		json.Unmarshal(event.Event, &name)
+		p.agy(name, event)
 		return
 	}
 	switch event.Type {
 	case "assistant", "user":
+		if event.Type == "assistant" {
+			p.print.partial = nil
+		}
 		p.claudeMessage(event)
 	case "system":
 		// Claude Code reports the duration of a Bash call. A call can wait for an earlier
@@ -736,6 +774,7 @@ func (p *chatParser) output(line []byte) {
 			turn.Steps[i].DurationMS = event.DurationMS
 		}
 	case "result":
+		p.print.usage.result(event.Usage, true, event.TotalCost)
 		var text string
 		json.Unmarshal(event.Result, &text)
 		turn.Result, turn.Reply, turn.ReplyError = true, text, event.IsError
@@ -753,6 +792,7 @@ func (p *chatParser) output(line []byte) {
 	case "item.started", "item.updated", "item.completed":
 		p.codexStep(event)
 	case "turn.completed":
+		p.print.usage.result(event.Usage, false, 0)
 		turn.Result, turn.Reply = true, p.reply
 	case "turn.failed":
 		turn.Result, turn.ReplyError = true, true
@@ -766,6 +806,20 @@ func (p *chatParser) output(line []byte) {
 		}
 	case "session":
 		turn.Native = nativeID(event.ID, turn.Native)
+	case "message_update":
+		if event.AssistantMessageEvent.Type == "text_delta" {
+			var delta string
+			if json.Unmarshal(event.AssistantMessageEvent.Delta, &delta) == nil {
+				p.print.delta(delta)
+			}
+		}
+	case "tool_execution_update":
+		if i, ok := p.tools[event.ToolCallID]; ok && !turn.Steps[i].Done {
+			var update struct{ Content json.RawMessage }
+			if json.Unmarshal(event.PartialResult, &update) == nil {
+				turn.Steps[i].Output = cut(resultText(update.Content), chatStepOutput)
+			}
+		}
 	case "message_end":
 		p.piMessage(event)
 	case "tool_execution_start":
@@ -779,7 +833,7 @@ func (p *chatParser) output(line []byte) {
 			}
 			json.Unmarshal(event.Result, &result)
 			turn.Steps[i].Done, turn.Steps[i].Error = true, event.ToolIsError
-			turn.Steps[i].Output = cut(resultText(result.Content), chatStepOutput)
+			turn.Steps[i].Output = printResult(&turn.Steps[i], resultText(result.Content), event.Result)
 			p.end(i)
 		}
 	case "agent_end":
@@ -805,6 +859,7 @@ func (p *chatParser) finish() {
 	if n := len(turn.Steps); turn.Result && n > 0 && turn.Steps[n-1].Kind == protocol.ChatText && turn.Steps[n-1].Name == "" && turn.Steps[n-1].Text == cut(strings.TrimSpace(turn.Reply), chatStepText) {
 		turn.Steps = turn.Steps[:n-1]
 	}
+	p.print.finish(turn)
 	if summary := strings.Trim(strings.Join([]string{p.acp.usage, p.acp.context}, " · "), " ·"); summary != "" {
 		turn.Steps = append(turn.Steps, protocol.ChatStep{Kind: protocol.ChatText, Name: "Usage", Text: summary})
 	}
@@ -816,12 +871,15 @@ func (p *chatParser) finish() {
 // text handles a line that is not an event.
 func (p *chatParser) text(text string) {
 	switch {
-	case strings.Contains(text, codexRejected):
+	case strings.Contains(text, codexRejected), strings.Contains(text, "codex_core::tools::router: error=approval request failed"):
 		open := -1
 		for i, step := range slices.Backward(p.turn.Steps) {
 			if step.Kind == protocol.ChatTool && !step.Done {
+				if open >= 0 {
+					open = -1
+					break
+				}
 				open = i
-				break
 			}
 		}
 		if open >= 0 {
@@ -880,11 +938,11 @@ func (p *chatParser) claudeMessage(event streamEvent) {
 				p.agentText(block.Text)
 			}
 		case "tool_use":
-			p.step(block.ID, protocol.ChatStep{Kind: protocol.ChatTool, Name: block.Name, Input: toolInput(block.Input)})
+			p.printTool(block.ID, block.Name, block.Input)
 		case "tool_result":
 			if i, ok := p.tools[block.ToolUseID]; ok {
 				p.turn.Steps[i].Done, p.turn.Steps[i].Error = true, block.IsError
-				p.turn.Steps[i].Output = cut(resultText(block.Content), chatStepOutput)
+				p.turn.Steps[i].Output = printResult(&p.turn.Steps[i], resultText(block.Content), event.ToolResult)
 				p.end(i)
 			}
 		}
@@ -895,7 +953,8 @@ func (p *chatParser) claudeMessage(event streamEvent) {
 // an error makes the error the reply.
 func (p *chatParser) piMessage(event streamEvent) {
 	var message struct {
-		Role         string        `json:"role"`
+		Role         string `json:"role"`
+		Usage        json.RawMessage
 		Content      []streamBlock `json:"content"`
 		StopReason   string        `json:"stopReason"`
 		ErrorMessage string        `json:"errorMessage"`
@@ -903,6 +962,8 @@ func (p *chatParser) piMessage(event streamEvent) {
 	if json.Unmarshal(event.Message, &message) != nil || message.Role != "assistant" {
 		return
 	}
+	p.print.partial = nil
+	p.print.usage.pi(message.Usage)
 	for _, block := range message.Content {
 		switch block.Type {
 		case "thinking":
@@ -913,7 +974,7 @@ func (p *chatParser) piMessage(event streamEvent) {
 			// Pi can run the calls of a message one after the other, so a call starts at
 			// its tool_execution_start line.
 			_, known := p.tools[block.ID]
-			p.step(block.ID, protocol.ChatStep{Kind: protocol.ChatTool, Name: block.Name, Input: toolInput(block.Arguments)})
+			p.printTool(block.ID, block.Name, block.Arguments)
 			if !known {
 				p.turn.Steps[p.tools[block.ID]].Started = ""
 			}
@@ -946,6 +1007,28 @@ func (p *chatParser) codexStep(event streamEvent) {
 			p.thinking(item.Text)
 		}
 		return
+	case "todo_list", "plan":
+		p.plan(append(item.Items, item.Plan...))
+		return
+	case "file_change":
+		var files []string
+		for _, file := range item.Changes {
+			action := map[string]string{"add": "Add", "update": "Update", "delete": "Delete"}[file.Kind]
+			if action == "" {
+				action = file.Kind
+			}
+			files = append(files, action+" "+file.Path)
+		}
+		step.Name = "File changes"
+		step.Input = cut(strings.Join(files, ", "), chatInputText)
+		step.Output = cut(strings.Join(files, "\n"), chatStepOutput)
+		step.Error = item.Status == "failed"
+	case "mcp_tool_call":
+		step.Name = "MCP"
+		step.Input = cut(item.Server+" · "+item.Tool, chatInputText)
+		step.Text = prettyJSON(item.Arguments)
+		step.Output = prettyJSON(item.Result)
+		step.Error = item.Status == "failed"
 	case "command_execution":
 		step.Name, step.Input = "Shell", cut(strings.Join(strings.Fields(unwrapShell(item.Command)), " "), chatInputText)
 		step.Output = cut(item.Output, chatStepOutput)
@@ -958,18 +1041,19 @@ func (p *chatParser) codexStep(event streamEvent) {
 		delete(fields, "status")
 		rest, _ := json.Marshal(fields)
 		step.Input = toolInput(rest)
-		step.Error = item.Status == "failed" || item.Error != nil
-		if item.Error != nil {
-			step.Output = cut(item.Error.Message, chatStepOutput)
-		}
+		step.Error = item.Status == "failed"
+	}
+	if item.Error != nil {
+		step.Error = true
+		step.Output = cut(item.Error.Message, chatStepOutput)
 	}
 	p.step(item.ID, step)
 }
 
 // agy handles an event of Antigravity. A tool that failed for lack of permission is a
 // denial.
-func (p *chatParser) agy(event streamEvent) {
-	switch event.Event {
+func (p *chatParser) agy(name string, event streamEvent) {
+	switch name {
 	case "init":
 		p.turn.Native = nativeID(event.ConversationID, p.turn.Native)
 	case "step_update":

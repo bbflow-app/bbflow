@@ -422,6 +422,10 @@ button.chat-info:hover, button.chat-info:focus-visible, button.chat-info[aria-ex
 .chat-permission > div { display: flex; margin-top: 8px; justify-content: flex-end; gap: 8px; }
 .chat-plan { white-space: pre-wrap; overflow-wrap: anywhere; padding: 5px 8px; font-size: 13px; line-height: 1.7; }
 .chat-plan strong { display: block; }
+.chat-usage summary, .chat-args summary { cursor: pointer; width: fit-content; }
+.chat-usage summary:hover, .chat-args summary:hover { color: var(--text); }
+.chat-args { margin: 3px 0 6px 28px; font-size: 12px; color: var(--text-muted); }
+.chat-args .chat-step-output { margin-left: 0; color: var(--text); }
 .chat-usage { color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .chat-media { max-width: 100%; max-height: 320px; align-self: flex-start; }
 .chat-added { color: var(--positive); }

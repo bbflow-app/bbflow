@@ -87,6 +87,7 @@ message ChatTurn {
   optional int64 durationMs = 17;
   optional string problem = 18;
   optional int32 omitted = 19;
+  repeated ChatCommand commands = 20;
 }
 
 message ChatOption {
@@ -304,6 +305,7 @@ message PluginDescriptor {
   optional bool messageStep = 14;
   optional bool chat = 15;
   optional bool hasUsage = 16;
+  optional bool acp = 17;
 }
 
 message PluginList {

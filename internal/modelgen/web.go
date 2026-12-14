@@ -73,7 +73,7 @@ import { integer, required, encodeBytes, choice } from '../wire.js';
 			case "UsageWindow.used":
 				expr = "required(" + v + ")"
 				optional = false
-			case "DiffRequest.folders":
+			case "DiffRequest.folders", "ChatTurn.commands":
 				optional = true
 			}
 			if choices := values[name+"."+k]; len(choices) > 0 {

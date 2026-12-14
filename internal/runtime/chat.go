@@ -331,12 +331,14 @@ func (c *Connection) Respond(run history.RunID, id protocol.ChatPermissionID, al
 	return p.client.Respond(id, allow)
 }
 
-func (c *Connection) Close() {
+func (c *Connection) Close() error {
 	if c != nil {
 		if p := c.get(); p != nil {
 			p.close()
+			return errors.Join(p.waitErr, p.failure)
 		}
 	}
+	return nil
 }
 
 func (p *chatProcess) kill(signal syscall.Signal) {

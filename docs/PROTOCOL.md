@@ -527,6 +527,7 @@ These descriptor fields need a note:
 | --- | --- |
 | `id` | `codex`, `claude`, `agy`, `pi`, `apple`, or `namespace/name`. |
 | `program` | The default CLI executable name or path. |
+| `acp` | Chat uses ACP and can ask for permission. |
 | `hasSession` | The plugin has interactive sessions and a row in the `tools` table. |
 | `hasTitle` | The plugin makes automatic session titles, and it is in `title-tools`. |
 | `titleUsesPath` | The plugin has sessions and titles, so its CLI path override also applies to its title command. It is false for a title-only plugin, such as `apple`. |
@@ -822,7 +823,8 @@ A disconnect cancels the read.
 | `toolType` | The plugin ID of the tool, which gives the labels of the choices. It is absent when the settings no longer have the tool, except for the first turn. |
 | `message` | The sent message of the turn, as in `composer-sent`, or absent. |
 | `native` | The native session ID that the CLI printed, or absent. |
-| `steps` | The steps of the turn. Each `ChatStep` has a `kind` (`thinking`, `text`, or `tool`). A text step has `text`. ACP can set `name` to `Plan`, `Usage`, `image` or `audio`. A media preview carries its MIME type in `input` and base64 data in `output`. A tool step has `name`, a short `input`, and `output`, `done`, and `error` after its result. `started` and `ended` are the times when the server recorded the line that started the call and the line that ended it. A call that is done in its first line has neither, and a running call has no `ended`. `durationMs` is the duration that the CLI reported for the call, when it reported one. |
+| `commands` | Print mode commands for the next message, with `name`, `description` and `hint`. Only the latest turn can supply them. |
+| `steps` | The steps of the turn. Each `ChatStep` has a `kind` (`thinking`, `text`, or `tool`). A text step has `text`. A text step can have `name` set to `Partial`, `Plan`, `Usage`, `image` or `audio`. A usage breakdown can appear in `output`. A media preview carries its MIME type in `input` and base64 data in `output`. A tool step has `name`, a short `input` and optional arguments in `text`. It can have partial `output` before the final `output`, `done` and `error`. `started` and `ended` are the times when the server recorded the line that started the call and the line that ended it. A call that is done in its first line has neither, and a running call has no `ended`. `durationMs` is the duration that the CLI reported for the call, when it reported one. |
 | `reply`, `result`, `replyError` | The reply of the CLI. `result` is true when the CLI printed its result. `replyError` is true when the result is an error. |
 | `denials` | Actions the CLI denied or the user rejected. |
 | `durationMs` | The duration of the turn, when it is known. |
@@ -1357,7 +1359,7 @@ starts at protocol 15.
 - 74: Requires unique project names for project lookup by name. Adds `latest` to
   `composer-draft`, `screenOnly` to `session-resume`, and the `submit` terminal control.
   SQLite format 40.
-- 75: Adds `chat-permission`, live ACP state in `chat-turns` and `config` in `chat-send`.
+- 75: Adds the `acp` plugin flag, `chat-permission`, live ACP state and print mode commands in `chat-turns`, and `config` in `chat-send`.
 
 ## Source files
 

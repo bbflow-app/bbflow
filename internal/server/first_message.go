@@ -114,12 +114,19 @@ func (s *Server) sendAtStart(run *agent.Launch, m plugin.Manifest, mode plugin.M
 			turn.Files = append(turn.Files, f)
 		}
 	} else {
-		if err := s.writeFirstMessage(first); err != nil {
-			return fmt.Errorf("write the first message: %w", err)
-		}
 		withMessage := plugin.WithMessage(m, mode, run.Command, first.file)
+		if mode == plugin.ModeChat && len(first.attachments) > 0 {
+			var err error
+			withMessage, first.text, err = s.printFiles(m, run.Command, first)
+			if err != nil {
+				return err
+			}
+		}
 		if plugin.ValidateCommand(withMessage) != nil {
 			withMessage = plugin.WithMessage(m, mode, command, first.file)
+		}
+		if err := s.writeFirstMessage(first); err != nil {
+			return fmt.Errorf("write the first message: %w", err)
 		}
 		run.Command = withMessage
 	}

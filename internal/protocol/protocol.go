@@ -406,6 +406,7 @@ type ChatTurns struct {
 // are not events, for example an error of the CLI, when the run ended without a result.
 // Omitted counts the earliest steps that a page leaves out of a large turn.
 type ChatTurn struct {
+	Commands   []ChatCommand     `json:"commands,omitempty"`
 	Number     int               `json:"number"`
 	Run        history.RunID     `json:"run"`
 	Status     history.RunStatus `json:"status"`

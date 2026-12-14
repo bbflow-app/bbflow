@@ -401,3 +401,26 @@ test('only live requests have permission controls, including on an empty refresh
   await view.refresh();
   assert.equal(root.querySelector('.chat-permission'), null);
 });
+
+test('a final reply replaces partial text and exposes the token breakdown and tool arguments', async t => {
+  const partial = chatTurn({ ended: '', result: false, reply: '', steps: [
+    { kind: 'text', name: 'Partial', text: '**First** <script>bad</script>' },
+  ] });
+  const done = chatTurn({ reply: '**First** and last.', steps: [
+    { ...call(1, 2), text: '{"path":"<script>bad</script>"}', output: '[diff file]\n@@ -1 +1 @@\n-red\n+blue' },
+    { kind: 'text', name: 'Usage', text: '15 tokens', output: '10 input · 5 output' },
+  ] });
+  const { root, view } = fixture(t, { turns: [partial], more: false, through: 1 }, { turns: [done], more: false, through: 2 });
+  await Promise.resolve();
+  assert.equal(root.querySelector('.chat-reply strong')?.textContent, 'First');
+  assert.equal(root.querySelector('.chat-now, script'), null);
+  await view.refresh();
+  assert.equal(root.querySelectorAll('.chat-reply').length, 1);
+  assert.match(root.querySelector('.chat-reply')!.textContent!, /First and last/);
+  assert.equal(root.querySelector('script'), null);
+  assert.match(root.querySelector('.chat-args')!.textContent!, /<script>/);
+  assert.equal(root.querySelector('.chat-removed')?.textContent?.trim(), '-red');
+  assert.equal(root.querySelector('.chat-added')?.textContent?.trim(), '+blue');
+  assert.equal(root.querySelector('.chat-usage summary')?.textContent, '15 tokens');
+  assert.match(root.querySelector('.chat-usage')!.textContent!, /10 input · 5 output/);
+});

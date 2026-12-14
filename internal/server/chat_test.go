@@ -233,7 +233,7 @@ func TestLongReplyIsNotAStep(t *testing.T) {
 	for command, recording := range recordings {
 		var turn protocol.ChatTurn
 		parseTerminalTurn([]byte(recording), nil, command, &turn)
-		if !turn.Result || strings.TrimSpace(turn.Reply) != strings.TrimSpace(long) || len(turn.Steps) != 0 {
+		if !turn.Result || strings.TrimSpace(turn.Reply) != strings.TrimSpace(long) || (len(turn.Steps) != 0 && !(len(turn.Steps) == 1 && turn.Steps[0].Name == "Usage")) {
 			t.Fatalf("%s: reply %d bytes, steps = %d", command, len(turn.Reply), len(turn.Steps))
 		}
 	}
@@ -269,7 +269,7 @@ func TestParseCodexTurn(t *testing.T) {
 		t.Fatalf("turn = %+v", turn)
 	}
 	// The last agent message is the reply, so it is not a step.
-	if len(turn.Steps) != 4 {
+	if len(turn.Steps) != 5 || turn.Steps[4].Text != "15 thread tokens" {
 		t.Fatalf("steps = %+v", turn.Steps)
 	}
 	if s := turn.Steps[0]; s.Kind != protocol.ChatText || s.Text != "I will look first." {
@@ -281,7 +281,7 @@ func TestParseCodexTurn(t *testing.T) {
 	if s := turn.Steps[2]; s.Input != "touch x.txt" || !s.Done || !s.Error {
 		t.Fatalf("touch = %+v", s)
 	}
-	if s := turn.Steps[3]; s.Name != "file_change" || !strings.Contains(s.Input, "b.go") || !s.Done {
+	if s := turn.Steps[3]; s.Name != "File changes" || !strings.Contains(s.Input, "b.go") || !s.Done {
 		t.Fatalf("file change = %+v", s)
 	}
 	if len(turn.Denials) != 1 || turn.Denials[0] != "Shell: touch x.txt" {
@@ -407,11 +407,11 @@ func TestChatLaunch(t *testing.T) {
 	}
 	sonnet := history.Choices{Model: "sonnet"}
 	first, chat, err := s.chatLaunch(m, turn(m, sonnet), sonnet, "", "", 7)
-	if err != nil || first != "claude --model sonnet -p --output-format stream-json --verbose" || chat == nil || chat.UsesACP() {
+	if err != nil || first != "claude --model sonnet -p --output-format stream-json --verbose --include-partial-messages" || chat == nil || chat.UsesACP() {
 		t.Fatalf("first turn = %q, %+v, %v", first, chat, err)
 	}
 	next, _, _ := s.chatLaunch(m, turn(m, none), none, "s-1", "/data/handoff/x", 7)
-	if next != "claude -p --output-format stream-json --verbose --resume s-1" {
+	if next != "claude -p --output-format stream-json --verbose --include-partial-messages --resume s-1" {
 		t.Fatalf("next turn = %q", next)
 	}
 	if _, _, err := s.chatLaunch(plugin.Manifest{Terminal: &plugin.TerminalSpec{}}, "pi", none, "", "", 7); err == nil {
@@ -420,12 +420,12 @@ func TestChatLaunch(t *testing.T) {
 	// A new native session after another tool can read the handoff folder. The path is a
 	// quoted shell word, also with a quote in it.
 	switched, _, _ := s.chatLaunch(m, turn(m, none), none, "", "/data/it's/handoff", 7)
-	if switched != `claude -p --output-format stream-json --verbose --add-dir '/data/it'\''s/handoff'` {
+	if switched != `claude -p --output-format stream-json --verbose --include-partial-messages --add-dir '/data/it'\''s/handoff'` {
 		t.Fatalf("switched turn = %q", switched)
 	}
 	// An ID that the shell could read as code starts a new native session.
 	unsafe, _, _ := s.chatLaunch(m, turn(m, none), none, "'$(touch MARK)'", "", 7)
-	if unsafe != "claude -p --output-format stream-json --verbose" {
+	if unsafe != "claude -p --output-format stream-json --verbose --include-partial-messages" {
 		t.Fatalf("turn with an unsafe ID = %q", unsafe)
 	}
 	// Each explicit policy must override the policy that Codex saved on the thread.

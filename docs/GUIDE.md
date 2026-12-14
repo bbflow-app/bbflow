@@ -64,8 +64,7 @@ The command after `$` in the profile editor shows the options that bbflow adds.
 bbflow adds only these options. The CLI decides what each mode does. The help of each
 CLI says that **Full Access**, **Bypass Permissions**, and **Skip permissions** skip its
 approval or confirmation prompts. Pi has no approval prompts. Its **Read only** mode
-gives Pi only the tools `read`, `grep`, `find`, and `ls`, and the tools of its MCP
-servers.
+limits Pi to `read`, `grep`, `find`, and `ls`. It turns off extensions and MCP.
 
 To start each new Codex session in **Approve for me**, make a Codex profile with
 **Approve for me** in **Permissions**, and select it in **Default profile**. The help of
@@ -395,17 +394,28 @@ request** to inspect the full request when the agent provides arguments. Select
 **Allow once** or **Deny**. You can answer in any tab. Only the first answer counts.
 **Allow once** appears only when the agent offers it.
 
+Codex shows **Workspace write** in chat for the **Ask for approval** setting.
+It can write in the workspace and denies actions that need approval.
+When Codex resumes, **CLI default** can keep the previous permissions, including
+**Full Access**. Choose **Read Only** to limit the next turn.
+
 Print mode cannot ask for approval. For a blocked action, see **Denied actions**.
 To change the next turn, click **Change permissions** and select **Permissions**.
 Check what the agent already did before you send another message.
 
-After the first ACP turn, click the tool name to see the options the agent offers.
-Type `/` in an empty editor to see its commands. Select one or use the arrow keys
-and Tab. Add arguments if needed, then click **Send**.
+After the first turn, type `/` in an empty editor to see available commands.
+ACP agents supply their commands. Claude Code can offer `/context` and `/usage`.
+Select a command or use the arrow keys and Tab. Add arguments if needed, then click **Send**.
+
+Use **＋** to attach an image to a message. See [Turn process](SPEC.md#turn-process)
+for supported files and limits.
 
 When the agent reports a plan, expand the work line to see its progress.
-Open an edit to see removed and added lines. Token counts appear below the reply
-when the agent reports them.
+Open a tool call to see its output and any recorded edits. Expand **Arguments**
+to inspect the input. Codex can report changed paths without a patch.
+
+Click the token count below a reply for the breakdown when available.
+Codex shows the thread total. A cost comes from the agent and can differ from your bill.
 
 While the agent works, write a follow-up or attach a file. Click **Queue** or press
 Command+Enter or Ctrl+Enter. You can queue one message. To edit it, click **Unqueue**

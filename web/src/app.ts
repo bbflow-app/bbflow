@@ -40,7 +40,7 @@ import { familyGroup, mergeSessions, pinLimit, pinnedGroup, sessionWindow } from
 import { HomeView, serverReads } from './home.js';
 import { SessionConnection } from './session-connection.js';
 import { PreparationEditor } from './preparation.js';
-import { ModelPicker } from './model-choice.js';
+import { ModelPicker, permissionLabel } from './model-choice.js';
 import { InputFields } from './launch-inputs.js';
 import { applyPluginsRevision, getPlugin, loadPlugins, PreviewRequester } from './plugins.js';
 import { ProfileRow } from './profile-row.js';
@@ -245,10 +245,12 @@ const composer = new Composer({
   turn: () => chatActive() && live(selected?.status) ? chatView.current?.run ?? '' : undefined,
 });
 let chatAgent: ChatTurns['acp'];
+let latestChatTurn: ChatTurns['turns'][number] | undefined;
 function syncAgent(): void {
   const agent = chatAgent && chatAgent.tool === $('continue-tool').value && chatAgent.run === selected?.run?.id ? chatAgent : undefined;
   continueModels.setAgent(agent);
-  composer.commands(agent?.commands ?? []);
+  const print = latestChatTurn && latestChatTurn.toolId === $('continue-tool').value && latestChatTurn.run === selected?.run?.id ? latestChatTurn : undefined;
+  composer.commands(agent?.commands ?? print?.commands ?? []);
 }
 
 const chatView = new ChatView($('chat-view'), {
@@ -259,11 +261,11 @@ const chatView = new ChatView($('chat-view'), {
     showWorking();
     composer.controls();
   },
-  agent: state => { chatAgent = state; syncAgent(); },
+  agent: (state, latest) => { chatAgent = state; latestChatTurn = latest; syncAgent(); },
   change: () => { continueOpen = true; controls(); },
   changeable: () => chatChangeable,
   handoff: () => (handoff && handoff.session === selected?.id ? handoff.info.prompt : ''),
-  permission: (type, value) => getPlugin(type)?.permissions?.find(item => item.value === value)?.label,
+  permission: (type, value) => permissionLabel(getPlugin(type), value, true),
 });
 // When the editor shows the tool button, Change permissions opens the same dialog.
 let chatChangeable = false;
@@ -1825,13 +1827,13 @@ function refreshContinueTools(settings: Settings): void {
 // line of the bar.
 function previewContinue(): void {
   const tool = continueTool(), type = tool?.type ?? '';
-  continueCards.show(continueCardChoices(), $('continue-tool').value, continueModels.options);
+  continueCards.show(continueCardChoices(), $('continue-tool').value, continueModels.options, false, chatActive());
   continueProfiles.show(tool, continueModels.options);
   const name = tool?.name ?? (chatActive() ? 'No tool' : 'Shell');
   showToolBadge($('continue-badge'), name, type);
   $('continue-badge').hidden = !tool && chatActive();
   $('continue-summary-tool').textContent = name;
-  $('continue-summary-choices').textContent = continueSummary(tool, getPlugin(type), continueModels.options, continueInputs.values);
+  $('continue-summary-choices').textContent = continueSummary(tool, getPlugin(type), continueModels.options, continueInputs.values, chatActive());
   if (chatActive()) {
     const { permission } = continueModels.options;
     const plugin = getPlugin(type);
@@ -1839,7 +1841,7 @@ function previewContinue(): void {
     element('chat-tool', HTMLElement).textContent = name;
     element('chat-profile', HTMLElement).textContent = $('continue-summary-choices').textContent;
     element('chat-permission', HTMLElement).textContent = permission
-      ? plugin?.permissions?.find(mode => mode.value === permission)?.label ?? permission
+      ? permissionLabel(plugin, permission, true)
       : plugin?.permissions?.length ? 'CLI default' : '';
   }
   const base = tool?.command ?? '';

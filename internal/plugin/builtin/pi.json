@@ -14,14 +14,14 @@
     "args": ["--tui-mode", "regular"],
     "model": {"args": ["--model", "{model}"]},
     "effort": {"style": "separate", "args": ["--thinking", "{effort}"]},
-    "permissions": {"read-only": {"args": ["--tools", "read,grep,find,ls"]}},
+    "permissions": {"read-only": {"args": ["--tools", "read,grep,find,ls", "--no-extensions", "--no-mcp"]}},
     "message": {"style": "positional-after-dash"}
   },
   "chat": {
     "args": ["--tui-mode", "regular"],
     "model": {"args": ["--model", "{model}"]},
     "effort": {"style": "separate", "args": ["--thinking", "{effort}"]},
-    "permissions": {"read-only": {"args": ["--tools", "read,grep,find,ls"]}},
+    "permissions": {"read-only": {"args": ["--tools", "read,grep,find,ls", "--no-extensions", "--no-mcp"]}},
     "argsSuffix": ["-p", "--mode", "json"],
     "message": {"style": "positional-after-dash"},
     "resume": ["--session", "{id}"]
