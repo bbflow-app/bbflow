@@ -673,7 +673,7 @@ bbflow plugin remove community/code-puppy
 ```
 
 These commands list the built-in plugins, and install, update, remove, or check
-external [CLI plugins](PLUGIN.md) while the server runs. Settings can do the same. See
+external [CLI plugins](PLUGIN.md) while the server runs. See
 [Add a CLI plugin](GUIDE.md#add-a-cli-plugin).
 
 - `list` prints each plugin on one line: ID, name, origin (`builtin` or `external`),
@@ -692,7 +692,7 @@ external [CLI plugins](PLUGIN.md) while the server runs. Settings can do the sam
   one error, because the check cannot read the other fields then. `--test-commands`
   also runs its `models.command` and `usage.command`, and prints their normalized
   results.
-- `add` and Settings report only the first error of a manifest.
+- `add` reports only the first error of a manifest.
 
 `add` and `validate` accept manifest versions 2 and 3. Use `-` for `FILE` to read
 standard input. For example, `bbflow-work manifest | bbflow plugin add --enable -`

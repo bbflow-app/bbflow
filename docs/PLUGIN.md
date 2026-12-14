@@ -13,7 +13,7 @@ Other documents cover the rest of the plugin system:
 
 - [CLI plugins](SPEC.md#cli-plugins) in SPEC.md has the server rules: the built-in
   manifests, the storage, and the effects of an install, an update, and a removal.
-- [Add a CLI plugin](GUIDE.md#add-a-cli-plugin) has the steps in the web UI.
+- [Add a CLI plugin](GUIDE.md#add-a-cli-plugin) shows how to install a plugin and find its tools.
 - [Manage plugins](COMMANDS.md#manage-plugins) has the `bbflow plugin` command.
 
 ## The problem
@@ -70,7 +70,7 @@ Each tool has sessions, automatic titles, or both.
 
 | Capability | Manifest field | Effect in bbflow |
 | --- | --- | --- |
-| Sessions | `terminal` | A plugin tool in **Tools**, with a CLI path. |
+| Sessions | `terminal` | A plugin tool in **Tools & profiles** with a CLI path. |
 | Model and thinking effort | `models`, with `model` and `effort` in each mode | The **Model** and **Thinking effort** menus, and the model of the title tool. |
 | Permission modes | `permissions`, with `permissions` in `terminal` and `chat` | The **Permissions** menu. |
 | First message | `terminal.message` | The start passes the message of the draft in the startup command. |
@@ -776,8 +776,7 @@ to version 3 in memory. The next settings save writes version 3.
 
 - A plugin runs its commands as the user, with the environment of the server and full
   access to the computer. bbflow does not sandbox them. Install a plugin only from a
-  source that you trust. Check a manifest with `bbflow plugin validate`, or in the
-  manifest editor of Settings.
+  source that you trust. Check a manifest with `bbflow plugin validate`.
 - bbflow cannot check that the title command of a plugin turns off the tools of its CLI
   or its file access.
 - `usage` and `chat` need `terminal`, because bbflow checks the usage and starts a chat

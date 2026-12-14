@@ -65,11 +65,8 @@ export function loadPlugins(server: ServerInfo, send: typeof call = call): Promi
   return promise;
 }
 
-// applyPluginsRevision takes the plugin revision of each status-watch message and of a
-// plugin change of this view. For a newer revision, it reads the new descriptors and then
-// tells the listeners, also when the read fails. Model lists and their replies of an
-// earlier revision do not apply after the revision changes. The result tells if the
-// revision was newer.
+// A newer revision from status-watch invalidates earlier model lists and replies.
+// Notify listeners even if the new descriptors fail to load. Return true for a newer revision.
 export async function applyPluginsRevision(server: ServerInfo, revision: number, send: typeof call = call): Promise<boolean> {
   if (revision <= knownRevision) return false;
   knownRevision = revision;

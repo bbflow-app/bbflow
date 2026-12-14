@@ -153,64 +153,6 @@
           <span id="composer-status" role="status"></span><button id="composer-review" hidden>I checked the terminal · edit draft</button><button type="button" id="composer-submit" class="primary" disabled title="Send (⌘Enter or Ctrl+Enter)"><span id="composer-submit-label">Send</span><span class="send-keys"> ⌘↵</span></button></div>
       </section>
     </section>
-    <section id="settings-view" aria-label="Settings" hidden>
-      <div class="settings-actions"><span id="settings-status" role="status"></span><button id="settings-close">Done</button></div>
-      <div class="settings-shell">
-        <nav class="settings-rail" aria-label="Settings categories">
-          <button id="settings-cat-general" type="button" aria-current="page">General</button>
-          <button id="settings-cat-sessions" type="button">Sessions</button>
-          <button id="settings-cat-prompts" type="button">Prompts</button>
-          <button id="settings-cat-server" type="button">Server</button>
-        </nav>
-        <div id="settings-scroll" class="settings-scroll">
-          <div class="settings-content">
-            <p id="settings-error" class="form-error" role="alert" hidden></p>
-            <div id="settings-pane-general">
-              <section class="settings-card" id="settings-theme"></section>
-              <section id="settings-notifications" class="settings-card"></section>
-              <section id="settings-updates" class="settings-card" aria-labelledby="settings-updates-title">
-                <h3 id="settings-updates-title" tabindex="-1">Updates</h3>
-                <p id="release-version" class="release-version"></p>
-                <p id="instance-dir" class="instance-dir"></p>
-                <p id="release-status" class="release-status" role="status"></p>
-                <p id="release-problem" class="form-warning" hidden></p>
-                <div class="release-actions"><button id="update-open" type="button" class="primary" aria-haspopup="dialog" hidden></button><button id="release-check" type="button">Check now</button><a id="release-notes" target="_blank" rel="noreferrer" hidden>Release notes ↗</a></div>
-                <div id="release-plugins"></div>
-                <label id="settings-update-option" class="checkbox"></label>
-                <p class="form-help">bbflow checks its release and runs the update check of each plugin that provides one.</p>
-              </section>
-            </div>
-            <div id="settings-pane-sessions" hidden>
-              <section id="session-defaults" class="settings-card" aria-labelledby="session-defaults-title"></section>
-              <section class="settings-card" aria-labelledby="settings-tools-title">
-                <div class="settings-heading"><h3 id="settings-tools-title">Tools</h3><button id="tool-add" type="button">＋ Add tool</button></div>
-                <div class="tool-table-box">
-                  <table class="tool-table" aria-labelledby="settings-tools-title">
-                    <thead><tr><th scope="col">On</th><th scope="col">Name</th><th scope="col">Command</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
-                    <tbody id="settings-tools"></tbody>
-                  </table>
-                </div>
-                <p id="tool-error" class="form-error" role="alert" hidden></p>
-              </section>
-              <section id="settings-profiles" class="settings-card" aria-labelledby="settings-profiles-title">
-                <h3 id="settings-profiles-title" tabindex="-1">Profiles</h3>
-                <div id="settings-profile-groups" class="prompt-groups"></div>
-                <p id="profile-error" class="form-error" role="alert" hidden></p>
-              </section>
-            </div>
-            <div id="settings-pane-prompts" hidden>
-              <section id="settings-prompts" class="settings-card" aria-labelledby="settings-prompts-title">
-                <h3 id="settings-prompts-title" class="sr-only" tabindex="-1">Prompts</h3>
-                <div id="settings-prompt-groups" class="prompt-groups"></div>
-                <p id="prompt-error" class="form-error" role="alert" hidden></p>
-                <button id="prompt-group-add" type="button" class="tool-add">＋ Add group</button>
-              </section>
-            </div>
-            <div id="settings-pane-server" hidden></div>
-          </div>
-        </div>
-      </div>
-    </section>
     <div id="workspace-divider" role="separator" tabindex="0" aria-label="Workspace pane width" aria-orientation="vertical" aria-controls="workspace-pane" hidden></div>
     <aside id="workspace-pane" aria-label="Workspace" hidden>
       <section id="search-pane" aria-label="Search history" hidden>
@@ -278,13 +220,95 @@
   <dialog id="remove-project-dialog" aria-labelledby="remove-project-title" aria-describedby="remove-project-summary remove-project-keep"></dialog>
   <dialog id="archive-dialog" aria-labelledby="archive-title"></dialog>
   <dialog id="stop-dialog" aria-labelledby="stop-title" aria-describedby="stop-summary stop-help"></dialog>
-  <dialog id="tool-editor-dialog" class="tool-editor-dialog" aria-labelledby="tool-editor-title"></dialog>
-  <dialog id="tool-remove-dialog" aria-labelledby="tool-remove-title"></dialog>
-  <dialog id="prompt-editor-dialog" class="tool-editor-dialog" aria-labelledby="prompt-editor-title"></dialog>
-  <dialog id="profile-editor-dialog" class="tool-editor-dialog" aria-labelledby="profile-editor-title"></dialog>
+  <dialog id="settings-view" aria-labelledby="settings-title" hidden>
+    <div class="settings-shell">
+      <header class="settings-bar">
+        <h2 id="settings-title" tabindex="-1">Settings</h2>
+        <nav class="settings-tabs" aria-label="Settings sections">
+          <button id="settings-cat-general" aria-current="page">General</button>
+          <button id="settings-cat-tools">Tools &amp; profiles</button>
+          <button id="settings-cat-prompts">Prompts</button>
+          <button id="settings-cat-server">Server</button>
+        </nav>
+        <span id="settings-status" role="status"></span>
+        <button id="settings-close" type="button" aria-label="Close Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+      </header>
+      <div id="settings-scroll">
+        <p id="settings-error" class="form-error" role="alert" hidden></p>
+        <div id="settings-pane-general">
+          <section class="settings-card">
+            <div class="setting-row">
+              <svg class="setting-icon sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+              <h3>Appearance</h3>
+              <div id="settings-theme" role="group" aria-label="Appearance"></div>
+            </div>
+            <div class="setting-row">
+              <svg class="setting-icon bell" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 3 6 3 8H3c0-2 3-2 3-8M10 20q2 3 4 0"/></svg>
+              <div id="settings-notifications"></div>
+            </div>
+          </section>
+          <section id="session-defaults" aria-labelledby="session-defaults-title"></section>
+          <section id="settings-updates" aria-labelledby="settings-updates-title">
+            <h3 class="setting-label" id="settings-updates-title" tabindex="-1">Updates</h3>
+            <div class="settings-card">
+              <label id="settings-update-option" class="setting-row"></label>
+              <div class="setting-row release-details">
+                <div>
+                  <p id="release-version"></p>
+                  <p id="instance-dir" class="instance-dir"></p>
+                  <p id="release-status" class="release-status" role="status"></p>
+                  <p id="release-problem" class="form-warning" hidden></p>
+                </div>
+                <div class="release-actions"><button id="update-open" type="button" class="primary" aria-haspopup="dialog" hidden></button><button id="release-check" type="button">Check now</button><a id="release-notes" target="_blank" rel="noreferrer" hidden>Release notes ↗</a></div>
+              </div>
+              <div id="release-plugins"></div>
+            </div>
+          </section>
+        </div>
+        <div id="settings-pane-tools" class="settings-split" hidden>
+          <div class="settings-index">
+            <div class="settings-heading">
+              <h3 id="settings-tools-title" class="setting-label" tabindex="-1">Session tools</h3>
+              <label class="tool-jump">Jump to tool <select id="tool-jump"></select></label>
+            </div>
+            <nav id="tool-list" aria-label="Tools"></nav>
+          </div>
+          <div class="settings-detail">
+            <p id="tool-error" class="form-error" role="alert" hidden></p>
+            <p id="profile-error" class="form-error" role="alert" hidden></p>
+            <div id="settings-tools"></div>
+          </div>
+          <dialog id="tool-editor-dialog" class="tool-editor-dialog" aria-labelledby="tool-editor-title"></dialog>
+          <dialog id="profile-editor-dialog" class="tool-editor-dialog" aria-labelledby="profile-editor-title"></dialog>
+        </div>
+        <div id="settings-pane-prompts" class="settings-split" hidden>
+          <div class="settings-index">
+            <div class="settings-heading">
+              <h3 id="settings-prompts-title" class="setting-label" tabindex="-1">Prompt groups</h3>
+              <button id="prompt-group-add" type="button">＋ Add group</button>
+            </div>
+            <nav id="prompt-list" aria-label="Prompt groups"></nav>
+          </div>
+          <div class="settings-detail">
+            <p id="prompt-error" class="form-error" role="alert" hidden></p>
+            <div id="settings-prompt-groups"></div>
+          </div>
+          <dialog id="prompt-editor-dialog" class="tool-editor-dialog" aria-labelledby="prompt-editor-title"></dialog>
+          <dialog id="prompt-group-dialog" class="tool-editor-dialog" aria-labelledby="prompt-group-title"></dialog>
+        </div>
+        <div id="settings-pane-server" hidden></div>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="settings-discard" aria-labelledby="settings-discard-title">
+    <div class="dialog-heading"><h2 id="settings-discard-title">Discard changes?</h2></div>
+    <div class="tool-editor-actions">
+      <button id="settings-keep" type="button">Keep editing</button>
+      <button id="settings-discard-confirm" type="button" class="primary danger-action">Discard changes</button>
+    </div>
+  </dialog>
   <dialog id="profile-remove-dialog" aria-labelledby="profile-remove-title"></dialog>
   <dialog id="prompt-remove-dialog" aria-labelledby="prompt-remove-title"></dialog>
-  <dialog id="prompt-group-dialog" aria-labelledby="prompt-group-title"></dialog>
   <dialog id="prompt-group-remove-dialog" aria-labelledby="prompt-group-remove-title"></dialog>
   <dialog id="unsaved-message-dialog" aria-labelledby="unsaved-message-title"></dialog>
   <dialog id="rename-dialog" aria-labelledby="rename-title"></dialog>

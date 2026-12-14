@@ -7,8 +7,8 @@ import { allPlugins, applyPluginsRevision, setPlugins } from './plugins.js';
 import { ConnectionError } from './protocol.js';
 
 import { create } from '@bufbuild/protobuf';
-import { ManifestSchema, SettingsSchema } from './gen/bbflow/v1/model_pb.js';
-import { readManifest, readSettings, type Operation, type RequestFor, type Replies } from './gen/api.js';
+import { SettingsSchema } from './gen/bbflow/v1/model_pb.js';
+import { readSettings, type Operation, type RequestFor, type Replies } from './gen/api.js';
 import type { call, PluginDescriptor, Profile, ServerInfo, Settings, TitleTool, Tool, ToolPreviewRequest } from './protocol.js';
 
 const fixturePlugins: PluginDescriptor[] = [
@@ -107,9 +107,9 @@ async function setup(titleTools: TitleTool[] = [{ id: 'codex', name: 'Codex', co
   setPlugins([], -1);
   mountPage();
   const pending: { request: RequestFor, resolve(value: unknown): void, reject(error: Error): void }[] = [];
-  const plugins = { revision: 1, plugins: fixturePlugins, preview: previewReply };
+  const plugins = { preview: previewReply };
   const send = (async (_target: ServerInfo, request: RequestFor) => {
-    if (request.operation === 'plugin-list') return { revision: plugins.revision, plugins: structuredClone(plugins.plugins) };
+    if (request.operation === 'plugin-list') return { revision: 1, plugins: structuredClone(fixturePlugins) };
     if (request.operation === 'tool-preview') return plugins.preview(request);
     return new Promise((resolve, reject) => pending.push({ request, resolve, reject }));
   }) as typeof call;
@@ -136,9 +136,9 @@ async function setup(titleTools: TitleTool[] = [{ id: 'codex', name: 'Codex', co
     await tick();
   };
   const toasts: string[][] = [];
-  const savedTools: Tool[][] = [], savedPlugins: string[][] = [];
+  const savedTools: Tool[][] = [];
   const view = new SettingsView(() => server, () => {}, (title, detail) => toasts.push([title, detail]),
-    settings => { savedTools.push(settings.tools); savedPlugins.push(allPlugins().map(plugin => plugin.id)); }, send);
+    settings => { savedTools.push(settings.tools); }, send);
   const opening = view.open();
   await tick();
   await reply('title-tools', { tools: titleTools, sample: 'Sample' });
@@ -158,7 +158,7 @@ async function setup(titleTools: TitleTool[] = [{ id: 'codex', name: 'Codex', co
     await opened;
     if (pending.some(call => call.request.operation === 'tool-check')) await reply('tool-check', { installed: {} });
   };
-  return { pending, view, toasts, savedTools, savedPlugins, reply, fail, type, reopen, plugins };
+  return { pending, view, toasts, savedTools, reply, fail, type, reopen, plugins };
 }
 
 // editPath opens the editor of a tool and enters a CLI path.
@@ -167,13 +167,13 @@ function editPath(type: (id: string, text: string) => void, id: string, path: st
   type('tool-path', path);
 }
 
-test('a tool save that fails after Done shows a toast that names the action', async () => {
+test('a tool save that fails after Close Settings shows a toast that names the action', async () => {
   const { view, toasts, fail, type, reopen } = await setup();
   editPath(type, 'a', '/opt/agent');
   assert.equal(node('settings-status').textContent, 'Not saved: Edit of Agent');
   submit('tool-editor');
   await tick();
-  // The user clicks Done before the reply. The close discards the editor.
+  // The user clicks Close Settings before the reply. The close discards the editor.
   view.close();
   await fail('settings-save', 'database is locked');
   assert.deepEqual(toasts, [['The edit of “Agent” did not save.', 'database is locked']]);
@@ -209,30 +209,31 @@ test('a tool save that fails in Settings shows its error in the editor', async (
   assert.ok(node<HTMLDialogElement>('tool-editor-dialog').open);
 });
 
-test('Add tool opens the manifest editor in a dialog, and Edit opens the editor of a tool', async () => {
+test('leaving a changed tool editor asks before discarding the edit', async () => {
   const { type } = await setup();
-  node('tool-add').click();
-  // Add tool opens the manifest editor as a dialog. Add tool waits while the dialog is open.
-  assert.ok(node<HTMLDialogElement>('tool-editor-dialog').open);
-  assert.equal(node('tool-editor-title').textContent, 'Add tool');
-  assert.ok(node('tool-editor').hidden && !node('plugin-editor').hidden);
-  assert.ok(control('tool-add').disabled, 'Add tool waits while the editor is open');
-  type('plugin-json', '{');
-  assert.equal(node('settings-status').textContent, 'Not saved: New plugin');
-
-  // Escape closes the dialog like Cancel.
-  const prevented = !node('tool-editor-dialog').dispatchEvent(new window.Event('cancel', { cancelable: true }));
-  assert.ok(prevented && !node<HTMLDialogElement>('tool-editor-dialog').open);
+  editPath(type, 'a', '/opt/other');
+  assert.equal(node('settings-status').textContent, 'Not saved: Edit of Agent');
+  node('settings-view').dispatchEvent(new window.Event('cancel', { cancelable: true }));
+  assert.ok(node<HTMLDialogElement>('settings-discard').open);
+  button('settings-keep').click();
+  assert.equal(field('tool-path').value, '/opt/other');
+  button('settings-cat-server').click();
+  assert.ok(node<HTMLDialogElement>('settings-discard').open);
+  button('settings-discard-confirm').click();
+  assert.ok(!node<HTMLDialogElement>('tool-editor-dialog').open);
+  assert.ok(!node('settings-pane-server').hidden);
+  button('settings-cat-tools').click();
   assert.equal(node('settings-status').textContent, '');
-  assert.ok(!control('tool-add').disabled);
+
 
   // An edit opens the editor of the tool with its saved values.
   button('tool-edit-a').click();
-  assert.equal(node('tool-editor-title').textContent, 'Edit of Agent');
-  assert.ok(!node('tool-editor').hidden && node('plugin-editor').hidden);
+  assert.equal(node('tool-editor-title').textContent, 'Edit Agent');
+  assert.equal(field('tool-path').value, agent.path);
+  assert.ok(!node('tool-editor').hidden);
 });
 
-test('a corrected port that saves after Done gives no toast', async () => {
+test('a corrected port that saves after Close Settings gives no toast', async () => {
   const { view, toasts, reply, type } = await setup();
   type('settings-port', '80');
   submit('settings-port-form');
@@ -240,7 +241,7 @@ test('a corrected port that saves after Done gives no toast', async () => {
   // The new text hides the error of the earlier text.
   type('settings-port', '45050');
   assert.ok(node('settings-port-error').hidden);
-  // The click on Done takes focus from the field, and the field saves.
+  // The click on Close Settings takes focus from the field, and the field saves.
   change('settings-port');
   await tick();
   view.close();
@@ -251,10 +252,10 @@ test('a corrected port that saves after Done gives no toast', async () => {
   assert.ok(!view.unsaved);
 });
 
-test('a port that the server rejects gives one toast, before or after Done', async () => {
+test('a port that the server rejects gives one toast, before or after Close Settings', async () => {
   const { view, toasts, fail, type, reopen } = await setup();
   const rejection = 'web browsers do not open port 6000; choose another port';
-  // The reply comes between the blur and the click on Done.
+  // The reply comes between the blur and the click on Close Settings.
   type('settings-port', '6000');
   change('settings-port');
   await tick();
@@ -265,7 +266,7 @@ test('a port that the server rejects gives one toast, before or after Done', asy
   assert.equal(field('settings-port').value, '');
   assert.ok(!view.unsaved);
 
-  // The reply comes after the click on Done.
+  // The reply comes after the click on Close Settings.
   await reopen();
   type('settings-port', '6000');
   change('settings-port');
@@ -286,7 +287,7 @@ test('a port that the server rejects gives one toast, before or after Done', asy
   assert.equal(toasts.length, 3);
 });
 
-test('a default that the server rejects does not stay after Escape or Done', async () => {
+test('a default that the server rejects does not stay after Escape or Close Settings', async () => {
   const { view, toasts, reply, fail, type, reopen } = await setup();
   type('settings-base', 'bad');
   submit('settings-form');
@@ -298,7 +299,7 @@ test('a default that the server rejects does not stay after Escape or Done', asy
   assert.equal(node('settings-status').textContent, '');
   assert.ok(node('settings-error').hidden);
 
-  // The reply comes after the click on Done.
+  // The reply comes after the click on Close Settings.
   type('settings-base', 'bad');
   change('settings-base');
   await tick();
@@ -310,15 +311,15 @@ test('a default that the server rejects does not stay after Escape or Done', asy
   // The rejected value does not join a later save.
   await reopen();
   assert.equal(field('settings-base').value, 'HEAD');
-  field('settings-appearance').value = 'dark';
-  change('settings-appearance');
+  button('appearance-dark').click();
+  assert.equal(button('appearance-dark').getAttribute('aria-pressed'), 'true');
   await tick();
   const request = await reply('settings-save');
   assert.equal(request.settings.base, 'HEAD');
   assert.equal(request.settings.appearance, 'dark');
 });
 
-test('a title tool change that fails after Done leaves no entry', async () => {
+test('a title tool change that fails after Close Settings leaves no entry', async () => {
   const { view, toasts, reply, fail } = await setup();
   field('title-tool').value = 'codex';
   change('title-tool');
@@ -425,7 +426,7 @@ test('the remote switch does not turn on for values that another view saved', as
   assert.deepEqual([sent.settings.remoteOn, sent.settings.remoteLogin], [true, 'other@example.com']);
   assert.equal(node('settings-remote-status').textContent, '');
 
-  // A failed switch after Done gives a toast.
+  // A failed switch after Close Settings gives a toast.
   node('settings-remote-switch').click();
   await tick();
   view.close();
@@ -460,7 +461,7 @@ test('a remote access field saves alone, so it keeps a login that another view r
   assert.ok(!view.unsaved);
 });
 
-test('a rejected remote access value keeps its text, Esc restores the saved value, and Done discards it', async () => {
+test('a rejected remote access value keeps its text, Esc restores the saved value, and Close Settings discards it', async () => {
   const { view, toasts, fail, type, reopen } = await setup();
   const rejection = 'remote host must be a DNS name such as my-mac.example.ts.net, with an optional port';
   type('settings-remote-host', 'localhost');
@@ -480,7 +481,7 @@ test('a rejected remote access value keeps its text, Esc restores the saved valu
   assert.equal(field('settings-remote-host').value, '');
   assert.ok(!view.unsaved);
 
-  // The click on Done can save the field and get the rejection before the click ends.
+  // The click on Close Settings can save the field and get the rejection before the click ends.
   // The toast repeats the error, and the close discards the text.
   type('settings-remote-host', 'localhost');
   change('settings-remote-host');
@@ -492,7 +493,7 @@ test('a rejected remote access value keeps its text, Esc restores the saved valu
   assert.ok(node('settings-remote-host-error').hidden);
   assert.ok(!view.unsaved);
 
-  // The reply comes after the click on Done.
+  // The reply comes after the click on Close Settings.
   await reopen();
   type('settings-remote-host', 'localhost');
   change('settings-remote-host');
@@ -688,7 +689,7 @@ test('a save of one remote field keeps the error of the other field', async () =
   assert.ok(node('settings-remote-login-error').hidden);
   assert.equal(field('settings-remote-login').value, 'user@example.com');
   assert.equal(node('settings-status').textContent, 'Not saved: Tailscale host name');
-  // Done discards the host text, and the toast repeats its error.
+  // Close Settings discards the host text, and the toast repeats its error.
   view.close();
   assert.deepEqual(toasts, [['Remote access did not save.', rejection]]);
   assert.equal(field('settings-remote-host').value, '');
@@ -703,9 +704,9 @@ test('each tool has a switch, a built-in tool has no Remove, and turning off the
   updateSettings(view, { ...current(view), revision: 9, tools: [builtin, agent], defaultTool: 'builtin-codex' });
   assert.deepEqual(savedTools.at(-1)!, [builtin, agent]);
   assert.equal(document.getElementById('tool-remove-builtin-codex'), null);
-  // One table has the plugin tools and Shell, sorted by name, then the title-only plugins
-  // below the name of their group.
-  assert.match(node('settings-tools').textContent, /^Agent.*Codex.*Shell.*Title only.*Apple Foundation Models/);
+  assert.equal(node('tool-list').querySelector('.setting-label')!.textContent, 'Title only');
+  assert.deepEqual(Array.from(node('settings-tools').children, entry => entry.getAttribute('aria-label') ?? entry.textContent),
+    ['Agent', 'Codex', 'Shell', 'Apple Foundation Models']);
   // The menu has the tools by name, without a line.
   assert.deepEqual(options('settings-tool').map(child => child.value), ['a', 'builtin-codex', '']);
   assert.equal(button('tool-switch-a').getAttribute('aria-checked'), 'true');
@@ -1243,7 +1244,7 @@ const promptRows = () => Array.from(node('settings-prompt-groups').querySelector
   [row.querySelector('.prompt-row-name')!.textContent, row.querySelector('.prompt-row-text')!.textContent]);
 
 const promptBlocks = () => Array.from(node('settings-prompt-groups').children, block =>
-  [block.querySelector('h4')!.textContent, ...Array.from(block.querySelectorAll('.prompt-row-name'), name => name.textContent)]);
+  [block.querySelector('h4, .prompt-group-head .setting-edit')!.textContent, ...Array.from(block.querySelectorAll('.prompt-row-name'), name => name.textContent)]);
 
 test('Add prompt saves a new prompt at the end, and an edit saves only the changed field', async () => {
   const { view, pending, reply, type } = await setup();
@@ -1277,7 +1278,7 @@ test('Add prompt saves a new prompt at the end, and an edit saves only the chang
   // Another view renames the first prompt while this view edits its text. The save
   // keeps the new name, because this edit changed only the text.
   button('prompt-edit-p1').click();
-  assert.equal(node('prompt-editor-title').textContent, 'Edit of Review PR');
+  assert.equal(node('prompt-editor-title').textContent, 'Edit Review PR');
   assert.equal(field('prompt-name').value, 'Review PR');
   type('prompt-text', 'Review pull request #');
   assert.equal(node('settings-status').textContent, 'Not saved: Edit of Review PR');
@@ -1296,7 +1297,7 @@ test('Add prompt saves a new prompt at the end, and an edit saves only the chang
   assert.deepEqual(edited.settings.prompts[0]!, { id: 'p1', name: 'Review', text: 'Review pull request #', group: '' });
 });
 
-test('a prompt moves, a removal asks first, and a failure after Done gives a toast', async () => {
+test('a prompt moves, a removal asks first, and a failure after Close Settings gives a toast', async () => {
   const { view, toasts, reply, fail, reopen } = await setup();
   assert.ok(button('prompt-move-up-p1').disabled);
   assert.ok(button('prompt-move-down-p2').disabled);
@@ -1313,7 +1314,7 @@ test('a prompt moves, a removal asks first, and a failure after Done gives a toa
   assert.ok(!node<HTMLDialogElement>('prompt-remove-dialog').open);
   assert.deepEqual((await reply('settings-save')).settings.prompts.map(prompt => prompt.id), ['p1']);
 
-  // The user clicks Done before the reply of a removal. The error goes to a toast.
+  // The user clicks Close Settings before the reply of a removal. The error goes to a toast.
   button('prompt-remove-p1').click();
   submit('prompt-remove-form');
   await tick();
@@ -1322,7 +1323,7 @@ test('a prompt moves, a removal asks first, and a failure after Done gives a toa
   assert.deepEqual(toasts, [['The removal of “Review PR” did not save.', 'database is locked']]);
   assert.ok(node('prompt-error').hidden);
 
-  // Done discards an open editor, and the last prompt goes.
+  // Close Settings discards an open editor, and the last prompt goes.
   await reopen();
   button('prompt-edit-p1').click();
   assert.ok(node<HTMLDialogElement>('prompt-editor-dialog').open);
@@ -1335,7 +1336,7 @@ test('a prompt moves, a removal asks first, and a failure after Done gives a toa
   await tick();
   await reply('settings-save');
   assert.deepEqual(promptRows(), []);
-  assert.deepEqual(Array.from(node('settings-prompt-groups').children[0]!.children).map(child => child.className), ['prompt-group-head', 'prompt-add-row']);
+  assert.deepEqual(Array.from(node('settings-prompt-groups').children[0]!.children).map(child => child.className), ['prompt-group-head', 'settings-card']);
 });
 
 test('a group gets its own block, and its Add prompt adds a prompt to the end of the group', async () => {
@@ -1354,8 +1355,9 @@ test('a group gets its own block, and its Add prompt adds a prompt to the end of
   assert.equal(group.name, 'Tests');
   assert.ok(!node<HTMLDialogElement>('prompt-group-dialog').open);
   assert.deepEqual(promptBlocks(), [['Top level', 'Review PR', 'Run checks'], ['Tests']]);
-  // An empty block has only its Add prompt.
-  assert.deepEqual(Array.from(node('settings-prompt-groups').children[1]!.children).map(child => child.className), ['prompt-group-head', 'prompt-add-row']);
+  assert.ok(button(`prompt-add-group-${group.id}`).closest('.prompt-group-head'));
+  assert.equal(node('prompt-list').querySelector('[aria-current]')?.getAttribute('data-choice'), group.id);
+  assert.deepEqual(Array.from(node('settings-prompt-groups').children[1]!.children).map(child => child.className), ['prompt-group-head', 'settings-card']);
   // The new group has no prompts, so the focus goes to its Add prompt. Its first and
   // only group cannot move.
   assert.equal(document.activeElement?.id, `prompt-add-group-${group.id}`);
@@ -1410,7 +1412,7 @@ test('the prompt editor can add a group, and a rename keeps the prompts of the g
   assert.deepEqual(promptBlocks(), [['Top level', 'Run checks'], ['Reviews', 'Review PR']]);
 
   button(`prompt-group-rename-${group.id}`).click();
-  assert.equal(node('prompt-group-title').textContent, 'Rename of Reviews');
+  assert.equal(node('prompt-group-title').textContent, 'Rename Reviews');
   assert.equal(field('prompt-group-name').value, 'Reviews');
   type('prompt-group-name', 'Code review');
   assert.equal(node('settings-status').textContent, 'Not saved: Rename of Reviews');
@@ -1517,27 +1519,120 @@ test('the note of an external title plugin tells when the plugin gets the messag
   assert.ok(node('title-note-arguments').hidden);
 });
 
+test('Use worktree reveals the base immediately and keeps the saved base when switched off', async () => {
+  const { reply } = await setup();
+  const base = field('settings-base').closest('label')!;
+  assert.ok(base.hidden);
+  for (const enabled of [true, false]) {
+    node('settings-worktree').click();
+    assert.equal(base.hidden, !enabled);
+    await tick();
+    const { settings } = await reply('settings-save');
+    assert.equal(settings.worktree, enabled);
+    assert.equal(settings.base, 'HEAD');
+  }
+});
+
+test('only a click that starts on the backdrop closes Settings', async () => {
+  const { view } = await setup();
+  const panel = node<HTMLDialogElement>('settings-view');
+  button('settings-close').onclick = () => view.close();
+  field('settings-remote-host').dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true }));
+  panel.click();
+  assert.ok(panel.open);
+  panel.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true }));
+  panel.click();
+  assert.ok(!panel.open);
+});
+
+test('holding Escape leaves the editor once and blocks the next dialog cancellation', async () => {
+  await setup();
+  button('settings-cat-tools').click();
+  button('tool-edit-a').click();
+  assert.equal(press('tool-path', 'Escape'), false);
+  assert.ok(!node<HTMLDialogElement>('tool-editor-dialog').open);
+  const repeat = new window.KeyboardEvent('keydown', { key: 'Escape', repeat: true, bubbles: true, cancelable: true });
+  assert.equal(button('tool-edit-a').dispatchEvent(repeat), false);
+  assert.ok(node<HTMLDialogElement>('settings-view').open);
+});
+
+test('closing Settings returns focus to the previous workspace control', async () => {
+  const { view, reopen } = await setup();
+  view.close();
+  const entry = node<HTMLTextAreaElement>('composer-text');
+  entry.disabled = false;
+  entry.focus();
+  await reopen();
+  assert.equal(document.activeElement, node('settings-title'));
+  view.close();
+  assert.equal(document.activeElement, entry);
+});
+
+test('each row button toggles its own native menu', async () => {
+  await setup();
+  button('settings-cat-prompts').click();
+  const more = node('settings-prompt-groups').querySelectorAll('.setting-more');
+  assert.equal(more.length, 2);
+  for (const button of more) {
+    const menu = button.nextElementSibling!;
+    assert.equal(button.getAttribute('popovertarget'), menu.id);
+    assert.equal(menu.getAttribute('popover'), 'auto');
+    assert.equal(document.getElementById(menu.id), menu);
+  }
+});
+
 test('the categories show one pane each, and Manage prompts opens Prompts', async () => {
   const { view } = await setup();
-  const panes = () => ['general', 'sessions', 'prompts', 'server'].filter(name => !node(`settings-pane-${name}`).hidden);
-  // General is the first category, and it shows first.
+  const panes = () => ['general', 'tools', 'prompts', 'server'].filter(name => !node(`settings-pane-${name}`).hidden);
+  assert.ok(node<HTMLDialogElement>('settings-view').open);
   assert.deepEqual(panes(), ['general']);
   node('settings-scroll').scrollTop = 300;
   node('settings-cat-server').click();
   assert.deepEqual(panes(), ['server']);
   assert.equal(node('settings-cat-server').getAttribute('aria-current'), 'page');
-  assert.equal(node('settings-cat-general').getAttribute('aria-current'), 'false');
   assert.equal(node('settings-scroll').scrollTop, 0);
-  // The ＋ menu of the message editor opens the Prompts card.
+  // The ＋ menu of the message editor opens the Prompts tab.
   view.revealPrompts();
   assert.deepEqual(panes(), ['prompts']);
   assert.equal(document.activeElement, node('settings-prompts-title'));
-  // A close keeps the category for the next open.
+  node('settings-cat-general').click();
+  assert.deepEqual(panes(), ['general']);
   view.close();
-  assert.deepEqual(panes(), ['prompts']);
+  assert.ok(!node<HTMLDialogElement>('settings-view').open);
 });
 
-test('the rows mark the default tool and the title tool, and their quick actions select them', async () => {
+test('the tool list and Jump to tool select the same details', async () => {
+  await setup();
+  button('settings-cat-tools').click();
+  const selected = () => node('settings-tools').querySelector('[data-current]')?.getAttribute('data-detail');
+  node('tool-list').querySelector<HTMLButtonElement>('[data-choice="shell"]')!.click();
+  assert.equal(selected(), 'shell');
+  const jump = node<HTMLSelectElement>('tool-jump');
+  jump.value = 'a';
+  jump.dispatchEvent(new window.Event('change'));
+  assert.equal(jump.value, '');
+  assert.equal(selected(), 'a');
+  assert.equal(node('tool-list').querySelector('[aria-current]')?.getAttribute('data-choice'), 'a');
+});
+
+test('switching tools keeps an unfinished edit until the user discards it', async () => {
+  const { type } = await setup();
+  button('settings-cat-tools').click();
+  node('tool-list').querySelector<HTMLButtonElement>('[data-choice="a"]')!.click();
+  editPath(type, 'a', '/opt/edited');
+  const shell = node('tool-list').querySelector<HTMLButtonElement>('[data-choice="shell"]')!;
+  assert.equal(press('tool-path', 'Escape'), false);
+  assert.ok(node<HTMLDialogElement>('settings-discard').open);
+  button('settings-keep').click();
+  assert.equal(field('tool-path').value, '/opt/edited');
+  assert.equal(node('tool-list').querySelector('[aria-current]')?.getAttribute('data-choice'), 'a');
+  shell.click();
+  button('settings-discard-confirm').click();
+  assert.equal(node('settings-tools').querySelector('[data-current]')?.getAttribute('data-detail'), 'shell');
+  assert.ok(!node<HTMLDialogElement>('tool-editor-dialog').open);
+});
+
+test('General sets the default tool and automatic titles, and Tools & profiles shows their badges', async () => {
   const codexTitle = { id: 'codex', name: 'Codex', origin: 'builtin' as const, command: 'codex exec --model gpt-6-luna -c model_reasoning_effort=low -', type: 'codex', model: 'gpt-6-luna', effort: 'low' };
   const appleTitle = { id: 'apple', name: 'Apple', origin: 'builtin' as const, command: '/usr/bin/fm respond' };
   const codex = { id: 'builtin-codex', name: 'Codex', command: 'codex --no-alt-screen', type: 'codex', origin: 'builtin' as const, profiles: [], defaultProfile: '', enabled: true, path: '', firstMessage: 'argument' as const };
@@ -1547,29 +1642,25 @@ test('the rows mark the default tool and the title tool, and their quick actions
   assert.match(rows, /ShellDEFAULT/);
   // Apple makes only titles. Its row has no switch, and its name is the name of the
   // title tool.
-  assert.match(rows, /Title only—AppleTITLESNOT FOUND\/usr\/bin\/fm/);
+  assert.match(rows, /AppleTITLESNOT FOUND\/usr\/bin\/fm/);
   assert.equal(document.getElementById('tool-switch-title-apple'), null);
-  // Set default shows for each tool that is on and is not the default tool.
-  assert.equal(document.getElementById('tool-default-shell'), null);
-  assert.equal(button('tool-default-a').className, 'quick');
-  button('tool-default-a').click();
+  assert.equal(document.querySelector('[id^="tool-default-"], [id^="tool-titles-"]'), null);
+  field('settings-tool').value = 'a';
+  change('settings-tool');
   await tick();
   const request = await reply('settings-save');
   assert.equal(request.settings.defaultTool, 'a');
   assert.match(node('settings-tools').textContent, /AgentDEFAULT/);
-  assert.ok(document.getElementById('tool-default-shell'));
 
   // The panel of Apple shows its command and its note.
   assert.ok(!node('title-panel').hidden);
   assert.deepEqual(shownNotes(), ['title-note-apple']);
-  // Use for titles selects Codex as the list does. Codex waits for Save and test.
-  assert.equal(document.getElementById('tool-titles-title-apple'), null, 'Apple is the title tool');
-  button('tool-titles-builtin-codex').click();
+  field('title-tool').value = 'codex';
+  change('title-tool');
   await tick();
   assert.equal(field('title-tool').value, 'codex');
   assert.ok(!pending.some(call => call.request.operation === 'title-tool-set'));
   assert.ok(!node('title-model-save').hidden);
-  assert.equal(document.activeElement, node('title-model-save'));
   assert.equal(node('settings-status').textContent, 'Not saved: Automatic titles');
   assert.deepEqual(shownNotes(), ['title-note-codex']);
   // Cancel shows the saved title tool again.
@@ -1595,209 +1686,32 @@ test('the rows mark the default tool and the title tool, and their quick actions
   assert.ok(node('title-panel').hidden);
 });
 
-test('opening a manifest file preserves newer edits in the plugin editor', async () => {
-  const { pending, type } = await setup();
-  node('tool-add').click();
-  const files = new window.DataTransfer();
-  files.items.add(new window.File(['{"id":"example/file"}'], 'plugin.json'));
-  node<HTMLInputElement>('plugin-file').files = files.files;
-  change('plugin-file');
-  type('plugin-json', '{"id":"example/typed"}');
-  await tick();
-  assert.equal(field('plugin-json').value, '{"id":"example/typed"}');
-  assert.ok(!pending.some(call => call.request.operation === 'plugin-check'));
-  node('plugin-cancel').click();
-});
-
-test('Add tool installs a CLI plugin after the server checks its manifest', async t => {
-  const { pending, reply, type, view, plugins, savedPlugins } = await setup();
-  node('tool-add').click();
-  assert.ok(node('tool-editor').hidden && !node('plugin-editor').hidden);
-  assert.equal(document.activeElement, node('plugin-json'));
-  assert.ok(control('plugin-submit').disabled);
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  // Text that is not JSON gives an error, and no request.
-  type('plugin-json', '{"apiVersion": 2,');
-  t.mock.timers.tick(300);
-  assert.match(node('plugin-editor-error').textContent, /^The manifest is not valid JSON: /);
-  // The check waits for a pause in the typing.
-  const manifest = readManifest(create(ManifestSchema, { apiVersion: 2, id: 'acme/agent', name: 'Acme Agent', program: 'acme', models: { source: 'command', command: 'acme models' }, terminal: { args: ['chat'], model: { args: ['--model', '{model}'] } } }));
-  const manifestText = '  ' + JSON.stringify(manifest, null, 2) + '\n';
-  type('plugin-json', manifestText);
-  assert.ok(node('plugin-editor-error').hidden);
-  t.mock.timers.tick(299);
-  assert.ok(!pending.some(call => call.request.operation === 'plugin-check'));
-  t.mock.timers.tick(1);
-  t.mock.timers.reset();
-  assert.equal(node('settings-status').textContent, 'Not saved: New plugin');
-  // The list names startup steps, because such a plugin types in the terminal.
-  const descriptor: PluginDescriptor = { inputs: [], permissions: [], id: 'acme/agent', name: 'Acme Agent', origin: 'external' as const, program: 'acme', hasSession: true, models: { source: 'command' }, startupSteps: true };
-  const check = await reply('plugin-check', { plugin: descriptor, session: 'acme chat', models: 'acme models' });
-  assert.equal(check.plugin, manifestText);
-  assert.equal(node('plugin-preview').textContent, 'PluginAcme Agent (acme/agent)SupportsSessions, models, startup stepsSession commandacme chatModel list commandacme models');
-  assert.ok(!node('plugin-preview').hidden);
-  assert.ok(!node('plugin-enable-field').hidden && node<HTMLInputElement>('plugin-enable').checked);
-  assert.ok(node('plugin-reset-field').hidden);
-  assert.equal(node('plugin-submit').textContent, 'Install plugin');
-  assert.ok(!control('plugin-submit').disabled);
-
-  // Install sends the checked manifest. The new tool is on.
-  submit('plugin-editor');
-  await tick();
-  assert.equal(node('settings-status').textContent, 'Saving…');
-  assert.ok(control('plugin-json').disabled && control('plugin-submit').disabled);
-  const tool = { id: 'plugin-acme/agent', name: 'Acme Agent', command: 'acme chat', type: 'acme/agent', origin: 'external' as const, profiles: [], defaultProfile: '', enabled: true, path: '', firstMessage: 'manual' as const };
-  plugins.revision = 2;
-  plugins.plugins = [...fixturePlugins, descriptor];
-  const add = await reply('plugin-add', { settings: { ...current(view), revision: 5, tools: [...current(view).tools, tool], plugins: [manifest] }, added: true, pluginsRevision: 2 });
-  assert.deepEqual({ ...add, protocol: undefined }, { operation: 'plugin-add', plugin: manifestText, enable: true, resetInvalidDefaults: false, protocol: undefined });
-  // The views of the saved settings, such as the Usage button, see the new plugin.
-  assert.ok(savedPlugins.at(-1)!.includes('acme/agent'));
-  await reply('title-tools', { tools: [], sample: 'Sample' });
-  await tick();
-  assert.ok(!node<HTMLDialogElement>('tool-editor-dialog').open);
-  assert.match(node('settings-tools').textContent, /Acme AgentPLUGIN.*acme\/agent/);
-  assert.equal(document.activeElement, document.getElementById('tool-edit-plugin-acme/agent'));
-  assert.equal(node('settings-status').textContent, '');
-  await reply('tool-check', { installed: { 'acme/agent': true } });
-  assert.doesNotMatch(node('settings-tools').textContent, /Acme AgentPLUGINNOT FOUND/);
-});
-
-test('the editor sends plain tool bindings and previews each tool separately', async t => {
-  const { reply, type } = await setup();
-  const bindings = {
-    permissions: { ask: { args: ['--ask'] } },
-    inputs: { issue: { args: ['--issue', '{value}'] } },
-  };
-  const manifest = readManifest(create(ManifestSchema, {
-    apiVersion: 3, id: 'work/tools', name: 'Work', version: '1.0.0', executable: 'work',
-    tools: [{
-      id: 'work/agent', name: 'Agent', program: 'work',
-      permissions: [{ id: 'ask', label: 'Ask' }], inputs: [{ id: 'issue', label: 'Issue' }],
-      terminal: bindings,
-    }, { id: 'work/title', name: 'Title', program: 'work', title: { args: ['title'] } }],
-  }));
-  node('tool-add').click();
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  type('plugin-json', JSON.stringify(manifest, null, 2));
-  t.mock.timers.tick(300);
-  t.mock.timers.reset();
-  const base: PluginDescriptor = { id: 'work/tools', name: 'Work', origin: 'external', program: '', inputs: [], permissions: [] };
-  const check = await reply('plugin-check', { plugin: { ...base, hasSession: true, hasTitle: true }, tools: [
-    { ...base, id: 'work/agent', name: 'Agent', hasSession: true, inputs: manifest.tools![0]!.inputs, permissions: [{ value: 'ask', label: 'Ask' }] },
-    { ...base, id: 'work/title', name: 'Title', hasTitle: true },
-  ] });
-  const terminal = JSON.parse(check.plugin).tools[0].terminal;
-  assert.deepEqual(terminal.inputs, bindings.inputs);
-  assert.deepEqual(terminal.permissions, bindings.permissions);
-  assert.doesNotMatch(check.plugin, /\$typeName/);
-  const rows = node('plugin-preview').querySelectorAll('dd div');
-  assert.deepEqual([...rows].map(row => row.textContent), ['Agent · Sessions, permissions, launch inputs', 'Title · Automatic titles']);
-  node('plugin-cancel').click();
-});
-
-test('the manifest of an installed plugin updates, and an update that makes a profile invalid waits for a reset', async t => {
-  const manifest = readManifest(create(ManifestSchema, { apiVersion: 2, id: 'acme/demo', name: 'Acme Demo', program: 'acme-demo', permissions: [{ id: 'safe', label: 'Safe' }], terminal: { permissions: { safe: { args: ['--safe'] } } } }));
-  const careful = { id: 'careful', name: 'Careful', model: '', effort: '', permission: 'safe' };
-  const tool = { id: 'plugin-acme/demo', name: 'Acme Demo', command: 'acme-demo', type: 'acme/demo', origin: 'external' as const, profiles: [careful], defaultProfile: 'careful', enabled: true, path: '', firstMessage: 'manual' as const };
-  const { reply, type, view } = await setup();
-  updateSettings(view, { ...current(view), revision: 9, tools: [tool, agent], plugins: [manifest] });
-  // Edit of an external plugin tool can open its manifest or remove the plugin.
+test('Tools & profiles lets users edit session settings and shows title-only plugins as read-only', async () => {
+  const { view } = await setup();
+  const tool = { ...agent, id: 'plugin-acme/demo', name: 'Acme Demo', type: 'acme/demo', command: 'acme-demo', origin: 'external' as const };
+  const titler: PluginDescriptor = { id: 'acme/titler', name: 'Acme Titler', origin: 'external', program: 'titler', inputs: [], permissions: [], hasTitle: true };
+  setPlugins([...fixturePlugins, titler], 2);
+  updateSettings(view, { ...current(view), revision: 9, tools: [tool, agent], defaultTool: tool.id, titleTool: titler.id });
+  button('settings-cat-tools').click();
+  const list = node('settings-tools');
+  assert.match(list.textContent, /Acme DemoPLUGINDEFAULT/);
+  assert.match(list.textContent, /Acme TitlerPLUGINTITLES/);
+  assert.equal(list.querySelector('[data-detail="title-acme/titler"] button'), null);
+  assert.equal(document.querySelector('[id^="tool-remove-"]'), null);
+  assert.ok(button('tool-switch-plugin-acme/demo'));
   button('tool-edit-plugin-acme/demo').click();
-  assert.ok(!node('tool-plugin-actions').hidden);
-  node('tool-manifest').click();
-  assert.equal(node('tool-editor-title').textContent, 'Manifest of Acme Demo');
-  assert.ok(node('tool-editor').hidden && !node('plugin-editor').hidden);
-  assert.equal(field('plugin-json').value, JSON.stringify(manifest, null, 2));
-  assert.equal(node('settings-status').textContent, '');
-  await reply('plugin-check', { plugin: fixturePlugins[4]!, update: true, session: 'acme-demo' });
-  assert.equal(node('plugin-submit').textContent, 'Update plugin');
-  // An update keeps the switch of the tool.
-  assert.ok(node('plugin-enable-field').hidden);
-
-  const update = readManifest(create(ManifestSchema, { apiVersion: 2, id: 'acme/demo', name: 'Acme Demo', program: 'acme-demo', terminal: {} }));
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  type('plugin-json', JSON.stringify(update));
-  assert.equal(node('settings-status').textContent, 'Not saved: Manifest of Acme Demo');
-  t.mock.timers.tick(300);
-  t.mock.timers.reset();
-  await reply('plugin-check', { plugin: { ...fixturePlugins[4]!, permissions: [] }, update: true, session: 'acme-demo',
-    reset: 'updated manifest invalidates the saved profiles "Careful" of "Acme Demo"; reset invalid defaults to clear their invalid choices' });
-  assert.equal(node('plugin-reset-reason').textContent, 'Updated manifest invalidates the saved profiles "Careful" of "Acme Demo"; reset invalid defaults to clear their invalid choices.');
-  assert.ok(!node('plugin-reset-field').hidden);
-  assert.ok(control('plugin-submit').disabled, 'the update waits for Reset invalid defaults');
-  node<HTMLInputElement>('plugin-reset').checked = true;
-  change('plugin-reset');
-  assert.ok(!control('plugin-submit').disabled);
-  // An edit that gives another reason clears the selection, so a reset applies only to
-  // the reasons that the user read.
-  const reason = 'updated manifest invalidates the saved profiles "Careful" of "Acme Demo"; reset invalid defaults to clear their invalid choices';
-  const check = async (text: string, reset: string) => {
-    t.mock.timers.enable({ apis: ['setTimeout'] });
-    type('plugin-json', text);
-    t.mock.timers.tick(300);
-    t.mock.timers.reset();
-    await reply('plugin-check', { plugin: { ...fixturePlugins[4]!, permissions: [] }, update: true, session: 'acme-demo', reset });
-  };
-  await check(JSON.stringify({ ...update, title: {} }), `${reason.split(';')[0]}; updated manifest removes title support; reset invalid defaults to clear their invalid choices and reset automatic titles to none`);
-  assert.equal(node<HTMLInputElement>('plugin-reset').checked, false);
-  assert.ok(control('plugin-submit').disabled);
-  await check(JSON.stringify(update), reason);
-  assert.equal(node<HTMLInputElement>('plugin-reset').checked, false);
-  node<HTMLInputElement>('plugin-reset').checked = true;
-  change('plugin-reset');
-  assert.ok(!control('plugin-submit').disabled);
-  submit('plugin-editor');
-  await tick();
-  const add = await reply('plugin-add', { settings: { ...current(view), revision: 10, tools: [{ ...tool, profiles: [{ ...careful, permission: '' }] }, agent], plugins: [update] }, added: false, pluginsRevision: 2 });
-  assert.equal(add.plugin, JSON.stringify(update));
-  assert.equal(add.enable, false);
-  assert.equal(add.resetInvalidDefaults, true);
+  assert.ok(!field('tool-path').disabled);
+  assert.equal(document.querySelector('#tool-manifest, #tool-plugin-remove, #plugin-editor, #tool-remove-dialog'), null);
 });
 
-test('Remove of a plugin asks first, and it names the default tool and the title tool that change', async () => {
-  const titler = readManifest(create(ManifestSchema, { apiVersion: 2, id: 'acme/titler', name: 'Acme Titler', program: 'titler', title: {} }));
-  const demo = readManifest(create(ManifestSchema, { apiVersion: 2, id: 'acme/demo', name: 'Acme Demo', program: 'acme-demo', terminal: {} }));
-  const tool = { id: 'plugin-acme/demo', name: 'Acme Demo', command: 'acme-demo', type: 'acme/demo', origin: 'external' as const, profiles: [], defaultProfile: '', enabled: true, path: '', firstMessage: 'manual' as const };
-  const { pending, reply, view, plugins } = await setup([{ id: 'acme/titler', name: 'Fast Titler', origin: 'external' as const, command: 'titler' }]);
-  const titlerPlugin = { inputs: [], permissions: [], id: 'acme/titler', name: 'Acme Titler', origin: 'external' as const, program: 'titler', hasTitle: true };
-  setPlugins([...fixturePlugins, titlerPlugin], 2);
-  updateSettings(view, { ...current(view), revision: 9, tools: [tool, agent], plugins: [demo, titler], defaultTool: 'plugin-acme/demo', titleTool: 'acme/titler' });
-  // An external plugin that makes only titles has Edit, for its manifest, and Remove.
-  assert.match(node('settings-tools').textContent, /Title only—Apple Foundation Models.*—Fast TitlerPLUGINTITLESNOT FOUNDacme\/titlertitlerEditRemove$/);
-  button('tool-remove-title-acme/titler').click();
-  assert.ok(node<HTMLDialogElement>('tool-remove-dialog').open);
-  assert.equal(node('tool-remove-summary').textContent, 'bbflow removes the plugin “Acme Titler” (acme/titler) and its settings. A removal has no undo.');
-  assert.ok(node('tool-remove-default').hidden);
-  assert.equal(node('tool-remove-titles').textContent, '“Fast Titler” makes the automatic titles. After the removal, automatic titles are off.');
-  assert.ok(!node('tool-remove-titles').hidden);
-  node('cancel-tool-remove').click();
-
-  // The removal of the default tool names the next default tool.
-  button('tool-remove-plugin-acme/demo').click();
-  assert.match(node('tool-remove-summary').textContent, /A draft that uses it cannot start until you choose another tool or add the plugin again\./);
-  assert.equal(node('tool-remove-default').textContent, '“Acme Demo” is the default tool. After the removal, Shell is the default tool.');
-  assert.ok(node('tool-remove-titles').hidden);
-  submit('tool-remove-form');
-  await tick();
-  assert.ok(!node<HTMLDialogElement>('tool-remove-dialog').open);
-  plugins.revision = 3;
-  plugins.plugins = [...fixturePlugins.filter(plugin => plugin.id !== 'acme/demo'), titlerPlugin];
-  const removal = await reply('plugin-remove', { settings: { ...current(view), revision: 10, tools: [agent], plugins: [titler], defaultTool: '' }, name: 'Acme Demo', pluginsRevision: 3 });
-  assert.equal(removal.pluginId, 'acme/demo');
-  await reply('title-tools', { tools: [{ id: 'acme/titler', name: 'Fast Titler', origin: 'external' as const, command: 'titler' }], sample: 'Sample' });
-  assert.doesNotMatch(node('settings-tools').textContent, /Acme Demo/);
-  assert.ok(pending.some(call => call.request.operation === 'tool-check'));
-});
-
-// The groups of the Profiles card, as the name of the tool, the default profile, and the
+// The groups in Tools & profiles, as the name of the tool, the default profile, and the
 // name and the choices of each profile.
-const profileGroups = () => Array.from(node('settings-profile-groups').children, group =>
-  [group.querySelector('h4')!.textContent, group.querySelector('select')!.value,
+const profileGroups = () => Array.from(node('settings-tools').querySelectorAll('.profile-group'), group =>
+  [group.closest('[data-tool-id]')!.getAttribute('aria-label'), group.querySelector('select')!.value,
     ...Array.from(group.querySelectorAll('.prompt-row'), row =>
       `${row.querySelector('.prompt-row-name')!.textContent}: ${row.querySelector('.prompt-row-text')!.textContent}`)]);
 
-test('the Profiles card has a group for each tool with options, and it adds, edits, moves, and removes profiles', async () => {
+test('Tools & profiles has a group for each tool with options, and it adds, edits, moves, and removes profiles', async () => {
   const daily = { id: 'daily', name: 'Daily', model: 'opus', effort: 'high', permission: 'auto' };
   const tool = (id: string, name: string, type: string, origin: Tool['origin'], profiles: Profile[] = [], defaultProfile = ''): Tool => ({ id, name, command: type, type, origin, profiles, defaultProfile, enabled: true, path: '', firstMessage: 'manual' as const });
   const codex = tool('builtin-codex', 'Codex', 'codex', 'builtin');
@@ -1809,6 +1723,10 @@ test('the Profiles card has a group for each tool with options, and it adds, edi
   // A tool without models and permission modes has no group. The
   // groups have the order of the names.
   assert.deepEqual(profileGroups(), [['Acme Demo', ''], ['Antigravity', ''], ['Claude Code', 'daily', 'Daily: opus · High · Auto'], ['Codex', '']]);
+
+  assert.equal(node('profile-default-builtin-claude').closest('[data-tool-id]')?.getAttribute('data-tool-id'), claude.id);
+  assert.equal(node('profile-default-builtin-codex').closest('[data-tool-id]')?.getAttribute('data-tool-id'), codex.id);
+  assert.equal(node('session-defaults').querySelector('select[id^="profile-default-"]'), null);
 
   // Add profile of Codex opens the editor with the CLI defaults and the command.
   button('profile-add-builtin-codex').click();
@@ -1852,7 +1770,7 @@ test('the Profiles card has a group for each tool with options, and it adds, edi
 
   // Edit saves a changed choice. The default profile select saves the default.
   button(`profile-edit-builtin-claude-daily`).click();
-  assert.equal(node('profile-editor-title').textContent, 'Edit of Daily');
+  assert.equal(node('profile-editor-title').textContent, 'Edit Daily');
   assert.equal(field('profile-name').value, 'Daily');
   field('profile-effort').value = 'max';
   change('profile-effort');
@@ -1883,14 +1801,14 @@ test('the Profiles card has a group for each tool with options, and it adds, edi
   assert.equal(request.settings.tools[1]!.defaultProfile, '');
   assert.deepEqual(profileGroups()[2], ['Claude Code', '', 'Daily: opus · Max · Auto']);
 
-  // Manage… of a draft opens the Sessions category at the group of the tool.
+  // Manage… of a draft opens Tools & profiles at the group of the tool.
   view.revealProfiles('builtin-codex');
-  assert.equal(node('settings-cat-sessions').getAttribute('aria-current'), 'page');
-  assert.match(button('profile-group-builtin-codex').className, /focus/);
-  // A later visit that does not come from Manage… has no highlight.
+  assert.equal(node('settings-cat-tools').getAttribute('aria-current'), 'page');
+  assert.equal(document.activeElement, node('profile-default-builtin-codex'));
+  assert.equal(node('settings-tools').querySelector('[data-current]')?.getAttribute('data-tool-id'), 'builtin-codex');
   view.close();
   await reopen();
-  assert.doesNotMatch(button('profile-group-builtin-codex').className, /focus/);
+  assert.ok(!node('settings-pane-general').hidden);
 });
 
 test('an open profile editor shows the command again after a plugin update', async () => {
@@ -1940,23 +1858,23 @@ test('a tool keeps its profiles in the card after an update of its plugin remove
 test('Settings shows the categories, session defaults, tools and profiles in order', async () => {
   await setup();
   const ids = (selector: string) => Array.from(document.querySelectorAll(selector), item => item.id);
-  assert.deepEqual(ids('.settings-rail button'), ['settings-cat-general', 'settings-cat-sessions', 'settings-cat-prompts', 'settings-cat-server']);
-  assert.equal(node('settings-cat-general').getAttribute('aria-current'), 'page');
-  assert.deepEqual(ids('#settings-pane-sessions :is(#settings-tool, #settings-tools, #settings-profiles)'),
-    ['settings-tool', 'settings-tools', 'settings-profiles']);
-  assert.deepEqual(Array.from(document.querySelectorAll('.tool-table th[scope="col"]'), th => th.textContent),
-    ['On', 'Name', 'Command', 'Actions']);
-  assert.equal(node('tool-add').textContent, '＋ Add tool');
+  assert.deepEqual(ids('.settings-tabs button'), ['settings-cat-general', 'settings-cat-tools', 'settings-cat-prompts', 'settings-cat-server']);
+  assert.deepEqual(ids('#settings-pane-general :is(#settings-tool, #title-tool, #settings-worktree, #release-version, #instance-dir)'),
+    ['settings-tool', 'title-tool', 'settings-worktree', 'release-version', 'instance-dir']);
+  assert.equal(node('session-defaults-title').textContent, 'New sessions');
+  assert.equal(node('session-defaults').querySelector('.profile-default'), null);
+  node('settings-cat-tools').click();
+  assert.ok(!node('settings-pane-tools').hidden);
+  assert.equal(document.getElementById('tool-add'), null);
   assert.ok(button('title-test').hidden && button('title-test').disabled);
-  node('tool-add').click();
+  button('tool-edit-a').click();
   assert.ok(node('tool-editor-dialog').matches('dialog.tool-editor-dialog[aria-labelledby="tool-editor-title"]'));
-  assert.ok(node('tool-editor').matches('form.tool-editor[hidden]'));
-  assert.ok(node('plugin-editor').matches('form.tool-editor[novalidate]'));
-  assert.ok(button('plugin-submit').disabled);
-  assert.equal(button('plugin-submit').textContent, 'Install plugin');
+  assert.ok(node('tool-editor').matches('form.tool-editor:not([hidden])'));
+  assert.equal(document.getElementById('plugin-editor'), null);
+  assert.equal(document.getElementById('plugin-submit'), null);
   assert.equal(document.querySelector('#tool-tabs, #tool-models'), null);
   assert.doesNotMatch(node('tool-editor-dialog').textContent, /Custom|Default model|Default thinking effort|Default permissions/);
-  for (const id of ['tool-remove-dialog', 'profile-editor-dialog', 'profile-remove-dialog']) assert.ok(node(id) instanceof HTMLDialogElement);
+  for (const id of ['profile-editor-dialog', 'profile-remove-dialog']) assert.ok(node(id) instanceof HTMLDialogElement);
 });
 
 test('the Port field passes all digits to validation', async () => {
@@ -1971,7 +1889,9 @@ test('the Port field passes all digits to validation', async () => {
 
 test('Settings keeps the prompt dialogs and the order of the composer menu', async () => {
   await setup();
-  assert.ok(node('settings-prompt-groups').classList.contains('prompt-groups'));
+  assert.ok(node('settings-prompt-groups').closest('.settings-detail'));
+  assert.equal(node('prompt-list').querySelector('[aria-current] span')?.textContent, 'Top level');
+  assert.equal(node('prompt-list').querySelector('[aria-current] small')?.textContent, '2');
   assert.equal(button('prompt-group-add').textContent, '＋ Add group');
   node('prompt-add-top-level').click();
   assert.ok(node('prompt-group') instanceof HTMLSelectElement);
@@ -1987,8 +1907,8 @@ test('Settings keeps the prompt dialogs and the order of the composer menu', asy
 test('a save in General preserves an unfinished branch and the focused tool button', async () => {
   const { type, reply } = await setup();
   type('settings-base', 'feature/wip');
-  field('settings-appearance').value = 'light';
-  change('settings-appearance');
+  button('appearance-light').click();
+  assert.equal(button('appearance-light').getAttribute('aria-pressed'), 'true');
   const toggle = button('tool-switch-a');
   toggle.focus();
   await tick();

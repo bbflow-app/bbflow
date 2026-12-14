@@ -28,17 +28,18 @@ Claude Code.
 
 1. Install the CLI of the agent. bbflow finds a CLI on the PATH of the server.
 2. Sign in to the agent in a terminal, as you do without bbflow.
-3. In bbflow, click **Settings** at the bottom of the sidebar, then **Sessions**.
-4. Find the agent in **Tools**. bbflow has built-in session tools for **Codex**, **Claude
-   Code**, **Antigravity**, and **Pi**. At its first start, bbflow turns on the tools
+3. In bbflow, click **Settings** at the bottom of the sidebar, then **Tools & profiles**.
+4. Select the agent in the list. On a phone, scroll or use **Jump to tool**.
+   bbflow has built-in session tools for **Codex**, **Claude Code**, **Antigravity**,
+   and **Pi**. At its first start, bbflow turns on the tools
    whose CLI it finds. After an upgrade, a new built-in tool starts off. **Apple**
    (`/usr/bin/fm`) is in the **Title only** group, because it makes only
    [automatic titles](#set-up-automatic-titles).
 5. To use an agent, turn its switch on. To hide an agent that you do not have, turn
    its switch off. A tool that is off is not a choice for new sessions. **NOT
    FOUND** tells that bbflow cannot find the CLI.
-6. Optional: to start new sessions with the agent, point to its row and click **Set
-   default**. **Default tool** in **Session defaults** shows the same choice.
+6. To start new sessions with the agent, open **General**. Under **New sessions**,
+   select the agent in **Default tool**.
 7. Optional: to choose a model, a thinking effort, or permissions for the agent, [make
    a profile](#make-a-profile).
 
@@ -107,7 +108,7 @@ A profile is a named choice of a model, a thinking effort, and permissions for o
 for example **Daily** for Claude Code with opus, **High**, and **Auto**. In a draft,
 click **Next** and choose a profile under the tool cards to apply all three choices.
 
-1. Click **Settings**, then **Sessions**. Find the tool in **Profiles**.
+1. Click **Settings**, then **Tools & profiles**. Select the tool.
 2. Click **＋ Add profile**.
 3. Enter a name. Select the **Model**, the **Thinking effort**, and the **Permissions**.
    **CLI default** adds no option, so the CLI uses its own configuration. The command
@@ -116,8 +117,8 @@ click **Next** and choose a profile under the tool cards to apply all three choi
 5. Optional: to start new sessions of the tool with this profile, select it in
    **Default profile**.
 
-To change a profile, click **Edit**. To change the order in the draft, click **↑** or
-**↓**. To remove a profile, click **Remove**, then **Remove profile**. Drafts and
+To edit a profile, click its name. Click **⋯** beside a profile to choose **Move up**,
+**Move down**, or **Remove**. Confirm a removal with **Remove profile**. Drafts and
 sessions keep their own choices. A tool without a default profile starts with
 **CLI defaults**, the configuration of its CLI. See [Profiles](SPEC.md#profiles) for
 the rules and limits.
@@ -131,32 +132,27 @@ asks for such a value after it starts, the plugin can type the value at that pro
 plugin can supply a JSON manifest as a file or through an executable. See
 [PLUGIN.md](PLUGIN.md) for the fields, the commands that bbflow builds, and an example.
 
-1. Click **Settings**, then **Sessions**.
-2. In **Tools**, click **＋ Add tool**.
-3. Paste the manifest, or click **Open a file…** and choose its JSON file.
-4. Read the list below the field. It tells what the plugin supports and which commands
-   bbflow runs for it. Add only a plugin from a source that you trust.
-5. For a plugin with sessions, keep **Turn on for new sessions** selected to use it at
-   once.
-6. Click **Install plugin**.
+Use the CLI to add a tool. Install only plugins from sources you trust. Review the
+commands in the manifest, then run these commands with the path to your file.
+
+```sh
+bbflow plugin validate ./plugin.json
+bbflow plugin add --enable ./plugin.json
+```
+
+Omit `--enable` for a title-only plugin or to leave a new tool off. Open
+**Settings**, then **Tools & profiles** to see the plugin.
 
 An [executable plugin](PLUGIN.md#executable-plugins) can add several tools.
-Each has its own row, switch and profiles. Editing the manifest from any row
-changes the whole plugin. Removing it removes all its tools and their settings.
-The executable stays on disk.
+Each session tool has its own switch and profiles. The **PLUGIN** badge marks
+tools from external plugins. A tool that makes only titles appears under
+**Title only** and in the **Automatic titles** list in **General**.
 
-A tool with sessions gets a row with a **PLUGIN** mark in **Tools**. A plugin that
-makes only titles goes to the **Title only** group, and **Automatic titles** offers it.
+To update a manifest, run `bbflow plugin add ./plugin.json` with the same plugin ID.
+To remove a plugin, run `bbflow plugin remove namespace/name` with its ID.
+This removes all its tools and their settings. The executable stays on disk.
 
-To update a plugin, click **Edit** in its row, then **Update manifest…**. For a plugin
-in **Title only**, **Edit** opens the manifest at once. Change the manifest, then click
-**Update plugin**. If the update makes saved settings of the plugin invalid, bbflow
-names each of them and tells what a reset does. Select **Reset invalid defaults** to
-reset them, then click **Update plugin**. To remove a plugin, click **Remove** in its
-row.
-
-You can also manage plugins with `bbflow plugin`. See
-[Manage plugins](COMMANDS.md#manage-plugins).
+See [Manage plugins](COMMANDS.md#manage-plugins) for the CLI options.
 
 ### Set up automatic titles
 
@@ -165,9 +161,8 @@ the title. A title that you set has priority. A title tool of an agent CLI, such
 Claude, Codex, or Pi, needs that CLI on the PATH of the server, and you must be signed
 in to it.
 
-1. Click **Settings**, then **Sessions**.
-2. In **Session defaults**, select a tool in **Automatic titles**. You can also point
-   to its row in **Tools** and click **Use for titles**.
+1. Click **Settings**.
+2. Open **General**. Under **New sessions**, select a tool in **Automatic titles**.
 3. Read the note below the list. It tells where the tool sends your message. The note
    shows before bbflow runs the tool.
 4. For a tool with a model choice, such as Claude or Codex, select the **Model** and the
@@ -226,7 +221,7 @@ See [Project menu](SPEC.md#project-menu) for the rules.
    See [Work in a chat](#work-in-a-chat).
 5. Check the profile, model, thinking effort, permissions, and command.
    A tool starts with its default profile. To edit profiles, click **Manage…**.
-   **Done** returns to the draft.
+   Close **Settings** to return to the draft.
 6. To use separate files, select **Use worktree**. You can set the starting branch
    or commit in **from** and a new branch name in **branch**. To name the session,
    edit its name in the toolbar.
@@ -319,7 +314,8 @@ A saved prompt is text that you use often, for example
 `Use the review-loop skill as the reviewer for PR #`. Every session shows the same
 saved prompts.
 
-1. Click **Settings**, then **Prompts**. Click **＋ Add prompt**.
+1. Click **Settings**, then **Prompts**. Select **Top level** or a group.
+   Click **＋ Add prompt**.
 2. Enter a name and the text. Click **Add prompt**.
 3. In a session, put the cursor in the message editor where the text goes.
 4. Click **＋**, then click the name of the prompt.
@@ -327,7 +323,8 @@ saved prompts.
 
 The prompt goes in at the cursor, or in place of the selected text. Text that is
 already in the editor stays. bbflow does not send the prompt until you click **Send**.
-To change, sort, or remove prompts, click **＋**, then **Manage prompts…**. See
+Click **＋**, then **Manage prompts…** to open **Prompts**. Click a name to edit
+a prompt or rename a group. Click **⋯** to change the order or remove an item. See
 [Saved prompts](SPEC.md#saved-prompts) for the rules and limits.
 
 ### Group your saved prompts
@@ -337,9 +334,8 @@ prompts without a group first, then one item for each group.
 
 1. Click **Settings**, then **Prompts**. Click **＋ Add group**.
 2. Enter a name, for example `Reviews`. Click **Add group**.
-3. In the block of the group, click **＋ Add prompt**. The editor selects the group.
-4. To move a saved prompt to a group, click **Edit**, select the group in **Group**, and
-   click **Save**.
+3. Click **＋ Add prompt**. The editor selects the group.
+4. To move a prompt, click its name, select the new **Group**, and click **Save**.
 
 To use a prompt of a group, click **＋**, then point to the group. Its prompts show at
 the right of the menu. Click a prompt. On a phone, tap the group. Its prompts then
@@ -447,7 +443,7 @@ On an iPhone or iPad, use iOS or iPadOS 16.4 or later. Open the
 [remote HTTPS address](REMOTE.md) in Safari. Tap **Share**, then **Add to Home Screen**.
 Turn on **Open as Web App** if Safari offers it. Open bbflow from the Home Screen.
 
-1. Open **Settings** and select **General**.
+1. Open **Settings**.
 2. Turn on **Chat notifications** and allow notifications when the browser asks.
 3. Click **Test** to send a notification to this device immediately. Check the device
    for the notification. If it does not appear, check notification permissions and Focus.
@@ -594,7 +590,7 @@ A dot on **Settings** at the bottom of the sidebar tells you that a new version 
 bbflow is available. A red dot tells you that an update failed. To update from the web
 UI, do these steps:
 
-1. Click **Settings**. Settings opens at the **Updates** card of **General**.
+1. Click **Settings**. Settings opens at **Updates**.
 2. Optional: to ask GitHub for the latest release now, click **Check now**.
 3. Click the button that the card shows. The dialog names the live sessions that the
    restart stops.
@@ -603,7 +599,7 @@ UI, do these steps:
      of bbflow can install it.
 4. Click **Update and restart**, or **Restart**.
 
-While **Check for a new version every day** is on, the server asks GitHub for the
+While **Check for updates daily** is on, the server asks GitHub for the
 latest release at its start and once a day. **Check now** asks at once, also when the
 setting is off. bbflow updates only after you confirm.
 

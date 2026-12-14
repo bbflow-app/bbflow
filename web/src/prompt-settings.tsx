@@ -1,13 +1,15 @@
 import { ConfirmRemoval, SettingsEditor } from './settings-dialogs.js';
 import { render } from 'preact';
+import { SettingsList, type SettingsItem } from './settings-list.js';
 import { SettingsActions } from './settings-actions.js';
-import { element, revealCard } from './dom.js';
+import { element } from './dom.js';
 import { errorMessage } from './protocol.js';
 import type { Prompt, PromptGroup } from './protocol.js';
 import { groupEdit, groupMove, groupProblem, groupPrompts, groupRemoval, promptEdit, promptMove, promptProblem, promptRemoval } from './settings-model.js';
 import type { SettingsChange, SettingsSaves } from './settings-model.js';
 
 interface Host {
+  leave(next?: () => void): void;
   saves: SettingsSaves;
   // The number of times that the user left Settings. A reply after a close has no entry
   // in the view any more, so its error goes to a toast.
@@ -26,14 +28,13 @@ const listedNames = 6;
 
 const count = (n: number) => `${n} ${n === 1 ? 'prompt' : 'prompts'}`;
 
-// The Prompts card of Settings shows the prompts at the top level of the ＋ menu, then
+// The Prompts tab of Settings shows the prompts at the top level of the ＋ menu, then
 // one block for each group, in the order of the menu. One editor dialog adds a prompt
 // or edits a saved prompt. Another dialog adds or renames a group. The fields save only
 // with the button of the dialog. A removal asks first, because it has no undo.
 export class PromptSettings {
-  private readonly card = element('settings-prompts', HTMLElement);
+  private readonly list: SettingsList;
   private readonly heading = element('settings-prompts-title', HTMLElement);
-  private readonly blocks = element('settings-prompt-groups', HTMLElement);
   private readonly addGroup = element('prompt-group-add', HTMLButtonElement);
   private readonly error = element('prompt-error', HTMLElement);
   private readonly dialog = element('prompt-editor-dialog', HTMLDialogElement);
@@ -62,16 +63,15 @@ export class PromptSettings {
   private busy = false;
 
   constructor(private readonly host: Host) {
-    this.addGroup.onclick = () => this.openGroupEditor(null);
-    // Escape is Cancel. The dialog stays open while a save runs.
-    this.dialog.oncancel = event => {
-      event.preventDefault();
-      if (!this.busy) this.closeEditor();
-    };
-    this.groupDialog.oncancel = event => {
-      event.preventDefault();
-      if (!this.busy) this.closeGroupEditor();
-    };
+    this.list = new SettingsList('prompt', host.leave);
+    this.addGroup.onclick = () => host.leave(() => this.openGroupEditor(null));
+  }
+
+  get saving(): boolean { return this.busy; }
+
+  cancelEditor(): void {
+    if (this.groupAdding || this.renaming) this.closeGroupEditor();
+    else this.closeEditor();
   }
 
   private get prompts(): Prompt[] { return this.host.saves.saved?.prompts ?? []; }
@@ -89,12 +89,12 @@ export class PromptSettings {
     return names;
   }
 
-  // reveal scrolls to the card and moves the focus to its heading. Manage prompts in the
-  // ＋ menu opens Settings here.
-  reveal(): void { revealCard(this.card, this.heading); }
+  reveal(): void {
+    this.list.select('');
+    this.heading.focus({ preventScroll: true });
+  }
 
-  // close discards the entries of the card when the user leaves Settings. A running save
-  // continues.
+  // Closing Settings discards edits. A running save continues.
   close(): void {
     if (this.removeDialog.open) this.removeDialog.close();
     if (this.groupRemoveDialog.open) this.groupRemoveDialog.close();
@@ -106,34 +106,39 @@ export class PromptSettings {
   render(): void {
     const prompts = this.prompts, groups = this.promptGroups;
     const locked = this.busy || this.editorOpen();
-    this.addGroup.disabled = locked;
-    const block = (group: PromptGroup | null, index: number) => {
+    this.addGroup.disabled = this.busy || this.groupAdding;
+    const block = (group: PromptGroup | null, index: number): SettingsItem => {
       const id = group?.id ?? '';
       const list = groupPrompts(prompts, id);
-      const label = group?.name ?? 'Top level';
-      return (
-        <section key={id} class="prompt-group" data-group-id={id}>
+      const name = group?.name ?? 'Top level';
+      const detail = (
+        <section key={id} class="prompt-group" data-group-id={id} data-detail={id}>
           <div class="prompt-group-head">
-            <h4>{label}</h4>
-            {group && <SettingsActions prefix="prompt-group" id={id} name={`the group ${label}`} rename
+            {!group && <h4>{name}</h4>}
+            {group && <SettingsActions prefix="prompt-group" id={id} name={name} rename
               index={index} count={groups.length} locked={locked} edit={() => this.openGroupEditor(group)}
               move={offset => this.moveGroup(group, offset)} remove={() => this.confirmRemoveGroup(group)} />}
+            <button type="button" class="prompt-add-row" id={group ? `prompt-add-group-${id}` : 'prompt-add-top-level'}
+              aria-label={`Add a prompt to ${name}`} disabled={locked} onClick={() => this.openEditor(null, id)}>＋ Add prompt</button>
           </div>
-          {list.map((prompt, position) => (
-            <div key={prompt.id} data-prompt-id={prompt.id} class={prompt.id === this.editing?.id ? 'prompt-row editing' : 'prompt-row'}>
-              <div class="prompt-row-name">{prompt.name}</div>
-              <div class="prompt-row-text">{prompt.text.replace(/\s+/g, ' ').trim()}</div>
-              <SettingsActions prefix="prompt" id={prompt.id} name={prompt.name} index={position} count={list.length}
-                locked={locked} edit={() => this.openEditor(prompt)} move={offset => this.move(prompt, offset)}
-                remove={() => this.confirmRemove(prompt)} />
-            </div>
-          ))}
-          <button type="button" class="prompt-add-row" id={group ? `prompt-add-group-${id}` : 'prompt-add-top-level'}
-            aria-label={`Add a prompt to ${label}`} disabled={locked} onClick={() => this.openEditor(null, id)}>＋ Add prompt</button>
+          <div class="settings-card">
+            {!list.length && <p class="empty-prompts">No prompts yet.</p>}
+            {list.map((prompt, position) => (
+              <div key={prompt.id} data-prompt-id={prompt.id} class="prompt-row">
+                <SettingsActions prefix="prompt" id={prompt.id} name={prompt.name} summary={prompt.text.trim().replace(/\s+/g, ' ')} index={position} count={list.length}
+                  locked={locked} edit={() => this.openEditor(prompt)} move={offset => this.move(prompt, offset)}
+                  remove={() => this.confirmRemove(prompt)} />
+              </div>
+            ))}
+          </div>
         </section>
       );
+      const icon = <svg class={group ? 'setting-icon folder' : 'setting-icon'} viewBox="0 0 24 24" aria-hidden="true">
+        <path d={group ? 'M2 5h8l2 2h10v12H2zM2 9h20' : 'M5 3h14v18l-7-5-7 5ZM9 7h6m-6 4h4'} />
+      </svg>;
+      return { key: id, name, icon, note: String(list.length), detail };
     };
-    render(<>{block(null, -1)}{groups.map(block)}</>, this.blocks);
+    this.list.update([block(null, -1), ...groups.map(block)], prompts[0]?.group ?? '');
   }
 
   // openEditor shows the editor with a saved prompt, or empty for a new prompt of group.
@@ -151,7 +156,8 @@ export class PromptSettings {
     this.editorError = '';
     this.renderEditor();
     this.error.hidden = true;
-    if (!this.dialog.open) this.dialog.showModal();
+    this.dialog.show();
+    this.dialog.scrollTop = 0;
     this.render();
     this.host.status();
     element('prompt-name', HTMLInputElement).focus({ preventScroll: true });
@@ -160,7 +166,7 @@ export class PromptSettings {
   private renderEditor(): void {
     const original = this.editing;
     render(
-      <SettingsEditor kind="prompt" title={original ? `Edit of ${original.name}` : 'New prompt'} submit={original ? 'Save' : 'Add prompt'}
+      <SettingsEditor kind="prompt" title={original ? `Edit ${original.name}` : 'New prompt'} submit={original ? 'Save' : 'Add prompt'}
         busy={this.busy} error={this.editorError} close={() => this.closeEditor()} save={() => this.save()}>
         <div class="model-field">
           <label for="prompt-name">Name</label>
@@ -208,8 +214,10 @@ export class PromptSettings {
     const group = this.addGroupId;
     this.discardEditor();
     this.host.status();
+    const item = this.prompts.find(prompt => prompt.id === focusId);
+    if (item) this.list.select(item.group);
     const edit = focusId ? document.getElementById(`prompt-edit-${focusId}`) : null;
-    (edit ?? this.addButton(group)).focus({ preventScroll: true });
+    (edit ?? this.addButton(group)).focus();
   }
 
   private addButton(group: string): HTMLElement {
@@ -276,7 +284,8 @@ export class PromptSettings {
     this.editorError = '';
     this.renderGroupEditor();
     this.error.hidden = true;
-    if (!this.groupDialog.open) this.groupDialog.showModal();
+    this.groupDialog.show();
+    this.groupDialog.scrollTop = 0;
     this.render();
     this.host.status();
     element('prompt-group-name', HTMLInputElement).focus({ preventScroll: true });
@@ -285,7 +294,7 @@ export class PromptSettings {
   private renderGroupEditor(): void {
     const original = this.renaming;
     render(
-      <SettingsEditor kind="prompt-group" title={original ? `Rename of ${original.name}` : 'New group'}
+      <SettingsEditor kind="prompt-group" title={original ? `Rename ${original.name}` : 'New group'}
         submit={original ? 'Rename' : 'Add group'} busy={this.busy} error={this.editorError}
         close={() => this.closeGroupEditor()} save={() => this.saveGroup()}>
         <div class="model-field">
@@ -310,6 +319,7 @@ export class PromptSettings {
     const renamed = this.renaming?.id;
     this.discardGroupEditor();
     this.host.status();
+    if (saved) this.list.select(saved);
     const target = renamed ? document.getElementById(`prompt-group-rename-${renamed}`) : saved ? document.getElementById(`prompt-add-group-${saved}`) : null;
     (target ?? this.addGroup).focus({ preventScroll: true });
   }

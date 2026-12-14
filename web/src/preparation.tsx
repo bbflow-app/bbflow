@@ -13,7 +13,7 @@ import { defaultProfileChoices } from './settings-model.js';
 import { ToolCards } from './tool-cards.js';
 import type { ToolCardChoice } from './tool-cards.js';
 import { modeTools, toolChoices } from './tool-menu.js';
-import type { InputValues, PreparedSession, ServerInfo, Tool } from './protocol.js';
+import type { InputValues, PreparedSession, ServerInfo, Settings, Tool } from './protocol.js';
 
 function ModeIcon({ chat }: { chat: boolean }) {
   return <svg class="mode-icon" viewBox="0 0 16 16" aria-hidden="true">
@@ -219,8 +219,23 @@ export class PreparationEditor {
     this.models.chat = this.chat;
   }
 
-  // Show the tools of the mode in the menu. A draft keeps a tool that is off as a choice
-  // that cannot be selected again.
+  // Settings can change tool availability and profiles while a draft stays open.
+  refreshTools(settings: Settings): void {
+    this.setTools(settings, this.tool.value);
+    this.showChat();
+    this.preview();
+    this.showProfiles();
+  }
+
+  private setTools(settings: Settings, chosen: string): void {
+    this.tools = settings.tools.filter(tool => tool.enabled);
+    this.settingsTools = settings.tools;
+    this.shellOff = settings.shellOff;
+    this.defaultTool = settings.defaultTool;
+    this.fillTools(chosen);
+  }
+
+  // A draft keeps a tool that is off as a choice that cannot be selected again.
   private fillTools(chosen = this.tool.value): void {
     const p = this.session?.preparation;
     const tools = modeTools(this.tools, this.chat), shellOn = !this.shellOff && !this.chat;
@@ -355,12 +370,8 @@ export class PreparationEditor {
     const p = session.preparation;
     this.name.value = session.title;
     // A tool that is off is not a choice. A draft that chose it before keeps its copy.
-    this.tools = settings.tools.filter(tool => tool.enabled);
-    this.settingsTools = settings.tools;
-    this.shellOff = settings.shellOff;
-    this.defaultTool = settings.defaultTool;
     this.chat = !!p.chat;
-    this.fillTools(p.toolId);
+    this.setTools(settings, p.toolId);
     this.models.set(p.toolType, p.model, p.effort, p.permission);
     this.inputs.set(getPlugin(p.toolType)?.inputs, p.inputs);
     // A newly selected tool brings the choices of its default profile, and empty input

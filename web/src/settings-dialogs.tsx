@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 
 interface EditorProps {
-  kind: 'profile' | 'prompt' | 'prompt-group';
+  kind: 'tool' | 'profile' | 'prompt' | 'prompt-group';
   title: string;
   submit: string;
   busy: boolean;
@@ -15,18 +15,17 @@ export function SettingsEditor({ kind, title, submit, busy, error, save, close, 
   const group = kind === 'prompt-group';
   const prefix = group ? kind : `${kind}-editor`;
   return (
-    <form id={group ? 'prompt-group-form' : prefix} class="tool-editor" noValidate onSubmit={event => { event.preventDefault(); save(); }}>
+    <form id={group ? 'prompt-group-form' : prefix} class="tool-editor" noValidate={kind !== 'tool'} onSubmit={event => { event.preventDefault(); save(); }}>
       <div class="dialog-heading">
+        <button type="button" class="editor-back" disabled={busy} aria-label="Back">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
+        </button>
         <h2 id={`${prefix}-title`}>{title}</h2>
-        <button type="button" id={`${kind}-close`} class="text-button" aria-label={`Close the ${group ? 'group' : kind} editor`}
-          disabled={busy} onClick={close}>✕</button>
-      </div>
-      {children}
-      <p id={`${prefix}-error`} class="form-error" role="alert" hidden={!error}>{error}</p>
-      <div class="tool-editor-actions">
         <button id={`${kind}-cancel`} type="button" disabled={busy} onClick={close}>Cancel</button>
         <button id={`${kind}-submit`} type="submit" class="primary" disabled={busy}>{submit}</button>
       </div>
+      {children}
+      <p id={`${prefix}-error`} class="form-error" role="alert" hidden={!error}>{error}</p>
     </form>
   );
 }

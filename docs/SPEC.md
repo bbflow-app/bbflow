@@ -52,7 +52,7 @@ The Web client section has these features:
 | [Pinned sessions](#pinned-sessions) | The Pinned section of the sidebar and the pin rules. |
 | [Archive](#archive) | Archive and restore of drafts and ended sessions. |
 | [Projects and launches](#projects-and-launches) | Projects, the project menu, Start terminal, the shell, the terminal view, and reconnection. |
-| [Session preparation, settings, and worktrees](#session-preparation-settings-and-worktrees) | The Settings page, the profiles of the tools, built-in tools, CLI plugins, tool types, model lists, permission modes, the message at the start, the launch preparation of a session, and managed worktrees. |
+| [Session preparation, settings, and worktrees](#session-preparation-settings-and-worktrees) | The Settings window, the profiles of the tools, built-in tools, CLI plugins, tool types, model lists, permission modes, the message at the start, the launch preparation of a session, and managed worktrees. |
 | [Usage limits](#usage-limits) | The Usage dialog, the check of each agent CLI, and the cache of the server. |
 | [Session status](#session-status) | The four statuses, the sidebar icon, the session toolbar, and the More actions menu. |
 | [Session titles](#session-titles) | User titles, derived titles, and the title tools. |
@@ -1011,9 +1011,7 @@ bound the memory of the emulator.
 
 ### Session preparation, settings, and worktrees
 
-**Settings** is one page for the instance. It holds the appearance, the updates, the
-session defaults, the tools and their profiles, the saved prompts, the server port, and
-remote access. A **preparation** holds the launch choices of a session that did not
+**Settings** applies to the instance. A **preparation** holds the launch choices of a session that did not
 start: the project, the [mode](#session-mode), the tool with its model, thinking
 effort, permission mode, and [launch inputs](PLUGIN.md#launch-inputs), and the worktree
 choices. The message draft
@@ -1023,13 +1021,33 @@ a base commit.
 
 #### Settings page
 
-Preact renders the settings fields, tool table, profile and prompt lists, and their
-dialogs. The [Settings view](../web/src/settings.tsx) keeps edits and queues saves.
-The shared model picker manages the model, effort, and permission controls.
+Settings opens in a window over the current view. The session stays connected, and
+its pane and draft stay in place. Opening `/settings` directly shows Settings over
+Home. Closing Settings restores the URL of the view underneath and returns focus
+to the previous control when it is still available.
 
-Settings is an instance-wide page at `/settings`, without a session ID. **Port** sets
-the port of the next server start. The page saves only a whole number from 1024 to
-65535, or an empty field for the automatic port. See [Port selection](#port-selection).
+The tabs open **General**, **Tools & profiles**, **Prompts**, and **Server**.
+**General** shows **Appearance**, **Chat notifications**, **New sessions**, and
+**Updates**, including the version and instance directory. Each tool has its own
+profile settings.
+
+On a wide screen, the list of tools or prompt groups stays beside the selected
+item or its editor. On a narrow screen, Settings fills the screen. Each tab shows
+its items in a single list. **Jump to tool** scrolls to a tool.
+
+A click on the backdrop closes Settings. Dragging from a field to the backdrop
+keeps Settings open. Escape closes the current editor or, when no editor is open,
+closes Settings. Holding Escape dismisses only one layer.
+When navigation would discard changes in an editor, bbflow asks first.
+**Cancel** discards the edit directly.
+
+Preact renders the grouped lists and editors. The [Settings view](../web/src/settings.tsx)
+keeps edits and queues saves. The shared model picker manages the model, effort, and
+permission controls.
+
+**Port** on **Server** sets the port of the next server start. The page saves only a
+whole number from 1024 to 65535, or an empty field for the automatic port.
+See [Port selection](#port-selection).
 
 #### Chat notifications
 
@@ -1105,9 +1123,9 @@ See [Updates card](#updates-card).
 
 #### Session defaults and tool commands
 
-**Session defaults** holds the default tool, the [title
-tool](#title-controls-in-settings), the worktree default of new Git sessions, and the
-default base of a worktree. **Tools** lists the [built-in tools](#built-in-tools) and
+**New sessions** holds the default tool, the [title tool](#title-controls-in-settings),
+and **Use worktree** for new Git sessions. Turning on **Use worktree** shows the
+starting branch or commit. **Tools & profiles** lists the [built-in tools](#built-in-tools) and
 the tools of external [CLI plugins](#cli-plugins). A title-only plugin has no switch,
 because **Automatic titles** selects it. bbflow does not install CLIs. A startup command
 can contain secrets. bbflow stores it locally in the same unencrypted archive as
@@ -1122,8 +1140,8 @@ plugin lost these options keeps its group while it has profiles, so that the use
 remove them. A draft and the [bar of a new terminal](#bar-of-a-new-terminal) select a
 profile in their **Profile** row.
 
-- A tool can have one default profile. New drafts and a newly selected tool get its
-  choices. Without one, bbflow adds no option.
+- Each tool with profiles has its own **Default profile** menu. New drafts and a
+  newly selected tool get the choices of that profile. Without one, bbflow adds no option.
 - Names are unique in a tool, without regard to case. The server checks the choices
   with the plugin of the tool, as for a draft.
 - A draft and a session store their own choices, not a profile. A later change or
@@ -1149,7 +1167,7 @@ Each instance has **Shell** and one built-in session tool for each built-in agen
 | **Antigravity** | `agy` | `agy` |
 | **Pi** | `pi --tui-mode regular` | `pi` |
 
-- Only an install or a removal of an external plugin adds or removes a tool. bbflow
+- Only a change to an external plugin adds or removes a tool. bbflow
   keeps the name, the type, and the command of each plugin tool. The user sets only its
   CLI path, its defaults, and its switch. See [Settings](PROTOCOL.md#settings).
 - A tool that is off stays saved. It is not a choice for a new draft, the bar of a new
@@ -1170,18 +1188,13 @@ use its options. [PLUGIN.md](PLUGIN.md) has the manifest format and the commands
 bbflow builds and runs. The built-in plugins (`codex`, `claude`, `agy`, `pi`, and
 title-only `apple`) use the same format. The bbflow binary includes them in
 `internal/plugin/builtin/`. SQLite stores the external manifests in `external_plugins.manifest`.
-[`bbflow plugin`](COMMANDS.md#manage-plugins) and the manifest editor of Settings
-manage them while the server runs.
+Use [`bbflow plugin`](COMMANDS.md#manage-plugins) to install a plugin, update its
+manifest, or remove it. **General** offers [published updates](#release-check)
+for installed plugins that provide them.
 
 bbflow saves `apiVersion` 3 and reads [version 2 manifests](PLUGIN.md#version-2-manifests).
 One [executable plugin](PLUGIN.md#executable-plugins) can supply several tools.
 SQLite stores one manifest per plugin. The registry indexes each tool by its own ID.
-
-The manifest editor checks a manifest with `plugin-check` while the user types. See
-[Plugins and command preview](PROTOCOL.md#plugins-and-command-preview). An update that
-makes saved settings invalid waits until the user selects **Reset invalid defaults** for
-the reasons that the editor names. A check with other reasons clears that selection. A
-removal asks first.
 
 #### Plugin install, update, and removal
 
@@ -1191,15 +1204,15 @@ the manifest to replace or remove. Each tool ID identifies its saved settings.
 Omitting a tool on an update requires an explicit reset. A removal keeps the
 executable and session history.
 
-- A new plugin tool starts off, unless `--enable` is passed or the user turns it on in
-  the editor. It gets the ID `plugin-<id>`, or a random ID when that ID is taken. It
+- A new plugin tool starts off unless the user passes `--enable`. It gets the ID
+  `plugin-<id>`, or a random ID when that ID is taken. It
   gets the name of the manifest, with ` (plugin)`, ` (plugin 2)`, and so on when that
   name is taken.
 - `bbflow plugin add` sends the bytes of the file without new escapes, so
   `bbflow plugin validate` and `plugin add` apply the same size limit.
 - An update keeps the CLI path, the profiles, and the switch of the plugin tool. It
-  fails when it makes a saved setting invalid, unless `--reset-invalid-defaults` is
-  passed or **Reset invalid defaults** is selected:
+  fails when it makes a saved setting invalid unless the user passes
+  `--reset-invalid-defaults` to `bbflow plugin add`.
 
   | Saved setting | Invalid when the update | The reset |
   | --- | --- | --- |
@@ -2993,8 +3006,8 @@ The workspace pane is to the right of the page. It shows one of five views: **Se
 **Messages**, **Changes**, **Files**, or **Terminal**. See
 [History search](#history-search), [sent messages](#sent-messages),
 [Changes pane](#changes-pane), and [side terminal](#side-terminal). A session can show
-each view, except a [chat session](#chat-view), which has no **Messages**. Home, a
-draft, and Settings can show only Search. An ended session keeps the pane while its
+each view, except a [chat session](#chat-view), which has no **Messages**. Home and a
+draft can show only Search. An ended session keeps the pane while its
 workspace exists.
 
 #### Pane width
@@ -3019,8 +3032,8 @@ hidden starts with that size, and a join keeps the PTY size.
 
 #### Pane state
 
-Each session has its own open state and view of the pane in the browser tab. Home,
-drafts, and Settings share one state. A jump from Search to another session gives that
+Each session has its own open state and view of the pane in the browser tab. Home
+and drafts share one state. A jump from Search to another session gives that
 session the Search view. A change of the window width keeps the shown view. The width
 belongs to the browser tab. Other browser tabs keep their own state, and a reload resets
 it.
@@ -4055,7 +4068,7 @@ database with a saved version 1 manifest. Server fixtures check the plugin
 operations, saved settings that an update makes invalid and their reset, the length
 limits of commands, launch inputs, and the built-in model lists and usage checks with
 fake CLIs. CLI fixtures check `bbflow tool`, `bbflow settings`, and `bbflow plugin`.
-Web fixtures check the plugin controls and the manifest editor.
+Web fixtures check the settings for session tools and the read-only details of title-only plugins.
 
 Plugin fixtures also check the rules of startup steps and of environment variables.
 Runtime tests run startup steps against a fake CLI in a real PTY: each value at its

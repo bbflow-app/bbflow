@@ -60,7 +60,7 @@ test('a running title test or title tool change keeps the title controls disable
 test('the status names each entry that is not saved', () => {
   assert.equal(statusText(false, []), '');
   assert.equal(statusText(false, ['Port']), 'Not saved: Port');
-  assert.equal(statusText(false, [defaultLabels.base, 'New plugin']), 'Not saved: Starting branch or commit, New plugin');
+  assert.equal(statusText(false, [defaultLabels.base, 'New prompt']), 'Not saved: Starting branch or commit, New prompt');
   // A running save has priority, because its entries are about to save.
   assert.equal(statusText(true, ['Port']), 'Saving…');
 });

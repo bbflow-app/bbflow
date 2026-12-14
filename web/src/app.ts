@@ -20,6 +20,7 @@ import '@xterm/xterm/css/xterm.css';
 import './style.css';
 import './draft.css';
 import './chat.css';
+import './settings.css';
 import { darkScheme, element, showCommand } from './dom.js';
 import { Composer } from './composer.js';
 import { ActionMenu } from './action-menu.js';
@@ -196,7 +197,7 @@ const sessionStep = 5;
 const groupLimits = { list: new Map<string, number>(), archived: new Map<string, number>() };
 let moreGroups = new Set<string>();
 const limits = () => archivedList ? groupLimits.archived : groupLimits.list;
-// The ＋ menu of the message editor. Manage prompts opens the Prompts card of Settings.
+// The ＋ menu of the message editor. Manage prompts opens the Prompts tab of Settings.
 // The menu comes before the editor, because the editor reports each change of its
 // controls to it.
 const composerMenu = new ComposerMenu({
@@ -204,10 +205,7 @@ const composerMenu = new ComposerMenu({
   blocked: () => composer.insertBlocked(),
   insert: text => composer.insert(text),
   problem: text => composer.problem(text),
-  manage: () => void action(async () => {
-    await showSettings();
-    settingsView.revealPrompts();
-  }, 'Could not open Settings.'),
+  manage: () => void showSettings(() => settingsView.revealPrompts()),
 });
 const composer = new Composer({
   server: () => server,
@@ -224,7 +222,7 @@ const composer = new Composer({
   // The button of the editor starts the session of an open draft form, or a new terminal
   // in an ended session.
   draft: () => {
-    if (!showingSettings && selected?.status === 'draft' && preparation.visible) {
+    if (selected?.status === 'draft' && preparation.visible) {
       if (preparation.writing) return { ready: true, delivery: 'manual', label: 'Next', target: 'session options', next: () => preparation.next() };
       return { ready: preparation.canStart, delivery: preparation.delivery, label: preparation.startLabel, target: 'the session', chat: preparation.chatOn ? 'start' : undefined };
     }
@@ -287,7 +285,7 @@ let chatChangeable = false;
 // True when the selected session is a started chat. The mode of a session stays fixed
 // after its start.
 function chatActive(): boolean {
-  return !showingSettings && !!selected?.id && selected.status !== 'draft' && !!selected.preparation?.chat;
+  return !!selected?.id && selected.status !== 'draft' && !!selected.preparation?.chat;
 }
 
 // Show the chat view in place of the terminal of a chat session.
@@ -411,7 +409,7 @@ function markEditorKey(): void {
 // Open the session of a search result in a chat, and scroll the chat to its turn.
 async function showChatTurn(hit: HistoryHit): Promise<void> {
   const id = hit.anchor.session;
-  if (selected?.id !== id || showingSettings) {
+  if (selected?.id !== id) {
     const session: SessionView = sessions.find(item => item.id === id) ?? { id, title: hit.title, workspace: hit.workspace, status: 'unknown' };
     workspacePane.follow(id);
     await action(async () => { await openSession(session); }, failed('show the chat of', session));
@@ -524,16 +522,15 @@ const workspacePane = new WorkspacePane(diffPane, sideTerminal, sentHistory, his
 // The address tells the view before a session of the address is open.
 const sidebar = new Sidebar();
 // Home shows the live sessions of all projects. It stays hidden while the page opens the
-// session or Settings of its URL.
+// session of its URL.
 const home = new HomeView({
   reads: () => server ? serverReads(server) : null,
   open: session => void action(() => openSession(session), failed('open', session), true),
   addProject: () => showProject(),
 });
-home.show(parseRoute(location.pathname).page === 'home');
+home.show(parseRoute(location.pathname).page !== 'session');
 new FileListWidth();
 
-let showingSettings = false;
 // The Usage button and the profile of a running chat use the newest settings
 // that this view has read, including the settings for the next turn.
 const toolRevision = new NewestSettings();
@@ -545,7 +542,11 @@ function updateToolSettings(settings: Settings): boolean {
   $('usage-open').hidden = !usageTools(settings.tools).length;
   return true;
 }
-const settingsView = new SettingsView(() => server, updateTerminalTheme, (title, detail) => toasts.show(title, detail), updateToolSettings);
+const settingsView = new SettingsView(() => server, updateTerminalTheme, (title, detail) => toasts.show(title, detail), settings => {
+  if (!updateToolSettings(settings)) return;
+  if (continueReady) refreshContinueTools(settings);
+  if (preparation.visible) preparation.refreshTools(settings);
+});
 const preparation = new PreparationEditor({
   server: () => server,
   changed(session) {
@@ -558,12 +559,8 @@ const preparation = new PreparationEditor({
   },
   start: () => composer.startDraft(),
   controls: () => { composer.controls(); showPlaceholder(); },
-  // Manage… of the Profile row opens the profiles of the tool in Settings. Done opens
-  // the draft again.
-  manage: toolId => void action(async () => {
-    await showSettings();
-    settingsView.revealProfiles(toolId);
-  }, 'Could not open Settings.'),
+  // Manage… opens Settings at the profiles of this tool.
+  manage: toolId => void showSettings(() => settingsView.revealProfiles(toolId)),
 });
 
 // The status watch sends the release check state of the server. The Updates card of
@@ -671,7 +668,7 @@ function heading(title: string, tab = title) {
 // the terminal list is not loaded, or when it cannot load, the tool is unknown. The
 // tool of the first start would then be wrong after a continue with another tool.
 function shownTool(): string {
-  if (!selected || showingSettings || selected.status === 'draft') return '';
+  if (!selected || selected.status === 'draft') return '';
   return terminalPicker.shown()?.tool ?? '';
 }
 
@@ -715,7 +712,7 @@ function hint(text = '', kind: '' | 'error' | 'info' = '') {
 // live terminal.
 function showPlaceholder(): void {
   let text = 'Write a message…';
-  if (!showingSettings && selected?.status === 'draft' && preparation.visible) {
+  if (selected?.status === 'draft' && preparation.visible) {
     if (preparation.writing) text = 'What would you like to work on?';
     else if (preparation.chatOn) text = 'Describe the task for the chat…';
     else if (preparation.delivery === 'argument') text = 'Describe the task, or leave it empty…';
@@ -739,10 +736,10 @@ function startupHint(text = '', kind: '' | 'error' | 'info' = '') {
 function controls() {
   preparation.controls(busy, !!selected?.archived);
   $('sessions-open').disabled = $('archives-open').disabled = busy || !server;
-  $('archive-session').hidden = showingSettings || !selected?.id || live(selected.status);
+  $('archive-session').hidden = !selected?.id || live(selected.status);
   $('archive-session').disabled = busy;
   $('archive-session').textContent = selected?.archived ? 'Restore' : 'Archive';
-  $('pin-session').hidden = showingSettings || !selected?.id || !!selected.parentId || !!selected.archived;
+  $('pin-session').hidden = !selected?.id || !!selected.parentId || !!selected.archived;
   $('pin-session').disabled = busy;
   $('pin-session').textContent = selected?.pinned ? 'Unpin' : 'Pin';
   $('settings-open').disabled = $('usage-open').disabled = busy || !server;
@@ -760,25 +757,25 @@ function controls() {
   const shownRun = terminalPicker.shownRun;
   // Stop session ends the process at once, so it is the last item of the More menu, away
   // from the toolbar icons. The menu moves the focus to its first item when it opens.
-  const stoppable = !showingSettings && terminalLive && !shownRun;
+  const stoppable = terminalLive && !shownRun;
   $('stop-session').hidden = !stoppable;
   $('stop-session').disabled = busy;
   // A view of an earlier terminal uses Back to live terminal instead. Only a live terminal
   // gets Reconnect. An ended terminal has no process to connect to.
-  const connected = showingSettings || !selected || selected.status === 'draft' || !!connection?.peer?.active || !!shownRun || chatActive();
+  const connected = !selected || selected.status === 'draft' || !!connection?.peer?.active || !!shownRun || chatActive();
   $('reconnect').hidden = connected || !terminalLive;
   $('reconnect').disabled = busy;
   renderContinueBar();
-  $('handoff-open').hidden = showingSettings || !selected?.id || handoff?.session !== selected.id || !handoff.info.available || chatResumes();
+  $('handoff-open').hidden = !selected?.id || handoff?.session !== selected.id || !handoff.info.available || chatResumes();
   $('handoff-open').disabled = busy;
   composerMenu.controls();
   terminalPicker.controls(busy);
   dialogs.controls(busy);
-  $('rename-session').hidden = $('copy-session-id').hidden = showingSettings || !selected?.id || selected.status === 'draft';
-  $('copy-workspace-path').hidden = showingSettings || !selected?.id || !workspacePathShows(selected);
+  $('rename-session').hidden = $('copy-session-id').hidden = !selected?.id || selected.status === 'draft';
+  $('copy-workspace-path').hidden = !selected?.id || !workspacePathShows(selected);
   // A family has one level. On a sub-session, New sub-session adds one to the same parent.
   // A sub-session draft and a fork need a saved project. The server checks the other rules too.
-  const organize = !showingSettings && !!selected?.id && !selected.archived;
+  const organize = !!selected?.id && !selected.archived;
   const hasProject = organize && projects.some(project => project.id === selected?.projectId);
   $('new-sub-session').hidden = !hasProject;
   $('new-sub-session').textContent = selected?.parentId ? 'New sub-session in this family' : 'New sub-session';
@@ -786,7 +783,7 @@ function controls() {
   $('fork-session').hidden = !hasProject || !selected || !forkShows({ ...selected, ...(runStatus ? { runStatus } : {}) });
   $('new-sub-session').disabled = $('fork-session').disabled = busy;
   // The More menu lists only the actions that apply. A live session keeps its worktree.
-  $('remove-worktree').hidden = showingSettings || !selected?.worktree || selected.worktree.state === 'removed' || live(selected.status);
+  $('remove-worktree').hidden = !selected?.worktree || selected.worktree.state === 'removed' || live(selected.status);
   $('remove-worktree').disabled = $('rename-session').disabled = $('copy-session-id').disabled = $('copy-workspace-path').disabled = busy;
   sessionMenu.controls();
   showChat();
@@ -1063,7 +1060,7 @@ async function refreshSessions(selectedId = selected?.id) {
       selected.pinned = detail.pinned;
       // A second view can still show setup when the first chat turn starts.
       // Open that chat so the shared editor has Queue and Stop.
-      if (!busy && !opening && !showingSettings && preparation.visible && detail.preparation?.chat && detail.run && !preparation.unsaved) {
+      if (!busy && !opening && !settingsView.visible && preparation.visible && detail.preparation?.chat && detail.run && !preparation.unsaved) {
         const session = selected;
         void action(() => openSession(session), failed('show the chat of', session), true);
         return;
@@ -1071,7 +1068,7 @@ async function refreshSessions(selectedId = selected?.id) {
     }
     showConnection(true);
     listProblem();
-    if (selected && !showingSettings && !preparation.visible) {
+    if (selected && !preparation.visible) {
       if (detail && selected.id === detail.id) {
         // The status watch misses a terminal that another view started and that ended
         // within one status message. A new latest run here reads the terminal list again.
@@ -1184,7 +1181,7 @@ function fitTarget(): Size | undefined {
 
 // Show Fit to this view in the More menu only when it changes the size.
 function showFit(): void {
-  const hidden = showingSettings || chatActive() || !fitTarget();
+  const hidden = chatActive() || !fitTarget();
   if ($('fit-terminal').hidden === hidden) return;
   $('fit-terminal').hidden = hidden;
   sessionMenu.controls();
@@ -1317,7 +1314,7 @@ let settling = 0, settled: Promise<void> = Promise.resolve();
 async function openSession(session: SessionView, launch?: Launch, run = ''): Promise<number> {
   // The view already shows the live terminal of the session. This is not a new open, so
   // the other parts of the view continue to load. See settled.
-  if (!launch && !run && !showingSettings && selected?.id === session.id && connection?.peer?.active) {
+  if (!launch && !run && selected?.id === session.id && connection?.peer?.active) {
     sidebar.setDrawer(false);
     closeEditor();
     if (!chatActive()) terminal?.focus();
@@ -1368,7 +1365,6 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
   const start = !!launch;
   sidebar.setDrawer(false);
   await leaveView(() => current(open));
-  settingsView.close(); showingSettings = false; continueReturn = null;
   if (!start && session.id) {
     const detail = await call(server, { operation: 'session-config', session: session.id });
     current(open);
@@ -1730,7 +1726,7 @@ async function loadTerminals(id: string, opening = false): Promise<void> {
   historySearch.mark();
   if (terminalPicker.shownRun && connection?.ready) hint(earlierHint(terminalPicker.shown()));
   // The tool on the workspace line comes from the shown terminal.
-  if (selected && !showingSettings && !preparation.visible) showWorkspace(selected.workspace, selected.worktree);
+  if (selected && !preparation.visible) showWorkspace(selected.workspace, selected.worktree);
   controls();
 }
 
@@ -1740,9 +1736,6 @@ async function loadTerminals(id: string, opening = false): Promise<void> {
 // The button of the message editor then starts the new terminal. The bar shows no notes
 // about the model list, as a draft does.
 const continueModels = new ModelPicker('continue', { server: () => server, changed: previewContinue });
-// The tool and the choices of the bar when its Manage… opened Settings. Done opens the
-// session again with them. Another way out of Settings forgets them.
-let continueReturn: { session: string; tool: string; model: string; effort: string; permission: string; inputs: InputValues } | null = null;
 // The tool, the choices, and the input values of the latest terminal of the session. The
 // bar uses them when it selects that tool.
 let continueLast: { tool: string | undefined; choices: ProfileChoices | undefined; inputs: InputValues | undefined } = { tool: undefined, choices: undefined, inputs: undefined };
@@ -1757,13 +1750,9 @@ const continueProfiles = new ProfileRow('continue', {
     continueModels.set(continueTool()?.type ?? '', profile.model, profile.effort, profile.permission);
     previewContinue();
   },
-  manage: tool => void action(async () => {
-    if (!selected?.id) return;
-    const back = { session: selected.id, tool: $('continue-tool').value, ...continueModels.options, inputs: continueInputs.values };
-    await showSettings();
-    continueReturn = back;
-    settingsView.revealProfiles(tool.id);
-  }, 'Could not open Settings.'),
+  manage: tool => {
+    if (selected?.id) void showSettings(() => settingsView.revealProfiles(tool.id));
+  },
 });
 
 // The cards of the tools of the bar. The tool menu holds the value.
@@ -1899,7 +1888,7 @@ function continueChanged(): boolean {
 
 // The bar shows while the view shows the ended latest terminal of an unarchived session.
 function continueShown(): boolean {
-  return !showingSettings && !!selected?.id && continueAction(selected, !!connection?.peer?.active, terminalPicker.shownRun).visible;
+  return !!selected?.id && continueAction(selected, !!connection?.peer?.active, terminalPicker.shownRun).visible;
 }
 
 // The reason that the bar cannot start a new terminal now, or empty.
@@ -1958,15 +1947,13 @@ function continueDelivery(): 'argument' | 'manual' {
   return continueTool()?.firstMessage ?? 'manual';
 }
 
-// loadContinue reads the tools and the latest terminal of the selected session for the
-// bar. restore gives the tool and the choices of the bar before its Manage… opened
-// Settings.
-async function loadContinue(restore?: { tool: string; model: string; effort: string; permission: string; inputs: InputValues }): Promise<void> {
+// Read the tools and the latest terminal of the selected session for the bar.
+async function loadContinue(): Promise<void> {
   if (!server || !selected?.id) return;
   const id = selected.id, key = `${id}:${selected.run?.id ?? ''}`;
   continueKey = key;
   continueReady = false;
-  continueOpen = !!restore;
+  continueOpen = false;
   continueLoadProblem = continuePreviewProblem = '';
   try {
     const [settings, terminals] = await Promise.all([
@@ -1988,13 +1975,6 @@ async function loadContinue(restore?: { tool: string; model: string; effort: str
     $('continue-tool').value = defaultContinueTool(choices, [latest?.toolId, selected.preparation?.toolId, settings.defaultTool], shellOn);
     selectContinueTool();
     continueLoaded = continueValues();
-    // The tool of restore can be off now. The bar then keeps its first choice.
-    if (restore && defaultContinueTool(choices, [restore.tool], shellOn) === restore.tool) {
-      $('continue-tool').value = restore.tool;
-      continueModels.set(continueTool()?.type ?? '', restore.model, restore.effort, restore.permission);
-      continueInputs.set(getPlugin(continueTool()?.type ?? '')?.inputs, restore.inputs);
-      previewContinue();
-    }
     $('continue-warning').hidden = selected.run?.status !== 'interrupted';
     continueReady = true;
   } catch (error) {
@@ -2075,7 +2055,6 @@ async function showFork(source: string): Promise<void> {
 
 async function showHome(): Promise<void> {
   await leaveView();
-  settingsView.close(); showingSettings = false; continueReturn = null;
   await preparation.close();
   await composer.select('');
   selected = null;
@@ -2094,23 +2073,18 @@ async function showHome(): Promise<void> {
   sidebar.setDrawer(false);
 }
 
-async function showSettings(): Promise<void> {
-  await leaveView();
-  // The name field of a draft is in the toolbar, outside the session view. Close the
-  // draft form, so that the toolbar shows the Settings heading. The return from
-  // Settings opens the draft again.
-  await preparation.close();
-  await settingsView.open();
-  sidebar.setDrawer(false);
-  showingSettings = true;
-  historySearch.select({});
-  workspacePane.select('');
-  $('session-view').hidden = true;
-  home.show(false);
-  heading('Settings');
-  showWorkspace('');
-  $('status').hidden = true;
-  history.replaceState(null, '', settingsPath);
+function showSettings(reveal?: () => void): Promise<void> {
+  // Remember the focused control before action disables the workspace controls.
+  const previous = document.activeElement;
+  return action(async () => {
+    closeEditor();
+    await preparation.flush();
+    await composer.flush();
+    sidebar.setDrawer(false);
+    await settingsView.open(previous);
+    history.replaceState(null, '', settingsPath);
+    reveal?.();
+  }, 'Could not open Settings.');
 }
 
 // The page of the Search view: the session, and the project of the session or the draft.
@@ -2176,8 +2150,7 @@ function showRemoveProject(project: Project, keyboard: boolean): void {
         return;
       }
       $('remove-project-dialog').close();
-      // The selected session leaves the project but keeps its view. Thus Settings and the
-      // sidebar drawer stay open.
+      // The selected session leaves the project but keeps its view. The sidebar drawer stays open.
       if (selected?.projectId === project.id) selected.projectId = '';
       await refreshSessions();
     }, `Could not remove ${project.name}.`).then(() => {
@@ -2349,7 +2322,6 @@ async function requestArchive(session: ArchiveTarget, archived: boolean): Promis
 
 // Archive or restore a session. The selected session first saves its launch choices and
 // message editor. Its view then closes, or opens in the normal list after a restore.
-// Settings stays open. Done then opens Home or the restored session.
 async function setArchived(id: string, archived: boolean, family = false, members?: string[]): Promise<void> {
   if (!server) return;
   // The archive of a family also archives a selected sub-session of that family.
@@ -2363,9 +2335,7 @@ async function setArchived(id: string, archived: boolean, family = false, member
     current.archived = archived;
     // Archive removes the pin.
     if (archived) current.pinned = false;
-    if (showingSettings) {
-      if (archived) selected = null;
-    } else if (archived) await showHome();
+    if (archived) await showHome();
     else {
       archivedList = false; $('filter').value = '';
       await openSession(current);
@@ -2373,7 +2343,7 @@ async function setArchived(id: string, archived: boolean, family = false, member
   }
   await refreshSessions();
   // A restored session opens in the normal list. Its family can be in Pinned.
-  if (current?.id && !archived && !showingSettings) revealFamily(current.id);
+  if (current?.id && !archived) revealFamily(current.id);
 }
 
 async function initialize() {
@@ -2412,24 +2382,14 @@ async function initialize() {
     event.preventDefault();
     void action(showHome, 'Could not open Home.');
   };
-  // The dot on Settings tells of a new release. Then Settings opens at its card.
-  $('settings-open').onclick = () => action(async () => {
-    const updates = updatePanel.attention;
-    await showSettings();
-    if (updates) {
-      settingsView.showCategory('general');
-      updatePanel.reveal();
-    }
-  }, 'Could not open Settings.');
+  // Keep the focus in the workspace until Settings opens.
+  $('settings-open').onmousedown = event => { if (event.button === 0) event.preventDefault(); };
+  $('settings-open').onclick = () => showSettings(updatePanel.attention ? () => updatePanel.reveal() : undefined);
   $('usage-open').onclick = () => action(() => usageDialog.open(), 'Could not open Usage.');
-  $('settings-close').onclick = () => action(async () => {
-    settingsView.close(); showingSettings = false;
-    const back = continueReturn;
-    continueReturn = null;
-    if (selected) await openSession(selected);
-    else await showHome();
-    if (back && selected?.id === back.session) await loadContinue(back);
-  }, 'Could not leave Settings.');
+  $('settings-close').onclick = () => settingsView.leaveEditor(() => {
+    settingsView.close();
+    history.replaceState(null, '', selected?.id ? sessionURL(selected.id) : homePath);
+  });
   $('remove-worktree').onclick = () => action(async () => {
     if (!server || !selected?.id) return;
     await call(server, { operation: 'worktree-remove', session: selected.id });
@@ -2533,7 +2493,7 @@ async function initialize() {
     void call(info, { operation: 'settings-get' }).then(updateToolSettings, () => {});
     watchStatuses(info);
     void composerMenu.refresh();
-    if (route.page === 'settings') await action(showSettings, 'Could not open Settings.');
+    if (route.page === 'settings') await showSettings();
     else if (route.page === 'session') await action(() => openSession(sessions.find(s => s.id === route.id) || { id: route.id, title: 'Session', workspace: '', status: 'unknown' }), 'Could not open the session of this address.', true);
     setInterval(() => {
       if (document.hidden || busy) return;
@@ -2549,7 +2509,7 @@ async function initialize() {
   }
   // A session or Settings that did not open leaves Home. Home also shows a failed
   // connection, because the sidebar can be closed.
-  if (!selected && !showingSettings && !home.visible) home.show(true);
+  if (!selected && !home.visible) home.show(true);
   controls();
 }
 

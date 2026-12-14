@@ -1,7 +1,7 @@
 import { ConfirmRemoval, SettingsEditor } from './settings-dialogs.js';
 import { render } from 'preact';
 import { SettingsActions } from './settings-actions.js';
-import { element, revealCard } from './dom.js';
+import { element } from './dom.js';
 import { ModelPicker, profileSummary } from './model-choice.js';
 import { getPlugin, onPluginsChanged, PreviewRequester } from './plugins.js';
 import { hasProfiles } from './profile-row.js';
@@ -9,9 +9,9 @@ import { call, errorMessage } from './protocol.js';
 import type { Profile, ServerInfo, Tool } from './protocol.js';
 import { defaultProfileChange, noChoices, profileEdit, profileMove, profileProblem, profileRemoval } from './settings-model.js';
 import type { SettingsChange, SettingsSaves } from './settings-model.js';
-import { sortedBuiltins } from './tool-menu.js';
 
 interface Host {
+  render(): void;
   saves: SettingsSaves;
   server(): ServerInfo | null;
   send: typeof call;
@@ -24,16 +24,9 @@ interface Host {
   status(): void;
 }
 
-// The Profiles card of Settings shows one group for each tool that can have profiles,
-// sorted by name as in the Tools table. Each group has the Default profile menu of its
-// tool, its profiles in the order of the Profile row of a draft, and Add profile. One
-// editor dialog adds a profile or edits a saved profile. The fields save only with the
-// button of the dialog. A removal asks first, because it has no undo. This card is the
-// only place that changes profiles. Drafts and new terminals only select them.
+// A tool owns its default profile and the ordered profiles shown in drafts.
 export class ProfileSettings {
-  private readonly card = element('settings-profiles', HTMLElement);
-  private readonly heading = element('settings-profiles-title', HTMLElement);
-  private readonly groups = element('settings-profile-groups', HTMLElement);
+  private readonly heading = element('settings-tools-title', HTMLElement);
   private readonly error = element('profile-error', HTMLElement);
   private readonly dialog = element('profile-editor-dialog', HTMLDialogElement);
   private readonly removeDialog = element('profile-remove-dialog', HTMLDialogElement);
@@ -46,37 +39,27 @@ export class ProfileSettings {
   private editing: { tool: Tool; profile: Profile | null } | null = null;
   // The ID of the new profile of the editor. It stays for each attempt of the same entry.
   private newId = '';
-  // The group that Manage… of a draft or of a new terminal opened.
-  private focused = '';
   private busy = false;
 
   constructor(private readonly host: Host) {
     this.renderEditor();
     this.models = new ModelPicker('profile', { server: () => this.host.server(), changed: () => this.editorChanged(), send: this.host.send, hidden: () => !this.editorOpen() });
     this.previewReq = new PreviewRequester(this.host.send);
-    // Escape is Cancel. The dialog stays open while a save runs.
-    this.dialog.oncancel = event => {
-      event.preventDefault();
-      if (!this.busy) this.closeEditor();
-    };
     // A plugin change can add or remove a group, for example after an install. The open
     // editor shows the command of the new plugin.
     onPluginsChanged(() => {
-      if (this.host.saves.saved) this.render();
+      if (this.host.saves.saved) this.host.render();
       if (this.editing) this.editorChanged();
     });
-  }
-
-  // The tools of the groups. A tool that is off keeps its group, so its profiles stay
-  // for the time that it is on again. A tool whose plugin lost its options keeps its group
-  // while it has profiles, so that the user can remove them.
-  private get tools(): Tool[] {
-    return sortedBuiltins((this.host.saves.saved?.tools ?? []).filter(tool => hasProfiles(tool) || tool.profiles.length > 0 || tool.defaultProfile));
   }
 
   private tool(id: string): Tool | undefined {
     return this.host.saves.saved?.tools.find(tool => tool.id === id);
   }
+
+  get saving(): boolean { return this.busy; }
+
+  cancelEditor(): void { this.closeEditor(); }
 
   editorOpen(): boolean { return !!this.editing; }
 
@@ -91,62 +74,45 @@ export class ProfileSettings {
     return [entry.profile ? `Edit of ${entry.profile.name}` : `New profile for ${entry.tool.name}`];
   }
 
-  // reveal scrolls to the group of a tool and moves the focus to its heading. Without a
-  // group, it shows the card. Manage… of a draft and of a new terminal opens Settings
-  // here.
-  reveal(toolId: string): void {
-    this.focused = toolId;
-    this.render();
-    const group = document.getElementById(groupId(toolId));
-    const heading = document.getElementById(headingId(toolId));
-    if (group && heading) revealCard(group, heading);
-    else revealCard(this.card, this.heading);
-  }
-
-  // close discards the entries of the card when the user leaves Settings. A running save
-  // continues.
+  // Closing Settings discards edits. A running save continues.
   close(): void {
-    this.focused = '';
     if (this.removeDialog.open) this.removeDialog.close();
     if (this.editing) this.discardEditor();
     this.error.hidden = true;
   }
 
-  render(): void {
+  // Keep saved profiles available for removal if a plugin loses its options.
+  rows(tool: Tool) {
+    if (!hasProfiles(tool) && !tool.profiles.length && !tool.defaultProfile) return null;
     const locked = this.busy || this.editorOpen();
-    render(<>{this.tools.map(tool => {
-      const plugin = getPlugin(tool.type);
-      return (
-        <section key={tool.id} id={groupId(tool.id)} class={`prompt-group profile-group${tool.id === this.focused ? ' focus' : ''}`}>
-          <div class="prompt-group-head">
-            <h4 id={headingId(tool.id)} tabIndex={-1}>{tool.name}</h4>
-            <label class="profile-default">Default profile
-              <select id={`profile-default-${tool.id}`} value={tool.defaultProfile} disabled={locked}
-                onChange={event => void this.change(tool.id, defaultProfileChange(tool.id, event.currentTarget.value),
-                  `The default profile of “${tool.name}” did not save.`)}>
-                <option value="">CLI defaults</option>
-                {tool.profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
-              </select>
-            </label>
-          </div>
-          {tool.profiles.map((profile, index) => {
-            const editing = this.editing?.profile?.id === profile.id && this.editing.tool.id === tool.id;
-            return (
-              <div key={profile.id} class={editing ? 'prompt-row editing' : 'prompt-row'}>
-                <div class="prompt-row-name">{profile.name}</div>
-                <div class="prompt-row-text">{profileSummary(plugin, profile)}</div>
-                <SettingsActions prefix="profile" id={`${tool.id}-${profile.id}`} name={profile.name}
-                  index={index} count={tool.profiles.length} locked={locked}
-                  edit={() => this.openEditor(tool, profile)} move={offset => this.move(tool, profile, offset)}
-                  remove={() => this.confirmRemove(tool, profile)} />
-              </div>
-            );
-          })}
+    const plugin = getPlugin(tool.type);
+    return (
+      <section key={tool.id} class="profile-group">
+        <div class="settings-heading">
+          <h4 class="setting-label">Profiles</h4>
           {hasProfiles(tool) && <button type="button" id={addId(tool.id)} class="prompt-add-row"
             aria-label={`Add a profile to ${tool.name}`} disabled={locked} onClick={() => this.openEditor(tool, null)}>＋ Add profile</button>}
-        </section>
-      );
-    })}</>, this.groups);
+        </div>
+        <div class="settings-card">
+          <label class="profile-default">Default profile
+            <select id={`profile-default-${tool.id}`} value={tool.defaultProfile} disabled={locked}
+              onChange={event => void this.change(tool.id, defaultProfileChange(tool.id, event.currentTarget.value),
+                `The default profile of “${tool.name}” did not save.`)}>
+              <option value="">CLI defaults</option>
+              {tool.profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+            </select>
+          </label>
+          {tool.profiles.map((profile, index) => (
+            <div key={profile.id} class="prompt-row">
+              <SettingsActions prefix="profile" id={`${tool.id}-${profile.id}`} name={profile.name} summary={profileSummary(plugin, profile)}
+                index={index} count={tool.profiles.length} locked={locked}
+                edit={() => this.openEditor(tool, profile)} move={offset => this.move(tool, profile, offset)}
+                remove={() => this.confirmRemove(tool, profile)} />
+            </div>
+          ))}
+        </div>
+      </section>
+    );
   }
 
   // openEditor shows the editor with a saved profile of a tool, or empty for a new
@@ -161,15 +127,16 @@ export class ProfileSettings {
     this.editorError = '';
     this.error.hidden = true;
     this.editorChanged();
-    if (!this.dialog.open) this.dialog.showModal();
-    this.render();
+    this.dialog.show();
+    this.dialog.scrollTop = 0;
+    this.host.render();
     element('profile-name', HTMLInputElement).focus({ preventScroll: true });
   }
 
   private renderEditor(): void {
     const profile = this.editing?.profile;
     render(
-      <SettingsEditor kind="profile" title={profile ? `Edit of ${profile.name}` : `New profile for ${this.editing?.tool.name ?? ''}`}
+      <SettingsEditor kind="profile" title={profile ? `Edit ${profile.name}` : `New profile for ${this.editing?.tool.name ?? ''}`}
         submit={profile ? 'Save' : 'Add profile'} busy={this.busy} error={this.editorError}
         close={() => this.closeEditor()} save={() => this.save()}>
         <div class="model-field">
@@ -208,7 +175,7 @@ export class ProfileSettings {
     this.previewReq.cancel();
     if (this.dialog.open) this.dialog.close();
     this.editorError = '';
-    this.render();
+    this.host.render();
   }
 
   // closeEditor hides the editor and moves the focus to Edit of the profile, or to Add
@@ -218,7 +185,7 @@ export class ProfileSettings {
     this.discardEditor();
     this.host.status();
     const edit = profileId ? document.getElementById(`profile-edit-${toolId}-${profileId}`) : null;
-    (edit ?? document.getElementById(addId(toolId)) ?? this.heading).focus({ preventScroll: true });
+    (edit ?? document.getElementById(addId(toolId)) ?? this.heading).focus();
   }
 
   private save(): void {
@@ -277,7 +244,7 @@ export class ProfileSettings {
     this.editorError = '';
     this.error.hidden = true;
     this.setBusy(true);
-    this.render();
+    this.host.render();
     let saved = false;
     try {
       await this.host.saves.enqueue(() => this.host.saves.save(change));
@@ -291,7 +258,7 @@ export class ProfileSettings {
       }
     } finally {
       this.setBusy(false);
-      this.render();
+      this.host.render();
       if (saved && done && visit === this.host.visits()) done();
       else if ((focused instanceof HTMLButtonElement || focused instanceof HTMLSelectElement) && document.activeElement === document.body && !this.host.hidden()) this.restoreFocus(focused.id, toolId);
     }
@@ -309,6 +276,4 @@ export class ProfileSettings {
   }
 }
 
-const groupId = (toolId: string) => `profile-group-${toolId}`;
-const headingId = (toolId: string) => `profile-group-title-${toolId}`;
 const addId = (toolId: string) => `profile-add-${toolId}`;
