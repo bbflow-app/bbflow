@@ -70,18 +70,12 @@ main:has(#preparation:not([hidden]), #session-view.chat-mode) {
 #draft-heading { display: flex; align-items: end; flex: none; height: calc(50cqh - 80px); min-height: 0; }
 #launch-form:has(#draft-settings[hidden]), #draft-editor { flex: 1; min-height: 0; }
 .land { width: min(530px, 96%, 62dvh); margin: 0 auto 10px; }
-.land svg { display: block; width: 100%; mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
-.land :is(.skyA, .waterB) { stop-color: var(--workspace); }
-.land .skyB { stop-color: light-dark(#f9ded3, #786689); }
-.land .sun { fill: light-dark(#ffb175, #ffdea8); }
-.land .waterA { stop-color: light-dark(#b0d7eb, #40547e); }
-.land .cloud { fill: light-dark(#ffffffbc, #bcb5df52); }
-.land .far { fill: light-dark(#a4bcd1, #565779); }
-.land .mid { fill: light-dark(#7293b5, #343e61); }
-.land .near { fill: light-dark(#3b628d, #26324d); }
-.land .rock { fill: light-dark(#244773, #10192d); }
-.land .glint { stroke: light-dark(#ffffffd4, #b6ceff99); }
-.land .birds { stroke: light-dark(#395d81, #ffefd6); }
+.land svg {
+  display: block; width: 100%;
+  mask-image: linear-gradient(90deg, transparent, #000 17%, #000 83%, transparent),
+    linear-gradient(transparent, #000 18%, #000 70%, transparent);
+  mask-composite: intersect;
+}
 
 #draft-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 #draft-back button { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 36px; padding: 4px 6px 4px 0; color: var(--accent-text); font-size: 13px; }
