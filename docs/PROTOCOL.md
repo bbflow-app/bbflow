@@ -29,7 +29,7 @@ The CLI reads `GET /client-config` on the TCP connection that will carry the RPC
 The reported `dataDir` must match the canonical selected directory. The `protocol`,
 `instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
 
-Each unary request carries `Bbflow-Protocol: bbflow/72` and `Bbflow-Instance` with
+Each unary request carries `Bbflow-Protocol: bbflow/73` and `Bbflow-Instance` with
 the verified instance ID. A missing or mismatched header returns HTTP 409 with
 Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -56,7 +56,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/72' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/73' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -95,7 +95,7 @@ nulls, and 64-bit integers.
 | --- | --- |
 | `project-list` | List the projects. |
 | `project-add` | Add a project for a `workspace`, with an optional `name`. See [Projects](#projects). |
-| `project-rename` | Rename a project. |
+| `project-edit` | Update the `name` or `workspace` of a `project`, or both. See [Projects](#projects). |
 | `project-remove` | Remove a project. Its sessions become standalone. |
 | `workspace-inspect` | Read the Git availability, root, `HEAD`, and branch of a `workspace`, or the reason. |
 
@@ -195,8 +195,14 @@ user set, or else `autoTitle`. See [session titles](SPEC.md#session-titles).
 A project has a stable ID, a unique canonical workspace path, and a name of 1–200
 characters without control characters, after the server trims it. `workspace` accepts
 only an absolute path, `~`, or `~/path`, with the `HOME` of the server, and it must name
-an existing folder. Removing a project keeps its sessions, drafts, running processes,
-and saved `workspace` paths. Only their `projectId` becomes empty.
+an existing folder.
+
+`project-edit` saves the supplied fields together and keeps omitted fields. It checks
+the folder only when the request includes `workspace`. Existing sessions and drafts
+keep their `projectId` and `workspace`.
+
+Removing a project keeps its sessions, drafts, running processes, and saved `workspace`
+paths. Only their `projectId` becomes empty.
 
 ### New sessions
 
@@ -1113,7 +1119,7 @@ the transfer. Send the file bytes as the body of this request:
 
 ```text
 POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/72
+Bbflow-Protocol: bbflow/73
 Bbflow-Instance: INSTANCE
 Content-Type: MEDIA-TYPE
 ```
@@ -1324,6 +1330,7 @@ starts at protocol 15.
 - 71: Adds `chat-viewed`, `push-key`, `push-status`, `push-subscribe`, `push-unsubscribe`
   and `push-test` for chat notifications.
 - 72: Adds `chat-queue`, `queued` on the composer, and optional `run` on `session-stop`.
+- 73: Replaces `project-rename` with `project-edit` to change a project name or folder.
 
 ## Source files
 

@@ -36,7 +36,7 @@ func TestProjectsPersistAndRemovalPreservesSessionHistory(t *testing.T) {
 	if err != nil || len(projects) != 1 || projects[0].ID != project.ID || projects[0].Name != "bbflow" {
 		t.Fatalf("projects after reopen: %+v %v", projects, err)
 	}
-	if err = s.RenameProject(project.ID, "Renamed"); err != nil {
+	if err = s.EditProject(project.ID, new("Renamed"), new("/moved/bbflow")); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.RenameSession(session.ID, "Investigate"); err != nil {
@@ -92,8 +92,8 @@ func TestProjectOrderAndValidation(t *testing.T) {
 	if _, err = s.CreateProject("Duplicate", "/work/beta"); err == nil {
 		t.Fatal("accepted duplicate workspace")
 	}
-	if err = s.RenameProject("missing", "Other"); err == nil {
-		t.Fatal("renamed nonexistent project")
+	if err = s.EditProject("missing", new("Other"), nil); err == nil {
+		t.Fatal("edited nonexistent project")
 	}
 	if err = s.RemoveProject("missing"); err == nil {
 		t.Fatal("removed nonexistent project")

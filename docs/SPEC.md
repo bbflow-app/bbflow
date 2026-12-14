@@ -795,13 +795,18 @@ basename. The folder does not need to be a Git repository. Two saved projects ca
 share a canonical path, but one project folder can contain another. Project IDs are
 independent of names and paths. See [Projects](PROTOCOL.md#projects).
 
-The folder of a saved project cannot change. SQLite holds the authoritative project
-metadata, and the files of the folder stay outside the database.
+An edit saves the changed name and folder together. A new folder follows the same
+rules as a folder at creation. A name change alone works even if the folder is missing.
+The project keeps its ID. New project drafts use the new folder. Existing sessions and
+drafts keep their workspace paths, and running processes continue. An edit does not
+move files or change [managed worktrees](#managed-worktrees).
+
+SQLite holds the authoritative project metadata. The files stay outside the database.
 
 #### Project menu
 
 The project menu has **Edit**, **Copy folder path**, **Search this project**, and
-**Remove project**. **Edit** changes only the name. **Search this project** opens
+**Remove project**. **Edit** changes the name or folder. **Search this project** opens
 [Search history](#history-search) with the scope of the project. **Remove project** asks
 first. Pinned, Standalone, and Archived have no project menu.
 
@@ -3894,10 +3899,15 @@ list and in search, and `TestDemo` checks the pins of the demo.
 
 ### Checks of projects and launches
 
-Project fixtures check a new instance without projects, the name order, unique canonical
-folders, renames, a removal while a session runs, and persistence after a restart. Draft
-fixtures check concurrent drafts, tool snapshots, the Shell choice, saved attachments,
-and a fresh draft after a launch. Web fixtures check the project menu.
+Project fixtures check a new instance without projects, name order, unique canonical
+folders, removal while a session runs, and persistence after a restart. They check
+edits to the project name and folder. The server rejects a missing folder or a folder
+that another project uses. After a folder edit, an existing draft keeps its workspace
+and a new project draft uses the new folder.
+
+Draft fixtures check concurrent drafts, tool snapshots, the Shell choice, saved
+attachments, and a fresh draft after a launch. Web fixtures check the project menu
+and verify that **Edit project** keeps both inputs after a save error.
 
 ### Checks of settings, preparation, and worktrees
 

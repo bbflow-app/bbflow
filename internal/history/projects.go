@@ -71,12 +71,17 @@ func changedRow(result sql.Result, err error) error {
 	return err
 }
 
-func (s *Store) RenameProject(id ProjectID, name string) error {
-	name, err := validName(name)
-	if err != nil {
-		return err
+// EditProject keeps each omitted field, including changes from another view.
+func (s *Store) EditProject(id ProjectID, name, workspace *string) error {
+	if name != nil {
+		trimmed, err := validName(*name)
+		if err != nil {
+			return err
+		}
+		name = &trimmed
 	}
-	return changedRow(s.db.Exec("UPDATE projects SET name=? WHERE id=?", name, id))
+	return changedRow(s.db.Exec(`UPDATE projects SET name=coalesce(?,name),
+ workspace=coalesce(?,workspace) WHERE id=?`, name, workspace, id))
 }
 
 // Foreign keys detach sessions without deleting their history or workspace paths.

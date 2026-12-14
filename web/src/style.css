@@ -545,9 +545,6 @@ dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(3px); }
 .dialog-heading h2 { font-size: 25px; margin: 0; font-weight: 500; letter-spacing: -.5px; }
 form > label { display: block; font-size: 12px; font-weight: 550; margin-bottom: 17px; }
 form input, form textarea, form select { margin-top: 8px; font-weight: 400; }
-/* The Edit project dialog shows the folder. The folder cannot change. */
-.folder-view { font-size: 12px; font-weight: 550; margin-bottom: 17px; }
-.folder-view code { display: block; margin-top: 8px; padding: 10px 11px; border: 1px solid var(--border); border-radius: 7px; background: var(--inset); color: var(--text-muted); font-family: ui-monospace, monospace; font-size: 12px; font-weight: 400; overflow-wrap: anywhere; }
 .form-help code { font-family: ui-monospace, monospace; color: var(--text); overflow-wrap: anywhere; }
 .form-help { font-size: 11px; color: var(--text-muted); line-height: 1.7; margin: 18px 0; }
 .form-error { color: var(--danger); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }

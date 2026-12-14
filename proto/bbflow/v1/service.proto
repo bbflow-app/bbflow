@@ -15,7 +15,7 @@ service WorkspaceService {
   rpc StorageReport(StorageReportRequest) returns (.bbflow.v1.StorageReport);
   rpc ProjectList(ProjectListRequest) returns (.bbflow.v1.Projects);
   rpc ProjectAdd(ProjectAddRequest) returns (.bbflow.v1.Project);
-  rpc ProjectRename(ProjectRenameRequest) returns (.bbflow.v1.Renamed);
+  rpc ProjectEdit(ProjectEditRequest) returns (.bbflow.v1.Edited);
   rpc ProjectRemove(ProjectRemoveRequest) returns (.bbflow.v1.Removed);
   rpc WorkspaceInspect(WorkspaceInspectRequest) returns (.bbflow.v1.RepositoryInfo);
   rpc ProjectDraft(ProjectDraftRequest) returns (.bbflow.v1.SessionDetail);
@@ -118,9 +118,10 @@ message ProjectAddRequest {
   string workspace = 2;
 }
 
-message ProjectRenameRequest {
+message ProjectEditRequest {
   string project = 1;
-  string name = 2;
+  optional string name = 2;
+  optional string workspace = 3;
 }
 
 message ProjectRemoveRequest {
@@ -366,6 +367,9 @@ message Checking {
 }
 message Updating {
   bool updating = 1;
+}
+message Edited {
+  bool edited = 1;
 }
 message Renamed {
   bool renamed = 1;

@@ -72,9 +72,9 @@ func (s *workspaceAPI) ProjectAdd(ctx context.Context, request *pb.ProjectAddReq
 	return bridge.ToProject(v), err
 }
 
-func (s *workspaceAPI) ProjectRename(ctx context.Context, request *pb.ProjectRenameRequest) (*pb.Renamed, error) {
-	err := s.store.RenameProject(history.ProjectID(request.Project), request.Name)
-	return &pb.Renamed{Renamed: err == nil}, err
+func (s *workspaceAPI) ProjectEdit(ctx context.Context, request *pb.ProjectEditRequest) (*pb.Edited, error) {
+	err := s.editProject(history.ProjectID(request.Project), request.Name, request.Workspace)
+	return &pb.Edited{Edited: err == nil}, err
 }
 
 func (s *workspaceAPI) ProjectRemove(ctx context.Context, request *pb.ProjectRemoveRequest) (*pb.Removed, error) {

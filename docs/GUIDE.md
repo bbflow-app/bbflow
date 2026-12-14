@@ -194,8 +194,9 @@ A new instance has no projects. Add one before your first session.
 
 Click the ⋯ button beside a project. Then click one of these items:
 
-- **Edit** changes the name of the project. The folder of a project cannot change. To
-  use another folder, add a new project.
+- **Edit** lets you change **Project name**, **Folder**, or both. Enter the path of an
+  existing folder and click **Save**. New drafts use that folder. Existing sessions
+  and drafts keep their paths. If you moved the folder, those paths may no longer work.
 - **Copy folder path** copies the folder of the project.
 - **Search this project** searches the recorded output of all sessions of the project.
 - **Remove project** asks first. The sessions of the project move to **Standalone**.

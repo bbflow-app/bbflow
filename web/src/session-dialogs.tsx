@@ -1,4 +1,5 @@
 import { render, type ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
 import { element } from './dom.js';
 import { sessionTitle, type Project } from './protocol.js';
 import { DialogEdits } from './restart.js';
@@ -12,6 +13,21 @@ type Form =
   | { kind: 'rename'; name: string; placeholder: string; save(name: string): void }
   | { kind: 'archive'; session: Member; members: Member[]; save(ids: string[]): void }
   | { kind: 'stop'; text: StopText; save(): void };
+
+function folderValue(input: HTMLInputElement, project: Project | null): string {
+  // Keep the saved path exactly on a name change, even if it ends in a space.
+  return project && input.value === input.defaultValue ? project.workspace : input.value.trim();
+}
+
+function ProjectFolder({ project, busy }: { project: Project | null; busy: boolean }) {
+  const [changed, setChanged] = useState(false);
+  return <>
+    <label id="project-folder">Folder<input id="project-workspace" placeholder="~/projects/my-project"
+      defaultValue={project?.workspace ?? ''} required disabled={busy}
+      onInput={event => setChanged(folderValue(event.currentTarget, project) !== project?.workspace)} /></label>
+    {project && changed && <p class="form-help">Existing sessions and drafts keep their folders. bbflow does not move files.</p>}
+  </>;
+}
 
 // The native dialog owns focus and Escape. The form keeps its inputs while a request
 // runs or an error shows. Opening the dialog again starts a fresh edit.
@@ -88,13 +104,11 @@ export class SessionDialogs {
       case 'project': {
         const project = form.project;
         const save = () => form.save(element('project-name', HTMLInputElement).value,
-          project ? project.workspace : element('project-workspace', HTMLInputElement).value.trim());
+          folderValue(element('project-workspace', HTMLInputElement), project));
         show(project ? 'Edit project' : 'Add project', project ? 'Save' : 'Add project', save, <>
           <label>Project name<input id="project-name" maxLength={200} placeholder="Folder name"
             defaultValue={project?.name ?? ''} required={!!project} disabled={busy} /></label>
-          {project
-            ? <div id="project-folder-view" class="folder-view"><span>Folder</span><code id="project-folder-path">{project.workspace}</code></div>
-            : <label id="project-folder">Folder<input id="project-workspace" placeholder="~/projects/my-project" required disabled={busy} /></label>}
+          <ProjectFolder project={project} busy={busy} />
         </>);
         break;
       }

@@ -21,7 +21,7 @@ test('a failed draft keeps the unsaved message in a dialog until dismissal', () 
   assert.ok(!dialogs.unsaved && !dialogs.hasUnsavedMessage);
 });
 
-test('Add project and Edit project keep edits through errors and reset them on open', () => {
+test('Add project and Edit project keep edits through errors and reset them on open', async () => {
   mountPage();
   const dialogs = new SessionDialogs();
   const saves: string[][] = [];
@@ -50,11 +50,35 @@ test('Add project and Edit project keep edits through errors and reset them on o
   const edit = node<HTMLInputElement>('project-name');
   assert.equal(edit.value, project.name);
   assert.ok(edit.required && node('project-error').hidden);
-  assert.equal(document.getElementById('project-workspace'), null);
-  assert.equal(node('project-folder-path').textContent, project.workspace);
+  const path = node<HTMLInputElement>('project-workspace');
+  assert.equal(path.value, project.workspace);
+  assert.ok(path.required && !dialogs.unsaved);
+  path.value = ' ~/moved ';
+  path.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await Promise.resolve();
+  assert.match(node('project-form').textContent, /does not move files/);
+  assert.ok(dialogs.unsaved);
   edit.value = 'Renamed';
   node('project-submit').click();
-  assert.deepEqual(saves.at(-1), ['Renamed', project.workspace]);
+  assert.deepEqual(saves.at(-1), ['Renamed', '~/moved']);
+  dialogs.controls(true);
+  assert.ok(path.disabled);
+  dialogs.error('Folder already in use');
+  dialogs.controls(false);
+  assert.equal(path.value, ' ~/moved ');
+  assert.equal(edit.value, 'Renamed');
+  node('cancel-project').click();
+  dialogs.show({ kind: 'project', project, save });
+  assert.equal(node<HTMLInputElement>('project-workspace').value, project.workspace);
+  assert.ok(!dialogs.unsaved);
+  assert.doesNotMatch(node('project-form').textContent, /does not move files/);
+  node('cancel-project').click();
+
+  const spaced = { ...project, workspace: '/fixture/with space ' };
+  dialogs.show({ kind: 'project', project: spaced, save });
+  node<HTMLInputElement>('project-name').value = 'Name only';
+  node('project-submit').click();
+  assert.deepEqual(saves.at(-1), ['Name only', spaced.workspace]);
 });
 
 test('Rename session can clear a title and Remove project names the project', () => {
