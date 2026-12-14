@@ -470,7 +470,7 @@ function Details({ turn, permission, open, toggle }: { turn: ChatTurn; permissio
   if (!rows.length && !usage?.rows.length) return null;
   return <>
     <button type="button" class="chat-info" aria-label={usage?.label ? `Details, ${usage.label}` : 'Details'} aria-expanded={open}
-      data-tip={rows.map(([, value]) => value).join(' · ')} onClick={toggle}>
+      onClick={toggle}>
       {usage?.label && <span class="chat-tokens">{usage.label}</span>}
       <svg viewBox="0 0 16 16" aria-hidden="true">
         <circle cx="8" cy="8" r="6.25" /><path d="M8 7.6v3.6" /><circle class="dot" cx="8" cy="4.85" r=".85" />
