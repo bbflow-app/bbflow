@@ -1,8 +1,8 @@
 import { transport, ConnectionError } from './protocol.js';
 import { mountPage, node } from './test/page.js';
 import { create } from '@bufbuild/protobuf';
-import { PreparationSchema } from './gen/bbflow/v1/model_pb.js';
-import { readPreparation, type PreparationConfig, type RequestFor } from './gen/api.js';
+import { PreparationSchema, SettingsSchema } from './gen/bbflow/v1/model_pb.js';
+import { readPreparation, readSettings, type PreparationConfig, type RequestFor } from './gen/api.js';
 import type { PluginDescriptor, Tool, Profile, PreparedSession, ToolPreviewRequest, ToolPreview, Preparation } from './protocol.js';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -560,6 +560,11 @@ test('the Profile row shows the profiles of the tool, applies one, and follows t
   // Manage… opens the profiles of the tool in Settings.
   profileChips(nodes).at(-1)!.click();
   assert.deepEqual(managed, ['builtin-claude']);
+  // A profile change in Settings refreshes the chips and keeps the draft choices.
+  const renamed = tool('builtin-claude', 'claude', [{ ...daily, name: 'Regular' }, quick], 'daily');
+  editor.refreshTools({ ...readSettings(create(SettingsSchema)), tools: [renamed, ...hold.tools.slice(1)] });
+  assert.deepEqual(profileRow(nodes), ['Regular', 'Quick fix', 'Manage…']);
+  assert.equal(nodes['launch-effort'].value, 'medium');
   // A tool without profiles still has the row, with Manage… only. A tool change brings
   // the choices of its default profile, or no choices without a default profile.
   nodes['launch-tool'].value = 'builtin-codex';
@@ -569,7 +574,7 @@ test('the Profile row shows the profiles of the tool, applies one, and follows t
   assert.deepEqual([prepared.at(-1)!.toolId, prepared.at(-1)!.model, prepared.at(-1)!.effort, prepared.at(-1)!.permission], ['builtin-codex', '', '', '']);
   nodes['launch-tool'].value = 'builtin-claude';
   nodes['launch-tool'].dispatchEvent(new window.Event('change'));
-  assert.deepEqual(profileRow(nodes), ['*Daily', 'Quick fix', 'Manage…']);
+  assert.deepEqual(profileRow(nodes), ['*Regular', 'Quick fix', 'Manage…']);
   await editor.flush();
   assert.deepEqual([prepared.at(-1)!.model, prepared.at(-1)!.effort, prepared.at(-1)!.permission], ['opus', 'high', 'plan']);
   // A plugin without models and permission modes and Shell have no row.

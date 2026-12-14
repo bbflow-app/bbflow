@@ -30,12 +30,14 @@ export class NotificationSettings {
     const renderCard = () => {
       render(<>
         <div class="settings-heading">
-          <h3>Chat notifications</h3>
+          <div>
+            <h3>Chat notifications</h3>
+            <p class="form-help">{limit || 'Notify this device if a reply stays unread for 30 seconds.'}</p>
+          </div>
+          <button type="button" hidden={!this.enabled} disabled={this.busy || !this.enabled} onClick={() => void action('test')}>Test</button>
           <button type="button" class="switch" role="switch" aria-label="Chat notifications" aria-checked={this.enabled}
             disabled={this.busy || !this.manager} onClick={() => void action(this.enabled ? 'off' : 'on')} />
         </div>
-        <p class="form-help">{limit || 'Notify this device if a chat turn ends and you haven’t viewed the result after 30 seconds.'}</p>
-        <button type="button" disabled={this.busy || !this.enabled} onClick={() => void action('test')}>Test</button>
         {this.status && <p class="form-help" role="status">{this.status}</p>}
         {this.problem && <p class="form-error" role="alert">{this.problem}</p>}
       </>, this.root);

@@ -42,8 +42,8 @@ it needs no other tools. If that directory is not on your PATH, add
    bbflow ui
    ```
 
-2. Click **Settings**, then **Sessions**. In **Tools**, set the agent that you use, such
-   as **Codex**, to **On**. bbflow turns on the agents that it finds on PATH. The agent
+2. Click **Settings**, then **Tools & profiles**. Turn on the agent that you use, such
+   as **Codex**. bbflow turns on the agents that it finds on PATH. The agent
    CLI must be signed in. If bbflow does not find it, edit the tool and enter its **CLI
    path**.
 3. Click **Project** in the sidebar. Enter the path of a folder. Then click **Add project**.
@@ -81,7 +81,7 @@ bbflow is at an early version. Commands and APIs can still change.
 - The server asks GitHub for the latest release when it starts, once a day, and when you
   click **Check now** in Settings. The GitHub request sends no history or settings.
   The server also runs the checks of plugins that provide updates. Turn off
-  the daily check with **Check for a new version every day** in Settings.
+  the daily check with **Check for updates daily** in Settings.
 - **Usage** in the sidebar asks each agent CLI for the usage limits of your account.
   bbflow adds no history to the request.
 

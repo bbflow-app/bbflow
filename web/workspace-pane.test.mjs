@@ -19,13 +19,13 @@ class Node {
 
 // The views with a button in the view switch. Search has only its icon.
 const views = ['messages', 'changes', 'files', 'terminal'];
-const ids = ['session-view', 'home', 'settings-view', 'workspace-pane', 'workspace-divider', 'search-pane', 'search-close', 'pane-search', 'diff-pane', 'side-terminal', 'side-close',
+const ids = ['session-view', 'home', 'workspace-pane', 'workspace-divider', 'search-pane', 'search-close', 'pane-search', 'diff-pane', 'side-terminal', 'side-close',
   'messages-pane', 'sent-close', 'view-switch', 'view-session', ...views.flatMap(view => [`pane-${view}`, `view-${view}`])];
 
 function setup() {
   const nodes = Object.fromEntries(ids.map(id => [id, new Node()]));
-  // The page shows a session. Home and Settings are hidden.
-  nodes.home.hidden = nodes['settings-view'].hidden = true;
+  // The page shows a session. Home is hidden.
+  nodes.home.hidden = true;
   globalThis.HTMLElement = globalThis.HTMLButtonElement = Node;
   globalThis.window = { addEventListener() {} };
   globalThis.document = { getElementById: id => nodes[id] };
@@ -140,7 +140,7 @@ test('the view switch shows the session or one view, and does not show without a
   assert.deepEqual(pressed(), ['files']);
 });
 
-test('a draft, Settings, or the home page shows only Search and keeps the state of each session', () => {
+test('a draft or the home page shows only Search and keeps the state of each session', () => {
   const { nodes, pane, search, shown, click } = setup();
   pane.select('a');
   click('changes');
@@ -209,7 +209,7 @@ test('covers tells when the open pane takes the place of the page', () => {
 
 test('in a narrow main area, a change to a page without a session shows that page', () => {
   const { nodes, pane, shown, click } = setup();
-  // In a wide main area, Search stays beside Home, Settings, and drafts.
+  // In a wide main area, Search stays beside Home and drafts.
   pane.select('');
   click('search');
   pane.select('');

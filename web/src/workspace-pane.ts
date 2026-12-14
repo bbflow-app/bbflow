@@ -24,8 +24,8 @@ interface MessagesView { select(session: string): void; setShown(shown: boolean)
 // toolbar. The icon of the shown view closes the pane.
 //
 // Each session has its own open state and view. A session that this view of the page has
-// not shown yet starts with a closed pane. A page without a session, such as Home, a
-// draft, or Settings, can show only Search. These pages share one state. All pages use
+// not shown yet starts with a closed pane. A page without a session, such as Home or a
+// draft, can show only Search. These pages share one state. All pages use
 // the same width. This view of the page keeps the state. Other browser tabs keep their
 // own state.
 //
@@ -38,8 +38,8 @@ interface MessagesView { select(session: string): void; setShown(shown: boolean)
 // The open pane then takes the place of the page.
 export class WorkspacePane {
   private readonly sessionView = element('session-view', HTMLElement);
-  // The other pages that the pane can be beside.
-  private readonly pages = [element('home', HTMLElement), element('settings-view', HTMLElement)];
+  // The pane can also show search beside Home.
+  private readonly home = element('home', HTMLElement);
   private readonly pane = element('workspace-pane', HTMLElement);
   private readonly divider = element('workspace-divider', HTMLElement);
   private readonly searchPanel = element('search-pane', HTMLElement);
@@ -91,7 +91,7 @@ export class WorkspacePane {
     this.apply(false);
   }
 
-  // Select the session of this view. An empty session, for a draft, Settings, or the
+  // Select the session of this view. An empty session, for a draft or the
   // home page, hides the icons of the views that need a session. The pane shows the state
   // of the selected session. Such a page has no view switch. Thus in a narrow main area,
   // a change to such a page closes the pane, so that the selected page shows.
@@ -185,7 +185,7 @@ export class WorkspacePane {
   // Set the preferred width. Limit it to the widths that the row can show now, so that
   // the pane never gets wider than a width that the user saw.
   private resize(width: number): void {
-    const page = this.pages.find(page => !page.hidden) ?? this.sessionView;
+    const page = this.home.hidden ? this.sessionView : this.home;
     const min = parseFloat(getComputedStyle(this.pane).minWidth);
     const spare = page.getBoundingClientRect().width - parseFloat(getComputedStyle(page).minWidth);
     const max = Math.max(min, this.pane.getBoundingClientRect().width + spare);

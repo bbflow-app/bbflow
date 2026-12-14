@@ -192,15 +192,6 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
 /* A dot on Settings tells of a new release. The Updates card of Settings shows it. */
 #settings-open.has-update::after { content: ""; position: absolute; top: 5px; left: calc(50% + 10px); width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 #settings-open.has-update.failed::after { background: var(--danger); }
-.release-version { margin: 0 0 6px; font-family: ui-monospace, monospace; font-size: 13px; }
-.instance-dir { margin: 0 0 6px; font-family: ui-monospace, monospace; font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
-.release-status { margin: 0 0 14px; font-size: 12px; line-height: 1.6; color: var(--text-muted); }
-.release-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 16px; }
-.plugin-release { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 0; border-top: 1px solid var(--divider); font-size: 13px; }
-.plugin-release span { flex: 1; overflow-wrap: anywhere; }
-.plugin-release .form-warning { width: 100%; margin: 0; }
-.release-actions a { font-size: 12px; }
-#release-problem { margin: 0 0 14px; }
 .update-dialog { width: 560px; }
 .update-dialog .form-help { margin: 0 0 14px; }
 .update-dialog .form-warning { margin: 0 0 14px; }
@@ -665,9 +656,6 @@ form input, form textarea, form select { margin-top: 8px; font-weight: 400; }
 .input-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: 10px 14px; }
 .input-fields > label { display: block; }
 .input-fields input { min-height: 33px; }
-.settings-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 16px; }
-#settings-status { font-size: 11px; color: var(--text-muted); line-height: 1.7; }
-.settings-card label { display: block; font-size: 12px; font-weight: 550; }
 label.checkbox { display: flex; align-items: center; gap: 10px; }
 /* The model and effort controls of a draft or a tool. */
 .model-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 20px; }
@@ -687,48 +675,11 @@ button.profile-chip { padding: 5px 10px; border-radius: 7px; background: transpa
 button.profile-chip[aria-pressed="true"] { background: var(--selected); border-color: var(--selected-border); font-weight: 600; }
 button.profile-manage { margin-left: 4px; }
 button.profile-manage:first-child { margin-left: 2px; }
-.profile-group.focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
-.profile-group .prompt-group-head h4:focus { outline: none; }
-/* The head of a group has the name of the tool, then Default profile. In a wide card they
-   share a row, and a long name wraps. In a narrow card, Default profile has its own
-   row. */
-.profile-group .prompt-group-head { flex-wrap: nowrap; }
-.profile-group .prompt-group-head h4 { flex: 1; }
-.settings-card label.profile-default { display: flex; flex: none; align-items: center; gap: 10px; font-size: 11px; font-weight: 550; color: var(--text-muted); white-space: nowrap; }
-@container (max-width: 600px) { .profile-group .prompt-group-head { flex-direction: column; align-items: flex-start; justify-content: center; } .profile-group .prompt-group-head h4 { flex: none; } }
-.profile-default select { width: auto; max-width: 220px; padding: 5px 8px; font-size: 12px; color: var(--text); }
 .launch-command code { font-family: ui-monospace, monospace; font-size: 11.5px; color: var(--text); overflow-wrap: anywhere; }
 .launch-command code:not(:empty, .no-command)::before, .tool-preview code:not(:empty, .no-command)::before { content: "$ "; color: var(--text-muted); user-select: none; }
 
 .checkbox input { width: 17px; height: 17px; margin: 0; accent-color: var(--primary); }
-/* The bar with the status and Done stays above the categories and the cards. Only the
-   cards scroll. A narrow page puts the categories in a row above the cards. */
-#settings-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.settings-actions { display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 12px 30px; border-bottom: 1px solid var(--divider); }
-.settings-shell { flex: 1; min-height: 0; display: flex; }
-.settings-rail { flex: none; width: 180px; display: flex; flex-direction: column; gap: 4px; padding: 20px 12px; border-right: 1px solid var(--divider); }
-.settings-rail button { padding: 8px 11px; border-color: transparent; background: transparent; color: var(--text-muted); font-size: 13px; text-align: left; }
-.settings-rail button:hover:not(:disabled) { border-color: transparent; background: var(--hover); color: var(--text); }
-.settings-rail button[aria-current="page"] { border-color: var(--selected-border); background: var(--selected); color: var(--text); font-weight: 550; }
-.settings-scroll { flex: 1; min-width: 0; overflow: auto; padding: 0 30px 30px; }
-.settings-content { max-width: 940px; margin: 0 auto; }
-@container main (max-width: 640px) {
-  .settings-shell { flex-direction: column; }
-  .settings-rail { width: auto; flex-direction: row; overflow-x: auto; padding: 8px 16px; border-right: 0; border-bottom: 1px solid var(--divider); }
-  .settings-rail button { flex: none; }
-  .settings-actions { padding: 10px 16px; }
-  .settings-scroll { padding: 0 16px 16px; }
-}
-.settings-card { margin-top: 24px; padding: 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
-.settings-card h3 { margin: 0 0 20px; font-size: 15px; font-weight: 600; }
-.settings-card > label { margin: 16px 0; max-width: 440px; }
-#settings-appearance { display: block; max-width: 440px; }
-/* Default tool and Automatic titles share a row. The controls of the title tool are in
-   a panel below the row. */
-.defaults-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
-@container main (max-width: 640px) { .defaults-grid { grid-template-columns: minmax(0, 1fr); } }
-.defaults-grid select { margin-top: 8px; font-weight: 400; }
-.title-panel { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; padding: 16px; border: 1px solid var(--divider); border-radius: 10px; background: var(--inset); }
+.title-panel { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-top: 1px solid var(--divider); background: var(--inset); }
 .title-panel :is(.form-help, .form-warning) { margin: 0; }
 .title-command { margin: 0; font-size: 11px; color: var(--text-muted); }
 .title-notes:not(:has(> :not([hidden]))) { display: none; }
@@ -743,77 +694,11 @@ button.profile-manage:first-child { margin-left: 2px; }
 #title-test-result.failed #title-test-outcome { color: var(--danger); }
 #title-test-sample { margin: 0 0 2px; }
 #title-test-detail { margin: 2px 0 0; }
-.worktree-defaults { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--divider); }
-.worktree-defaults > label:not(.checkbox) { margin: 16px 0 0; max-width: 440px; }
-.worktree-defaults > .form-help { margin: 8px 0 0; }
-.settings-card .settings-heading h3 { margin: 0; }
-.settings-heading > #tool-add { font-size: 12px; }
-/* One table has all tools. Rows of the title-only plugins follow a row with the name
-   of their group. */
-.tool-table-box { position: relative; overflow-x: auto; border: 1px solid var(--divider); border-radius: 9px; }
-.tool-table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 12px; }
-.tool-table th { padding: 9px 12px; border-bottom: 1px solid var(--divider); color: var(--text-muted); font-weight: 550; text-align: left; white-space: nowrap; }
-.tool-table td { padding: 10px 12px; border-bottom: 1px solid var(--divider); vertical-align: middle; }
-.tool-table tr:last-child td { border-bottom: 0; }
-.tool-table tr.editing td { background: var(--selected); }
-.tool-table tr.off td:not(.tool-actions, .tool-on) { opacity: .55; }
-.tool-table tr.tool-group td { padding: 7px 12px; background: var(--inset); color: var(--text-muted); font-size: 11px; font-weight: 600; }
-.tool-table td.tool-on { width: 1%; white-space: nowrap; }
 .tool-chip.titles { background: var(--selected); color: var(--accent-text); }
 .tool-chip.missing { background: var(--warning-surface); color: var(--warning-text); }
 .tool-chip.plugin { background: var(--inset); color: var(--text-muted); border: 1px solid var(--divider); }
-.tool-plugin-id { font-family: ui-monospace, monospace; font-size: 11px; font-weight: 400; color: var(--text-muted); margin-top: 2px; white-space: nowrap; }
-/* A switch is a track with a knob. aria-checked holds its state, and the button has no
-   text. The tools and remote access use it. */
-button.switch { display: inline-flex; align-items: center; gap: 8px; padding: 4px 2px; border: 0; background: none; font-size: 12px; font-weight: 550; color: var(--text-muted); }
-button.switch:hover:not(:disabled) { background: none; border: 0; }
-.switch::before { content: ""; flex: none; width: 30px; height: 18px; border-radius: 9px; background: radial-gradient(circle at 9px 9px, var(--surface) 6.5px, transparent 7px) var(--inactive); transition: background-color .15s; }
-.switch[aria-checked="true"] { color: var(--text); }
-.switch[aria-checked="true"]::before { background: radial-gradient(circle at 21px 9px, var(--surface) 6.5px, transparent 7px) var(--accent); }
-@media (prefers-reduced-motion: reduce) { .switch::before { transition: none; } }
-/* Forced colors remove the gradient of the knob. The switch then draws its track and its
-   knob with system colors, so the two states still differ in shape. */
-@media (forced-colors: active) {
-  .switch::before { forced-color-adjust: none; box-sizing: border-box; border: 1px solid ButtonText; background: radial-gradient(circle at 8px 8px, ButtonText 5px, transparent 5.5px) Canvas; }
-  .switch[aria-checked="true"]::before { border-color: Highlight; background: radial-gradient(circle at 20px 8px, HighlightText 5px, transparent 5.5px) Highlight; }
-  .switch:disabled::before { border-color: GrayText; }
-}
-.tool-table td.tool-name { min-width: 150px; font-weight: 550; overflow-wrap: anywhere; }
-.tool-table td.muted-cell { color: var(--text-muted); }
-.tool-table td code { font-family: ui-monospace, monospace; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-/* The actions start at the same place in each row, so that Edit lines up. Set default
-   and Use for titles come last. A device with a mouse shows them only for the row under
-   the pointer or with the focus. */
-.tool-table td.tool-actions { width: 1%; white-space: nowrap; }
-.tool-table td.tool-actions button { padding: 7px 9px; font-size: 12px; margin-right: 4px; }
-.tool-table td.tool-actions button.quick { border-color: transparent; background: transparent; color: var(--link); }
-.tool-table td.tool-actions button.quick:hover:not(:disabled) { background: var(--hover); }
-@media (hover: hover) and (pointer: fine) {
-  .tool-table tr:not(:hover, :focus-within) button.quick { opacity: 0; }
-}
+.tool-plugin-id { font-family: ui-monospace, monospace; font-size: 11px; font-weight: 400; color: var(--text-muted); margin-top: 2px; overflow-wrap: anywhere; }
 .tool-chip { display: inline-block; white-space: nowrap; margin-left: 8px; padding: 2px 7px; border-radius: 6px; background: var(--info-surface); color: var(--info); font-size: 10px; font-weight: 600; letter-spacing: .5px; vertical-align: 1px; }
-button.tool-add { margin-top: 12px; font-size: 12px; }
-/* The Prompts card has a block for the top level and one for each group. A row shows
-   the name and the start of the text of a prompt, on two lines at most. A narrow card
-   puts the text below the name and the buttons. The Profiles card has the same blocks
-   and rows. */
-.prompt-groups { display: flex; flex-direction: column; gap: 12px; container-type: inline-size; }
-.prompt-group { border: 1px solid var(--divider); border-radius: 9px; overflow: hidden; }
-.prompt-group-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 44px; padding: 7px 10px 7px 12px; background: var(--inset); }
-.prompt-group-head h4 { margin: 0; min-width: 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
-.prompt-row { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 9px 10px 9px 12px; border-top: 1px solid var(--divider); font-size: 12px; }
-.prompt-row.editing { background: var(--selected); }
-.prompt-row-name { font-weight: 550; overflow-wrap: anywhere; }
-.prompt-row-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--text-muted); line-height: 1.5; overflow-wrap: anywhere; }
-.prompt-actions { display: flex; gap: 4px; }
-.prompt-actions button { padding: 6px 9px; font-size: 12px; }
-@container (max-width: 600px) {
-  .prompt-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .prompt-row-text { grid-column: 1 / -1; grid-row: 2; }
-}
-button.prompt-add-row { display: block; width: 100%; padding: 8px 12px; border: 0; border-top: 1px solid var(--divider); border-radius: 0; background: transparent; color: var(--accent-text); font-size: 12px; font-weight: 500; text-align: left; }
-button.prompt-add-row:hover:not(:disabled) { border-color: var(--divider); }
-button.prompt-add-row:focus-visible { outline-offset: -2px; }
 /* The removal of a group offers to keep its prompts, the first choice, or to remove them. */
 .group-removal { display: flex; flex-direction: column; gap: 8px; margin: 0 0 16px; padding: 0; border: 0; min-width: 0; }
 .group-removal .form-help { margin: 4px 0 0; }
@@ -828,25 +713,15 @@ div.group-removal-choice { cursor: default; }
 #prompt-group-remove-dialog .form-help { overflow-wrap: anywhere; }
 button.primary.danger-action { background: var(--danger); border-color: var(--danger); color: var(--surface); }
 button.primary.danger-action:hover:not(:disabled) { background: var(--danger); border-color: var(--danger); opacity: .9; }
-#prompt-text { margin-top: 8px; min-height: 140px; line-height: 1.5; resize: vertical; }
-/* The tool editor is a dialog, so a long tool list needs no scroll to reach it. */
-.tool-editor-dialog { width: 640px; }
+#prompt-text { margin-top: 8px; min-height: 185px; line-height: 1.5; resize: vertical; }
 .tool-editor { display: flex; flex-direction: column; gap: 16px; }
-.tool-editor .dialog-heading { margin-bottom: 4px; }
 .tool-editor .tool-command { font-family: ui-monospace, monospace; font-size: 12px; }
-.plugin-json { min-height: 180px; line-height: 1.5; resize: vertical; }
-.plugin-preview { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 0; padding: 12px 14px; border: 1px solid var(--divider); border-radius: 8px; background: var(--inset); font-size: 12px; }
-.plugin-preview dt { color: var(--text-muted); }
-.plugin-preview dd { margin: 0; overflow-wrap: anywhere; }
-.plugin-preview code { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 12px; }
 .tool-preview { margin: 0; padding: 10px 12px; border: 1px solid var(--divider); border-radius: 8px; background: var(--surface); font-size: 11px; color: var(--text-muted); }
 .title-command code, .tool-preview code { display: block; font-family: ui-monospace, monospace; font-size: 12px; color: var(--text); overflow-wrap: anywhere; }
 .title-command code { margin-top: 4px; }
 .tool-editor > :is(.form-error, .form-warning) { margin: 0; }
 .tool-editor-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
-.tool-plugin-actions { display: flex; gap: 10px; margin-right: auto; }
-#tool-remove-dialog .form-help, #remove-project-dialog .form-help { margin: 0 0 14px; overflow-wrap: anywhere; }
-#settings-error { margin: 16px 0 0; }
+#remove-project-dialog .form-help { margin: 0 0 14px; overflow-wrap: anywhere; }
 @media (max-width: 620px) { .place-group, .model-fields, .input-fields { grid-template-columns: 1fr; } .profile-row { grid-template-columns: minmax(0, 1fr); } .profile-label { padding-top: 0; } }
 /* The Usage dialog shows a bar for each usage limit. The bar shows the part that is left. */
 .usage-dialog { width: 560px; }
@@ -983,7 +858,7 @@ button.primary.danger-action:hover:not(:disabled) { background: var(--danger); b
    the row, as Settings does, so that the pane stays. */
 #page-row { flex: 1; min-height: 480px; display: flex; min-width: 0; }
 #page-row > #session-view { min-width: 360px; }
-#page-row > :is(#home, #settings-view) { min-width: 740px; }
+#page-row > #home { min-width: 740px; }
 #page-row > #home { margin-right: auto; overflow-y: auto; }
 .toolbar-icon[aria-controls="workspace-pane"][aria-pressed="true"] { background: var(--selected); border-color: var(--selected-border); }
 #workspace-divider { flex: 0 0 9px; margin: 20px -4px 18px; position: relative; z-index: 1; cursor: col-resize; touch-action: none; user-select: none; }
@@ -1156,8 +1031,8 @@ body.resizing-file-list, body.resizing-file-list * { cursor: col-resize !importa
   #view-switch { display: flex; }
   #pane-changes, #pane-files, #pane-terminal, #pane-messages, #diff-close, #side-close, #sent-close { display: none; }
   main:has(#view-switch:not([hidden])) #search-close { display: none; }
-  #page-row > :is(#home, #session-view, #settings-view) { min-width: 0; }
-  #page-row:has(> #workspace-pane:not([hidden])) > :is(#home, #session-view, #settings-view) { display: none; }
+  #page-row > :is(#home, #session-view) { min-width: 0; }
+  #page-row:has(> #workspace-pane:not([hidden])) > :is(#home, #session-view) { display: none; }
   #workspace-divider { display: none; }
   #workspace-pane { --narrow: 1; flex: 1; min-width: 0; margin: 20px 26px 18px; }
 }
