@@ -1,13 +1,14 @@
 import MarkdownIt from 'markdown-it';
 import type { StateCore, Token } from 'markdown-it';
 import { highlightCode } from '@lezer/highlight';
-import type { WorkspaceFile } from './protocol.js';
+import type { FileSide, WorkspaceFile } from './protocol.js';
 import { codeHighlighter, parser } from './code-highlight.js';
-import { fenceLanguage, languageName } from './diff-model.js';
+import { darkScheme } from './dom.js';
+import { fenceLanguage, languageName, sideImage } from './diff-model.js';
 
 // The preview renders untrusted file text. markdown-it escapes all text, and html: false
 // shows raw HTML as text. fencedCode escapes the code text that it colors. The rules
-// below also keep links and images from loading content.
+// below never give the browser an image URL from the file.
 const md = new MarkdownIt({ html: false, linkify: false, typographer: false, highlight: fencedCode });
 
 // A fenced code block gets the syntax colors of the file view when the first word of its
@@ -84,15 +85,109 @@ function taskLists(state: StateCore): void {
 md.core.ruler.push('preview_links', links);
 md.core.ruler.push('preview_task_lists', taskLists);
 
-// The preview loads no images. It shows the alternative text and the source instead.
+// Chat shows only the alternative text and source. A file preview can replace this
+// label with an image after the server reads the file.
 md.renderer.rules.image = (tokens, index, options, env, self) => {
   const token = tokens[index];
   if (!token) return '';
   const alt = self.renderInlineAsText(token.children ?? [], options, env);
   const source = String(token.attrGet('src') ?? '');
-  const label = alt ? `${alt} (${source})` : source;
-  return `<span class="md-image">Image not loaded: ${md.utils.escapeHtml(label)}</span>`;
+  return imageLabel(source, alt, !!env?.filePreview);
 };
+
+function imageLabel(source: string, alt: string, preview: boolean, width = ''): string {
+  const label = alt ? `${alt} (${source})` : source;
+  const attrs = preview ? ` data-src="${md.utils.escapeHtml(source)}" data-alt="${md.utils.escapeHtml(alt)}" data-width="${width}"` : '';
+  return `<span class="md-image"${attrs}>Image not loaded: ${md.utils.escapeHtml(label)}</span>`;
+}
+
+// Recognize a standalone img or picture, optionally inside a paragraph or heading.
+// A template keeps the markup inert. Copy only text and the supported image fields.
+// No node or raw HTML from the template enters the page.
+function imageBlocks(state: StateCore): void {
+  if (!state.env.filePreview) return;
+  for (const [index, block] of state.tokens.entries()) {
+    const open = state.tokens[index - 1], close = state.tokens[index + 1];
+    if (block.type !== 'inline' || open?.type !== 'paragraph_open' || close?.type !== 'paragraph_close') continue;
+    if (!/^<(?:img|picture|p|h[1-6])\b/i.test(block.content) || !/<img\b/i.test(block.content)) continue;
+    const template = document.createElement('template');
+    template.innerHTML = block.content;
+    const root = template.content.firstElementChild;
+    if (!root || template.content.childNodes.length !== 1) continue;
+    const wrapper = /^(?:p|h[1-6])$/.test(root.localName) ? root : null;
+    const container = wrapper ?? template.content;
+    const media = container.firstElementChild;
+    if (!media || container.childElementCount !== 1) continue;
+    const picture = media.localName === 'picture' ? media : null;
+    const img = picture ? picture.querySelector(':scope > img') : media;
+    if (img?.localName !== 'img' || !img.hasAttribute('src')) continue;
+    let source = img.getAttribute('src') ?? '';
+    if (picture) {
+      const scheme = darkScheme() ? 'dark' : 'light';
+      for (const choice of picture.querySelectorAll(':scope > source')) {
+        const match = choice.getAttribute('media')?.match(/^\(prefers-color-scheme:\s*(dark|light)\)$/i);
+        const path = choice.getAttribute('srcset');
+        if (match?.[1]?.toLowerCase() === scheme && path && !/[,\s]/.test(path)) {
+          source = path;
+          break;
+        }
+      }
+    }
+    const width = img.getAttribute('width') ?? '';
+    const label = imageLabel(source, img.getAttribute('alt') ?? '', true, /^[1-9]\d*$/.test(width) ? width : '');
+    if (wrapper) {
+      open.tag = close.tag = wrapper.localName;
+      if (wrapper.getAttribute('align') === 'center') open.attrSet('align', 'center');
+    }
+    block.type = 'html_inline';
+    block.content = Array.from(container.childNodes, node => node === media ? label : md.utils.escapeHtml(node.textContent ?? '')).join('');
+  }
+}
+
+md.core.ruler.before('inline', 'preview_image_blocks', imageBlocks);
+
+function imagePath(file: string, source: string): string {
+  let path: string;
+  try {
+    path = decodeURIComponent(source.trim().split(/[?#]/, 1)[0] ?? '');
+  } catch {
+    return '';
+  }
+  if (!path || path.startsWith('/') || /[:\\\x00-\x1f]/.test(path)) return '';
+  const parts = file.split('/');
+  parts.pop();
+  for (const part of path.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (!parts.pop()) return '';
+    } else parts.push(part);
+  }
+  return parts.join('/');
+}
+
+// Read each path once, one at a time. Keep the label for missing or invalid images.
+export async function previewMarkdown(body: HTMLElement, file: WorkspaceFile, read: (path: string) => Promise<FileSide | null>, signal: AbortSignal): Promise<void> {
+  body.innerHTML = md.render(file.new.text ?? '', { filePreview: true });
+  const urls = new Map<string, string>();
+  for (const label of body.querySelectorAll<HTMLElement>('.md-image[data-src]')) {
+    if (signal.aborted) return;
+    const path = imagePath(file.path, label.dataset.src ?? '');
+    if (!path) continue;
+    if (!urls.has(path)) {
+      const side = await read(path).catch(() => null);
+      if (signal.aborted) return;
+      urls.set(path, side && !side.symlink ? sideImage(path, side, true)?.url ?? '' : '');
+    }
+    const url = urls.get(path);
+    if (!url) continue;
+    const img = document.createElement('img');
+    img.alt = label.dataset.alt ?? '';
+    if (label.dataset.width) img.setAttribute('width', label.dataset.width);
+    img.onerror = () => img.replaceWith(label);
+    img.src = url;
+    label.replaceWith(img);
+  }
+}
 
 export function renderMarkdown(text: string): string {
   return md.render(text);

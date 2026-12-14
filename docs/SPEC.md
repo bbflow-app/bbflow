@@ -3042,12 +3042,22 @@ file shows as an image only when it is well-formed XML with the root element `sv
 the SVG namespace. The browser parses it into a detached document, which runs no
 scripts and loads no files.
 
-The Markdown preview renders the current text of a `.md` or `.markdown` file with
-markdown-it: CommonMark, GitHub tables, strikethrough, and task lists. It shows raw HTML
-as text, loads no images, and disables task list checkboxes. Only `http:`, `https:`,
-and `mailto:` links open, in a new tab, and other links show as text. `javascript:`,
-`vbscript:`, `file:`, and most `data:` links stay Markdown source text. A deleted file,
-a binary file, a symlink, and a file above 1 MiB have no preview.
+The Markdown preview uses markdown-it to render CommonMark, GitHub tables,
+strikethrough, and task lists in `.md` and `.markdown` files. It disables task list
+checkboxes. Only `http:`, `https:`, and `mailto:` links open, in a new tab. Other links
+show as text. `javascript:`, `vbscript:`, `file:`, and most `data:` links stay Markdown
+source text. A deleted file, a binary file, a symlink, and a file above 1 MiB have no
+preview.
+
+The preview reads Markdown images from paths relative to the Markdown file, within
+the workspace. A preview at a commit reads images from that commit. Remote images
+and unavailable files show a label with the source and alternative text.
+
+The preview also recognizes a standalone `img` or `picture`, optionally inside a
+paragraph or heading with plain text. It keeps a numeric image width and centered
+alignment of the paragraph or heading. For a `picture`, it selects a single path from
+a `source` that matches the light or dark appearance when the preview opens.
+Otherwise it uses the `img` source. The preview shows other HTML as text.
 
 #### File menu
 
@@ -4212,9 +4222,9 @@ leave the workspace, folders outside Git, and missing workspaces. They check eac
 the merge base, shallow clones, rebases, and the line totals. Line change fixtures check
 changed lines and words, CRLF text, and a reply that joins blocks to stay under the
 message limit. Other fixtures check the Files tree, the image sides and their limits,
-the SVG root rule, and the Markdown preview of raw HTML and script links. Web tests
-check keyboard focus when a folder opens, zoom on both sides of an image diff,
-and an image that fails to load. Fixtures of the file menu and **Open in browser**
+the SVG root rule, and the Markdown preview of local images, raw HTML, and script
+links. Web tests check keyboard focus when a folder opens, zoom on both sides of an
+image diff, and an image that fails to load. Fixtures of the file menu and **Open in browser**
 replace the opener. They check accepted files, paths that leave the workspace,
 and late replies.
 
