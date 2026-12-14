@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"maps"
+	"reflect"
 	"time"
 
 	pb "bbflow/internal/gen/bbflow/v1"
@@ -126,14 +127,7 @@ func (s *Server) liveStatuses(now time.Time) map[history.SessionID]protocol.Sess
 }
 
 func sameRelease(a, b protocol.Release) bool {
-	pointers := same(a.Offer, b.Offer) && same(a.Failed, b.Failed)
-	a.Offer, b.Offer, a.Failed, b.Failed = nil, nil, nil, nil
-	return pointers && a == b
-}
-
-// same compares the values of two pointers. Two nil pointers are the same.
-func same[T comparable](a, b *T) bool {
-	return a == nil && b == nil || a != nil && b != nil && *a == *b
+	return reflect.DeepEqual(a, b)
 }
 
 // watchStatus sends the status of each live terminal, then all of them again after each

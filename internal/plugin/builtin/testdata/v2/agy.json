@@ -1,0 +1,35 @@
+{
+  "apiVersion": 2,
+  "id": "agy",
+  "name": "Antigravity",
+  "program": "agy",
+  "models": {"source": "command", "command": "\"$BBFLOW_PROGRAM\" models", "format": "agy-models"},
+  "permissions": [
+    {"id": "accept-edits", "label": "Accept edits"},
+    {"id": "auto", "label": "Auto"},
+    {"id": "plan", "label": "Plan"},
+    {"id": "skip-permissions", "label": "Skip permissions"}
+  ],
+  "terminal": {
+    "model": {"args": ["--model", "{model}"]},
+    "effort": {"style": "model-suffix"},
+    "permissions": {
+      "accept-edits": {"args": ["--mode", "accept-edits"]},
+      "auto": {"args": ["--mode", "auto"]},
+      "plan": {"args": ["--mode", "plan"]},
+      "skip-permissions": {"args": ["--dangerously-skip-permissions"]}
+    },
+    "message": {"style": "flag-equals", "flag": "--prompt-interactive"}
+  },
+  "chat": {
+    "protocol": "acp",
+    "args": ["acp"],
+    "permissions": {
+      "accept-edits": {"mode": "accept-edits"},
+      "auto": {"mode": "auto"},
+      "plan": {"mode": "plan"},
+      "skip-permissions": {"args": ["--dangerously-skip-permissions"]}
+    }
+  },
+  "usage": {"command": "\"$BBFLOW_PROGRAM\" -p /usage --output-format json", "format": "agy-usage"}
+}

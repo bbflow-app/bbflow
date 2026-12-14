@@ -29,7 +29,7 @@ The CLI reads `GET /client-config` on the TCP connection that will carry the RPC
 The reported `dataDir` must match the canonical selected directory. The `protocol`,
 `instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
 
-Each unary request carries `Bbflow-Protocol: bbflow/75` and `Bbflow-Instance` with
+Each unary request carries `Bbflow-Protocol: bbflow/76` and `Bbflow-Instance` with
 the verified instance ID. A missing or mismatched header returns HTTP 409 with
 Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -57,7 +57,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/75' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/76' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -84,8 +84,8 @@ nulls, and 64-bit integers.
 | Operation | Purpose |
 | --- | --- |
 | `stop` | Stop the server. Send the `instance` of the verified greeting. The reply has `stopping`, and then the server shuts down. |
-| `update-check` | Start a [release check](SPEC.md#release-check) at once, also while the daily check setting is off. The reply has `checking`. A running check answers the request. The status watch sends the result. A build that cannot update rejects the request. |
-| `update-start` | Install the [release offer](#release-check-state) that the user confirmed. Send its `available` version as `version`, and its `revision`. The reply has `updating`. The server installs the release in the background and then restarts, which ends all live sessions. It rejects another version, an earlier revision, and a second update. |
+| `update-check` | Start a [release check](SPEC.md#release-check) at once, also while the daily check setting is off. The reply has `checking`. A running check answers the request. The status watch sends the result. The server rejects a check if neither bbflow nor any plugin supports it. |
+| `update-start` | Install the [release offer](#release-check-state) that the user confirmed. Send its `available` version as `version`, and its `revision`. The reply has `updating`. The server installs the release in the background and then restarts, which ends all live sessions. With `pluginId`, the server updates just that plugin without a restart. It rejects another version, an earlier revision, and a second update. |
 | `query` | Run the read-only SQL of `sql`. The reply has `columns`, `rows`, and `truncated`. |
 | `storage-report` | Read the [storage report](SPEC.md#storage-report): database facts, `total`, `columns`, session counts, and the `kinds`, `days`, `projects`, and `sessions` lists. `sessions` has only the largest sessions. The other lists have one entry for each kind, day, or project. Each usage has `compacted`, the part in the blocks of compacted terminals. Above 16 MiB, the reply is an `error`. Closing the connection cancels the read. |
 | `status-watch` | Stream the [session status](#session-status) of each live terminal and the [release check state](#release-check-state). |
@@ -497,9 +497,9 @@ operations do not install or authenticate tools.
 The server owns `origin`, `plugins`, `checkTools`, and `chat`. `checkTools` is true
 until the server ran its first-start tool check. `chat` is the mode of new drafts. A
 draft save that changes the mode of its draft sets it. See
-[Session mode](SPEC.md#session-mode). Only `plugin-add` and `plugin-remove` add or
-remove a tool, and they change `plugins`. Only a plugin with sessions has a tool. An
-instance holds at most 50 external plugins.
+[Session mode](SPEC.md#session-mode). `plugin-add`, `plugin-remove` and a successful
+plugin update change `plugins`. Only tools with sessions get rows in `tools`.
+See [Limits of CLI plugins](SPEC.md#limits-of-cli-plugins).
 
 `settings-save` keeps `plugins` and restores omitted tool rows, with the built-in plugin
 rows before the external ones. It cannot remove a row or change its type, name, or
@@ -522,6 +522,8 @@ breaks a rule of these sections of SPEC.md:
 ### Plugins and command preview
 
 `plugin-list` returns the plugins `revision` and a descriptor of each active plugin.
+An executable plugin has one descriptor per tool. The `pluginId` identifies the
+owner of the manifest. The optional `icon` holds the PNG data URL.
 These descriptor fields need a note:
 
 | Field | Meaning |
@@ -543,9 +545,11 @@ These descriptor fields need a note:
 The `plugin` field of `plugin-check` and `plugin-add` holds the JSON bytes of a manifest. The server
 parses it with the rules of a manifest file of `bbflow plugin add`. An unknown field,
 trailing data, and a manifest above 128 KiB are errors. See
-[Manifest reference](PLUGIN.md#manifest-reference). The manifest has `apiVersion` 2, or
-1 with the fields of [version 1](PLUGIN.md#version-1-manifests). The `plugins` of the
-settings always have `apiVersion` 2.
+[Manifest reference](PLUGIN.md#manifest-reference). The manifest has `apiVersion` 2 or 3. Settings returns
+version 3, including `tools`, `executable`, `version` and `update` for an executable
+plugin. The preview returns each tool descriptor in `tools` for an executable plugin.
+It lists the commands for each tool and the optional `updates`
+command for the plugin.
 
 - `plugin-check` runs the checks of `plugin-add` without `resetInvalidDefaults`, and it
   saves nothing and runs no command of the manifest. Its `session` and `title` commands
@@ -906,12 +910,13 @@ state changes. The fields follow these rules:
 
 | Field | Rules |
 | --- | --- |
-| `canUpdate` | A development build, another platform, and a renamed executable omit it, and the other fields of the check too. |
+| `canUpdate` | bbflow can update itself. A plugin can update independently. |
+| `plugins` | Each plugin with updates reports `id`, `name`, `version` and optional `available`, `revision`, `updating`, `error` and `warning`. Only an offer with a revision can start. |
 | `checking` | `update-check` sets it before its reply. |
 | `checks` | The number of checks that ended since the server started. |
 | `checked` | Absent before the first check. A check that ends during an update applies only if the update fails. |
 | `error` | A successful check removes it. |
-| `offer` | Absent when the server runs the newest release. A failed check keeps it. A check that finds another release or another action gives it a new `revision`. Its `installed` means that the update only restarts the server. Its `state` is `updating` while the server installs the release and restarts. |
+| `offer` | Absent when the server runs the newest release. A failed check keeps it. A check that finds another release or another action gives it a new `revision`. Its optional `warning` describes plugin compatibility. Its `installed` means that the update only restarts the server. Its `state` is `updating` while the server installs the release and restarts. |
 | `failed` | Why the last update failed. A check that changes or removes the offer keeps it. The next `update-start` removes it. |
 
 The daily check setting does not hide the offer. For the reload rules after a restart,
@@ -1145,7 +1150,7 @@ the transfer. Send the file bytes as the body of this request:
 
 ```text
 POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/75
+Bbflow-Protocol: bbflow/76
 Bbflow-Instance: INSTANCE
 Content-Type: MEDIA-TYPE
 ```
@@ -1361,6 +1366,8 @@ starts at protocol 15.
   `composer-draft`, `screenOnly` to `session-resume`, and the `submit` terminal control.
   SQLite format 40.
 - 75: Adds the `acp` plugin flag, `chat-permission`, live ACP state and print mode commands in `chat-turns`, and `config` in `chat-send`.
+- 76: Adds executable plugins, tool icons, plugin release checks, compatibility warnings
+  and `pluginId` in `update-start`. Settings returns version 3 manifests. Uses SQLite format 41.
 
 ## Source files
 

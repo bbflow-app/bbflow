@@ -3,7 +3,11 @@
 A CLI plugin tells bbflow how to start an agent command-line interface (CLI) and how to
 use its options. This file describes the problem that plugins solve, what a plugin can
 declare, the manifest format, the commands that bbflow builds and runs from a manifest,
-and how bbflow reads a manifest of version 1.
+and how an executable plugin supplies several tools.
+
+If you ship one executable for several tools, start with
+[Executable plugins](#executable-plugins). For an existing plugin, see
+[Publish a plugin update](#publish-a-plugin-update).
 
 Other documents cover the rest of the plugin system:
 
@@ -62,7 +66,7 @@ command one time, type it in a Shell session.
 
 ## What a plugin can declare
 
-A plugin has sessions, automatic titles, or both.
+Each tool has sessions, automatic titles, or both.
 
 | Capability | Manifest field | Effect in bbflow |
 | --- | --- | --- |
@@ -83,14 +87,16 @@ A profile holds a choice of the model, the effort, and the permission mode. See
 
 ## Manifest reference
 
-An external manifest is one JSON object of at most 128 KiB, with no unknown fields. It
-must declare `terminal`, `title`, or both:
+An external manifest is one JSON object of at most 128 KiB, with no unknown fields. An
+[executable plugin](#executable-plugins) declares a list of tools. A single tool can
+use these fields directly. Each tool needs `terminal`, `title`, or both.
 
 | Field | Rule |
 | --- | --- |
-| `apiVersion` | `2`. bbflow also reads a manifest with `1`. See [Version 1 manifests](#version-1-manifests). |
+| `apiVersion` | `3`. bbflow also reads [version 2 manifests](#version-2-manifests). |
 | `id` | `<namespace>/<name>`. The namespace has 1 to 32 characters and the name 1 to 60, of `a` to `z`, `0` to `9`, and `-`. Each starts with a letter or a digit. So `plugin-<id>` fits the 100-byte tool ID limit. The namespaces `bbflow` and `builtin` are reserved. |
 | `name` | A display name of 1 to 200 characters, without control characters, and without a space at the start or the end. The other names of a manifest have the same rule. |
+| `icon` | Optional square PNG data URL starting with `data:image/png;base64,`. The decoded file can have at most 16 KiB and each side at most 128 pixels. |
 | `program` | The default program: a name on the PATH, or a path that starts with `/` or `~/`. It follows the [CLI path](SPEC.md#tool-program) rules. |
 | `models` | Optional `{ source, items, command, format, efforts }`: the model list, for sessions and automatic titles. `source` is `static` or `command`. A `static` list needs `items`, a list of `{ id, name, efforts, default }` with the fields of the [model list format](#output-formats). Unlike a list command, each item needs a `name`, and a second item with the same `id` is an error. A `command` list needs `command`, and it can name the output `format` of the command. `efforts` lists the thinking efforts that the CLI accepts with any model. It needs `effort` in the modes. A repeated effort in an item or in `efforts` is an error. |
 | `permissions` | Optional list of `{ id, label }`: the permission modes, with `terminal` only. `id` is a lowercase ASCII slug of 1 to 50 bytes, unique in the list. `label` follows the rules of `name`. |
@@ -224,17 +230,18 @@ value is fixed in the manifest.
 
 ## Commands that bbflow runs
 
-bbflow runs `models.command` and `usage.command` with `/bin/sh -c`, also when `$SHELL`
-is another shell. Thus a manifest uses the syntax of `/bin/sh` for each user. The
-commands run in the server environment, in an empty temporary folder. They get these
-variables:
+For a single-tool manifest, bbflow runs `models.command` and `usage.command` with
+`/bin/sh -c`, even when `$SHELL` names another shell. For an
+[executable plugin](#executable-plugins), bbflow calls `model-list` and `usage` directly.
+Both forms run in an empty temporary folder with the server environment.
+bbflow adds these variables to model list and usage commands.
 
 | Variable | Value |
 | --- | --- |
-| `BBFLOW_PLUGIN_API` | `2`, the latest `apiVersion` that this bbflow reads. |
-| `BBFLOW_PLUGIN_ID` | The ID of the plugin. |
+| `BBFLOW_PLUGIN_API` | `3`, the latest `apiVersion` that this bbflow reads. |
+| `BBFLOW_PLUGIN_ID` | The tool ID. |
 | `BBFLOW_PROGRAM` | The [program](SPEC.md#tool-program) of the plugin, with a leading `~/` expanded. |
-| `BBFLOW_NOW` | For `usage.command` only: the time of the check, in UTC RFC 3339 format. |
+| `BBFLOW_NOW` | Only usage commands receive the time of the check in UTC RFC 3339 format. |
 
 A model list command has 30 seconds and 4 MiB of output. A usage command has 20 seconds
 and 1 MiB. A command that ends with an error fails, also after it printed a valid
@@ -524,7 +531,7 @@ efforts, two permission modes, the first message, and a required **Issue** field
 
 ```json
 {
-  "apiVersion": 2,
+  "apiVersion": 3,
   "id": "acme/ticket",
   "name": "Ticket Agent",
   "program": "ticket-agent",
@@ -568,7 +575,7 @@ option. Thus its terminal has startup steps, and its chat has the `acp` protocol
 
 ```json
 {
-  "apiVersion": 2,
+  "apiVersion": 3,
   "id": "acme/desk",
   "name": "Desk Agent",
   "program": "desk-agent",
@@ -601,44 +608,169 @@ and it passes the model, the mode `auto`, and the message over ACP.
 `bbflow plugin validate FILE`, which prints each error of the manifest. Then run
 `bbflow plugin add FILE`.
 
-## Version 1 manifests
+## Executable plugins
 
-bbflow 0.0.40 and earlier used `apiVersion` 1. In that version, `session` held the
-terminal command, `session.chat` added its arguments to that command, and `models` held
-the arguments of the model and of the effort.
+Use one executable when several tools share an installer and a release cycle.
+The plugin owns one version and one update check. Each tool has its own ID,
+launch options, profiles and icon.
 
-bbflow reads two versions of the manifest: the current version and the version before
-it. Thus it still reads a manifest of version 1: from a file, from the manifest editor,
-and from the saved settings. It converts the manifest to version 2, and each command
-keeps its text. A save of the settings writes version 2. The manifest editor shows an
-installed plugin in version 2.
+### Write the manifest
 
-The release that adds version 3 removes version 1. That release converts the installed
-plugins of version 1, but it rejects a file of version 1. Write such a file again in
-version 2 before that release.
+Implement `bbflow-work manifest` first. Print one JSON object to standard output.
+This example registers three tools. They all start the same binary with different
+subcommands, so you can ship just one file.
 
-| Version 1 | Version 2 |
-| --- | --- |
-| `session.presetArgs` | `terminal.args` and `chat.args` |
-| `session.permissions`, each `{ value, label, args }` | `permissions`, each `{ id, label }`, and the `args` in `terminal.permissions` and in `chat.permissions` |
-| `session.inputs`, each `{ id, label, flag }` | `inputs`, each `{ id, label }`, and the `flag` as `args` in `terminal.inputs` and in `chat.inputs` |
-| `session.firstMessage` | `terminal.message` |
-| `session.chat.args` | `chat.argsSuffix` |
-| `session.chat.resume` and `session.chat.handoff` | `chat.resume` and `chat.handoff` |
-| `session.chat.message`, or else `session.firstMessage` | `chat.message` |
-| `title.argsPrefix` and `title.prompt` | `title.args` and `title.message` |
-| `models.flag` | `model` in each mode |
-| `models.effort.style` and `models.effort.flag` | `effort` in each mode |
-| `models.effort.defaultChoices` | `models.efforts` |
+```json
+{
+  "apiVersion": 3,
+  "id": "work/tools",
+  "name": "Work Tools",
+  "version": "1.4.0",
+  "executable": "bbflow-work",
+  "update": true,
+  "tools": [
+    {
+      "id": "work/agent",
+      "name": "Work Agent",
+      "program": "bbflow-work",
+      "models": { "source": "plugin" },
+      "terminal": { "args": ["agent"], "model": { "args": ["--model", "{model}"] } },
+      "usage": true
+    },
+    { "id": "work/review", "name": "Review", "program": "bbflow-work", "terminal": { "args": ["review"] } },
+    { "id": "work/docs", "name": "Docs", "program": "bbflow-work", "terminal": { "args": ["docs"] } }
+  ]
+}
+```
 
-- A manifest uses only the fields of its own `apiVersion`. A field of the other version
-  is an unknown field. Version 1 has no startup steps, no environment variables, and no
-  `acp` protocol.
-- An error of a version 1 manifest names the fields of version 2. Two rules of version 1
-  name their own fields, because the conversion would hide them: `session.chat` requires
-  `session.firstMessage`, and `session.chat.args` is required.
-- To get the version 2 text of an installed plugin, open its manifest in Settings. See
-  [Add a CLI plugin](GUIDE.md#add-a-cli-plugin).
+- The top level needs `apiVersion`, `id`, `name`, `version`, `executable` and a nonempty
+  `tools` list. Only `update` is optional. It defaults to false.
+- Use three decimal integers for `version`, with no leading zeros. Each must fit an
+  unsigned 32-bit integer. bbflow compares them in order.
+- `executable` names the plugin on the server PATH or gives its [CLI path](SPEC.md#tool-program).
+  Set each tool's `program` to the CLI that runs sessions and titles. If you manage
+  three existing CLIs, use their program names and omit the example subcommands.
+- Each tool uses the [manifest fields](#manifest-reference) except `apiVersion`.
+  Keep the plugin ID and tool IDs stable across releases. Use `name` to rename a tool.
+  Each tool ID must be unique. Another plugin cannot own the same ID.
+- To supply a logo, embed a PNG in the tool's `icon` field. See the
+  [size and format limits](#manifest-reference). bbflow reads the image from the
+  saved manifest. It never calls a `logo` command or reads a separate image file.
+  Omit `icon` to show the first character of the tool name.
+- A tool can omit `models`, use a static list, or set `models.source` to `plugin`.
+  It can set `usage` to true. These commands use the [JSON output formats](#output-formats).
+  Omit `command` and `format`. bbflow runs the executable directly with separate arguments.
+
+### Implement the commands
+
+Route `model-list` and `usage` by the full tool ID. Route `manifest` and `update`
+once per plugin. Commands that bbflow runs directly must work without a terminal
+or a project folder. Write diagnostics to standard error. Exit with a nonzero
+status on failure, even if you already printed JSON.
+
+| Example command | When bbflow runs it | Standard output |
+| --- | --- | --- |
+| `bbflow-work model-list work/agent` | The tool uses `models.source: "plugin"` and needs a list. | A model list. |
+| `bbflow-work usage work/agent` | The tool declares `usage: true` and bbflow checks usage. | A usage report. |
+| `bbflow-work update --check` | The plugin declares `update: true` and bbflow checks for updates. | [Metadata for the latest plugin release](#publish-a-plugin-update). |
+| `bbflow-work update --version 1.5.0` | The user confirms this version in Settings. | bbflow checks the exit status. |
+| `bbflow-work manifest` | The update exits successfully. | The new manifest with the same plugin ID and executable and the confirmed version. |
+
+For example, `bbflow-work model-list work/agent` can print the following list.
+Choosing Fast starts `bbflow-work agent --model fast`.
+
+```json
+{"models":[{"id":"fast","name":"Fast"},{"id":"deep","name":"Deep"}]}
+```
+
+`bbflow-work usage work/agent` can report that the user has used 35 percent of
+the daily allowance.
+
+```json
+{"groups":[{"windows":[{"label":"Daily","used":35}]}]}
+```
+
+### Test and register the plugin
+
+Install the executable where the bbflow server can find it. Run these commands
+in order. The first checks the manifest offline. The second also runs the model
+list and usage commands. Neither tests the updater.
+
+```sh
+bbflow-work manifest | bbflow plugin validate -
+bbflow-work manifest | bbflow plugin validate --test-commands -
+```
+
+With the server running, register the plugin and inspect its tools. Your installer
+can run the first command. Omit `--enable` to leave new tools off.
+
+```sh
+bbflow-work manifest | bbflow plugin add --enable -
+bbflow plugin list
+```
+
+Expect three rows with `plugin=work/tools`. Run `bbflow plugin remove work/tools`
+to remove the entire registration and its settings. Your installer owns the file
+on disk. See [Manage plugins](COMMANDS.md#manage-plugins).
+
+### Publish a plugin update
+
+Keep `update` off until the executable supports both update commands. The
+installed executable must be able to describe a newer release before anyone
+downloads it. You choose where to publish the plugin and how to fetch it.
+
+Suppose users have version `1.4.0` and you publish `1.5.0`. The installed
+`bbflow-work update --check` should print the following JSON if the new
+manifest uses API 3.
+
+```json
+{"version":"1.5.0","apiVersion":3}
+```
+
+1. Report the **new release's** manifest API, even when it differs from the
+   installed plugin's API. If the installed release is current, return its version
+   and API. Leave the installation unchanged. The check has 15 seconds and 4 KiB
+   of output.
+2. After confirmation, bbflow runs `bbflow-work update --version 1.5.0`. Fetch,
+   verify and install exactly that version within five minutes. If another
+   release appears during the update, keep the confirmed target. Fail if you
+   cannot install it. Keep the executable at the same path.
+3. Exit successfully only when the new executable is ready. Leave registration
+   to bbflow. It runs `bbflow-work manifest` with a 15-second limit and checks
+   the plugin ID, executable and version before saving all tools together.
+
+Test an upgrade from the previous release with saved profiles. If the update
+would remove a tool or reset a saved choice, plan a manual manifest update.
+See [Plugin install, update, and removal](SPEC.md#plugin-install-update-and-removal).
+If registration fails after you replace the executable, bbflow keeps the old
+settings. Provide a way to restore the previous executable or register a corrected
+manifest.
+
+### Check compatibility with a bbflow release
+
+The `release.json` asset of a bbflow release lists the manifest APIs it reads.
+For example, a bbflow release could publish this file.
+
+```json
+{"version":"0.2.0","pluginApiVersions":[2,3]}
+```
+
+Here `version` identifies **bbflow**. In `update --check`, `version` identifies
+**your plugin**. The two release numbers are independent. Your plugin only
+needs to report its own release and the one API its manifest uses.
+
+In this example, the bbflow release accepts the plugin's API 3 manifest.
+If your next plugin release needs API 4, report `"apiVersion":4` even to older
+bbflow installations. bbflow can then warn users before running your updater.
+When both updates are available, it can compare both future releases.
+See [Release check](SPEC.md#release-check) for the schedule and how bbflow
+handles missing metadata.
+
+## Version 2 manifests
+
+bbflow reads a version 2 manifest with the same single-tool command bindings.
+Version 2 has no `icon` or executable plugin fields. bbflow converts the manifest
+to version 3 in memory. The next settings save writes version 3.
 
 ## Limits
 
@@ -657,7 +789,5 @@ version 2 before that release.
 - Only ACP chat supports [permission requests](SPEC.md#approvals-in-a-chat).
 - The first message and `title.message` need a shell that accepts `"$(command)"`. See
   [Limits of the message at the start](SPEC.md#limits-of-the-message-at-the-start).
-- A version 1 manifest is larger in version 2, because each mode has its own bindings.
-  The saved manifest of a large version 1 file can pass 128 KiB. The plugin still works.
-  The manifest editor cannot save such a manifest, so update the plugin from a file with
-  `bbflow plugin add`.
+- An older database upgrade can expand a saved manifest beyond 128 KiB. The tool
+  still works. Use a smaller manifest to edit it or install an update.

@@ -220,7 +220,7 @@ message Manifest {
   int32 apiVersion = 1;
   string id = 2;
   string name = 3;
-  string program = 4;
+  optional string program = 4;
   ModelSpec models = 5;
   repeated Permission permissions = 6;
   repeated Input inputs = 7;
@@ -228,6 +228,25 @@ message Manifest {
   ChatSpec chat = 9;
   TitleSpec title = 10;
   UsageSpec usage = 11;
+  optional string icon = 12;
+  optional string version = 13;
+  optional string executable = 14;
+  optional bool update = 15;
+  repeated ToolSpec tools = 16;
+}
+
+message ToolSpec {
+  string id = 1;
+  string name = 2;
+  string program = 3;
+  ModelSpec models = 4;
+  repeated Permission permissions = 5;
+  repeated Input inputs = 6;
+  TerminalSpec terminal = 7;
+  ChatSpec chat = 8;
+  TitleSpec title = 9;
+  optional string icon = 10;
+  optional bool usage = 11;
 }
 
 message MessageArgSpec {
@@ -286,6 +305,8 @@ message PluginCheck {
   optional string models = 5;
   optional string usage = 6;
   optional string reset = 7;
+  optional string updates = 8;
+  repeated PluginDescriptor tools = 9;
 }
 
 message PluginDescriptor {
@@ -306,6 +327,8 @@ message PluginDescriptor {
   optional bool chat = 15;
   optional bool hasUsage = 16;
   optional bool acp = 17;
+  optional string pluginId = 18;
+  optional string icon = 19;
 }
 
 message PluginList {
@@ -386,6 +409,18 @@ message Release {
   optional string error = 6;
   Update offer = 7;
   UpdateFailure failed = 8;
+  repeated PluginRelease plugins = 9;
+}
+
+message PluginRelease {
+  string id = 1;
+  string name = 2;
+  string version = 3;
+  optional string available = 4;
+  optional string error = 5;
+  optional string warning = 6;
+  optional int64 revision = 7;
+  optional bool updating = 8;
 }
 
 message RepositoryInfo {
@@ -754,6 +789,7 @@ message Update {
   string available = 3;
   optional bool installed = 4;
   string state = 5;
+  optional string warning = 6;
 }
 
 message UpdateFailure {

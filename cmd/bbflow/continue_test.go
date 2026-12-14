@@ -33,7 +33,7 @@ func TestContinueWorktreeSessionInNewTerminal(t *testing.T) {
 	size := protocol.Size{Rows: 24, Cols: 80}
 	// The Fixture tool prints START_run. Its command line shows START_%s, so the output
 	// does not match the typed command.
-	added := bridge.FromPluginAddResult(testRPC(t, target, rpc.WorkspaceServiceClient.PluginAdd, &pb.PluginAddRequest{Enable: true, Plugin: json.RawMessage(`{"apiVersion":1,"id":"test/fixture","name":"Fixture","program":"printf","session":{"presetArgs":["START_%s","run"]}}`)}))
+	added := bridge.FromPluginAddResult(testRPC(t, target, rpc.WorkspaceServiceClient.PluginAdd, &pb.PluginAddRequest{Enable: true, Plugin: json.RawMessage(`{"apiVersion":3,"id":"test/fixture","name":"Fixture","program":"printf","terminal":{"args":["START_%s","run"]}}`)}))
 	fixture := ""
 	for _, tool := range added.Settings.Tools {
 		if tool.Type == "test/fixture" {

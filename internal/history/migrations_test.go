@@ -487,7 +487,7 @@ func inferredType(command string) string {
 }
 
 func TestMigrationsPreserveReleasedArchives(t *testing.T) {
-	for _, version := range []int{3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39} {
+	for _, version := range []int{3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) {
 			path, db := oldDatabase(t, version)
 			before := snapshotDatabase(t, db)
@@ -1528,7 +1528,7 @@ func TestUnsupportedDatabasesRemainUnchanged(t *testing.T) {
 }
 
 func TestConcurrentUpgrade(t *testing.T) {
-	for _, version := range []int{3, 6, 7, 8, 9, 11, 12, 17, 18, 19, 20, 21, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39} {
+	for _, version := range []int{3, 6, 7, 8, 9, 11, 12, 17, 18, 19, 20, 21, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) { concurrentUpgrade(t, version) })
 	}
 }
@@ -1773,17 +1773,12 @@ func TestProfilesUpgrade(t *testing.T) {
 	}
 }
 
-const manifestRows = "SELECT revision,(SELECT json_group_array(json(manifest) ORDER BY position) FROM external_plugins) FROM settings"
-
-// Migration 33 changes no data. A saved external manifest keeps its bytes. After the
-// upgrade, a manifest with title.prompt keeps the field through a save and a reopen.
-// Migration 34 changes only the settings, so the test compares their manifests.
+// Check the title command after the migration, a save and a reopen.
 func TestTitlePromptUpgrade(t *testing.T) {
 	const settingsQuery, pluginsQuery = "SELECT id,revision,data FROM settings ORDER BY rowid", "SELECT revision, json_extract(data, '$.plugins') FROM settings"
 	path, db := oldDatabase(t, 32)
 	execSQL(t, db, `UPDATE settings SET data=json_set(data,'$.plugins',json('[{"apiVersion":1,"id":"acme/titler","name":"Titler","program":"titler","title":{"argsPrefix":["--no-tools"]}}]')) WHERE id=1`)
 	before := snapshotDatabase(t, db)
-	manifests := sqlRows(t, db, pluginsQuery)
 	db.Close()
 	store, err := Open(path)
 	if err != nil {
@@ -1792,10 +1787,10 @@ func TestTitlePromptUpgrade(t *testing.T) {
 	delete(before, settingsQuery)
 	delete(before, pluginsQuery)
 	assertSnapshot(t, store.db, before, false)
-	if got := sqlRows(t, store.db, manifestRows); !reflect.DeepEqual(got, manifests) {
-		t.Fatal("changed plugins", got, manifests)
+	if got := sqlRows(t, store.db, "SELECT manifest->>'$.title.args[0]' FROM external_plugins"); got[0][0] != "--no-tools" {
+		t.Fatal(got)
 	}
-	m, err := plugin.ParseManifest([]byte(`{"apiVersion":1,"id":"acme/titler","name":"Titler","program":"titler","title":{"argsPrefix":["--no-tools"],"prompt":{"style":"flag-equals","flag":"--prompt"}}}`))
+	m, err := plugin.ParseManifest([]byte(`{"apiVersion":3,"id":"acme/titler","name":"Titler","program":"titler","title":{"args":["--no-tools"],"message":{"style":"flag-equals","flag":"--prompt"}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1817,12 +1812,7 @@ func TestTitlePromptUpgrade(t *testing.T) {
 	}
 }
 
-// Migration 37 changes no data. A saved manifest of apiVersion 1 keeps its bytes until the
-// next save of the settings. bbflow reads it in the current format, with the commands of
-// version 1, and the tool, its profile, and the title tool stay valid. A save then writes
-// apiVersion 2.
-func TestManifestVersion2Upgrade(t *testing.T) {
-	const pluginsQuery = "SELECT revision, json_extract(data, '$.plugins') FROM settings"
+func TestManifestVersion3Upgrade(t *testing.T) {
 	path, db := oldDatabase(t, 36)
 	execSQL(t, db, `UPDATE settings SET data=json_set(json_insert(data,'$.tools[#]',json('{"id":"plugin-acme/ticket","name":"Ticket Agent","command":"ticket-agent --tui","type":"acme/ticket","origin":"external","profiles":[{"id":"careful","name":"Careful","model":"deep","effort":"high","permission":"ask"}],"defaultProfile":"careful","enabled":true,"path":"","firstMessage":"argument"}')),
 '$.titleTool','acme/ticket','$.titleModel','deep','$.titleEffort','low',
@@ -1834,14 +1824,13 @@ func TestManifestVersion2Upgrade(t *testing.T) {
 "models":{"source":"static","flag":["--model","{model}"],"items":[{"id":"deep","name":"Deep","efforts":["low","high"]}],
 "effort":{"style":"separate","flag":["--effort","{effort}"],"defaultChoices":["low","high"]}},
 "usage":{"command":"ticket-agent usage"}}]')) WHERE id=1`)
-	before := sqlRows(t, db, pluginsQuery)
 	db.Close()
 	store, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := sqlRows(t, store.db, manifestRows); !reflect.DeepEqual(got, before) {
-		t.Fatalf("migration 37 changed the saved manifests:\ngot  %v\nwant %v", got, before)
+	if got := sqlRows(t, store.db, "SELECT manifest->>'apiVersion' FROM external_plugins"); got[0][0] != int64(2) {
+		t.Fatal(got)
 	}
 	settings, err := store.Settings()
 	if err != nil || len(settings.Plugins) != 1 {
@@ -1883,7 +1872,7 @@ func TestManifestVersion2Upgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	want := [][]any{{int64(2), "--tui", "--approval", "run", "title", nil}}
+	want := [][]any{{int64(3), "--tui", "--approval", "run", "title", nil}}
 	if got := sqlRows(t, store.db, "SELECT json_extract(manifest,'$.apiVersion'), json_extract(manifest,'$.terminal.args[0]'), json_extract(manifest,'$.chat.permissions.ask.args[0]'), json_extract(manifest,'$.chat.argsSuffix[0]'), json_extract(manifest,'$.title.args[0]'), json_extract(manifest,'$.session') FROM external_plugins WHERE position=0"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("a save wrote %v, want %v", got, want)
 	}
@@ -2102,6 +2091,21 @@ func TestPiToolUpgradeRollsBack(t *testing.T) {
 		store.Close()
 		t.Fatal("accepted a blocked Pi tool update")
 	} else if !strings.Contains(err.Error(), "apply history migration 35") {
+		t.Fatal(err)
+	}
+	assertSnapshot(t, rawDatabase(t, path), before, true)
+}
+
+func TestManifestUpgradeRollsBack(t *testing.T) {
+	path, db := oldDatabase(t, 40)
+	execSQL(t, db, `INSERT INTO external_plugins VALUES('work/agent',999,'{"apiVersion":1,"id":"work/agent","name":"Work","program":"work","session":{}}')`)
+	execSQL(t, db, `CREATE TRIGGER reject_plugin BEFORE UPDATE ON external_plugins BEGIN SELECT RAISE(ABORT,'fixture'); END`)
+	before := snapshotDatabase(t, db)
+	db.Close()
+	if store, err := Open(path); err == nil {
+		store.Close()
+		t.Fatal("accepted a blocked plugin migration")
+	} else if !strings.Contains(err.Error(), "upgrade saved plugins") {
 		t.Fatal(err)
 	}
 	assertSnapshot(t, rawDatabase(t, path), before, true)

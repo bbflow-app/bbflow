@@ -122,10 +122,13 @@ test('Chat shows the receipt, handoff, attachments and tool changes, and only re
   assert.equal(second.querySelector('.unconfirmed'), null);
   assert.equal(second.firstElementChild?.textContent, '<b>Next</b>');
   assert.equal(root.querySelector('.chat-reply strong')?.textContent, 'Done');
-  assert.equal(root.querySelector('img, b'), null);
+  assert.equal(root.querySelectorAll('b').length, 0);
+  assert.deepEqual([...root.querySelectorAll('img')].map(image => image.getAttribute('src')), [
+    '/assets/tool-icons/codex.svg', '/assets/tool-icons/claude.svg',
+  ]);
   const switches = [...root.querySelectorAll('.chat-switch > span')];
   assert.deepEqual(switches.map(label => [...label.children].map(item => item.textContent)), [
-    ['C', 'Codex', '· new session with the handoff prompt'], ['C', 'Claude Code', '· new session'],
+    ['', 'Codex', '· new session with the handoff prompt'], ['', 'Claude Code', '· new session'],
   ]);
 });
 

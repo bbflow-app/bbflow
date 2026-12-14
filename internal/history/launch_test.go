@@ -638,7 +638,7 @@ func TestToolFirstMessage(t *testing.T) {
 		t.Fatal("accepted an unknown choice")
 	}
 	// A session-only external plugin without firstMessage rejects argument.
-	noFirstManifest, err := plugin.ParseManifest([]byte(`{"apiVersion":1,"id":"acme/nofirst","name":"NoFirst","program":"nofirst","session":{}}`))
+	noFirstManifest, err := plugin.ParseManifest([]byte(`{"apiVersion":3,"id":"acme/nofirst","name":"NoFirst","program":"nofirst","terminal":{}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -691,22 +691,13 @@ func TestExternalPluginsAddUpdateRemoveAndSaveIsolation(t *testing.T) {
 	defer store.Close()
 
 	manifest, err := plugin.ParseManifest([]byte(`{
-		"apiVersion": 1,
+		"apiVersion": 3,
 		"id": "acme/demo",
 		"name": "Acme Demo",
 		"program": "acme-demo",
-		"session": {
-			"permissions": [
-				{"value": "read-only", "label": "Read Only", "args": ["--sandbox", "read-only"]},
-				{"value": "auto", "label": "Auto", "args": ["--auto"]}
-			],
-			"firstMessage": {"style": "positional-after-dash"}
-		},
-		"models": {
-			"source": "command",
-			"flag": ["--model", "{model}"],
-			"command": "echo models"
-		}
+		"models": {"source": "command", "command": "echo models"},
+		"terminal": {"permissions": {"read-only": {"args": ["--sandbox", "read-only"]}, "auto": {"args": ["--auto"]}}, "message": {"style": "positional-after-dash"}, "model": {"args": ["--model", "{model}"]}},
+		"permissions": [{"id": "read-only", "label": "Read Only"}, {"id": "auto", "label": "Auto"}]
 	}`))
 	if err != nil {
 		t.Fatal(err)
@@ -813,11 +804,11 @@ func TestExternalTitleOnlyAndSessionTitlePlugins(t *testing.T) {
 
 	// Title-only external plugin gets no row in settings.Tools and rejects --enable.
 	titleOnly, err := plugin.ParseManifest([]byte(`{
-		"apiVersion": 1,
+		"apiVersion": 3,
 		"id": "acme/titler",
 		"name": "Fast Titler",
 		"program": "/usr/local/bin/fast-titler",
-		"title": {"argsPrefix": ["--short"]}
+		"title": {"args": ["--short"]}
 	}`))
 	if err != nil {
 		t.Fatal(err)
@@ -842,11 +833,11 @@ func TestExternalTitleOnlyAndSessionTitlePlugins(t *testing.T) {
 	}
 	// Updating to remove title capability while active requires --reset-invalid-defaults.
 	sessionOnly, err := plugin.ParseManifest([]byte(`{
-		"apiVersion": 1,
+		"apiVersion": 3,
 		"id": "acme/titler",
 		"name": "Fast Titler",
 		"program": "/usr/local/bin/fast-titler",
-		"session": {}
+		"terminal": {}
 	}`))
 	if err != nil {
 		t.Fatal(err)
@@ -873,13 +864,12 @@ func TestPreparationStaysEditableWhenItsPluginIsRemoved(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifest, err := plugin.ParseManifest([]byte(`{
-		"apiVersion": 1,
+		"apiVersion": 3,
 		"id": "acme/guard",
 		"name": "Guard",
 		"program": "guard",
-		"session": {
-			"permissions": [{"value": "read-only", "label": "Read Only", "args": ["--sandbox", "read-only"]}]
-		}
+		"terminal": {"permissions": {"read-only": {"args": ["--sandbox", "read-only"]}}},
+		"permissions": [{"id": "read-only", "label": "Read Only"}]
 	}`))
 	if err != nil {
 		t.Fatal(err)
@@ -930,13 +920,13 @@ func TestPreparationInputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifest := func(inputs string) plugin.Manifest {
-		m, err := plugin.ParseManifest([]byte(`{"apiVersion":1,"id":"acme/ticket","name":"Ticket","program":"ticket","session":{"inputs":` + inputs + `}}`))
+		m, err := plugin.ParseManifest([]byte(`{"apiVersion":3,"id":"acme/ticket","name":"Ticket","program":"ticket",` + inputs + `}`))
 		if err != nil {
 			t.Fatal(err)
 		}
 		return m
 	}
-	if _, _, err := store.AddPlugin(manifest(`[{"id":"issue","label":"Issue","flag":["--issue","{value}"]}]`), true, false); err != nil {
+	if _, _, err := store.AddPlugin(manifest(`"inputs":[{"id":"issue","label":"Issue"}],"terminal":{"inputs":{"issue":{"args":["--issue","{value}"]}}}`), true, false); err != nil {
 		t.Fatal(err)
 	}
 	draft, err := store.CreatePreparation("Fix", proj.Workspace, proj.ID, Preparation{
@@ -976,7 +966,7 @@ func TestPreparationInputs(t *testing.T) {
 
 	// After an update removes the input, a save that keeps the value passes, so the user
 	// can edit the other fields. A new value fails. Start checks the inputs again.
-	if _, _, err := store.AddPlugin(manifest(`[]`), false, false); err != nil {
+	if _, _, err := store.AddPlugin(manifest(`"terminal":{}`), false, false); err != nil {
 		t.Fatal(err)
 	}
 	kept, err := store.SavePreparation(draft.ID, "Renamed", *saved.Preparation)
@@ -999,7 +989,7 @@ func TestPreparationInputs(t *testing.T) {
 
 	// After a removal of the plugin, a save that keeps the value passes, so the user can
 	// rename the draft. A reinstall then shows the value again.
-	if _, _, err := store.AddPlugin(manifest(`[{"id":"issue","label":"Issue","flag":["--issue","{value}"]}]`), false, false); err != nil {
+	if _, _, err := store.AddPlugin(manifest(`"inputs":[{"id":"issue","label":"Issue"}],"terminal":{"inputs":{"issue":{"args":["--issue","{value}"]}}}`), false, false); err != nil {
 		t.Fatal(err)
 	}
 	valued := *kept.Preparation
@@ -1043,10 +1033,16 @@ func TestPluginUpdateReportsEachSettingThatItMakesInvalid(t *testing.T) {
 		}
 		return m
 	}
-	full := parse(`{"apiVersion": 1, "id": "acme/agent", "name": "Acme Agent", "program": "acme",
-		"session": {"permissions": [{"value": "ask", "label": "Ask", "args": ["--ask"]}]},
-		"title": {"defaultModel": "fast"},
-		"models": {"source": "static", "flag": ["--model", "{model}"], "items": [{"id": "fast", "name": "Fast"}]}}`)
+	full := parse(`{
+		"apiVersion": 3,
+		"id": "acme/agent",
+		"name": "Acme Agent",
+		"program": "acme",
+		"title": {"defaultModel": "fast", "model": {"args": ["--model", "{model}"]}},
+		"models": {"source": "static", "items": [{"id": "fast", "name": "Fast"}]},
+		"terminal": {"permissions": {"ask": {"args": ["--ask"]}}, "model": {"args": ["--model", "{model}"]}},
+		"permissions": [{"id": "ask", "label": "Ask"}]
+	}`)
 	settings, _, err := store.AddPlugin(full, true, false)
 	if err != nil {
 		t.Fatal(err)
@@ -1066,8 +1062,14 @@ func TestPluginUpdateReportsEachSettingThatItMakesInvalid(t *testing.T) {
 	}
 
 	// An update without the permission mode and without models names both settings.
-	changed := parse(`{"apiVersion": 1, "id": "acme/agent", "name": "Acme Agent", "program": "acme",
-		"session": {}, "title": {}}`)
+	changed := parse(`{
+		"apiVersion": 3,
+		"id": "acme/agent",
+		"name": "Acme Agent",
+		"program": "acme",
+		"title": {},
+		"terminal": {}
+	}`)
 	_, err = store.CheckPlugin(changed)
 	var invalid *InvalidDefaultsError
 	if !errors.As(err, &invalid) || !strings.Contains(invalid.Reason, `saved profiles "Ask" of "Acme Agent"`) || !strings.Contains(invalid.Reason, "title model or effort") ||
@@ -1077,7 +1079,7 @@ func TestPluginUpdateReportsEachSettingThatItMakesInvalid(t *testing.T) {
 
 	// An update without session support needs the reset, because the tool is on and it is
 	// the default tool. The reset removes the tool and gives Shell the default.
-	titleOnly := parse(`{"apiVersion": 1, "id": "acme/agent", "name": "Acme Agent", "program": "acme", "title": {}}`)
+	titleOnly := parse(`{"apiVersion":3,"id":"acme/agent","name":"Acme Agent","program":"acme","title":{}}`)
 	if _, _, err := store.AddPlugin(titleOnly, false, false); !errors.As(err, &invalid) || !strings.Contains(invalid.Reason, "which is on, is the default tool") {
 		t.Fatalf("removed the tool that is on: %v", err)
 	}
@@ -1111,11 +1113,11 @@ func TestPluginToolsStayValid(t *testing.T) {
 		return m
 	}
 	long := strings.Repeat("n", 195)
-	if _, _, err = store.AddPlugin(parse(`{"apiVersion":1,"id":"acme/first","name":"`+long+`","program":"first","session":{}}`), false, false); err != nil {
+	if _, _, err = store.AddPlugin(parse(`{"apiVersion":3,"id":"acme/first","name":"`+long+`","program":"first","terminal":{}}`), false, false); err != nil {
 		t.Fatal(err)
 	}
 	// A name collision shortens the name, so that it stays within 200 characters.
-	settings, _, err := store.AddPlugin(parse(`{"apiVersion":1,"id":"acme/long","name":"`+long+`","program":"acme","session":{}}`), false, false)
+	settings, _, err := store.AddPlugin(parse(`{"apiVersion":3,"id":"acme/long","name":"`+long+`","program":"acme","terminal":{}}`), false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1132,7 +1134,7 @@ func TestPluginToolsStayValid(t *testing.T) {
 		t.Fatal(err)
 	}
 	presets, _ := json.Marshal([]string{strings.Repeat("a", 650)})
-	wide := parse(`{"apiVersion":1,"id":"acme/long","name":"Long","program":"acme","session":{"presetArgs":` + string(presets) + `}}`)
+	wide := parse(`{"apiVersion":3,"id":"acme/long","name":"Long","program":"acme","terminal":{"args":` + string(presets) + `}}`)
 	if _, err = store.CheckPlugin(wide); err == nil || !strings.Contains(err.Error(), "with its CLI path") {
 		t.Fatalf("check of a long startup command: %v", err)
 	}
@@ -1142,7 +1144,7 @@ func TestPluginToolsStayValid(t *testing.T) {
 
 	// The removal of session from the only tool that is on fails at once, also in the
 	// check, because a reset cannot remove that tool.
-	only := parse(`{"apiVersion":1,"id":"acme/only","name":"Acme Only","program":"only","session":{}}`)
+	only := parse(`{"apiVersion":3,"id":"acme/only","name":"Acme Only","program":"only","terminal":{}}`)
 	if settings, _, err = store.AddPlugin(only, true, false); err != nil {
 		t.Fatal(err)
 	}
@@ -1153,7 +1155,7 @@ func TestPluginToolsStayValid(t *testing.T) {
 	if _, err = store.SaveSettings(settings); err != nil {
 		t.Fatal(err)
 	}
-	titleOnly := parse(`{"apiVersion":1,"id":"acme/only","name":"Acme Only","program":"only","title":{}}`)
+	titleOnly := parse(`{"apiVersion":3,"id":"acme/only","name":"Acme Only","program":"only","title":{}}`)
 	var invalid *InvalidDefaultsError
 	if _, err = store.CheckPlugin(titleOnly); err == nil || errors.As(err, &invalid) || !strings.Contains(err.Error(), "is the only tool that is on") {
 		t.Fatalf("check: %v", err)
@@ -1172,9 +1174,9 @@ func TestPluginUpdateChecksTheTitleCommandOfTheTitleTool(t *testing.T) {
 	long := strings.Repeat("m", 100)
 	titler := func(prefix int) plugin.Manifest {
 		t.Helper()
-		m, err := plugin.ParseManifest([]byte(`{"apiVersion":1,"id":"acme/titler","name":"Titler","program":"titler",
-			"title":{"argsPrefix":["` + strings.Repeat("p", prefix) + `"],"defaultModel":"fast"},
-			"models":{"source":"static","flag":["--model","{model}"],"items":[{"id":"fast","name":"Fast"},{"id":"` + long + `","name":"Long"}]}}`))
+		m, err := plugin.ParseManifest([]byte(`{"apiVersion":3,"id":"acme/titler","name":"Titler","program":"titler",
+			"title":{"args":["` + strings.Repeat("p", prefix) + `"],"defaultModel":"fast","model":{"args":["--model","{model}"]}},
+			"models":{"source":"static","items":[{"id":"fast","name":"Fast"},{"id":"` + long + `","name":"Long"}]}}`))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1204,9 +1206,9 @@ func TestPluginUpdateChecksTheTitleCommandOfTheTitleTool(t *testing.T) {
 	// even the default model does not fit, so no reset helps.
 	both := func(prefix int) plugin.Manifest {
 		t.Helper()
-		m, err := plugin.ParseManifest([]byte(`{"apiVersion":1,"id":"acme/both","name":"Both","program":"both","session":{},
-			"title":{"argsPrefix":["` + strings.Repeat("p", prefix) + `"],"defaultModel":"fast"},
-			"models":{"source":"static","flag":["--model","{model}"],"items":[{"id":"fast","name":"Fast"}]}}`))
+		m, err := plugin.ParseManifest([]byte(`{"apiVersion":3,"id":"acme/both","name":"Both","program":"both","terminal":{"model":{"args":["--model","{model}"]}},
+			"title":{"args":["` + strings.Repeat("p", prefix) + `"],"defaultModel":"fast","model":{"args":["--model","{model}"]}},
+			"models":{"source":"static","items":[{"id":"fast","name":"Fast"}]}}`))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1229,5 +1231,80 @@ func TestPluginUpdateChecksTheTitleCommandOfTheTitleTool(t *testing.T) {
 	}
 	if _, err = store.CheckPlugin(both(700)); err == nil || errors.As(err, &invalid) || !strings.Contains(err.Error(), "with its CLI path") {
 		t.Fatalf("check of a command that no reset fixes: %v", err)
+	}
+}
+
+func TestExecutablePluginRemovalRequiresReset(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "history.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	m, err := plugin.ParseManifest([]byte(`{"apiVersion":3,"id":"work/tools","name":"Tools","version":"1.0.0","executable":"bbflow-work","tools":[
+ {"id":"work/one","name":"One","program":"one","terminal":{}},
+ {"id":"work/two","name":"Two","program":"two","terminal":{}},
+ {"id":"work/three","name":"Three","program":"three","title":{}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _, err := store.AddPlugin(m, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Tools = m.Tools[:1]
+	m.Version = "1.1.0"
+	_, _, err = store.AddPlugin(m, false, false)
+	var invalid *InvalidDefaultsError
+	if !errors.As(err, &invalid) || !strings.Contains(invalid.Reason, "Two") || !strings.Contains(invalid.Reason, "Three") {
+		t.Fatal(err)
+	}
+	after, err := store.Settings()
+	if err != nil || !reflect.DeepEqual(before, after) {
+		t.Fatal("failed update changed settings", err)
+	}
+	updated, _, err := store.AddPlugin(m, false, true)
+	if err != nil || len(updated.Tools) != len(before.Tools)-1 || len(updated.Plugins[0].Tools) != 1 {
+		t.Fatal(updated, err)
+	}
+}
+
+func TestPluginFirstMessageReset(t *testing.T) {
+	for name, terminal := range map[string]string{
+		"argument": `{"message":{"style":"positional-after-dash"}}`,
+		"step":     `{"startup":[{"expect":"Type here","send":"{message}"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, err := Open(filepath.Join(t.TempDir(), "history.sqlite"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			m, err := plugin.ParseManifest([]byte(`{"apiVersion":3,"id":"work/one","name":"One","program":"one","terminal":` + terminal + `}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			saved, _, err := store.AddPlugin(m, false, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.Terminal = &plugin.TerminalSpec{}
+			var invalid *InvalidDefaultsError
+			if _, err = store.CheckPlugin(m); !errors.As(err, &invalid) || !strings.Contains(invalid.Reason, "first message") {
+				t.Fatal(err)
+			}
+			if _, _, err = store.AddPlugin(m, false, false); !errors.As(err, &invalid) {
+				t.Fatal(err)
+			}
+			if got, err := store.Settings(); err != nil || !reflect.DeepEqual(saved, got) {
+				t.Fatal(got, err)
+			}
+			reset, _, err := store.AddPlugin(m, false, true)
+			if err != nil || reset.Tools[len(reset.Tools)-1].FirstMessage != plugin.FirstManual {
+				t.Fatal(reset, err)
+			}
+			if _, _, err = store.AddPlugin(m, false, false); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

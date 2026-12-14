@@ -128,7 +128,7 @@ A CLI plugin adds another agent CLI, with the same support as a built-in tool: s
 automatic titles, models, permissions, the first message, and the usage check. A plugin
 can also declare fields that each start needs, such as an issue key. For a CLI that
 asks for such a value after it starts, the plugin can type the value at that prompt. A
-plugin is a JSON manifest. It can support sessions, automatic titles, or both. See
+plugin can supply a JSON manifest as a file or through an executable. See
 [PLUGIN.md](PLUGIN.md) for the fields, the commands that bbflow builds, and an example.
 
 1. Click **Settings**, then **Sessions**.
@@ -140,7 +140,12 @@ plugin is a JSON manifest. It can support sessions, automatic titles, or both. S
    once.
 6. Click **Install plugin**.
 
-A plugin with sessions gets a row with a **PLUGIN** mark in **Tools**. A plugin that
+An [executable plugin](PLUGIN.md#executable-plugins) can add several tools.
+Each has its own row, switch and profiles. Editing the manifest from any row
+changes the whole plugin. Removing it removes all its tools and their settings.
+The executable stays on disk.
+
+A tool with sessions gets a row with a **PLUGIN** mark in **Tools**. A plugin that
 makes only titles goes to the **Title only** group, and **Automatic titles** offers it.
 
 To update a plugin, click **Edit** in its row, then **Update manifest…**. For a plugin
@@ -601,6 +606,15 @@ UI, do these steps:
 While **Check for a new version every day** is on, the server asks GitHub for the
 latest release at its start and once a day. **Check now** asks at once, also when the
 setting is off. bbflow updates only after you confirm.
+
+**Check now** also checks plugins that provide updates. Each plugin has one row
+for all its tools. Click **Update…** in that row and confirm the version. A
+plugin update leaves the server and live sessions running. If a plugin needs
+another API version, the card shows a warning and keeps the installed version.
+
+Before you update bbflow, read any plugin compatibility warning. You can still
+update bbflow. If the release lacks compatibility information, check with the
+plugin author.
 
 An update downloads and verifies the new version while the server continues. Then it
 replaces the executable and restarts the server. A restart only restarts the server.

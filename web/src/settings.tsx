@@ -475,26 +475,32 @@ export class SettingsView {
     if (!target.disabled) target.focus({ preventScroll: true });
   }
 
-  private removedDefault(tool: Tool | undefined): string {
-    if (!this.saved || !tool || this.saved.defaultTool !== tool.id) return '';
-    const fallback = fallbackTool(this.saved, tool.id);
-    const next = fallback === '' ? 'Shell' : this.saved.tools.find(candidate => candidate.id === fallback)?.name;
+  private removedDefault(removed: Set<string>): string {
+    const saved = this.saved;
+    const tool = saved?.tools.find(candidate => candidate.id === saved.defaultTool);
+    if (!saved || !tool || !removed.has(tool.type)) return '';
+    const tools = saved.tools.filter(candidate => !removed.has(candidate.type));
+    const fallback = fallbackTool({ ...saved, tools }, tool.id);
+    const next = fallback === '' ? 'Shell' : tools.find(candidate => candidate.id === fallback)?.name;
     return next
       ? `“${tool.name}” is the default tool. After the removal, ${next} is the default tool.`
-      : `“${tool.name}” is the default tool and the only tool that is on. Turn on another tool before the removal.`;
+      : `“${tool.name}” is the default tool. Turn on a tool outside this plugin before the removal.`;
   }
 
   // confirmRemovePlugin asks before the removal of an external plugin. The removal also
   // removes its tool and turns automatic titles off when the plugin makes them.
   private confirmRemovePlugin(id: string): void {
+    id = getPlugin(id)?.pluginId ?? id;
     if (!this.saved || this.toolBusy) return;
     const manifest = this.saved.plugins?.find(candidate => candidate.id === id);
     if (!manifest) return;
     if (this.editorOpen()) this.discardEditor();
-    const plugin = getPlugin(id);
+    const members = manifest.tools ?? [manifest];
+    const plugin = getPlugin(this.saved.titleTool);
+    const names = manifest.tools?.map(tool => tool.name).join(', ');
     this.toolError.hidden = true;
-    const drafts = manifest.terminal ? ' A draft that uses it cannot start until you choose another tool or add the plugin again.' : '';
-    const warning = this.removedDefault(this.saved.tools.find(tool => tool.origin === 'external' && tool.type === id));
+    const drafts = members.some(tool => tool.terminal) ? ' A draft that uses it cannot start until you choose another tool or add the plugin again.' : '';
+    const warning = this.removedDefault(new Set(members.map(member => member.id)));
     render(
       <form id="tool-remove-form" onSubmit={event => {
         event.preventDefault();
@@ -505,9 +511,9 @@ export class SettingsView {
           <h2 id="tool-remove-title">Remove this plugin?</h2>
           <button type="button" id="cancel-tool-remove" class="text-button" aria-label="Close remove plugin" onClick={() => this.removeDialog.close()}>✕</button>
         </div>
-        <p id="tool-remove-summary" class="form-help">bbflow removes the plugin “{manifest.name}” ({id}) and its settings.{drafts} A removal has no undo.</p>
+        <p id="tool-remove-summary" class="form-help">bbflow removes the plugin “{manifest.name}” ({id}) and its settings.{names && ` This removes all its tools (${names}).`}{drafts} A removal has no undo.</p>
         <p id="tool-remove-default" class="form-help" hidden={!warning}>{warning}</p>
-        <p id="tool-remove-titles" class="form-help" hidden={this.saved.titleTool !== id}>
+        <p id="tool-remove-titles" class="form-help" hidden={!members.some(member => member.id === this.saved?.titleTool)}>
           “{plugin ? this.titleName(plugin) : manifest.name}” makes the automatic titles. After the removal, automatic titles are off.
         </p>
         <button id="tool-remove-submit" type="submit" class="primary">Remove plugin</button>
@@ -627,12 +633,14 @@ export class SettingsView {
 
   // pluginKey names the row of a plugin: the row of its tool, or its title-only row.
   private pluginKey(id: string): string {
+    id = this.saved?.plugins?.find(plugin => plugin.id === id)?.tools?.[0]?.id ?? id;
     return this.saved?.tools.find(tool => tool.origin === 'external' && tool.type === id)?.id ?? `title-${id}`;
   }
 
   // openManifest shows the saved manifest of an external plugin in the editor. An update
   // of the manifest keeps the settings of the plugin.
   private openManifest(id: string): void {
+    id = getPlugin(id)?.pluginId ?? id;
     const manifest = this.saved?.plugins?.find(candidate => candidate.id === id);
     if (!manifest || this.toolBusy) return;
     this.resetEditor();

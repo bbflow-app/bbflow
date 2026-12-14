@@ -307,12 +307,11 @@ The saved settings hold durable data of the CLI plugins. Follow these rules for 
 - When you make a manifest rule stricter, migrate the manifests in `external_plugins.manifest`.
   One saved manifest that fails the rules stops the plugin features of the instance.
 - bbflow reads two versions of the manifest: the current `apiVersion` and the version
-  before it. The reader of the earlier version is in `internal/plugin`, as `v1.go` is
-  for version 1. bbflow converts a manifest of that version when it reads a file or the
+  before it. The reader of the earlier version is in `internal/plugin`, as `v2.go` is
+  for version 2. bbflow converts a manifest of that version when it reads a file or the
   saved settings. Thus an installed plugin and its file stay valid for one more
   version, and the saved manifests need no SQL conversion for it.
-- When you add a manifest `apiVersion`, do these steps in the same change. For example,
-  the change that adds version 3 removes all code of version 1.
+- When you add a manifest `apiVersion`, do these steps in the same change. Keep any conversion of older saved data with the database migrations.
   1. Add the reader of the version that was current. Each command of a converted
      manifest must keep its text. Add a frozen copy of each built-in manifest of that
      version to `internal/plugin/builtin/testdata/`, and test that it converts to the
@@ -403,8 +402,9 @@ make release-assets VERSION=X.Y.Z
 - `make release` without `VERSION` reports `dev`.
 - `make release-assets` requires a full version and builds macOS `arm64` with
   `CGO_ENABLED=0`.
-- It writes one archive, `install.sh`, and SHA-256 `checksums.txt` to
+- It writes one archive, `install.sh`, `release.json` and SHA-256 `checksums.txt` to
   `bin/releases/vX.Y.Z/`. The output directory must not already exist. Git ignores it.
+- Keep `pluginApiVersions` in `scripts/package-release.sh` in sync with the manifest reader.
 - The archive includes the executable, `LICENSE`, and `THIRD_PARTY_NOTICES.txt`.
 - Use the patched Go version that `go.mod` requires.
 
@@ -435,7 +435,7 @@ If hosted Actions is unavailable, publish manually:
 1. Run the same checks locally.
 2. Verify the intended remote tag.
 3. Create a release for that tag in GitHub with the release notes of the version.
-4. Attach the four generated files from `bin/releases/vX.Y.Z/`.
+4. Attach all generated files from `bin/releases/vX.Y.Z/`.
 
 Never replace published release assets or retag a published version. Publish a new
 version for fixes.

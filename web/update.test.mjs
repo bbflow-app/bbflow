@@ -89,6 +89,8 @@ class Node {
     toggle: (name, on) => { if (on) this.classes.add(name); else this.classes.delete(name); },
     contains: name => this.classes.has(name),
   };
+  replaceChildren(...children) { this.children = children; }
+  append(child) { (this.children ??= []).push(child); }
   setAttribute(name, value) { this.attributes.set(name, value); }
   removeAttribute(name) { this.attributes.delete(name); }
 }
@@ -100,12 +102,12 @@ class Dialog extends Node {
 
 function setup() {
   const ids = ['settings-updates', 'settings-updates-title', 'release-version', 'release-status', 'release-problem',
-    'release-check', 'release-notes', 'settings-open', 'update-open', 'update-form', 'update-title', 'update-versions',
+    'release-plugins', 'release-check', 'release-notes', 'settings-open', 'update-open', 'update-form', 'update-title', 'update-versions',
     'update-sessions', 'update-notes', 'update-error', 'update-submit', 'update-cancel', 'update-close'];
   const nodes = Object.fromEntries(ids.map(id => [id, new Node()]));
   nodes['update-dialog'] = new Dialog();
   globalThis.HTMLElement = globalThis.HTMLButtonElement = globalThis.HTMLDialogElement = globalThis.HTMLFormElement = globalThis.HTMLAnchorElement = Node;
-  globalThis.document = { getElementById: id => nodes[id] };
+  globalThis.document = { createElement: () => new Node(), getElementById: id => nodes[id] };
   // The titles of the session list. A session outside the list has no title.
   const titles = new Map([['a', 'A'], ['b', 'B']]);
   const starts = [];
@@ -117,6 +119,7 @@ function setup() {
   let checkFail;
   const panel = new UpdatePanel({
     title: id => titles.get(id),
+    startPlugin: async (...args) => { starts.push(args); },
     start: update => {
       starts.push(update);
       const wait = held?.promise ?? Promise.resolve();
@@ -391,4 +394,23 @@ test('a late failed status of an earlier attempt does not hide the bar of a retr
   // The bar stays while the watch is lost, because the server restarts.
   notice.lost();
   assert.match(shown(notice), /updates to 0\.0\.15/);
+});
+
+test('plugin updates need a compatible offer and explicit confirmation', async () => {
+  const { panel, nodes, starts } = setup();
+  const plugin = { id: 'work/team', name: 'Work', version: '1.0.0', available: '1.1.0' };
+  const show = more => panel.show({ version: 'dev', plugins: [{ ...plugin, ...more }] }, []);
+  const row = () => nodes['release-plugins'].children[0].children;
+  show({ warning: 'Requires API 4' });
+  assert.equal(row()[1].textContent, 'Requires API 4');
+  assert.equal(row()[1].onclick, undefined);
+  assert.equal(nodes['release-check'].hidden, false);
+  show({ revision: 5 });
+  globalThis.window = { confirm: () => false };
+  await row()[1].onclick();
+  assert.deepEqual(starts, []);
+  globalThis.window.confirm = () => true;
+  await row()[1].onclick();
+  assert.deepEqual(starts, [['work/team', '1.1.0', 5]]);
+  delete globalThis.window;
 });

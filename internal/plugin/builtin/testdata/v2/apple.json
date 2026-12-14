@@ -1,11 +1,11 @@
 {
-  "apiVersion": 1,
+  "apiVersion": 2,
   "id": "apple",
   "name": "Apple Foundation Models",
   "program": "/usr/bin/fm",
   "title": {
     "name": "Apple",
-    "argsPrefix": [
+    "args": [
       "respond", "--model", "system", "--guardrails", "permissive-content-transformations",
       "--greedy", "--no-stream"
     ]

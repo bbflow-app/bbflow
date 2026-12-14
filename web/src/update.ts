@@ -24,6 +24,10 @@ export function checkedTime(checked: string, now: Date, locale?: string): string
 export function releaseText(release: Release | undefined, now: Date, locale?: string): { version: string; status: string; problem: string; action: string } {
   if (!release) return { version: '', status: 'Waiting for the server.', problem: '', action: '' };
   const version = `bbflow ${release.version}`;
+  if (!release.canUpdate && release.plugins?.length) {
+    const checked = release.checked && checkedTime(release.checked, now, locale);
+    return { version, status: checked ? `Last checked plugins ${checked}.` : 'Only plugins can update in this build.', problem: '', action: '' };
+  }
   if (!release.canUpdate) {
     return { version, status: 'This build cannot check for a new version. Only a release build on macOS can check and update.', problem: '', action: '' };
   }
@@ -37,6 +41,7 @@ export function releaseText(release: Release | undefined, now: Date, locale?: st
   else if (!release.error) status = 'This is the newest version.';
   if (status && checked && !release.checking && !release.error && offer?.state !== 'updating') status += ` Last checked ${checked}.`;
   const problems: string[] = [];
+  if (offer?.warning) problems.push(offer.warning);
   if (release.failed) problems.push(`The update to ${release.failed.available} failed: ${release.failed.error || 'unknown error'}`);
   if (release.error && !release.checking) problems.push(`The check at ${checked} failed: ${release.error}`);
   const action = !offer || offer.state === 'updating' ? '' : offer.installed ? 'Restart…' : 'Update…';
@@ -74,6 +79,7 @@ export class UpdatePanel {
   private readonly version = element('release-version', HTMLElement);
   private readonly status = element('release-status', HTMLElement);
   private readonly problem = element('release-problem', HTMLElement);
+  private readonly plugins = element('release-plugins', HTMLElement);
   private readonly check = element('release-check', HTMLButtonElement);
   private readonly button = element('update-open', HTMLButtonElement);
   private readonly releaseNotes = element('release-notes', HTMLAnchorElement);
@@ -110,6 +116,7 @@ export class UpdatePanel {
     // The title of a session in the list, or undefined when the list does not show it.
     title(id: string): string | undefined;
     start(offer: Update): Promise<void>;
+    startPlugin(id: string, version: string, revision: number): Promise<void>;
     check(): Promise<void>;
   }) {
     this.button.onclick = () => this.open();
@@ -177,22 +184,55 @@ export class UpdatePanel {
     this.problem.textContent = [text.problem, this.checkError].filter(Boolean).join(' ');
     this.problem.hidden = !this.problem.textContent;
     const checking = !!release?.checking || this.pending !== undefined;
-    this.check.hidden = !release?.canUpdate;
+    const plugins = release?.plugins ?? [];
+    const updating = plugins.some(p => p.updating);
+    this.plugins.replaceChildren(...plugins.map(plugin => {
+      const row = document.createElement('div');
+      row.className = 'plugin-release';
+      const label = document.createElement('span');
+      const { id, name, version, available, revision } = plugin;
+      label.textContent = `${name} ${version}` + (available ? ` → ${available}` : '');
+      row.append(label);
+      if (available && revision) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = plugin.updating ? 'Updating…' : 'Update…';
+        button.disabled = this.busy || checking || updating || offer?.state === 'updating';
+        button.onclick = async () => {
+          if (!window.confirm(`Update ${name} (${id}) from ${version} to ${available}? This runs the plugin updater for all its tools.`)) return;
+          button.disabled = true;
+          this.checkError = '';
+          try { await this.host.startPlugin(id, available, revision); }
+          catch (error) { this.checkError = errorMessage(error); this.render(); }
+        };
+        row.append(button);
+      }
+      const problem = plugin.error || plugin.warning;
+      if (problem) {
+        const warning = document.createElement('p');
+        warning.className = 'form-warning';
+        warning.textContent = problem;
+        row.append(warning);
+      }
+      return row;
+    }));
+    this.check.hidden = !release?.canUpdate && !plugins.length;
     this.check.textContent = checking ? 'Checking…' : 'Check now';
-    this.check.disabled = this.busy || checking || offer?.state === 'updating';
+    this.check.disabled = this.busy || checking || updating || offer?.state === 'updating';
     this.button.hidden = !text.action;
     this.button.textContent = text.action;
-    this.button.disabled = this.busy;
+    this.button.disabled = this.busy || updating;
     this.releaseNotes.hidden = !offer;
     if (offer) this.releaseNotes.href = updateDialog(offer).notes;
     // The dot shows an offer that the user can start, or a failed update. The page bar
     // shows an update in progress.
     const failed = release?.failed;
-    this.dot = offer?.state !== 'updating' && (!!offer || !!failed);
+    const pluginOffer = plugins.find(p => p.revision && !p.updating);
+    this.dot = offer?.state !== 'updating' && (!!offer || !!failed || !!pluginOffer);
     this.settings.classList.toggle('has-update', this.dot);
     this.settings.classList.toggle('failed', this.dot && !!failed);
     if (this.dot && release) {
-      const label = failed ? `The update to ${failed.available} failed` : offer?.installed ? `Restart to use ${offer.available}` : `Update available: ${offer?.available}`;
+      const label = pluginOffer && !offer && !failed ? `Update ${pluginOffer.name} to ${pluginOffer.available}` : failed ? `The update to ${failed.available} failed` : offer?.installed ? `Restart to use ${offer.available}` : `Update available: ${offer?.available}`;
       this.settings.title = `${label}. bbflow ${release.version} runs now.`;
       this.settings.setAttribute('aria-label', `Settings, ${label}`);
     } else {
@@ -224,7 +264,7 @@ export class UpdatePanel {
       const title = this.host.title(id);
       return title === undefined ? [] : [title];
     });
-    this.sessions.textContent = restartWarning(names, this.live.length);
+    this.sessions.textContent = [update.warning, restartWarning(names, this.live.length)].filter(Boolean).join(' ');
     this.notes.href = text.notes;
     this.submit.textContent = text.submit;
     const failed = this.release?.failed;

@@ -12,7 +12,7 @@ import (
 const (
 	// Format 3 shipped in v0.0.1 and is the oldest schema in repository history.
 	oldestSchemaVersion = 3
-	schemaVersion       = 40
+	schemaVersion       = 41
 )
 
 // Keep released scripts unchanged. For each schema or durable data format change, add
@@ -116,6 +116,11 @@ func migrate(db *sql.DB) error {
 		}
 		if _, err = conn.ExecContext(ctx, script); err != nil {
 			return fmt.Errorf("apply history migration %d (upgrade rolled back): %w", next, err)
+		}
+		if next == 41 {
+			if err = migrateManifests(ctx, conn); err != nil {
+				return fmt.Errorf("upgrade saved plugins (upgrade rolled back): %w", err)
+			}
 		}
 		if _, err = conn.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version=%d", next)); err != nil {
 			return fmt.Errorf("record history migration %d: %w", next, err)

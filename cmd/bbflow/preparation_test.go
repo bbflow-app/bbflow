@@ -92,7 +92,7 @@ func TestPreparedStartupCommandRunsOnceAndKeepsDraft(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			added := bridge.FromPluginAddResult(testRPC(t, target, rpc.WorkspaceServiceClient.PluginAdd, &pb.PluginAddRequest{Enable: true, Plugin: json.RawMessage(`{"apiVersion":1,"id":"test/fixture","name":"Fixture","program":"` + program + `","session":{}}`)}))
+			added := bridge.FromPluginAddResult(testRPC(t, target, rpc.WorkspaceServiceClient.PluginAdd, &pb.PluginAddRequest{Enable: true, Plugin: json.RawMessage(`{"apiVersion":3,"id":"test/fixture","name":"Fixture","program":"` + program + `","terminal":{}}`)}))
 			settings := added.Settings
 			for _, tool := range settings.Tools {
 				if tool.Type == "test/fixture" {

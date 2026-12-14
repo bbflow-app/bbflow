@@ -14,19 +14,13 @@ func TestPluginValidateOffline(t *testing.T) {
 	dir := t.TempDir()
 	valid := filepath.Join(dir, "valid.json")
 	content := `{
-		"apiVersion": 1,
+		"apiVersion": 3,
 		"id": "acme/test-cli",
 		"name": "Acme Test",
 		"program": "acme-test",
-		"session": {},
-		"models": {
-			"source": "command",
-			"flag": ["--model", "{model}"],
-			"command": "echo '{\"models\":[{\"id\":\"fast\",\"name\":\"Fast\"}]}'"
-		},
-		"usage": {
-			"command": "echo '{\"plan\":\"pro\",\"groups\":[{\"windows\":[{\"label\":\"Daily\",\"used\":12.5}]}]}'"
-		}
+		"models": {"source": "command", "command": "echo '{\"models\":[{\"id\":\"fast\",\"name\":\"Fast\"}]}'"},
+		"usage": {"command": "echo '{\"plan\":\"pro\",\"groups\":[{\"windows\":[{\"label\":\"Daily\",\"used\":12.5}]}]}'"},
+		"terminal": {"model": {"args": ["--model", "{model}"]}}
 	}`
 	if err := os.WriteFile(valid, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
@@ -40,7 +34,7 @@ func TestPluginValidateOffline(t *testing.T) {
 	}
 	// Rejects unknown JSON fields.
 	bad := filepath.Join(dir, "bad.json")
-	if err := os.WriteFile(bad, []byte(`{"apiVersion":1,"id":"acme/bad","name":"Bad","program":"bad","session":{},"unknownField":true}`), 0o600); err != nil {
+	if err := os.WriteFile(bad, []byte(`{"apiVersion":3,"id":"acme/bad","name":"Bad","program":"bad","unknownField":true,"terminal":{}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := run([]string{"plugin", "validate", bad}); err == nil || err.Error() != `unknown field "unknownField"` {
@@ -62,12 +56,12 @@ func TestPluginValidateOffline(t *testing.T) {
 	// Rejects out-of-range usage in --test-commands.
 	badUsage := filepath.Join(dir, "bad-usage.json")
 	if err := os.WriteFile(badUsage, []byte(`{
-		"apiVersion": 1,
+		"apiVersion": 3,
 		"id": "acme/bad-usage",
 		"name": "Bad Usage",
 		"program": "bad",
-		"session": {},
-		"usage": {"command": "echo '{\"groups\":[{\"windows\":[{\"label\":\"5h\",\"used\":4200}]}]}'"}
+		"usage": {"command": "echo '{\"groups\":[{\"windows\":[{\"label\":\"5h\",\"used\":4200}]}]}'"},
+		"terminal": {}
 	}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -85,17 +79,15 @@ func TestPluginValidateReadsAnOutputFormat(t *testing.T) {
 	}
 	manifest := filepath.Join(dir, "agy.json")
 	content := `{
-		"apiVersion": 1,
+		"apiVersion": 3,
 		"id": "test/agy",
 		"name": "Agy",
 		"program": "` + cli + `",
-		"session": {},
+		"terminal": {"model":{"args":["--model","{model}"]},"effort":{"style":"model-suffix"}},
 		"models": {
 			"source": "command",
 			"command": "\"$BBFLOW_PROGRAM\" models",
-			"format": "agy-models",
-			"flag": ["--model", "{model}"],
-			"effort": {"style": "model-suffix"}
+			"format": "agy-models"
 		}
 	}`
 	if err := os.WriteFile(manifest, []byte(content), 0o600); err != nil {
@@ -146,7 +138,7 @@ func TestPluginLifecycleAgainstLiveServer(t *testing.T) {
 	}
 
 	manifestPath := filepath.Join(t.TempDir(), "minimal.json")
-	if err := os.WriteFile(manifestPath, []byte(`{"apiVersion":1,"id":"acme/minimal","name":"Acme Minimal","program":"acme-min","session":{}}`), 0o600); err != nil {
+	if err := os.WriteFile(manifestPath, []byte(`{"apiVersion":3,"id":"acme/minimal","name":"Acme Minimal","program":"acme-min","terminal":{}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out := cli("plugin", "add", manifestPath)
@@ -163,7 +155,7 @@ func TestPluginLifecycleAgainstLiveServer(t *testing.T) {
 		items[i] = fmt.Sprintf(`{"id":"m%04d","name":"R&D R&D"}`, i)
 	}
 	largePath := filepath.Join(t.TempDir(), "large.json")
-	large := `{"apiVersion":1,"id":"acme/large","name":"Acme Large","program":"acme-large","session":{},"models":{"source":"static","flag":["--model","{model}"],"items":[` + strings.Join(items, ",") + `]}}`
+	large := `{"apiVersion":3,"id":"acme/large","name":"Acme Large","program":"acme-large","terminal":{"model":{"args":["--model","{model}"]}},"models":{"source":"static","items":[` + strings.Join(items, ",") + `]}}`
 	// The escape \u0026 has 5 bytes more than &.
 	if len(large) > plugin.MaxManifestBytes || len(large)+5*strings.Count(large, "&") <= plugin.MaxManifestBytes {
 		t.Fatalf("the large manifest has %d bytes", len(large))
@@ -179,7 +171,7 @@ func TestPluginLifecycleAgainstLiveServer(t *testing.T) {
 	fails("plugin \"foo\" is not installed", "plugin", "remove", "foo")
 
 	// After a name collision with a built-in tool, the hint names the tool of the plugin.
-	if err := os.WriteFile(manifestPath, []byte(`{"apiVersion":1,"id":"acme/collide","name":"Codex","program":"acme-co","session":{}}`), 0o600); err != nil {
+	if err := os.WriteFile(manifestPath, []byte(`{"apiVersion":3,"id":"acme/collide","name":"Codex","program":"acme-co","terminal":{}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if out = cli("plugin", "add", manifestPath); !strings.Contains(out, `bbflow tool enable "Codex (plugin)"`) {
@@ -187,7 +179,7 @@ func TestPluginLifecycleAgainstLiveServer(t *testing.T) {
 	}
 	cli("tool", "enable", "Codex (plugin)")
 	// An update without session support removes a tool that is on only with the reset.
-	if err := os.WriteFile(manifestPath, []byte(`{"apiVersion":1,"id":"acme/collide","name":"Codex","program":"acme-co","title":{}}`), 0o600); err != nil {
+	if err := os.WriteFile(manifestPath, []byte(`{"apiVersion":3,"id":"acme/collide","name":"Codex","program":"acme-co","title":{}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	fails("pass --reset-invalid-defaults to remove its session tool", "plugin", "add", manifestPath)
@@ -198,7 +190,7 @@ func TestPluginLifecycleAgainstLiveServer(t *testing.T) {
 	cli("plugin", "remove", "acme/collide")
 
 	// Add with --enable and add a title-only external plugin.
-	if err := os.WriteFile(manifestPath, []byte(`{"apiVersion":1,"id":"acme/enabled","name":"Acme Enabled","program":"acme-en","session":{}}`), 0o600); err != nil {
+	if err := os.WriteFile(manifestPath, []byte(`{"apiVersion":3,"id":"acme/enabled","name":"Acme Enabled","program":"acme-en","terminal":{}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if out = cli("plugin", "add", "--enable", manifestPath); !strings.Contains(out, "Added and enabled") {
@@ -212,7 +204,7 @@ func TestPluginLifecycleAgainstLiveServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	titleOnlyPath := filepath.Join(t.TempDir(), "title-only.json")
-	if err := os.WriteFile(titleOnlyPath, []byte(`{"apiVersion":1,"id":"acme/titler","name":"Acme Titler","program":"`+titlerScript+`","title":{}}`), 0o600); err != nil {
+	if err := os.WriteFile(titleOnlyPath, []byte(`{"apiVersion":3,"id":"acme/titler","name":"Acme Titler","program":"`+titlerScript+`","title":{}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	fails("--enable applies only to plugins with session support", "plugin", "add", "--enable", titleOnlyPath)

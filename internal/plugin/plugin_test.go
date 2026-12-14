@@ -95,7 +95,7 @@ func TestParseManifestStrict(t *testing.T) {
 		"unknown field":    head + `"terminal":{},"permission":[]}`,
 		"version 1 field":  head + `"session":{}}`,
 		"no version":       `{"id":"acme/x","name":"X","program":"x","terminal":{}}`,
-		"newer version":    `{"apiVersion":3,"id":"acme/x","name":"X","program":"x","terminal":{}}`,
+		"newer version":    `{"apiVersion":4,"id":"acme/x","name":"X","program":"x","terminal":{}}`,
 		"bare id":          `{"apiVersion":2,"id":"codex","name":"X","program":"x","terminal":{}}`,
 		"reserved ns":      `{"apiVersion":2,"id":"bbflow/x","name":"X","program":"x","terminal":{}}`,
 		"trailing json":    head + `"terminal":{}} {}`,
@@ -517,6 +517,10 @@ type stubRunner struct {
 	until func(command, input string, done func([]byte) bool, extraEnv []string) (string, error)
 }
 
+func (s stubRunner) ExecProgram(ctx context.Context, executable string, args, env []string, timeout time.Duration, limit int) (string, error) {
+	return s.Exec(ctx, executable+" "+strings.Join(args, " "), env, timeout, limit)
+}
+
 func (s stubRunner) Exec(ctx context.Context, command string, extraEnv []string, timeout time.Duration, limit int) (string, error) {
 	return s.exec(ctx, command, extraEnv, timeout, limit)
 }
@@ -562,7 +566,7 @@ func TestExternalCommandsAndValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantProgram := "BBFLOW_PROGRAM=" + filepath.Join(home, "bin/runner")
-	if !reflect.DeepEqual(gotEnv, []string{"BBFLOW_PLUGIN_API=2", "BBFLOW_PLUGIN_ID=acme/runner", wantProgram}) {
+	if !reflect.DeepEqual(gotEnv, []string{"BBFLOW_PLUGIN_API=3", "BBFLOW_PLUGIN_ID=acme/runner", wantProgram}) {
 		t.Fatalf("unexpected env: %#v", gotEnv)
 	}
 	if len(catalog.Models) != 1 || catalog.Models[0].ID != "m1" || catalog.Type != "acme/runner" {

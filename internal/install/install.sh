@@ -92,7 +92,7 @@ main() {
     staging=
     trap 'rm -rf "$temporary"; if [ -n "$staging" ]; then rm -rf "$staging"; fi' EXIT
     trap 'exit 1' HUP INT TERM
-    metadata=$temporary/release.json
+    metadata=$temporary/github.json
     if [ "$requested" = latest ]; then
         release_path=releases/latest
     else
@@ -133,6 +133,15 @@ main() {
             return
         fi
         printf 'Installed version: %s\n' "$installed"
+        # Older releases have no plugin metadata. Never require it for a check.
+        # Another instance may have installed the published version before this server restarts.
+        if [ "$comparison" != older ] && (download_asset release.json) 2>/dev/null; then
+            info=$temporary/release.json
+            if [ "$(plutil -extract version raw -o - "$info" 2>/dev/null)" = "$selected" ]; then
+                apis=$(plutil -extract pluginApiVersions json -o - "$info" 2>/dev/null | tr -d '[:space:]')
+                case "$apis" in *[!0-9,\[\]]*) ;; *) printf 'Plugin APIs: %s\n' "$apis" ;; esac
+            fi
+        fi
         case "$comparison" in
             newer) printf 'Update available. Run bbflow update to install it.\n' ;;
             equal) printf 'Already up to date.\n' ;;

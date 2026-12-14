@@ -213,7 +213,8 @@ bbflow [--dir DIR] update [--yes]
 The command reads the latest macOS release. When the invoked executable is current or
 newer, it changes nothing. A development build cannot update.
 
-When a server runs in the instance, the command shows both versions, says that the
+When a server runs, the command checks its installed plugins against the release metadata.
+It prints any compatibility warning before confirmation. It shows both versions, says that the
 server stops and its sessions end, and asks `Continue? [y/N]`. Only `y` or `yes`
 continues. Without a terminal on standard input, the command refuses unless you give
 `--yes`. After the confirmation, it does these steps:
@@ -693,8 +694,14 @@ external [CLI plugins](PLUGIN.md) while the server runs. Settings can do the sam
   results.
 - `add` and Settings report only the first error of a manifest.
 
-`add` and `validate` take a manifest of `apiVersion` 2, or of version 1. See
-[Version 1 manifests](PLUGIN.md#version-1-manifests). See
+`add` and `validate` accept manifest versions 2 and 3. Use `-` for `FILE` to read
+standard input. For example, `bbflow-work manifest | bbflow plugin add --enable -`
+registers all tools of an [executable plugin](PLUGIN.md#executable-plugins).
+`list` prints a line per tool with `plugin=ID` in its capabilities. Use that ID to
+remove the whole plugin. The command leaves its executable on disk.
+`validate --test-commands` checks model lists and usage for each tool.
+
+See
 [Plugin install, update, and removal](SPEC.md#plugin-install-update-and-removal)
 for the effects on saved settings.
 
@@ -729,7 +736,7 @@ which the server can normalize.
 | `worktree` | `true` or `false`. `true` selects **Use worktree** for new drafts in Git folders. A new installation starts with `true`. |
 | `base` | The default starting branch or commit. `""` selects `HEAD`. |
 | `shell` | `true` or `false`. `false` turns off the built-in Shell. When Shell is the default tool, the first tool that is on becomes the default tool. |
-| `update-check` | `true` or `false`. `true` lets the server read the latest release from GitHub at its start and once a day. `false` stops only the daily check, and **Check now** in Settings still checks. A new installation and an upgrade start with `true`. See [Release check](SPEC.md#release-check). |
+| `update-check` | `true` or `false`. `true` lets the server check bbflow and executable plugins at its start and once a day. `false` stops only the daily check, and **Check now** in Settings still checks. A new installation and an upgrade start with `true`. See [Release check](SPEC.md#release-check). |
 | `port` | A port from 1024 to 65535, or `0` for an automatic port. The server uses it from its next start. The save fails when another program holds the port, or when browsers refuse it, such as 6000. |
 | `remote` | `true` or `false`. The switch of remote access. `false` keeps the host and the login. A new installation starts with `false`. |
 | `remote-host` | The host name of this computer in Tailscale Serve, with an optional port. `""` removes it. |

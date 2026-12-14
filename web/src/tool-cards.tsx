@@ -9,24 +9,14 @@ import type { ProfileChoices } from './settings-model.js';
 // Shell. A disabled card is a tool that a draft keeps after the tool was turned off.
 export interface ToolCardChoice { id: string; name: string; type: string; tool?: Tool | undefined; disabled?: boolean }
 
-// The built-in agent tools have colors of their own. Another plugin gets one of the
-// other colors.
-const builtinColors: Record<string, string> = { agy: '#4f7bd9', claude: '#c96f45', codex: '#3f9b7a', pi: '#b0913a' };
+const builtinIcons = new Set(['agy', 'claude', 'codex', 'pi']);
 const badgeColors = ['#7a6fb0', '#9a5f8f', '#3f8fb0', '#a0524d', '#5c8a3a', '#8a6d3b'];
 
-// badgeColor gives the color of the badge of a tool. The color comes from the plugin
-// type, so each view shows a tool in the same color.
-export function badgeColor(type: string): string {
-  if (!type) return '#666a70';
-  const builtin = builtinColors[type];
-  if (builtin) return builtin;
+// Each external plugin keeps the same color across views.
+function badgeColor(type: string): string {
   let hash = 0;
   for (const char of type) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return badgeColors[hash % badgeColors.length] ?? '#666a70';
-}
-
-function badgeText(name: string, type: string): string {
-  return type ? (name.trim()[0] ?? '?').toUpperCase() : '$';
 }
 
 export function showToolBadge(root: HTMLElement, name: string, type: string): void {
@@ -34,8 +24,13 @@ export function showToolBadge(root: HTMLElement, name: string, type: string): vo
 }
 
 export function ToolBadge({ name, type }: { name: string; type: string }) {
-  return <span class="tool-badge" aria-hidden="true" style={{ '--badge': badgeColor(type) }}>
-    {badgeText(name, type)}
+  if (!type || builtinIcons.has(type)) {
+    return <img class="tool-badge" alt="" src={`/assets/tool-icons/${type || 'shell'}.svg`} />;
+  }
+  const icon = getPlugin(type)?.icon;
+  if (icon) return <img class="tool-badge" alt="" src={icon} />;
+  return <span class="tool-badge" aria-hidden="true" style={{ backgroundColor: badgeColor(type) }}>
+    {(name.trim()[0] ?? '?').toUpperCase()}
   </span>;
 }
 

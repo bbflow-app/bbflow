@@ -24,8 +24,8 @@ func standInTicket(t *testing.T, s *Server) (program, arguments, toolID string) 
 	if err := os.WriteFile(program, []byte(script), 0755); err != nil {
 		t.Fatal(err)
 	}
-	m, err := plugin.ParseManifest([]byte(`{"apiVersion":1,"id":"acme/ticket","name":"Ticket","program":"` + program + `",` +
-		`"session":{"firstMessage":{"style":"positional-after-dash"},"inputs":[{"id":"issue","label":"Issue","flag":["--issue","{value}"]}]}}`))
+	m, err := plugin.ParseManifest([]byte(`{"apiVersion":3,"id":"acme/ticket","name":"Ticket","program":"` + program + `",` +
+		`"inputs":[{"id":"issue","label":"Issue"}],"terminal":{"message":{"style":"positional-after-dash"},"inputs":{"issue":{"args":["--issue","{value}"]}}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}

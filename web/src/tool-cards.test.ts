@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setPlugins } from './plugins.js';
-import { ToolCards, badgeColor, toolDetail } from './tool-cards.js';
+import { ToolCards, showToolBadge, toolDetail } from './tool-cards.js';
 import { mountPage, node } from './test/page.js';
 import type { Tool, Profile, PluginDescriptor } from './protocol.js';
 
@@ -14,11 +14,35 @@ const claude = tool('builtin-claude', 'claude', 'Claude Code', [{ id: 'daily', n
 const demo = tool('plugin-demo/agent', 'demo/agent', 'Demo agent');
 const none = { model: '', effort: '', permission: '' };
 
-test('a tool keeps the color of its badge, and Shell is gray', () => {
-  assert.equal(badgeColor('claude'), badgeColor('claude'));
-  assert.notEqual(badgeColor('claude'), badgeColor('codex'));
-  assert.equal(badgeColor('demo/agent'), badgeColor('demo/agent'));
-  assert.equal(badgeColor(''), '#666a70');
+test('built-in badges use decorative icons and external badges keep their initial and color', () => {
+  mountPage();
+  const root = node('continue-badge');
+  for (const type of ['', 'codex', 'claude', 'agy', 'pi']) {
+    showToolBadge(root, type, type);
+    const icon = root.querySelector('img.tool-badge');
+    assert.equal(icon?.getAttribute('src'), `/assets/tool-icons/${type || 'shell'}.svg`);
+    assert.equal(icon?.getAttribute('alt'), '');
+  }
+  showToolBadge(root, 'Codex', 'demo/codex');
+  const initial = root.querySelector<HTMLElement>('span.tool-badge');
+  assert.equal(initial?.textContent, 'C');
+  assert.ok(initial.style.backgroundColor);
+  const chat = node('chat-badge');
+  showToolBadge(chat, 'Example', 'demo/codex');
+  assert.equal(chat.textContent, 'E');
+  assert.equal(chat.querySelector<HTMLElement>('.tool-badge')?.style.backgroundColor, initial.style.backgroundColor);
+});
+
+test('a plugin badge uses its embedded icon', () => {
+  mountPage();
+  const icon = 'data:image/png;base64,iVBORw0KGgo=';
+  const agent = plugins.find(plugin => plugin.id === 'demo/agent');
+  assert.ok(agent);
+  setPlugins([{ ...agent, icon }], 1);
+  const root = node('continue-badge');
+  showToolBadge(root, 'Agent', 'demo/agent');
+  assert.equal(root.querySelector('img.tool-badge')?.getAttribute('src'), icon);
+  setPlugins(plugins, 2);
 });
 
 test('a card shows the choices of the selected tool and the default profile of another', () => {
@@ -40,7 +64,8 @@ test('one click on a card picks its tool, and a refresh with the same content ke
   const [first, shell, gone] = root.querySelectorAll('button');
   assert.ok(first && shell && gone);
   assert.deepEqual([...root.children].map(card => card.getAttribute('aria-pressed')), ['true', 'false', 'false']);
-  assert.equal(shell.children[0]!.textContent, '$');
+  assert.equal(shell.querySelector('img')?.getAttribute('src'), '/assets/tool-icons/shell.svg');
+  assert.equal(gone.querySelector('.tool-badge')?.textContent, 'O');
   assert.equal(gone.disabled, true);
   // The selected card stays selected. Another card selects its tool.
   first.click();

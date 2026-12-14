@@ -50,7 +50,7 @@ export function ToolTable(props: ToolTableProps) {
           {tool?.id === defaultTool && <span class="tool-chip">DEFAULT</span>}
           {makesTitles && <span class="tool-chip titles">TITLES</span>}
           {tool !== shell && installed && !installed[type] && <span class="tool-chip missing">NOT FOUND</span>}
-          {external && <div class="tool-plugin-id">{type}</div>}
+          {external && <div class="tool-plugin-id">{plugin?.pluginId && plugin.pluginId !== type ? `${plugin.pluginId} · ${type}` : type}</div>}
         </td>
         {tool === shell ? <td class="tool-command-cell muted-cell">—</td> : <td class="tool-command-cell"><code>{command}</code></td>}
         <td class="tool-actions">
@@ -80,6 +80,7 @@ function supported(plugin: PluginDescriptor): string {
   const names = [
     plugin.hasSession && 'sessions', plugin.hasTitle && 'automatic titles', plugin.models && 'models',
     plugin.permissions?.length && 'permissions', plugin.firstMessage && 'first message',
+    plugin.inputs?.length && 'launch inputs', plugin.chat && 'chat',
     plugin.startupSteps && 'startup steps', plugin.hasUsage && 'usage',
   ].filter((name): name is string => typeof name === 'string');
   const text = names.join(', ');
@@ -90,10 +91,13 @@ function ManifestPreview({ check }: { check: PluginCheck }) {
   const commands = [
     ['Session command', check.session], ['Title command', check.title],
     ['Model list command', check.models], ['Usage command', check.usage],
+    ['Update check', check.updates],
   ];
   return <>
     <dt>Plugin</dt><dd>{check.plugin.name} ({check.plugin.id})</dd>
-    <dt>Supports</dt><dd>{supported(check.plugin)}</dd>
+    <dt>Supports</dt><dd>{check.tools?.length
+      ? check.tools.map(tool => <div key={tool.id}>{tool.name} · {supported(tool)}</div>)
+      : supported(check.plugin)}</dd>
     {commands.map(([name, value]) => value && <><dt>{name}</dt><dd><code>{value}</code></dd></>)}
   </>;
 }

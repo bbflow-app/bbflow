@@ -367,7 +367,7 @@ func TestSessionLaunchOptionsCLI(t *testing.T) {
 	t.Setenv("BBFLOW_DIR", dir)
 	target := testTarget(t)
 	testRPC(t, target, rpc.WorkspaceServiceClient.ProjectAdd, &pb.ProjectAddRequest{Name: "Example", Workspace: repo})
-	testRPC(t, target, rpc.WorkspaceServiceClient.PluginAdd, &pb.PluginAddRequest{Enable: true, Plugin: json.RawMessage(`{"apiVersion":1,"id":"test/fixture","name":"Fixture","program":"printf","session":{"presetArgs":["issue_%s"],"inputs":[{"id":"ticket","label":"Ticket","flag":["{value}"]}]}}`)})
+	testRPC(t, target, rpc.WorkspaceServiceClient.PluginAdd, &pb.PluginAddRequest{Enable: true, Plugin: json.RawMessage(`{"apiVersion":3,"id":"test/fixture","name":"Fixture","program":"printf","terminal":{"inputs":{"ticket":{"args":["{value}"]}},"args":["issue_%s"]},"inputs":[{"id":"ticket","label":"Ticket"}]}`)})
 	out, err := testCommand("session", "start", "--project", "Example", "--tool", "Fixture", "--input", "ticket=123", "--base", "HEAD", "--branch", "feature").CombinedOutput()
 	if err != nil {
 		t.Fatal(string(out), err)

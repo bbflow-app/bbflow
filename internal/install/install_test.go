@@ -67,6 +67,9 @@ case "$url" in
         name=$(plutil -extract assets.0.name raw -o - "$TEST_ASSETS/release.json")
         cp "$TEST_ASSETS/$name" "$output"
         exit ;;
+    https://api.github.com/repos/bbflow-app/bbflow/releases/assets/3)
+        cp "$TEST_ASSETS/plugin-info.json" "$output"
+        exit ;;
     https://api.github.com/repos/bbflow-app/bbflow/releases/assets/2)
         cp "$TEST_ASSETS/checksums.txt" "$output"
         exit ;;

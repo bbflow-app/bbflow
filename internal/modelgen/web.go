@@ -46,6 +46,9 @@ import { integer, required, encodeBytes, choice } from '../wire.js';
 			expr := v
 			switch {
 			case f.IsMap():
+				if value := f.MapValue().Message(); value != nil {
+					expr = fmt.Sprintf("Object.fromEntries(Object.entries(%s).map(([key, value]) => [key, read%s(value)]))", v, value.Name())
+				}
 			case f.Message() != nil:
 				read := "read" + string(f.Message().Name())
 				if f.IsList() {
@@ -73,6 +76,9 @@ import { integer, required, encodeBytes, choice } from '../wire.js';
 			case "UsageWindow.used":
 				expr = "required(" + v + ")"
 				optional = false
+			case "Manifest.tools", "Release.plugins", "PluginCheck.tools":
+				fmt.Fprintf(g, "    ...(%s.length > 0 && { %s: %s }),\n", v, k, expr)
+				continue
 			case "DiffRequest.folders", "ChatTurn.commands":
 				optional = true
 			}
@@ -113,6 +119,7 @@ var values = map[string][]string{
 // Proto3 scalars have defaults. Require callers to supply the other fields
 // even when the protobuf initializer would accept an empty object.
 var optionalInputs = map[string]string{
+	"UpdateStart": "pluginId",
 	"ProjectEdit": "name workspace",
 	"SessionList": "limit offset session archived query", "SessionConfig": "preparation name",
 	"SessionArchive": "members", "SessionStop": "members run", "SideTerminalStop": "shell",

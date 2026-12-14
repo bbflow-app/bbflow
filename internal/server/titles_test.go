@@ -167,8 +167,8 @@ case $prompt in *Fix*) echo 'bbflow-title: From the argument' ;; esac
 	}
 	message := "Fix /Users/me/app/login.go; $(touch injected) `rm -rf ~` 'quote"
 	for _, prompt := range []string{`{"style":"flag-equals","flag":"--prompt"}`, `{"style":"positional-after-dash"}`} {
-		m, err := plugin.ParseManifest([]byte(`{"apiVersion":1,"id":"acme/titler","name":"Titler","program":"` + script +
-			`","title":{"argsPrefix":["--no-tools"],"prompt":` + prompt + `}}`))
+		m, err := plugin.ParseManifest([]byte(`{"apiVersion":3,"id":"acme/titler","name":"Titler","program":"` + script +
+			`","title":{"args":["--no-tools"],"message":` + prompt + `}}`))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -892,9 +892,9 @@ func TestTitleSaveStopsWhenTheCLIPathChangesDuringTheTest(t *testing.T) {
 func TestTitleCommandKeepsItsLimitWithAModel(t *testing.T) {
 	s, _ := composerServer(t)
 	long := strings.Repeat("m", 150)
-	manifest := json.RawMessage(fmt.Sprintf(`{"apiVersion":1,"id":"acme/titler","name":"Titler","program":"titler",
-		"title":{"argsPrefix":[%q],"defaultModel":"fast"},
-		"models":{"source":"static","flag":["--model","{model}"],"items":[{"id":"fast","name":"Fast"},{"id":%q,"name":"Long"}]}}`,
+	manifest := json.RawMessage(fmt.Sprintf(`{"apiVersion":3,"id":"acme/titler","name":"Titler","program":"titler",
+		"title":{"args":[%q],"defaultModel":"fast","model":{"args":["--model","{model}"]}},
+		"models":{"source":"static","items":[{"id":"fast","name":"Fast"},{"id":%q,"name":"Long"}]}}`,
 		strings.Repeat("p", 900), long))
 	if _, err := s.addPlugin(&pb.PluginAddRequest{Plugin: manifest}); err != nil {
 		t.Fatal(err)
