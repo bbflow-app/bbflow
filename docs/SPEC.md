@@ -3899,10 +3899,15 @@ list and in search, and `TestDemo` checks the pins of the demo.
 
 ### Checks of projects and launches
 
-Project fixtures check a new instance without projects, the name order, unique canonical
-folders, renames, a removal while a session runs, and persistence after a restart. Draft
-fixtures check concurrent drafts, tool snapshots, the Shell choice, saved attachments,
-and a fresh draft after a launch. Web fixtures check the project menu.
+Project fixtures check a new instance without projects, name order, unique canonical
+folders, removal while a session runs, and persistence after a restart. They check
+edits to the project name and folder. The server rejects a missing folder or a folder
+that another project uses. After a folder edit, an existing draft keeps its workspace
+and a new project draft uses the new folder.
+
+Draft fixtures check concurrent drafts, tool snapshots, the Shell choice, saved
+attachments, and a fresh draft after a launch. Web fixtures check the project menu
+and verify that **Edit project** keeps both inputs after a save error.
 
 ### Checks of settings, preparation, and worktrees
 
