@@ -145,6 +145,7 @@ func (s *Server) checkPlugin(data []byte) (protocol.PluginCheck, error) {
 		prefix := ""
 		if m.Tools != nil {
 			prefix = tool.Name + " · "
+			check.Tools = append(check.Tools, plugin.Describe(plugin.NewExternal(tool)))
 		}
 		if tool.HasSession() {
 			check.Plugin.HasSession = true

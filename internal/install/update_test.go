@@ -135,14 +135,19 @@ func TestVersionReadsInstalledExecutable(t *testing.T) {
 
 func TestCheckReadsReleaseAPIs(t *testing.T) {
 	f := newFixture(t)
-	f.existing("0.0.0")
 	f.use()
 	f.write(filepath.Join(f.assets, "release.json"), `{"tag_name":"v0.0.1","assets":[{"id":3,"name":"release.json"}]}`)
-	for _, version := range []string{"0.0.1", "0.0.2"} {
-		f.write(filepath.Join(f.assets, "plugin-info.json"), `{"version":"`+version+`","pluginApiVersions":[2,3]}`)
+	for _, tc := range []struct{ installed, metadata, want string }{
+		{"0.0.0", "0.0.1", "[4]"},
+		{"0.0.1", "0.0.1", "[4]"}, // Restart after another instance installed this release.
+		{"0.0.2", "0.0.1", ""},    // The executable is newer than the published version.
+		{"0.0.0", "0.0.2", ""},    // The metadata belongs to another tag.
+	} {
+		f.existing(tc.installed)
+		f.write(filepath.Join(f.assets, "plugin-info.json"), `{"version":"`+tc.metadata+`","pluginApiVersions":[4]}`)
 		r, err := Check(f.destination)
-		if err != nil || version == "0.0.1" && r.PluginAPIs != "[2,3]" || version != "0.0.1" && r.PluginAPIs != "" {
-			t.Fatal(r, err)
+		if err != nil || r.PluginAPIs != tc.want {
+			t.Fatal(tc, r, err)
 		}
 	}
 }

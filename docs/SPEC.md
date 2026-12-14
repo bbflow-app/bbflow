@@ -256,7 +256,9 @@ platforms, and a renamed executable do not check. For a renamed executable,
   installer in the process group of its terminal, so Ctrl+C stops it.
 
 A release publishes `release.json` with its `version` and the list of supported
-`pluginApiVersions`. The installer reads this file for a newer release. bbflow
+`pluginApiVersions`. The installer reads this file for a newer release
+and when the executable on disk already matches the published release.
+If the executable is newer than the published release, its compatibility is unknown. bbflow
 compares the APIs and warns about incompatible plugins. Missing or mismatched
 metadata gives a warning when plugins are installed. Neither warning blocks the
 bbflow update.
@@ -267,7 +269,8 @@ that plugin offer. A newer plugin that requires an unsupported API shows a warni
 without an install action. When both offer updates, the card also compares the
 API of the new plugin with the APIs of the offered bbflow release.
 The server accepts only the confirmed plugin ID, version
-and offer revision. A manual replacement invalidates the offer.
+and offer revision. A replacement or removal invalidates only that plugin's
+offer and pending check, even when a replacement keeps its version.
 
 A plugin update runs its executable and reads the new manifest. The server applies
 the [plugin update rules](#plugin-install-update-and-removal) without a reset.
@@ -1199,6 +1202,7 @@ executable and session history.
 
   | Saved setting | Invalid when the update | The reset |
   | --- | --- | --- |
+  | Send the first message at startup | removes the last way to send it through an argument or startup step | Keeps the first message in the editor. |
   | A model, effort, or permission mode of a profile of the plugin tool | does not accept it | Clears it, and keeps the profile. |
   | The plugin tool, when it is on, is the default tool, or has profiles or a CLI path | removes `terminal` | Removes the tool and its profiles. Shell or the first other tool that is on becomes the default tool. |
   | The title tool | removes `title` | Turns automatic titles off. |

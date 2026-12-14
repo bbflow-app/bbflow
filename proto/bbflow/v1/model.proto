@@ -306,6 +306,7 @@ message PluginCheck {
   optional string usage = 6;
   optional string reset = 7;
   optional string updates = 8;
+  repeated PluginDescriptor tools = 9;
 }
 
 message PluginDescriptor {

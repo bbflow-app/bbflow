@@ -41,20 +41,20 @@ type Releases interface {
 
 // updates holds the release check state of the server. The status watch sends it.
 type updates struct {
-	install    sync.Mutex // Serialize changes to installed plugins and the start of a bbflow update.
-	manifests  []plugin.Manifest
-	plugins    []protocol.PluginRelease
-	generation int64
-	mu         sync.Mutex
-	offer      *protocol.Update
-	offers     int64 // The revision of the latest new offer.
-	enabled    bool  // The update check setting. It controls only the daily check.
-	revision   int64 // The settings revision of enabled.
-	recheck    bool  // Check at once, also while the setting is off.
-	checking   bool  // A check runs, or a requested check starts soon.
-	checks     int64 // The checks that ended. Views tell two checks apart by it.
-	checked    time.Time
-	failure    string // The reason that the last check failed.
+	install   sync.Mutex // Serialize changes to installed plugins and the start of a bbflow update.
+	manifests []plugin.Manifest
+	plugins   []protocol.PluginRelease
+	managed   map[plugin.ID]*plugin.Manifest
+	mu        sync.Mutex
+	offer     *protocol.Update
+	offers    int64 // The revision of the latest new offer.
+	enabled   bool  // The update check setting. It controls only the daily check.
+	revision  int64 // The settings revision of enabled.
+	recheck   bool  // Check at once, also while the setting is off.
+	checking  bool  // A check runs, or a requested check starts soon.
+	checks    int64 // The checks that ended. Views tell two checks apart by it.
+	checked   time.Time
+	failure   string // The reason that the last check failed.
 	// updateFailed tells why the last update failed. A new update removes it.
 	updateFailed *protocol.UpdateFailure
 	// held has the results of the checks that ended during an update. They apply in

@@ -134,7 +134,8 @@ main() {
         fi
         printf 'Installed version: %s\n' "$installed"
         # Older releases have no plugin metadata. Never require it for a check.
-        if [ "$comparison" = newer ] && (download_asset release.json) 2>/dev/null; then
+        # Another instance may have installed the published version before this server restarts.
+        if [ "$comparison" != older ] && (download_asset release.json) 2>/dev/null; then
             info=$temporary/release.json
             if [ "$(plutil -extract version raw -o - "$info" 2>/dev/null)" = "$selected" ]; then
                 apis=$(plutil -extract pluginApiVersions json -o - "$info" 2>/dev/null | tr -d '[:space:]')

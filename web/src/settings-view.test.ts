@@ -1663,6 +1663,39 @@ test('Add tool installs a CLI plugin after the server checks its manifest', asyn
   assert.doesNotMatch(node('settings-tools').textContent, /Acme AgentPLUGINNOT FOUND/);
 });
 
+test('the editor sends plain tool bindings and previews each tool separately', async t => {
+  const { reply, type } = await setup();
+  const bindings = {
+    permissions: { ask: { args: ['--ask'] } },
+    inputs: { issue: { args: ['--issue', '{value}'] } },
+  };
+  const manifest = readManifest(create(ManifestSchema, {
+    apiVersion: 3, id: 'work/tools', name: 'Work', version: '1.0.0', executable: 'work',
+    tools: [{
+      id: 'work/agent', name: 'Agent', program: 'work',
+      permissions: [{ id: 'ask', label: 'Ask' }], inputs: [{ id: 'issue', label: 'Issue' }],
+      terminal: bindings,
+    }, { id: 'work/title', name: 'Title', program: 'work', title: { args: ['title'] } }],
+  }));
+  node('tool-add').click();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  type('plugin-json', JSON.stringify(manifest, null, 2));
+  t.mock.timers.tick(300);
+  t.mock.timers.reset();
+  const base: PluginDescriptor = { id: 'work/tools', name: 'Work', origin: 'external', program: '', inputs: [], permissions: [] };
+  const check = await reply('plugin-check', { plugin: { ...base, hasSession: true, hasTitle: true }, tools: [
+    { ...base, id: 'work/agent', name: 'Agent', hasSession: true, inputs: manifest.tools![0]!.inputs, permissions: [{ value: 'ask', label: 'Ask' }] },
+    { ...base, id: 'work/title', name: 'Title', hasTitle: true },
+  ] });
+  const terminal = JSON.parse(check.plugin).tools[0].terminal;
+  assert.deepEqual(terminal.inputs, bindings.inputs);
+  assert.deepEqual(terminal.permissions, bindings.permissions);
+  assert.doesNotMatch(check.plugin, /\$typeName/);
+  const rows = node('plugin-preview').querySelectorAll('dd div');
+  assert.deepEqual([...rows].map(row => row.textContent), ['Agent · Sessions, permissions, launch inputs', 'Title · Automatic titles']);
+  node('plugin-cancel').click();
+});
+
 test('the manifest of an installed plugin updates, and an update that makes a profile invalid waits for a reset', async t => {
   const manifest = readManifest(create(ManifestSchema, { apiVersion: 2, id: 'acme/demo', name: 'Acme Demo', program: 'acme-demo', permissions: [{ id: 'safe', label: 'Safe' }], terminal: { permissions: { safe: { args: ['--safe'] } } } }));
   const careful = { id: 'careful', name: 'Careful', model: '', effort: '', permission: 'safe' };

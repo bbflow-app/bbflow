@@ -22,7 +22,7 @@ func TestExecutablePluginUpdate(t *testing.T) {
 	manifest := func(version string) []byte {
 		return []byte(fmt.Sprintf(`{"apiVersion":3,"id":"work/tools","name":"Work","executable":%q,"version":%q,"update":true,"tools":[
  {"id":"work/one","name":"One","program":"one","terminal":{"model":{"args":["--model","{model}"]}},"models":{"source":"plugin"},"usage":true},
- {"id":"work/two","name":"Two","program":"two","terminal":{}},
+ {"id":"work/two","name":"Two","program":"two","terminal":{"message":{"style":"positional-after-dash"}}},
  {"id":"work/three","name":"Three","program":"three","terminal":{},"title":{}}]}`, exe, version))
 	}
 	write := func(path string, data []byte) {
@@ -114,6 +114,22 @@ esac
 		t.Fatal(failed)
 	}
 	r = runCheck(3)
+	noMessage := strings.Replace(string(manifest("1.1.0")), `"message":{"style":"positional-after-dash"}`, "", 1)
+	write(exe+".next", []byte(noMessage))
+	start()
+	if failed := s.release().Plugins[0]; !strings.Contains(failed.Error, "first message") || failed.Version != "1.0.0" || s.plugins.Load() != 1 {
+		t.Fatal(failed)
+	}
+	unchanged, err := s.store.ToolSettings()
+	if err != nil || unchanged.Plugins[0].Version != "1.0.0" || unchanged.Plugins[0].Tools[1].Terminal.Message == nil {
+		t.Fatal(unchanged, err)
+	}
+	for _, tool := range unchanged.Tools {
+		if tool.Type == "work/two" && tool.FirstMessage != plugin.FirstArgument {
+			t.Fatal(tool)
+		}
+	}
+	r = runCheck(3)
 	write(exe+".next", manifest("1.1.0"))
 	start()
 	if got := s.release().Plugins[0]; got.Version != "1.1.0" || got.Error != "" || got.Available != "" || s.plugins.Load() != 2 {
@@ -136,7 +152,7 @@ esac
 		t.Fatal(s.release(), err)
 	}
 	log, _ := os.ReadFile(exe + ".log")
-	if strings.Count(string(log), "update --check") != 3 || strings.Count(string(log), "update --version 1.1.0") != 2 {
+	if strings.Count(string(log), "update --check") != 4 || strings.Count(string(log), "update --version 1.1.0") != 3 {
 		t.Fatalf("commands: %s", log)
 	}
 }
@@ -172,5 +188,75 @@ echo '{"version":"1.3.0","apiVersion":3}'
 	rows := s.release().Plugins
 	if len(rows) != 2 || rows[0].ID != "work/offline" || rows[0].Error == "" || rows[1].ID != "work/ready" || rows[1].Available != "1.3.0" || rows[1].Revision == 0 {
 		t.Fatal(rows)
+	}
+}
+
+func TestPluginCheckFollowsOnlyItsOwnRegistration(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		t.Run(fmt.Sprintf("replace=%t", replace), func(t *testing.T) {
+			dir := t.TempDir()
+			exe := filepath.Join(dir, "plugin")
+			write := func(path, data string) {
+				t.Helper()
+				if err := os.WriteFile(path, []byte(data), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(exe, `#!/bin/sh
+set -eu
+if [ -f "$0.hold" ]; then
+ touch "$0.started"
+ while [ -f "$0.hold" ]; do sleep 0.01; done
+ echo '{"version":"1.1.0","apiVersion":4}'
+else
+ echo '{"version":"1.1.0","apiVersion":3}'
+fi
+`)
+			a := plugin.Manifest{ID: "work/a", Name: "A", Version: "1.0.0", Executable: exe, Update: true}
+			b := a
+			b.ID = "work/b"
+			b.Executable = filepath.Join(dir, "other")
+			write(b.Executable, "#!/bin/sh\nexit 1\n")
+			var u updates
+			u.setPlugins([]plugin.Manifest{b, a}, "")
+			u.checkPlugins(t.Context())
+			if u.current().Plugins[1].Revision == 0 {
+				t.Fatal(u.current())
+			}
+			write(exe+".hold", "")
+			done := make(chan struct{})
+			go func() { defer close(done); u.checkPlugins(t.Context()) }()
+			// Removing B changes the index of A while its check runs.
+			deadline := time.Now().Add(5 * time.Second)
+			for {
+				if _, err := os.Stat(exe + ".started"); err == nil {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("check did not start")
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			if replace {
+				u.setPlugins([]plugin.Manifest{b, a}, a.ID)
+			} else {
+				u.setPlugins([]plugin.Manifest{a}, b.ID)
+			}
+			if err := os.Remove(exe + ".hold"); err != nil {
+				t.Fatal(err)
+			}
+			<-done
+			rows := u.current().Plugins
+			row := rows[len(rows)-1]
+			if row.ID != a.ID || row.Revision != 0 {
+				t.Fatal(row)
+			}
+			if replace && row.Available != "" {
+				t.Fatal("stale result after reinstall", row)
+			}
+			if !replace && !strings.Contains(row.Warning, "API 4") {
+				t.Fatal("lost updated compatibility after unrelated removal", row)
+			}
+		})
 	}
 }

@@ -80,6 +80,7 @@ function supported(plugin: PluginDescriptor): string {
   const names = [
     plugin.hasSession && 'sessions', plugin.hasTitle && 'automatic titles', plugin.models && 'models',
     plugin.permissions?.length && 'permissions', plugin.firstMessage && 'first message',
+    plugin.inputs?.length && 'launch inputs', plugin.chat && 'chat',
     plugin.startupSteps && 'startup steps', plugin.hasUsage && 'usage',
   ].filter((name): name is string => typeof name === 'string');
   const text = names.join(', ');
@@ -94,7 +95,9 @@ function ManifestPreview({ check }: { check: PluginCheck }) {
   ];
   return <>
     <dt>Plugin</dt><dd>{check.plugin.name} ({check.plugin.id})</dd>
-    <dt>Supports</dt><dd>{supported(check.plugin)}</dd>
+    <dt>Supports</dt><dd>{check.tools?.length
+      ? check.tools.map(tool => <div key={tool.id}>{tool.name} · {supported(tool)}</div>)
+      : supported(check.plugin)}</dd>
     {commands.map(([name, value]) => value && <><dt>{name}</dt><dd><code>{value}</code></dd></>)}
   </>;
 }

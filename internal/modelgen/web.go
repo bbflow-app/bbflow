@@ -46,6 +46,9 @@ import { integer, required, encodeBytes, choice } from '../wire.js';
 			expr := v
 			switch {
 			case f.IsMap():
+				if value := f.MapValue().Message(); value != nil {
+					expr = fmt.Sprintf("Object.fromEntries(Object.entries(%s).map(([key, value]) => [key, read%s(value)]))", v, value.Name())
+				}
 			case f.Message() != nil:
 				read := "read" + string(f.Message().Name())
 				if f.IsList() {
@@ -73,7 +76,7 @@ import { integer, required, encodeBytes, choice } from '../wire.js';
 			case "UsageWindow.used":
 				expr = "required(" + v + ")"
 				optional = false
-			case "Manifest.tools", "Release.plugins":
+			case "Manifest.tools", "Release.plugins", "PluginCheck.tools":
 				fmt.Fprintf(g, "    ...(%s.length > 0 && { %s: %s }),\n", v, k, expr)
 				continue
 			case "DiffRequest.folders", "ChatTurn.commands":

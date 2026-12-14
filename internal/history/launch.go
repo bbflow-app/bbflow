@@ -707,8 +707,12 @@ func applyTool(settings *Settings, m plugin.Manifest, enable, resetInvalidDefaul
 			if err := plugin.ValidateCommand(row.Command); err != nil {
 				return fmt.Errorf("the startup command of %q with its CLI path: %w", row.Name, err)
 			}
-			if !plugin.TakesFirstMessage(m) {
-				row.FirstMessage = plugin.FirstManual
+			if row.FirstMessage == plugin.FirstArgument && !plugin.TakesFirstMessage(m) {
+				if resetInvalidDefaults {
+					row.FirstMessage = plugin.FirstManual
+				} else {
+					invalid.add(fmt.Sprintf("updated manifest can no longer send the first message of %q at startup", row.Name), "keep its first message in the editor")
+				}
 			}
 			names, err := fitProfiles(row, m, resetInvalidDefaults)
 			if err != nil {

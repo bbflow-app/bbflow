@@ -547,7 +547,8 @@ parses it with the rules of a manifest file of `bbflow plugin add`. An unknown f
 trailing data, and a manifest above 128 KiB are errors. See
 [Manifest reference](PLUGIN.md#manifest-reference). The manifest has `apiVersion` 2 or 3. Settings returns
 version 3, including `tools`, `executable`, `version` and `update` for an executable
-plugin. The preview lists the commands for each tool and the optional `updates`
+plugin. The preview returns each tool descriptor in `tools` for an executable plugin.
+It lists the commands for each tool and the optional `updates`
 command for the plugin.
 
 - `plugin-check` runs the checks of `plugin-add` without `resetInvalidDefaults`, and it

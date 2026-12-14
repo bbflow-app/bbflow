@@ -588,3 +588,18 @@ func TestSavedManifestChecksAgainNearTheSizeLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestPluginPreviewListsMemberCapabilities(t *testing.T) {
+	s, _ := composerServer(t)
+	check, err := s.checkPlugin([]byte(`{"apiVersion":3,"id":"work/tools","name":"Work","version":"1.0.0","executable":"work","tools":[
+ {"id":"work/agent","name":"Agent","program":"work","models":{"source":"static","items":[{"id":"fast","name":"Fast"}]},"permissions":[{"id":"ask","label":"Ask"}],
+ "terminal":{"args":["agent"],"model":{"args":["--model","{model}"]},"permissions":{"ask":{"args":["--ask"]}},"message":{"style":"positional-after-dash"}}},
+ {"id":"work/title","name":"Title","program":"work","title":{"args":["title"]}}]}`))
+	if err != nil || !check.Plugin.HasSession || len(check.Tools) != 2 {
+		t.Fatal(check, err)
+	}
+	agent, title := check.Tools[0], check.Tools[1]
+	if agent.Models == nil || agent.Models.Source != plugin.SourceStatic || len(agent.Permissions) != 1 || !agent.FirstMessage || agent.HasTitle || !title.HasTitle || title.HasSession || title.Models != nil {
+		t.Fatal(check.Tools)
+	}
+}

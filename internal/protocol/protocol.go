@@ -503,14 +503,15 @@ type ToolPreview struct {
 // and usage.command. Reset is set when the update makes saved defaults invalid. It
 // tells which ones, and plugin-add then needs resetInvalidDefaults.
 type PluginCheck struct {
-	Updates string            `json:"updates,omitempty"`
-	Plugin  plugin.Descriptor `json:"plugin"`
-	Update  bool              `json:"update,omitempty"`
-	Session string            `json:"session,omitempty"`
-	Title   string            `json:"title,omitempty"`
-	Models  string            `json:"models,omitempty"`
-	Usage   string            `json:"usage,omitempty"`
-	Reset   string            `json:"reset,omitempty"`
+	Tools   []plugin.Descriptor `json:"tools,omitempty"`
+	Updates string              `json:"updates,omitempty"`
+	Plugin  plugin.Descriptor   `json:"plugin"`
+	Update  bool                `json:"update,omitempty"`
+	Session string              `json:"session,omitempty"`
+	Title   string              `json:"title,omitempty"`
+	Models  string              `json:"models,omitempty"`
+	Usage   string              `json:"usage,omitempty"`
+	Reset   string              `json:"reset,omitempty"`
 }
 
 // PluginAddResult is the reply of plugin-add.

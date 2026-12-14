@@ -1267,3 +1267,44 @@ func TestExecutablePluginRemovalRequiresReset(t *testing.T) {
 		t.Fatal(updated, err)
 	}
 }
+
+func TestPluginFirstMessageReset(t *testing.T) {
+	for name, terminal := range map[string]string{
+		"argument": `{"message":{"style":"positional-after-dash"}}`,
+		"step":     `{"startup":[{"expect":"Type here","send":"{message}"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, err := Open(filepath.Join(t.TempDir(), "history.sqlite"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			m, err := plugin.ParseManifest([]byte(`{"apiVersion":3,"id":"work/one","name":"One","program":"one","terminal":` + terminal + `}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			saved, _, err := store.AddPlugin(m, false, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.Terminal = &plugin.TerminalSpec{}
+			var invalid *InvalidDefaultsError
+			if _, err = store.CheckPlugin(m); !errors.As(err, &invalid) || !strings.Contains(invalid.Reason, "first message") {
+				t.Fatal(err)
+			}
+			if _, _, err = store.AddPlugin(m, false, false); !errors.As(err, &invalid) {
+				t.Fatal(err)
+			}
+			if got, err := store.Settings(); err != nil || !reflect.DeepEqual(saved, got) {
+				t.Fatal(got, err)
+			}
+			reset, _, err := store.AddPlugin(m, false, true)
+			if err != nil || reset.Tools[len(reset.Tools)-1].FirstMessage != plugin.FirstManual {
+				t.Fatal(reset, err)
+			}
+			if _, _, err = store.AddPlugin(m, false, false); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

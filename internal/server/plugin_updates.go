@@ -35,7 +35,10 @@ func (u *updates) beginPluginChange() bool {
 func (u *updates) setPlugins(manifests []plugin.Manifest, changed plugin.ID) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.generation++
+	// Each new registration gets a distinct pointer, even at the same version.
+	// Checks keep their snapshot until they finish.
+	old := u.managed
+	u.managed = make(map[plugin.ID]*plugin.Manifest)
 	u.manifests = manifests
 	previous := u.plugins
 	u.plugins = nil
@@ -46,6 +49,9 @@ func (u *updates) setPlugins(manifests []plugin.Manifest, changed plugin.ID) {
 		row := protocol.PluginRelease{ID: m.ID, Name: m.Name, Version: m.Version}
 		if i := pluginIndex(previous, m.ID); i >= 0 && m.ID != changed {
 			row = previous[i]
+			u.managed[m.ID] = old[m.ID]
+		} else {
+			u.managed[m.ID] = &m
 		}
 		u.plugins = append(u.plugins, row)
 	}
@@ -72,27 +78,25 @@ func (u *updates) hasPlugins() bool {
 
 func (u *updates) checkPlugins(ctx context.Context) {
 	u.mu.Lock()
-	manifests, generation := u.manifests, u.generation
+	managed := u.managed
 	u.mu.Unlock()
 	var wg sync.WaitGroup
-	for _, m := range manifests {
-		if !m.Update {
-			continue
-		}
+	for _, m := range managed {
 		wg.Add(1)
 		guard.Go("plugin update check", func() {
 			defer wg.Done()
 			u.mu.Lock()
 			i := pluginIndex(u.plugins, m.ID)
-			skip := generation != u.generation || i < 0 || u.plugins[i].Updating
+			skip := u.managed[m.ID] != m || i < 0 || u.plugins[i].Updating
 			u.mu.Unlock()
 			if skip {
 				return
 			}
-			row := checkPluginRelease(ctx, m)
+			row := checkPluginRelease(ctx, *m)
 			u.mu.Lock()
 			defer u.mu.Unlock()
-			if generation != u.generation || u.plugins[i].Updating {
+			i = pluginIndex(u.plugins, m.ID)
+			if u.managed[m.ID] != m || i < 0 || u.plugins[i].Updating {
 				return
 			}
 			if row.Available != "" && row.Warning == "" {
@@ -140,12 +144,12 @@ func (s *Server) startPluginUpdate(id plugin.ID, version string, revision int64)
 	}
 	u.mu.Lock()
 	i := pluginIndex(u.plugins, id)
-	if i < 0 || revision == 0 || u.plugins[i].Revision != revision || u.plugins[i].Available != version || u.checking {
+	m := u.managed[id]
+	if m == nil || i < 0 || revision == 0 || u.plugins[i].Revision != revision || u.plugins[i].Available != version || u.checking {
 		u.mu.Unlock()
 		u.install.Unlock()
 		return errors.New("the plugin offer changed or a check is running. Check for updates again")
 	}
-	m := u.manifests[slices.IndexFunc(u.manifests, func(m plugin.Manifest) bool { return m.ID == id })]
 	u.plugins[i].Updating = true
 	u.mu.Unlock()
 	s.jobs.Add(1)
@@ -153,7 +157,7 @@ func (s *Server) startPluginUpdate(id plugin.ID, version string, revision int64)
 		defer s.jobs.Done()
 		defer u.install.Unlock()
 		var err error
-		if failure := guard.Run("install plugin", func() { err = s.installPluginVersion(m, version) }); failure != nil {
+		if failure := guard.Run("install plugin", func() { err = s.installPluginVersion(*m, version) }); failure != nil {
 			err = failure
 		}
 		if err != nil {
