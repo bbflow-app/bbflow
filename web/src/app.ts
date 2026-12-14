@@ -11,7 +11,7 @@ import { ToolCards, showToolBadge } from './tool-cards.js';
 import type { ToolCardChoice } from './tool-cards.js';
 import { fillToolMenu, modeTools, toolChoices } from './tool-menu.js';
 import { UsageDialog, usageTools } from './usage.js';
-import { continueAction, continueSummary, defaultContinueTool } from './continue.js';
+import { continueAction, continueSummary, defaultContinueTool, showChatChoices } from './continue.js';
 import { endReasonText, exitReason, forkShows, hasTerminal, listStatus, live, statusText, stopAsks, stopMembers, stopText, terminalsChanged, workspacePathShows } from './session-status.js';
 import type { EndReason } from './session-status.js';
 import { Watch } from './watch.js';
@@ -246,6 +246,7 @@ const composer = new Composer({
 });
 let chatAgent: ChatTurns['acp'];
 let latestChatTurn: ChatTurns['turns'][number] | undefined;
+let loadingChatInputs = '';
 function syncAgent(): void {
   const agent = chatAgent && chatAgent.tool === $('continue-tool').value && chatAgent.run === selected?.run?.id ? chatAgent : undefined;
   continueModels.setAgent(agent);
@@ -258,10 +259,24 @@ const chatView = new ChatView($('chat-view'), {
   // The status watch can miss a short turn, so the turns tell the end of a turn too.
   running: running => {
     followChat(running, true);
-    showWorking();
+    showChatControls();
     composer.controls();
   },
-  agent: (state, latest) => { chatAgent = state; latestChatTurn = latest; syncAgent(); },
+  agent: (state, latest) => {
+    // A queued follow-up can replace a running turn without a status change.
+    // Keep the summary in place until the new run supplies its launch inputs.
+    const previous = latestChatTurn;
+    chatAgent = state;
+    latestChatTurn = latest;
+    syncAgent();
+    if (!latest) loadingChatInputs = '';
+    if (selected?.id && previous && !previous.ended && latest && !latest.ended &&
+        previous.run !== latest.run && terminalPicker.shown()?.run !== latest.run &&
+        getPlugin(latest.toolType ?? '')?.inputs.length) {
+      if (previous.toolId === latest.toolId) loadingChatInputs = latest.run;
+      void loadTerminals(selected.id);
+    }
+  },
   change: () => { continueOpen = true; controls(); },
   changeable: () => chatChangeable,
   handoff: () => (handoff && handoff.session === selected?.id ? handoff.info.prompt : ''),
@@ -295,19 +310,31 @@ function showChat(): void {
   if (chatActive() && terminal) terminal.options.disableStdin = true;
   if (chat && selected?.id) chatView.show(selected.id);
   else chatView.hide();
-  showWorking();
+  showChatControls();
 }
 
 // The turn read refreshes once a second, including when the CLI prints nothing.
-function showWorking(): void {
-  const turn = chatView.current;
-  $('chat-working').hidden = !turn || !chatActive() || !live(selected?.status);
+function showChatControls(): void {
+  const turn = chatActive() && live(selected?.status) ? chatView.current : undefined;
+  $('chat-working').hidden = !turn;
   $('chat-stop').disabled = busy || !turn;
-  if (turn) $('chat-elapsed').textContent = workingTime(turn.started, Date.now());
+  if (turn) {
+    $('chat-elapsed').textContent = workingTime(turn.started, Date.now());
+    const tool = settingsTools.find(item => item.id === turn.toolId);
+    const terminal = terminalPicker.shown();
+    if (loadingChatInputs === turn.run && $('chat-choices').disabled && !$('chat-choices').hidden) return;
+    const inputs = terminal?.run === turn.run ? terminal.inputs : undefined;
+    showChatChoices($('chat-choices'), tool, inputs ?? {}, turn);
+  } else if (chatActive() && continueShown() && continueReady && !continueStarting) {
+    showChatChoices($('chat-choices'), continueTool(), continueInputs.values, continueModels.options);
+  } else {
+    $('chat-choices').hidden = true;
+  }
 }
+
 const sessionMenu = new ActionMenu('session-menu');
 const rowMenus = new RowMenus(() => renderSessions(), $('row-menu-status'));
-const usageDialog = new UsageDialog({ server: () => server, settings: showUsageButton });
+const usageDialog = new UsageDialog({ server: () => server, settings: updateToolSettings });
 // A close returns the focus to Usage. The browser cannot do it: Usage is off during the
 // read of the open, so the dialog can have no opener. The read can also hide Usage. The
 // focus then goes to Settings, the next button of the row. A hidden sidebar, after ⌘B
@@ -507,18 +534,18 @@ home.show(parseRoute(location.pathname).page === 'home');
 new FileListWidth();
 
 let showingSettings = false;
-// Usage shows only when a tool with a usage check is on. The page load, Settings, the
-// Usage dialog, and each plugin change read the settings, and each read updates it. An
-// older revision changes nothing, and the function then returns false.
-// The server does not tell this tab about a change in another tab.
-const usageSettings = new NewestSettings();
+// The Usage button and the profile of a running chat use the newest settings
+// that this view has read, including the settings for the next turn.
+const toolRevision = new NewestSettings();
+let settingsTools: Tool[] = [];
 const continuePreviewReq = new PreviewRequester();
-function showUsageButton(settings: Settings): boolean {
-  if (!usageSettings.accept(settings)) return false;
+function updateToolSettings(settings: Settings): boolean {
+  if (!toolRevision.accept(settings)) return false;
+  settingsTools = settings.tools;
   $('usage-open').hidden = !usageTools(settings.tools).length;
   return true;
 }
-const settingsView = new SettingsView(() => server, updateTerminalTheme, (title, detail) => toasts.show(title, detail), showUsageButton);
+const settingsView = new SettingsView(() => server, updateTerminalTheme, (title, detail) => toasts.show(title, detail), updateToolSettings);
 const preparation = new PreparationEditor({
   server: () => server,
   changed(session) {
@@ -965,7 +992,7 @@ function watchStatuses(info: ServerInfo) {
         if (!newer) return;
         void call(info, { operation: 'settings-get' }).then(settings => {
           // A reply can come after the reply of a newer change.
-          if (!showUsageButton(settings)) return;
+          if (!updateToolSettings(settings)) return;
           usageDialog.update(settings);
           if (continueReady) refreshContinueTools(settings);
         }, () => {});
@@ -1683,6 +1710,7 @@ async function loadTerminals(id: string, opening = false): Promise<void> {
   let terminals: TerminalInfo[] | null = null;
   try { terminals = await call(server, { operation: 'session-terminals', session: id }); } catch { /* Keep the known list. */ }
   if (generation !== terminalsGeneration || selected?.id !== id) return;
+  loadingChatInputs = '';
   const shown = terminalPicker.shown();
   // A chat has no earlier-terminal view. When another view started a turn, this view
   // opens the session again, so that it shows the new turn.
@@ -1833,16 +1861,7 @@ function previewContinue(): void {
   $('continue-badge').hidden = !tool && chatActive();
   $('continue-summary-tool').textContent = name;
   $('continue-summary-choices').textContent = continueSummary(tool, getPlugin(type), continueModels.options, continueInputs.values, chatActive());
-  if (chatActive()) {
-    const { permission } = continueModels.options;
-    const plugin = getPlugin(type);
-    showToolBadge(element('chat-badge', HTMLElement), name, type);
-    element('chat-tool', HTMLElement).textContent = name;
-    element('chat-profile', HTMLElement).textContent = $('continue-summary-choices').textContent;
-    element('chat-permission', HTMLElement).textContent = permission
-      ? permissionLabel(plugin, permission, true)
-      : plugin?.permissions?.length ? 'CLI default' : '';
-  }
+  if (chatActive()) showChatControls();
   const base = tool?.command ?? '';
   showCommand($('continue-command'), base);
   if (!type) {
@@ -1911,7 +1930,6 @@ function renderContinueBar(): void {
   const chat = chatActive();
   $('continue-bar').hidden = !shown || continueStarting;
   if (!shown || continueStarting) {
-    $('chat-choices').hidden = true;
     showChatOptions(false);
     if (!continueStarting) continueKey = '';
     return;
@@ -1919,7 +1937,6 @@ function renderContinueBar(): void {
   const key = `${selected?.id}:${selected?.run?.id ?? ''}`;
   if (continueKey !== key) void loadContinue();
   const open = continueReady && (continueOpen || (!chat && (continueInputs.missing || !!continuePreviewProblem)));
-  $('chat-choices').hidden = !chat || !continueReady;
   $('continue-box').hidden = !open;
   $('continue-change').textContent = open ? 'Done' : 'Change';
   $('continue-change').setAttribute('aria-expanded', String(open));
@@ -1958,6 +1975,7 @@ async function loadContinue(restore?: { tool: string; model: string; effort: str
       loadPlugins(server),
     ]);
     if (continueKey !== key || selected?.id !== id) return;
+    updateToolSettings(settings);
     // A tool that is off is not a choice for a new terminal.
     // A chat offers only the tools with chat, and no Shell.
     const tools = modeTools(settings.tools, chatActive()), shellOn = !settings.shellOff && !chatActive();
@@ -2512,7 +2530,7 @@ async function initialize() {
     await loadPlugins(info).catch(() => {});
     const route = parseRoute(location.pathname);
     await refreshSessions(route.page === 'session' ? route.id : undefined);
-    void call(info, { operation: 'settings-get' }).then(showUsageButton, () => {});
+    void call(info, { operation: 'settings-get' }).then(updateToolSettings, () => {});
     watchStatuses(info);
     void composerMenu.refresh();
     if (route.page === 'settings') await action(showSettings, 'Could not open Settings.');

@@ -1,7 +1,9 @@
-import { profileSummary } from './model-choice.js';
-import { hasProfiles } from './profile-row.js';
-import type { InputValues, PluginDescriptor, Tool } from './protocol.js';
-import { matchingProfile } from './settings-model.js';
+import { element } from './dom.js';
+import { permissionLabel, profileSummary } from './model-choice.js';
+import { getPlugin, hasModels, hasPermissions } from './plugins.js';
+import type { ChatTurn, InputValues, PluginDescriptor, Tool } from './protocol.js';
+import { showToolBadge } from './tool-cards.js';
+import { matchingProfile, noChoices } from './settings-model.js';
 import type { ProfileChoices } from './settings-model.js';
 
 export interface ContinueTarget { status: string; archived?: boolean; run?: { id: string }; worktree?: { state: string } }
@@ -20,8 +22,8 @@ export function continueAction(session: ContinueTarget | null, live: boolean, sh
 // inputs. Shell and a tool without these options give no choices.
 export function continueSummary(tool: Tool | undefined, plugin: PluginDescriptor | undefined, choices: ProfileChoices, inputs: InputValues, chat = false): string {
   const parts: string[] = [];
-  if (tool && hasProfiles(tool)) {
-    const profile = matchingProfile(tool.profiles, choices);
+  if (hasModels(plugin) || hasPermissions(plugin) || (chat && (choices.model || choices.effort || choices.permission))) {
+    const profile = tool && matchingProfile(tool.profiles, choices);
     if (profile) parts.push(profile.name);
     parts.push(profileSummary(plugin, choices, chat));
   }
@@ -30,6 +32,24 @@ export function continueSummary(tool: Tool | undefined, plugin: PluginDescriptor
     if (value) parts.push(`${input.label} ${value}`);
   }
   return parts.join(' · ');
+}
+
+// During a turn, show the recorded tool and choices even if another view
+// started it or the settings no longer include the tool.
+export function showChatChoices(button: HTMLButtonElement, tool: Tool | undefined, inputs: InputValues, source: ChatTurn | ProfileChoices): void {
+  const turn = 'run' in source ? source : undefined;
+  const choices = 'run' in source ? source.choices ?? noChoices : source;
+  const name = turn ? turn.tool : tool?.name ?? 'No tool';
+  const type = turn ? turn.toolType || turn.tool : tool?.type ?? '';
+  const plugin = getPlugin(type);
+  button.hidden = false;
+  button.disabled = !!turn;
+  showToolBadge(element('chat-badge', HTMLElement), name, type);
+  element('chat-tool', HTMLElement).textContent = name;
+  element('chat-profile', HTMLElement).textContent = continueSummary(tool, plugin, choices, inputs, true);
+  element('chat-permission', HTMLElement).textContent = choices.permission
+    ? permissionLabel(plugin, choices.permission, true)
+    : plugin?.permissions?.length ? 'CLI default' : '';
 }
 
 export interface DialogError { text: string; hidden: boolean }

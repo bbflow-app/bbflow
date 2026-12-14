@@ -45,7 +45,7 @@ main:has(#session-view.chat-mode) .toolbar { min-height: 56px; padding: 8px 16px
 #chat-stop:hover:enabled { color: var(--danger); }
 @media (pointer: coarse) { #chat-stop { min-height: 44px; } }
 #session-view.chat-mode #chat-working:not([hidden]) ~ #composer { margin-top: 9px; }
-.chat-mode #composer.queued :is(#composer-menu-box, .send-keys, #chat-choices) { display: none; }
+.chat-mode #composer.queued :is(#composer-menu-box, .send-keys) { display: none; }
 .chat-mode #composer.queued #composer-status:not(.form-error) { color: var(--primary); font-weight: 600; }
 .chat-mode #composer.queued #composer-submit { color: var(--text); border-color: var(--border); background: var(--raised); }
 .chat-mode #composer.queued #composer-submit:hover:enabled { background: var(--hover); }
@@ -59,6 +59,8 @@ main:has(#session-view.chat-mode) .toolbar { min-height: 56px; padding: 8px 16px
   display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 42px;
   padding: 4px 8px; border-color: transparent; background: transparent; font-size: 13px;
 }
+#chat-choices:disabled { opacity: 1; }
+#chat-choices:disabled svg { display: none; }
 #chat-choices:hover:not(:disabled), #chat-expand:hover { background: var(--hover); }
 #chat-tool, #chat-profile, #chat-permission { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #chat-tool { flex-shrink: 0; max-width: 40cqw; }
@@ -90,6 +92,7 @@ main:has(#session-view.chat-mode) .toolbar { min-height: 56px; padding: 8px 16px
 @container chat (width < 360px) {
   #chat-badge { display: none; }
   #chat-choices { display: grid; grid-template-columns: minmax(0, 1fr) 16px; gap: 2px; text-align: left; }
+  #chat-choices:disabled { grid-template-columns: minmax(0, 1fr); }
   #chat-choices svg { grid-column: 2; grid-row: 1 / span 2; }
   #chat-permission:not(:empty) { max-width: none; }
 }

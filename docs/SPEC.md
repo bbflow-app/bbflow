@@ -2612,8 +2612,9 @@ run ID and each step by its position in the full turn. A refresh keeps the text
 selection in an unchanged reply. **Earlier turns** keeps the first turn of the
 previous page in place.
 
-- The toolbar keeps the branch and any start warning. While a turn runs, **Details**
-  names its tool. Between turns, the editor shows the tool for the [next turn](#next-turn).
+- The toolbar keeps the branch and any start warning. During a turn, the editor shows
+  the tool and its choices as read-only, even with a queued message. Between turns,
+  the editor shows the tool for the [next turn](#next-turn).
 - The message starts at one line and grows until it reaches the height limit. The
   limit is four lines on phones and fewer when the keyboard leaves little room.
   **Expand message** gives an overflowing message the space of the transcript.
@@ -4215,8 +4216,9 @@ input with a startup step, and whose chat passes it as an option. Web fixtures c
 the tool cards, the **Not confirmed** badge of a message in a chat, the time of a tool
 call, the line of the steps, the rule at a change of tool, the details of a turn,
 **Show in chat**, and the join of the pages of a chat after a refresh and after a
-repeated read. The [chat view tests](../web/src/chat.test.ts) also check scroll
-position, open steps and outputs, and **Change permissions** after a refresh.
+repeated read. The [chat view tests](../web/src/chat.test.ts) check the read-only
+tool display during a turn and the editable choices between turns. They also check
+scroll position, open steps and outputs, and **Change permissions** after a refresh.
 A fixture of the draft checks that the command preview of a chat draft
 asks for the command of a chat turn. Composer fixtures check **Queue** and **Unqueue**,
 the send shortcut, the lock during a save, updates from other views, and a rejected save.

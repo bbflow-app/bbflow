@@ -1,6 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { callTime, ChatPages, ChatView, workingTime, workText } from './chat.js';
+import { showChatChoices } from './continue.js';
 import type { RequestFor } from './gen/api.js';
 import { ConnectionError, retryLimit, transport, type ChatStep, type ChatTurn, type ChatTurns, type SentMessage, type ServerInfo } from './protocol.js';
 import { mountPage, node } from './test/page.js';
@@ -20,6 +21,24 @@ const chatTurn = (fields: Partial<ChatTurn> = {}): ChatTurn => ({
   number: 1, run: 'run-1', status: 'exited', started: at(0), ended: at(9), tool: 'Codex', toolId: 'codex',
   toolType: 'codex', steps: [], denials: [], reply: 'Done.', result: true, durationMs: 9000, ...fields,
 });
+test('the editor shows the running tool read-only and enables choices for the next turn', () => {
+  mountPage();
+  const button = node<HTMLButtonElement>('chat-choices');
+  const choices = { model: 'example', effort: 'high', permission: 'ask' };
+  const running = chatTurn({ status: 'running', ended: '', choices });
+  showChatChoices(button, undefined, {}, running);
+  assert.equal(button.hidden, false);
+  assert.equal(button.disabled, true);
+  assert.equal(node('chat-tool').textContent, 'Codex');
+  assert.equal(node('chat-profile').textContent, 'example · High · ask');
+  assert.equal(node('chat-permission').textContent, 'ask');
+  showChatChoices(button, undefined, {}, { model: '', effort: '', permission: '' });
+  assert.equal(button.disabled, false);
+  assert.equal(node('chat-tool').textContent, 'No tool');
+  assert.equal(node('chat-profile').textContent, '');
+  assert.equal(node('chat-permission').textContent, '');
+});
+
 const turn = (number: number) => chatTurn({ number, run: `run-${number}` });
 const page = (numbers: number[], more: boolean): ChatTurns => ({ turns: numbers.map(turn), more, through: numbers.at(-1) ?? 0 });
 const numbers = (pages: ChatPages) => pages.turns.map(item => item.number);
