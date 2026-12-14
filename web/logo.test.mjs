@@ -26,9 +26,10 @@ const lightColors = (svg) => ({
   prompt: attribute(pathByClass(svg, 'prompt'), 'stroke'),
 });
 
-const mediaColors = (svg, scheme) => {
+// The style element holds only the dark-appearance colors.
+const darkColors = (svg) => {
   const style = svg.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '';
-  assert.ok(style.trim().startsWith(`@media (prefers-color-scheme: ${scheme}) {`));
+  assert.match(style, /^\s*@media \(prefers-color-scheme: dark\) \{/);
   return {
     letter: style.match(/\.letter \{ fill: (#[0-9a-f]{6}) \}/)?.[1],
     prompt: style.match(/\.prompt \{ stroke: (#[0-9a-f]{6}) \}/)?.[1],
@@ -49,8 +50,8 @@ test('the logo draws the b> monogram with light and dark colors', async () => {
   assert.ok(!logo.includes('currentColor'));
   assert.match(lightColors(logo).letter ?? '', /^#[0-9a-f]{6}$/);
   assert.match(lightColors(logo).prompt ?? '', /^#[0-9a-f]{6}$/);
-  assert.match(mediaColors(logo, 'dark').letter ?? '', /^#[0-9a-f]{6}$/);
-  assert.match(mediaColors(logo, 'dark').prompt ?? '', /^#[0-9a-f]{6}$/);
+  assert.match(darkColors(logo).letter ?? '', /^#[0-9a-f]{6}$/);
+  assert.match(darkColors(logo).prompt ?? '', /^#[0-9a-f]{6}$/);
 });
 
 test('the README heading names the image and keeps the bbflow link target', async () => {
@@ -70,16 +71,13 @@ test('both README images use the same lettering and the main logo in the matchin
   const light = await read('../docs/images/bbflow-light.svg');
   const lettering = attribute(pathByClass(light, 'wordmark'), 'd');
   assert.ok(lettering);
-  for (const [name, colors] of [['light', lightColors(logo)], ['dark', mediaColors(logo, 'dark')]]) {
+  for (const [name, colors] of [['light', lightColors(logo)], ['dark', darkColors(logo)]]) {
     const copy = await read(`../docs/images/bbflow-${name}.svg`);
     const root = copy.match(/<svg\b[^>]*>/)?.[0] ?? '';
     assert.equal(attribute(root, 'width'), '137');
     assert.equal(attribute(root, 'height'), '40');
     assert.equal(attribute(root, 'viewBox'), '0 -4 137 40');
-    assert.doesNotMatch(copy, /<text\b/);
-    assert.match(copy, /\.wordmark, \.letter \{ fill:/);
-    const fallback = mediaColors(copy, name === 'light' ? 'dark' : 'light');
-    assert.deepEqual(fallback, { letter: '#7d858c', prompt: '#438e6d' });
+    assert.doesNotMatch(copy, /<(?:style|text)\b/);
     const wordmark = pathByClass(copy, 'wordmark');
     assert.equal(attribute(wordmark, 'd'), lettering);
     assert.equal(attribute(wordmark, 'fill'), colors.letter);

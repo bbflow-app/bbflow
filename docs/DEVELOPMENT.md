@@ -167,12 +167,10 @@ The logo source is `web/src/bbflow.svg`. It draws a lowercase "b" beside a promp
 on a 32-unit viewBox, with light and dark colors. The frontend build renders the 44-pixel
 menu bar PNG and the 180-pixel home screen PNG from this source.
 
-The README uses `<picture>` so GitHub and the bbflow preview can select the SVG for
-their theme. A viewer can keep the previous image after a theme change. In Safari,
-the color query inside an SVG can follow the system theme even when the page uses
-a different theme. If the query and the selected image disagree, use fallback colors
-that contrast with both light and dark backgrounds. If both follow the system theme
-on a page with a different theme, the image can still have low contrast.
+The README uses `<picture>` so GitHub and the bbflow preview can select a fixed-color
+SVG for their theme. In Safari, a color query inside an SVG can follow the system
+theme even when the page uses a different theme. A viewer can show the previous
+image after a theme change until you reload the page.
 
 Keep `docs/images/bbflow-light.svg` and `docs/images/bbflow-dark.svg` at 137 by 40
 pixels. Both images combine the logo paths with original lettering drawn directly
