@@ -104,6 +104,7 @@ message UpdateCheckRequest {}
 message UpdateStartRequest {
   string version = 1;
   int64 revision = 2;
+  string pluginId = 3;
 }
 
 message QueryRequest {

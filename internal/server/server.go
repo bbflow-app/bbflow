@@ -77,7 +77,7 @@ type Server struct {
 // server.json and returns the published identity. The caller removes that descriptor
 // after its own cleanup, immediately before it releases the lock. Until then, clients
 // can identify a server that is shutting down. version is the bbflow version of the
-// server. A nil releases turns off the release check and the update operations.
+// server. A nil releases disables bbflow updates. Plugin checks remain available.
 func Serve(ctx context.Context, listener net.Listener, store *history.Store, version string, releases Releases) (protocol.ServerInfo, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -99,13 +99,11 @@ func Serve(ctx context.Context, listener net.Listener, store *history.Store, ver
 	if err := instance.Publish(s.info); err != nil {
 		return protocol.ServerInfo{}, err
 	}
-	if releases != nil {
-		s.jobs.Add(1)
-		guard.Go("release check", func() {
-			defer s.jobs.Done()
-			s.checkReleases(ctx)
-		})
-	}
+	s.jobs.Add(1)
+	guard.Go("release check", func() {
+		defer s.jobs.Done()
+		s.checkReleases(ctx)
+	})
 	s.jobs.Add(3)
 	guard.Go("terminal recency", func() {
 		defer s.jobs.Done()

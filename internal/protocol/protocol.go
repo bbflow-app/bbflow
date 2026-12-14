@@ -6,7 +6,7 @@ import (
 	"bbflow/internal/plugin"
 )
 
-const Version = "bbflow/75"
+const Version = "bbflow/76"
 const MaxMessage = 16 << 20
 
 // UploadPath is the HTTP path of an upload. In an upload, ProtocolHeader carries Version,
@@ -503,6 +503,7 @@ type ToolPreview struct {
 // and usage.command. Reset is set when the update makes saved defaults invalid. It
 // tells which ones, and plugin-add then needs resetInvalidDefaults.
 type PluginCheck struct {
+	Updates string            `json:"updates,omitempty"`
 	Plugin  plugin.Descriptor `json:"plugin"`
 	Update  bool              `json:"update,omitempty"`
 	Session string            `json:"session,omitempty"`
@@ -567,14 +568,28 @@ type TitleToolSet struct {
 // release that the last successful check found. Failed tells why the last update
 // failed. A new update removes it.
 type Release struct {
-	Version   string         `json:"version"`
-	CanUpdate bool           `json:"canUpdate,omitempty"`
-	Checking  bool           `json:"checking,omitempty"`
-	Checks    int64          `json:"checks,omitempty"`
-	Checked   string         `json:"checked,omitempty"`
-	Error     string         `json:"error,omitempty"`
-	Offer     *Update        `json:"offer,omitempty"`
-	Failed    *UpdateFailure `json:"failed,omitempty"`
+	Plugins   []PluginRelease `json:"plugins,omitempty"`
+	Version   string          `json:"version"`
+	CanUpdate bool            `json:"canUpdate,omitempty"`
+	Checking  bool            `json:"checking,omitempty"`
+	Checks    int64           `json:"checks,omitempty"`
+	Checked   string          `json:"checked,omitempty"`
+	Error     string          `json:"error,omitempty"`
+	Offer     *Update         `json:"offer,omitempty"`
+	Failed    *UpdateFailure  `json:"failed,omitempty"`
+}
+
+// PluginRelease holds the latest check of one executable plugin.
+type PluginRelease struct {
+	AvailableAPI int       `json:"-"`
+	ID           plugin.ID `json:"id"`
+	Name         string    `json:"name"`
+	Version      string    `json:"version"`
+	Available    string    `json:"available,omitempty"`
+	Error        string    `json:"error,omitempty"`
+	Warning      string    `json:"warning,omitempty"`
+	Revision     int64     `json:"revision,omitempty"`
+	Updating     bool      `json:"updating,omitempty"`
 }
 
 // UpdateFailure tells why an update failed. Available is the release of that update.
@@ -589,11 +604,13 @@ type UpdateFailure struct {
 // the executable already has that release, so the update only restarts the server.
 // State is "available" or "updating". Release.Failed tells why an update failed.
 type Update struct {
-	Revision  int64       `json:"revision"`
-	Version   string      `json:"version"`
-	Available string      `json:"available"`
-	Installed bool        `json:"installed,omitempty"`
-	State     UpdateState `json:"state"`
+	PluginAPIs string      `json:"-"`
+	Warning    string      `json:"warning,omitempty"`
+	Revision   int64       `json:"revision"`
+	Version    string      `json:"version"`
+	Available  string      `json:"available"`
+	Installed  bool        `json:"installed,omitempty"`
+	State      UpdateState `json:"state"`
 }
 
 type ServerInfo struct {

@@ -23,6 +23,7 @@ var script string
 // Release compares the installed executable with the latest release.
 type Release struct {
 	Installed, Available string
+	PluginAPIs           string
 }
 
 // Newer reports whether the available release is newer than the installed executable.
@@ -85,6 +86,9 @@ func check(command *exec.Cmd) (Release, error) {
 		return release, err
 	}
 	for _, line := range strings.Split(string(output), "\n") {
+		if value, ok := strings.CutPrefix(line, "Plugin APIs: "); ok {
+			release.PluginAPIs = value
+		}
 		if value, ok := strings.CutPrefix(line, "Available release: "); ok {
 			release.Available = value
 		}
@@ -92,7 +96,7 @@ func check(command *exec.Cmd) (Release, error) {
 			release.Installed = value
 		}
 	}
-	if !valid(release.Available) || !valid(release.Installed) {
+	if !ValidVersion(release.Available) || !ValidVersion(release.Installed) {
 		return release, errors.New("the installer did not report the installed and available versions")
 	}
 	return release, nil
@@ -105,7 +109,7 @@ func Version(destination string) (string, error) {
 		return "", fmt.Errorf("cannot read the version of %s: %w", destination, err)
 	}
 	version, ok := strings.CutPrefix(strings.TrimSpace(string(output)), "bbflow ")
-	if !ok || !valid(version) {
+	if !ok || !ValidVersion(version) {
 		return "", fmt.Errorf("%s reports an unsupported version: %q", destination, strings.TrimSpace(string(output)))
 	}
 	return version, nil
@@ -192,7 +196,8 @@ func background(command *exec.Cmd) *exec.Cmd {
 	return command
 }
 
-func valid(version string) bool {
+// ValidVersion reports whether version is a release number such as 1.2.3.
+func ValidVersion(version string) bool {
 	parts := strings.Split(version, ".")
 	if len(parts) != 3 {
 		return false

@@ -19,6 +19,7 @@ import (
 	"bbflow/internal/client"
 	"bbflow/internal/guard"
 	"bbflow/internal/install"
+	"bbflow/internal/plugin"
 	"bbflow/internal/protocol"
 	"bbflow/internal/server"
 	"golang.org/x/term"
@@ -84,6 +85,11 @@ sessions, and starts the new version in the same directory. It does not open the
 	}
 	if server != nil {
 		fmt.Printf("Update bbflow %s to %s.\n", release.Installed, release.Available)
+		if settings, readErr := loadSettings(target); readErr != nil {
+			fmt.Println("Could not verify plugin compatibility.")
+		} else if warning := plugin.Compatibility(settings.Plugins, release.PluginAPIs); warning != "" {
+			fmt.Println(warning)
+		}
 		fmt.Printf("This stops the bbflow server in %s and ends all of its running sessions.\n", target.Dir)
 		fmt.Println("Then the new version starts in the same directory.")
 		if !*yes {
@@ -286,7 +292,7 @@ func (r releases) Check(ctx context.Context) (*protocol.Update, error) {
 	if !install.Newer(newest, version) {
 		return nil, nil
 	}
-	return &protocol.Update{Version: version, Available: newest, Installed: installed}, nil
+	return &protocol.Update{Version: version, Available: newest, Installed: installed, PluginAPIs: release.PluginAPIs}, nil
 }
 
 // Update follows the steps of the update command after its question. It does not wait

@@ -611,7 +611,7 @@ func (s *Store) AddPlugin(m plugin.Manifest, enable, resetInvalidDefaults bool) 
 	if err := plugin.ValidateManifest(m, plugin.OriginExternal); err != nil {
 		return Settings{}, false, err
 	}
-	if enable && !m.HasSession() {
+	if enable && !m.HasSessionTool() {
 		return Settings{}, false, errors.New("--enable applies only to plugins with session support")
 	}
 	var added bool
@@ -639,15 +639,48 @@ func (s *Store) CheckPlugin(m plugin.Manifest) (update bool, err error) {
 func applyPlugin(settings *Settings, m plugin.Manifest, enable, resetInvalidDefaults bool) (bool, error) {
 	existingIdx := slices.IndexFunc(settings.Plugins, func(existing plugin.Manifest) bool { return existing.ID == m.ID })
 	added := existingIdx < 0
+	var invalid InvalidDefaultsError
 	if added {
 		if len(settings.Plugins) >= plugin.MaxExternalPlugins {
 			return false, fmt.Errorf("at most %d external plugins are supported", plugin.MaxExternalPlugins)
 		}
 		settings.Plugins = append(settings.Plugins, m)
 	} else {
+		next := m.Members()
+		for _, old := range settings.Plugins[existingIdx].Members() {
+			if slices.ContainsFunc(next, func(tool plugin.Manifest) bool { return tool.ID == old.ID }) {
+				continue
+			}
+			if !resetInvalidDefaults {
+				invalid.add(fmt.Sprintf("updated plugin omits %q", old.Name), fmt.Sprintf("remove %q and its settings", old.Name))
+			}
+			if err := applyTool(settings, plugin.Manifest{ID: old.ID, Name: old.Name}, false, true); err != nil {
+				return false, err
+			}
+		}
 		settings.Plugins[existingIdx] = m
 	}
 
+	if _, err := settings.Registry(); err != nil {
+		return false, err
+	}
+	for _, tool := range m.Members() {
+		if err := applyTool(settings, tool, enable, resetInvalidDefaults); err != nil {
+			var issue *InvalidDefaultsError
+			if !errors.As(err, &issue) {
+				return false, err
+			}
+			invalid.add(issue.Reason, issue.Reset)
+		}
+	}
+	if invalid.Reason != "" {
+		return false, &invalid
+	}
+	sortToolsByOrigin(settings.Tools)
+	return added, nil
+}
+
+func applyTool(settings *Settings, m plugin.Manifest, enable, resetInvalidDefaults bool) error {
 	// Each saved setting that the update makes invalid goes to invalid, unless
 	// resetInvalidDefaults resets it.
 	var invalid InvalidDefaultsError
@@ -672,14 +705,14 @@ func applyPlugin(settings *Settings, m plugin.Manifest, enable, resetInvalidDefa
 			row.Name = freeToolName(settings.Tools, m.Name, row.ID)
 			row.Command = plugin.BaseCommand(m, plugin.ModeTerminal, row.Path)
 			if err := plugin.ValidateCommand(row.Command); err != nil {
-				return false, fmt.Errorf("the startup command of %q with its CLI path: %w", row.Name, err)
+				return fmt.Errorf("the startup command of %q with its CLI path: %w", row.Name, err)
 			}
 			if !plugin.TakesFirstMessage(m) {
 				row.FirstMessage = plugin.FirstManual
 			}
 			names, err := fitProfiles(row, m, resetInvalidDefaults)
 			if err != nil {
-				return false, err
+				return err
 			}
 			if len(names) > 0 {
 				invalid.add(fmt.Sprintf("updated manifest invalidates the saved profiles %s of %q", strings.Join(names, ", "), row.Name), "clear their invalid choices")
@@ -693,12 +726,12 @@ func applyPlugin(settings *Settings, m plugin.Manifest, enable, resetInvalidDefa
 		used := row.Enabled || settings.DefaultTool == row.ID || len(row.Profiles) > 0 || row.Path != ""
 		// When the tool cannot go, no reset helps, so the update fails at once.
 		if err := toolRemovable(*settings, toolIdx); err != nil {
-			return false, err
+			return err
 		}
 		if used && !resetInvalidDefaults {
 			invalid.add(fmt.Sprintf("updated manifest removes session support from %q, which is on, is the default tool, or has profiles", row.Name), "remove its session tool")
 		} else if err := removeTool(settings, toolIdx); err != nil {
-			return false, err
+			return err
 		}
 	}
 
@@ -713,7 +746,7 @@ func applyPlugin(settings *Settings, m plugin.Manifest, enable, resetInvalidDefa
 			// The reset gives the defaults of title. When they do not fit either, no reset
 			// helps, so the update fails at once.
 			if err := titleChoiceFits(m, *settings, m.Title.DefaultModel, m.Title.DefaultEffort); err != nil {
-				return false, fmt.Errorf("the title command of %q with its CLI path: %w", m.Name, err)
+				return fmt.Errorf("the title command of %q with its CLI path: %w", m.Name, err)
 			}
 			if !resetInvalidDefaults {
 				invalid.add(fmt.Sprintf("updated manifest invalidates the saved title model or effort of %q (%v)", m.Name, err), "reset them")
@@ -724,11 +757,10 @@ func applyPlugin(settings *Settings, m plugin.Manifest, enable, resetInvalidDefa
 		}
 	}
 	if invalid.Reason != "" {
-		return false, &invalid
+		return &invalid
 	}
 
-	sortToolsByOrigin(settings.Tools)
-	return added, nil
+	return nil
 }
 
 // fitProfiles checks the profiles of the plugin tool row with the updated manifest m.
@@ -834,17 +866,23 @@ func (s *Store) RemovePlugin(id plugin.ID) (Settings, string, bool, error) {
 		if index < 0 {
 			return fmt.Errorf("plugin %q is not installed", id)
 		}
-		name = settings.Plugins[index].Name
+		m := settings.Plugins[index]
+		name = m.Name
 		settings.Plugins = slices.Delete(settings.Plugins, index, index+1)
-		if tool := slices.IndexFunc(settings.Tools, func(t Tool) bool { return t.Origin == plugin.OriginExternal && plugin.ID(t.Type) == id }); tool >= 0 {
-			name = settings.Tools[tool].Name
-			if err := removeTool(settings, tool); err != nil {
-				return err
+		for _, member := range m.Members() {
+			id := member.ID
+			if tool := slices.IndexFunc(settings.Tools, func(t Tool) bool { return t.Origin == plugin.OriginExternal && plugin.ID(t.Type) == id }); tool >= 0 {
+				if m.Tools == nil {
+					name = settings.Tools[tool].Name
+				}
+				if err := removeTool(settings, tool); err != nil {
+					return err
+				}
 			}
-		}
-		if settings.TitleTool == string(id) {
-			settings.TitleTool, settings.TitleModel, settings.TitleEffort = "none", "", ""
-			titleReset = true
+			if settings.TitleTool == string(id) {
+				settings.TitleTool, settings.TitleModel, settings.TitleEffort = "none", "", ""
+				titleReset = true
+			}
 		}
 		return nil
 	})

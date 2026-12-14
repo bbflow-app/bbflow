@@ -62,7 +62,7 @@ func ParseManifest(data []byte) (Manifest, error) {
 	return m, nil
 }
 
-// DecodeManifest decodes a JSON plugin manifest of apiVersion 1 or of the current
+// DecodeManifest decodes a JSON plugin manifest of apiVersion 2 or of the current
 // version. It returns the manifest in the current format. It rejects unknown fields,
 // trailing content, and oversized inputs. It does not validate the manifest.
 func DecodeManifest(data []byte) (Manifest, error) {
@@ -72,7 +72,7 @@ func DecodeManifest(data []byte) (Manifest, error) {
 	return decodeManifest(data, true)
 }
 
-// UnmarshalJSON reads a saved manifest of apiVersion 1 or of the current version. Unlike
+// UnmarshalJSON reads a saved manifest of apiVersion 2 or of the current version. Unlike
 // DecodeManifest, it ignores unknown fields, as the other saved settings do.
 func (m *Manifest) UnmarshalJSON(data []byte) error {
 	decoded, err := decodeManifest(data, false)
@@ -92,7 +92,7 @@ func decodeManifest(data []byte, strict bool) (Manifest, error) {
 	if err := json.NewDecoder(bytes.NewReader(data)).Decode(&head); err != nil {
 		return Manifest{}, fmt.Errorf("parse plugin manifest: %w", err)
 	}
-	if head.APIVersion > CurrentAPIVersion {
+	if head.APIVersion > CurrentAPIVersion || head.APIVersion == 1 {
 		return Manifest{}, unsupportedVersion(head.APIVersion)
 	}
 	decode := func(value any) error {
@@ -108,14 +108,12 @@ func decodeManifest(data []byte, strict bool) (Manifest, error) {
 		}
 		return nil
 	}
-	if head.APIVersion == 1 {
-		var v1 manifestV1
-		if err := decode(&v1); err != nil {
+	if head.APIVersion == 2 {
+		var old manifestV2
+		if err := decode(&old); err != nil {
 			return Manifest{}, err
 		}
-		m := v1.upgrade()
-		m.v1Errors = v1.check()
-		return m, nil
+		return old.upgrade(), nil
 	}
 	// plain has the fields of Manifest without UnmarshalJSON.
 	type plain Manifest
@@ -127,7 +125,7 @@ func decodeManifest(data []byte, strict bool) (Manifest, error) {
 }
 
 func unsupportedVersion(version int) error {
-	return fmt.Errorf("unsupported plugin apiVersion %d; supported versions are 1 and %d", version, CurrentAPIVersion)
+	return fmt.Errorf("unsupported plugin apiVersion %d; supported versions are 2 and %d", version, CurrentAPIVersion)
 }
 
 // CheckManifest decodes and validates a JSON external plugin manifest, as ParseManifest
@@ -156,8 +154,8 @@ func CheckManifest(data []byte) (Manifest, []error) {
 	}
 	// A manifest has the fields of its own apiVersion.
 	typ := reflect.TypeFor[Manifest]()
-	if head.APIVersion == 1 {
-		typ = reflect.TypeFor[manifestV1]()
+	if head.APIVersion == 2 {
+		typ = reflect.TypeFor[manifestV2]()
 	}
 	unknown := unknownFields(value, typ, "")
 	if len(unknown) == 0 {
@@ -346,7 +344,11 @@ func ManifestErrors(m Manifest, origin Origin) []error {
 	if err := validManifestName(m.Name); err != nil {
 		p.addf("plugin name: %w", err)
 	}
-	p.errs = append(p.errs, m.v1Errors...)
+	if m.Tools != nil || m.Executable != "" || m.Version != "" || m.Update {
+		m.checkTools(p, origin)
+		return p.errs
+	}
+	p.add(validateIcon(m.Icon))
 	// A command with a part that failed its check has no useful length. program and
 	// models tell that these parts have no error.
 	before := len(p.errs)
@@ -391,7 +393,7 @@ func ManifestErrors(m Manifest, origin Origin) []error {
 		validateMode(p, m, mode, effort, program, typed)
 	}
 	if m.Chat != nil {
-		validateChat(p, m.Chat, len(m.v1Errors) > 0)
+		validateChat(p, m.Chat)
 	}
 	if m.Title != nil {
 		validateTitleSpec(p, m, program && models)
@@ -946,12 +948,7 @@ func ValidateUsageReport(report UsageReport) (UsageReport, error) {
 
 // validateChat checks the fields of a chat that validateMode does not check: the
 // protocol, and the options of the native session.
-//
-// v1 tells that the rules of version 1 failed. A converted chat lacks a message only
-// without session.firstMessage, and it lacks arguments only without session.chat.args.
-// Those rules report each such mistake, so the rules of the message and the arguments
-// are left out.
-func validateChat(p *problems, chat *ChatSpec, v1 bool) {
+func validateChat(p *problems, chat *ChatSpec) {
 	switch chat.Protocol {
 	case "":
 	case ChatACP:
@@ -963,10 +960,10 @@ func validateChat(p *problems, chat *ChatSpec, v1 bool) {
 		// ManifestErrors reports the protocol.
 		return
 	}
-	if chat.Message == nil && !v1 {
+	if chat.Message == nil {
 		p.addf("chat.message is required")
 	}
-	if len(chat.Args) == 0 && len(chat.ArgsSuffix) == 0 && !v1 {
+	if len(chat.Args) == 0 && len(chat.ArgsSuffix) == 0 {
 		p.addf("chat.args or chat.argsSuffix is required")
 	}
 	for _, list := range [][]string{chat.Resume, chat.Handoff} {

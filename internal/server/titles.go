@@ -370,6 +370,10 @@ func runTitleCommand(ctx context.Context, command, message string) (string, erro
 // temporary folder, so that agent CLIs do not read project files. extraEnv adds to
 // terminalEnv. Standard output keeps the first limit bytes.
 func runCLI(ctx context.Context, shell, command, input string, extraEnv []string, timeout time.Duration, limit int) (string, error) {
+	return runProgram(ctx, shell, []string{"-c", command}, input, extraEnv, timeout, limit)
+}
+
+func runProgram(ctx context.Context, program string, args []string, input string, extraEnv []string, timeout time.Duration, limit int) (string, error) {
 	dir, err := os.MkdirTemp("", "bbflow-cli-")
 	if err != nil {
 		return "", err
@@ -377,7 +381,7 @@ func runCLI(ctx context.Context, shell, command, input string, extraEnv []string
 	defer os.RemoveAll(dir)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, shell, "-c", command)
+	cmd := exec.CommandContext(ctx, program, args...)
 	cmd.Dir = dir
 	cmd.Env = append(terminalEnv(), extraEnv...)
 	cmd.Stdin = strings.NewReader(input)

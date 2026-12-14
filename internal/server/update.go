@@ -5,11 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"bbflow/internal/guard"
 	"bbflow/internal/history"
+	"bbflow/internal/plugin"
 	"bbflow/internal/protocol"
 )
 
@@ -38,16 +41,20 @@ type Releases interface {
 
 // updates holds the release check state of the server. The status watch sends it.
 type updates struct {
-	mu       sync.Mutex
-	offer    *protocol.Update
-	offers   int64 // The revision of the latest new offer.
-	enabled  bool  // The update check setting. It controls only the daily check.
-	revision int64 // The settings revision of enabled.
-	recheck  bool  // Check at once, also while the setting is off.
-	checking bool  // A check runs, or a requested check starts soon.
-	checks   int64 // The checks that ended. Views tell two checks apart by it.
-	checked  time.Time
-	failure  string // The reason that the last check failed.
+	install    sync.Mutex // Serialize changes to installed plugins and the start of a bbflow update.
+	manifests  []plugin.Manifest
+	plugins    []protocol.PluginRelease
+	generation int64
+	mu         sync.Mutex
+	offer      *protocol.Update
+	offers     int64 // The revision of the latest new offer.
+	enabled    bool  // The update check setting. It controls only the daily check.
+	revision   int64 // The settings revision of enabled.
+	recheck    bool  // Check at once, also while the setting is off.
+	checking   bool  // A check runs, or a requested check starts soon.
+	checks     int64 // The checks that ended. Views tell two checks apart by it.
+	checked    time.Time
+	failure    string // The reason that the last check failed.
 	// updateFailed tells why the last update failed. A new update removes it.
 	updateFailed *protocol.UpdateFailure
 	// held has the results of the checks that ended during an update. They apply in
@@ -70,8 +77,9 @@ type checkResult struct {
 // through saved.
 func (u *updates) load(store *history.Store) {
 	u.revision, u.wake = -1, make(chan struct{}, 1)
-	if settings, err := store.Preferences(); err == nil {
+	if settings, err := store.ToolSettings(); err == nil {
 		u.enabled, u.revision = settings.UpdateCheck, settings.Revision
+		u.setPlugins(settings.Plugins, "")
 	}
 }
 
@@ -79,13 +87,33 @@ func (u *updates) load(store *history.Store) {
 func (u *updates) current() protocol.Release {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	release := protocol.Release{Checking: u.checking, Checks: u.checks, Error: u.failure}
+	release := protocol.Release{Plugins: slices.Clone(u.plugins), Checking: u.checking, Checks: u.checks, Error: u.failure}
 	if !u.checked.IsZero() {
 		release.Checked = u.checked.UTC().Format(time.RFC3339)
 	}
 	if u.offer != nil {
 		offer := *u.offer
 		release.Offer = &offer
+		// Compare both pending releases even if the running server cannot install
+		// the new plugin yet. This does not authorize either update.
+		if len(release.Plugins) > 0 {
+			versions := plugin.ReleaseAPIs(offer.PluginAPIs)
+			for i := range release.Plugins {
+				row := &release.Plugins[i]
+				if row.AvailableAPI == 0 {
+					continue
+				}
+				switch {
+				case len(versions) == 0:
+					row.Warning += fmt.Sprintf(" Compatibility with bbflow %s is unknown.", offer.Available)
+				case !slices.Contains(versions, row.AvailableAPI):
+					row.Warning += fmt.Sprintf(" bbflow %s does not support this plugin release.", offer.Available)
+				case row.AvailableAPI != plugin.CurrentAPIVersion:
+					row.Warning += fmt.Sprintf(" bbflow %s supports it.", offer.Available)
+				}
+				row.Warning = strings.TrimSpace(row.Warning)
+			}
+		}
 	}
 	if u.updateFailed != nil {
 		failed := *u.updateFailed
@@ -172,7 +200,10 @@ func (u *updates) record(result checkResult) {
 	u.failure = ""
 	offer := result.offer
 	if offer != nil {
-		if u.offer != nil && u.offer.Version == offer.Version && u.offer.Available == offer.Available && u.offer.Installed == offer.Installed {
+		offer.Warning = plugin.Compatibility(u.manifests, offer.PluginAPIs)
+	}
+	if offer != nil {
+		if u.offer != nil && u.offer.Version == offer.Version && u.offer.Available == offer.Available && u.offer.Installed == offer.Installed && u.offer.Warning == offer.Warning {
 			offer.Revision = u.offer.Revision
 		} else {
 			u.offers++
@@ -235,15 +266,30 @@ func (u *updates) failed(version string, err error) {
 func (s *Server) checkReleases(ctx context.Context) {
 	var due time.Time
 	for {
+		if s.releases == nil && !s.updates.hasPlugins() {
+			select {
+			case <-ctx.Done():
+				return
+			case <-s.updates.wake:
+				continue
+			}
+		}
 		start, enabled := s.updates.next(due)
 		if start {
 			var offer *protocol.Update
 			var err error
 			// A panic of the check is a failed check. The state then shows no check, and
 			// the next request starts a new one.
-			if failure := guard.Run("release check", func() { offer, err = s.releases.Check(ctx) }); failure != nil {
+			pluginsDone := make(chan struct{})
+			guard.Go("plugin checks", func() { defer close(pluginsDone); s.updates.checkPlugins(ctx) })
+			if failure := guard.Run("release check", func() {
+				if s.releases != nil {
+					offer, err = s.releases.Check(ctx)
+				}
+			}); failure != nil {
 				offer, err = nil, failure
 			}
+			<-pluginsDone
 			if ctx.Err() != nil {
 				return
 			}
@@ -277,7 +323,7 @@ func (s *Server) release() protocol.Release {
 // checkNow starts a release check at once, also while the update check setting is off.
 // The status watch shows the result.
 func (s *Server) checkNow() error {
-	if s.releases == nil {
+	if s.releases == nil && !s.updates.hasPlugins() {
 		return errors.New("this bbflow build cannot check for a new release; install a release")
 	}
 	s.updates.request()
@@ -290,6 +336,10 @@ func (s *Server) startUpdate(version string, revision int64) error {
 	if s.releases == nil {
 		return errors.New("this bbflow build cannot update; install a release")
 	}
+	if !s.updates.install.TryLock() {
+		return errors.New("a plugin change is in progress")
+	}
+	defer s.updates.install.Unlock()
 	offer, err := s.updates.start(version, revision)
 	if err != nil {
 		return err

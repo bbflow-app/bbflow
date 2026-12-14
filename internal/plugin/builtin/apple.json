@@ -1,5 +1,5 @@
 {
-  "apiVersion": 2,
+  "apiVersion": 3,
   "id": "apple",
   "name": "Apple Foundation Models",
   "program": "/usr/bin/fm",

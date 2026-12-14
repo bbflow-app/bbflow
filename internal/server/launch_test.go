@@ -115,9 +115,9 @@ func installTool(t *testing.T, store *history.Store, name, program string, args 
 	t.Helper()
 	session := map[string]any{}
 	if len(args) > 0 {
-		session["presetArgs"] = args
+		session["args"] = args
 	}
-	data, err := json.Marshal(map[string]any{"apiVersion": 1, "id": "test/" + strings.ReplaceAll(strings.ToLower(name), " ", "-"), "name": name, "program": program, "session": session})
+	data, err := json.Marshal(map[string]any{"apiVersion": 3, "id": "test/" + strings.ReplaceAll(strings.ToLower(name), " ", "-"), "name": name, "program": program, "terminal": session})
 	if err != nil {
 		t.Fatal(err)
 	}

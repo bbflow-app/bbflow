@@ -50,7 +50,7 @@ export function ToolTable(props: ToolTableProps) {
           {tool?.id === defaultTool && <span class="tool-chip">DEFAULT</span>}
           {makesTitles && <span class="tool-chip titles">TITLES</span>}
           {tool !== shell && installed && !installed[type] && <span class="tool-chip missing">NOT FOUND</span>}
-          {external && <div class="tool-plugin-id">{type}</div>}
+          {external && <div class="tool-plugin-id">{plugin?.pluginId && plugin.pluginId !== type ? `${plugin.pluginId} · ${type}` : type}</div>}
         </td>
         {tool === shell ? <td class="tool-command-cell muted-cell">—</td> : <td class="tool-command-cell"><code>{command}</code></td>}
         <td class="tool-actions">
@@ -90,6 +90,7 @@ function ManifestPreview({ check }: { check: PluginCheck }) {
   const commands = [
     ['Session command', check.session], ['Title command', check.title],
     ['Model list command', check.models], ['Usage command', check.usage],
+    ['Update check', check.updates],
   ];
   return <>
     <dt>Plugin</dt><dd>{check.plugin.name} ({check.plugin.id})</dd>

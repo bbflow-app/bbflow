@@ -26,14 +26,25 @@ func New(builtins, externals []Manifest) (*Registry, error) {
 	for _, m := range builtins {
 		add(m, OriginBuiltin)
 	}
+	owners := map[ID]ID{}
 	for _, m := range externals {
 		if err := ValidateManifest(m, OriginExternal); err != nil {
 			return nil, fmt.Errorf("external plugin %q: %w", m.ID, err)
 		}
-		if _, dup := r.byID[m.ID]; dup {
+		if _, dup := owners[m.ID]; dup {
 			return nil, fmt.Errorf("duplicate plugin %q", m.ID)
 		}
-		add(m, OriginExternal)
+		owners[m.ID] = m.ID
+		for _, tool := range m.Members() {
+			if owner, used := owners[tool.ID]; used && owner != m.ID {
+				return nil, fmt.Errorf("duplicate plugin %q belongs to %q", tool.ID, owner)
+			}
+			owners[tool.ID] = m.ID
+			add(tool, OriginExternal)
+		}
+		if len(r.all)-len(builtins) > MaxExternalPlugins {
+			return nil, fmt.Errorf("at most %d external tools are supported", MaxExternalPlugins)
+		}
 	}
 	return r, nil
 }

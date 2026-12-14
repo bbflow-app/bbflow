@@ -255,6 +255,26 @@ platforms, and a renamed executable do not check. For a renamed executable,
   shutdown stops that group and its curl requests at once. The update command keeps the
   installer in the process group of its terminal, so Ctrl+C stops it.
 
+A release publishes `release.json` with its `version` and the list of supported
+`pluginApiVersions`. The installer reads this file for a newer release. bbflow
+compares the APIs and warns about incompatible plugins. Missing or mismatched
+metadata gives a warning when plugins are installed. Neither warning blocks the
+bbflow update.
+
+The same schedule and **Check now** run the [plugin checks](PLUGIN.md#executable-plugins)
+in parallel, including on development builds. A failed plugin check clears only
+that plugin offer. A newer plugin that requires an unsupported API shows a warning
+without an install action. When both offer updates, the card also compares the
+API of the new plugin with the APIs of the offered bbflow release.
+The server accepts only the confirmed plugin ID, version
+and offer revision. A manual replacement invalidates the offer.
+
+A plugin update runs its executable and reads the new manifest. The server applies
+the [plugin update rules](#plugin-install-update-and-removal) without a reset.
+When validation fails, SQLite keeps the previous settings. The executable may
+already have changed. The server cannot undo that change. A successful plugin
+update refreshes all views without a server restart.
+
 ### Update from the web UI
 
 The **Updates** card of Settings shows the release check state, which the
@@ -850,8 +870,11 @@ the text exceeds ten rows or fills the available space.
 message preview and session options. **Message** returns to the editor and keeps the
 options. Neither step change starts a session. The step belongs to the view.
 The second step starts at the top of the view. The mode buttons follow the
-message preview. Switching modes keeps the mode buttons in place. Each tool card shows the badge and name. The form shows profiles,
-model options, the command, and the workspace below the cards.
+message preview. Switching modes keeps the mode buttons in place.
+Each tool card shows the badge and name. The badge shows an icon for a built-in tool.
+An external tool shows its [manifest icon](PLUGIN.md#manifest-reference) if present.
+Otherwise the badge shows the first character of the name on a color from the tool ID.
+The form shows profiles, model options, the command, and the workspace below the cards.
 The start button shows the selected mode in a separate row below the options.
 If the tool requires launch inputs, the fields appear in a box above that row.
 The button stays disabled until each value is valid. In a narrow view the
@@ -1146,8 +1169,9 @@ title-only `apple`) use the same format. The bbflow binary includes them in
 [`bbflow plugin`](COMMANDS.md#manage-plugins) and the manifest editor of Settings
 manage them while the server runs.
 
-bbflow saves each manifest with `apiVersion` 2. It also reads a manifest of the
-version before it. See [Version 1 manifests](PLUGIN.md#version-1-manifests).
+bbflow saves `apiVersion` 3 and reads [version 2 manifests](PLUGIN.md#version-2-manifests).
+One [executable plugin](PLUGIN.md#executable-plugins) can supply several tools.
+SQLite stores one manifest per plugin. The registry indexes each tool by its own ID.
 
 The manifest editor checks a manifest with `plugin-check` while the user types. See
 [Plugins and command preview](PROTOCOL.md#plugins-and-command-preview). An update that
@@ -1157,13 +1181,18 @@ removal asks first.
 
 #### Plugin install, update, and removal
 
+A single transaction registers, updates or removes all tools of a plugin. A conflict
+with a tool or plugin ID of another plugin rejects the change. The plugin ID selects
+the manifest to replace or remove. Each tool ID identifies its saved settings.
+Omitting a tool on an update requires an explicit reset. A removal keeps the
+executable and session history.
+
 - A new plugin tool starts off, unless `--enable` is passed or the user turns it on in
   the editor. It gets the ID `plugin-<id>`, or a random ID when that ID is taken. It
   gets the name of the manifest, with ` (plugin)`, ` (plugin 2)`, and so on when that
   name is taken.
 - `bbflow plugin add` sends the bytes of the file without new escapes, so
-  `bbflow plugin validate` and `plugin add` apply the same size limit. A saved manifest
-  has no field that its version 2 file left out, so the editor can send it again.
+  `bbflow plugin validate` and `plugin add` apply the same size limit.
 - An update keeps the CLI path, the profiles, and the switch of the plugin tool. It
   fails when it makes a saved setting invalid, unless `--reset-invalid-defaults` is
   passed or **Reset invalid defaults** is selected:
@@ -1207,7 +1236,7 @@ removal asks first.
 
 #### Limits of CLI plugins
 
-- An instance holds at most 50 external plugins.
+- An instance holds at most 50 external tools, including title-only tools.
 - One saved external manifest that fails the rules stops the plugin features of the
   instance. A release that makes the manifest rules stricter must migrate
   `external_plugins.manifest`, or convert each saved manifest when it reads it. See
@@ -3726,8 +3755,8 @@ reader reads the blocks and the rows of a run together.
 ### Database upgrades
 
 The server upgrades the database by itself at start, in one transaction. A failed
-upgrade changes nothing and stops the start. The current format is 40, and formats 3
-through 40 are supported. See [Database migrations](DEVELOPMENT.md#database-migrations)
+upgrade changes nothing and stops the start. The current format is 41, and formats 3
+through 41 are supported. See [Database migrations](DEVELOPMENT.md#database-migrations)
 for the procedure of a new migration.
 
 - The server opens the archive after it takes the exclusive instance lock, before
@@ -3751,7 +3780,7 @@ for the procedure of a new migration.
 
 #### Formats
 
-An empty database runs the format 3 baseline and migrations 4 through 40. A new database
+An empty database runs the format 3 baseline and migrations 4 through 41. A new database
 also sets `use_worktree` to 1, so new installations select **Use worktree**. In the
 table, a format is the format before its migration. Unless the table says otherwise, an
 upgrade keeps existing records, IDs, order, and revisions, and each launch submits the
@@ -3793,10 +3822,11 @@ changes.
 | 33 | 34 | Removes the custom tools and the custom title tool. A custom default tool becomes Shell, or the first tool that is on, and Shell turns on when no tool is on. A `draft` preparation of a custom tool becomes a Shell draft. Preparations that record a start keep their values. |
 | 34 | 35 | The tool of the built-in Pi plugin, off, after the last built-in tool. `checkTools` stays. |
 | 35 | 36 | No data change. A preparation and the settings can then have `chat`, and a saved manifest can have `session.chat`, so a bbflow that supports only format 35 rejects the database. See [Chat sessions](#chat-sessions). |
-| 36 | 37 | No data change. A saved manifest can then have `apiVersion` 2, with `terminal.startup`, the `env` of a mode, and `chat.protocol`. A chat turn can then record `stdin`, `stdout`, and `stderr` events. Thus a bbflow that supports only format 36 rejects the database. A saved manifest of version 1 stays as it is until the next save of the settings. See [Version 1 manifests](PLUGIN.md#version-1-manifests) and [Turn recording](#turn-recording). |
+| 36 | 37 | No data change. A saved manifest can then have `apiVersion` 2, with `terminal.startup`, the `env` of a mode, and `chat.protocol`. A chat turn can then record `stdin`, `stdout`, and `stderr` events. Thus a bbflow that supports only format 36 rejects the database. A saved manifest of version 1 stays as it is until the next save of the settings. See [Turn recording](#turn-recording). |
 | 37 | 38 | Moves the session mode to `sessions.mode`. Splits event headers and payloads. Keeps `events` and `terminal_rows` as read-only views. Adds chat launch facts and derived results. Converts settings to columns and ordered tables. Keeps each external manifest as JSON. |
 | 38 | 39 | Adds the VAPID key pair and browser subscriptions for [chat notifications](#chat-notifications). Existing data stays unchanged. |
 | 39 | 40 | Makes project names unique. The first project in creation order keeps its name. Later duplicates get the first free suffix starting at ` (2)`. The upgrade shortens a name if needed to fit the suffix within 200 characters. |
+| 40 | 41 | Converts installed version 1 manifests to version 2 and allows version 3 fields. The upgrade preserves command bindings, tool IDs and settings. |
 
 Format 33 can also hold `session.inputs` in a saved manifest and `inputs` in a
 preparation, for [launch inputs](PLUGIN.md#launch-inputs), without a new format. bbflow
@@ -4013,9 +4043,8 @@ replies at chosen times, and they check edits against newer settings from anothe
 
 Plugin fixtures check manifest decoding, the list of each error of a manifest, the
 bindings of each mode, the quoting of commands for each shell, the built-in commands,
-and the parsers and runners of each format. They compare the converted version 1 files
-of bbflow 0.0.40 with the current built-in manifests. The exceptions are Antigravity
-chat and the approval policy options for Codex chat. A store test opens a format 36
+and the parsers and runners of each format. They compare frozen version 2 manifests
+with the current built-in manifests after conversion. A store test opens a format 36
 database with a saved version 1 manifest. Server fixtures check the plugin
 operations, saved settings that an update makes invalid and their reset, the length
 limits of commands, launch inputs, and the built-in model lists and usage checks with

@@ -11,10 +11,13 @@ import (
 	"bbflow/internal/protocol"
 )
 
-// CLIRunner runs the commands of plugins with runCLI and runUntil: in an empty temporary
-// folder, with /bin/sh, a time limit, an output limit, and a stop of the whole process
-// group. bbflow plugin validate --test-commands uses it too.
+// CLIRunner runs plugin commands in an empty temporary folder. ExecProgram runs
+// the executable directly. Shell commands use /bin/sh. Both have time and output limits.
 type CLIRunner struct{}
+
+func (CLIRunner) ExecProgram(ctx context.Context, executable string, args, env []string, timeout time.Duration, limit int) (string, error) {
+	return runProgram(ctx, plugin.ExpandTilde(executable), args, "", env, timeout, limit)
+}
 
 func (CLIRunner) Exec(ctx context.Context, command string, extraEnv []string, timeout time.Duration, limit int) (string, error) {
 	return runCLI(ctx, posixShell, command, "", extraEnv, timeout, limit)
@@ -130,19 +133,40 @@ func (s *Server) checkPlugin(data []byte) (protocol.PluginCheck, error) {
 		return protocol.PluginCheck{}, err
 	}
 	// An update keeps the CLI path of the plugin tool, so the commands use it.
-	path := settings.PluginPath(m.ID)
 	check := protocol.PluginCheck{Plugin: plugin.Describe(plugin.NewExternal(m))}
-	if m.HasSession() {
-		check.Session = plugin.BaseCommand(m, plugin.ModeTerminal, path)
+	appendLine := func(dst *string, line string) {
+		if *dst != "" {
+			*dst += "\n"
+		}
+		*dst += line
 	}
-	if m.HasTitle() {
-		check.Title = plugin.TitleCommand(m, path, m.Title.DefaultModel, m.Title.DefaultEffort)
+	for _, tool := range m.Members() {
+		path := settings.PluginPath(tool.ID)
+		prefix := ""
+		if m.Tools != nil {
+			prefix = tool.Name + " · "
+		}
+		if tool.HasSession() {
+			check.Plugin.HasSession = true
+			appendLine(&check.Session, prefix+plugin.BaseCommand(tool, plugin.ModeTerminal, path))
+		}
+		if tool.HasTitle() {
+			check.Plugin.HasTitle = true
+			appendLine(&check.Title, prefix+plugin.TitleCommand(tool, path, tool.Title.DefaultModel, tool.Title.DefaultEffort))
+		}
+		if tool.Models != nil && tool.Models.Command != "" {
+			appendLine(&check.Models, prefix+tool.Models.Command)
+		}
+		if tool.Usage != nil {
+			check.Plugin.HasUsage = true
+			appendLine(&check.Usage, prefix+tool.Usage.Command)
+		}
 	}
-	if m.Models != nil {
-		check.Models = m.Models.Command
-	}
-	if m.Usage != nil {
-		check.Usage = m.Usage.Command
+	if m.Tools != nil {
+		check.Plugin.Name += " " + m.Version
+		if m.Update {
+			check.Updates = m.Executable + " update --check"
+		}
 	}
 	check.Update, err = s.store.CheckPlugin(m)
 	var invalid *history.InvalidDefaultsError
@@ -161,10 +185,15 @@ func (s *Server) addPlugin(req *pb.PluginAddRequest) (protocol.PluginAddResult, 
 	if err != nil {
 		return protocol.PluginAddResult{}, err
 	}
+	if !s.updates.beginPluginChange() {
+		return protocol.PluginAddResult{}, errChanging
+	}
+	defer s.updates.install.Unlock()
 	settings, added, err := s.store.AddPlugin(m, req.Enable, req.ResetInvalidDefaults)
 	if err != nil {
 		return protocol.PluginAddResult{}, err
 	}
+	s.updates.setPlugins(settings.Plugins, m.ID)
 	rev := s.plugins.Add(1)
 	return protocol.PluginAddResult{
 		Settings:        settings,
@@ -176,10 +205,15 @@ func (s *Server) addPlugin(req *pb.PluginAddRequest) (protocol.PluginAddResult, 
 // removePlugin uninstalls an external CLI plugin from SQLite. The new plugin revision
 // drops all cached model lists and usage reports, and it tells the open views.
 func (s *Server) removePlugin(id plugin.ID) (protocol.PluginRemoveResult, error) {
+	if !s.updates.beginPluginChange() {
+		return protocol.PluginRemoveResult{}, errChanging
+	}
+	defer s.updates.install.Unlock()
 	settings, name, titleReset, err := s.store.RemovePlugin(id)
 	if err != nil {
 		return protocol.PluginRemoveResult{}, err
 	}
+	s.updates.setPlugins(settings.Plugins, id)
 	rev := s.plugins.Add(1)
 	return protocol.PluginRemoveResult{
 		Settings:        settings,

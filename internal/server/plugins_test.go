@@ -34,17 +34,15 @@ func manifestJSON(t *testing.T, m plugin.Manifest) json.RawMessage {
 func TestPluginCheckPreviewsAManifestAndAnUpdate(t *testing.T) {
 	s, _ := composerServer(t)
 	manifest := json.RawMessage(`{
-		"apiVersion": 1,
+		"apiVersion": 3,
 		"id": "acme/agent",
 		"name": "Acme Agent",
 		"program": "acme",
-		"session": {
-			"presetArgs": ["chat", "--profile", "work space"],
-			"permissions": [{"value": "ask", "label": "Ask", "args": ["--ask"]}]
-		},
-		"title": {"argsPrefix": ["title"], "defaultModel": "fast"},
-		"models": {"source": "static", "flag": ["--model", "{model}"], "items": [{"id": "fast", "name": "Fast"}]},
-		"usage": {"command": "acme usage --json"}
+		"title": {"defaultModel": "fast", "args": ["title"], "model": {"args": ["--model", "{model}"]}},
+		"models": {"source": "static", "items": [{"id": "fast", "name": "Fast"}]},
+		"usage": {"command": "acme usage --json"},
+		"terminal": {"permissions": {"ask": {"args": ["--ask"]}}, "args": ["chat", "--profile", "work space"], "model": {"args": ["--model", "{model}"]}},
+		"permissions": [{"id": "ask", "label": "Ask"}]
 	}`)
 	check, err := s.checkPlugin(manifest)
 	if err != nil {
@@ -61,7 +59,7 @@ func TestPluginCheckPreviewsAManifestAndAnUpdate(t *testing.T) {
 	}
 
 	// Both operations reject an unknown field, as bbflow plugin add does for a file.
-	typo := json.RawMessage(`{"apiVersion": 1, "id": "acme/agent", "name": "Acme Agent", "program": "acme", "session": {"permission": []}}`)
+	typo := json.RawMessage(`{"apiVersion":3,"id":"acme/agent","name":"Acme Agent","program":"acme","terminal":{"permission":[]}}`)
 	if _, err := s.checkPlugin(typo); err == nil || !strings.Contains(err.Error(), "unknown field") {
 		t.Fatalf("check of an unknown field: %v", err)
 	}
@@ -109,7 +107,7 @@ func TestPluginCheckPreviewsAManifestAndAnUpdate(t *testing.T) {
 	}
 	// An update without the saved permission needs a reset. The check tells why, with
 	// the name of the choice of the web UI. plugin-add names the CLI option.
-	update := json.RawMessage(strings.Replace(string(manifest), `"permissions": [{"value": "ask", "label": "Ask", "args": ["--ask"]}]`, `"permissions": []`, 1))
+	update := json.RawMessage(strings.ReplaceAll(string(manifest), `"ask"`, `"auto"`))
 	check, err = s.checkPlugin(update)
 	if err != nil || !check.Update || !strings.HasPrefix(check.Reset, `updated manifest invalidates the saved profiles "Ask" of "Acme Agent"`) || !strings.HasSuffix(check.Reset, "; reset invalid defaults to clear their invalid choices") {
 		t.Fatalf("check of an update that needs a reset = %+v, err=%v", check, err)
@@ -224,17 +222,16 @@ func TestExternalTitleOnlyAndSessionTitlePlugins(t *testing.T) {
 
 	// 1. Title-only external plugin with static models.
 	titleOnly, err := plugin.ParseManifest([]byte(`{
-		"apiVersion": 1,
+		"apiVersion": 3,
 		"id": "acme/titler",
 		"name": "Acme Titler",
 		"program": "` + titlerScript + `",
 		"title": {
-			"argsPrefix": ["--fast"],
-			"defaultModel": "mini"
+			"args": ["--fast"],
+			"model": {"args": ["--model", "{model}"]}, "defaultModel": "mini"
 		},
 		"models": {
 			"source": "static",
-			"flag": ["--model", "{model}"],
 			"items": [{"id": "mini", "name": "Mini"}, {"id": "pro", "name": "Pro"}]
 		}
 	}`))
@@ -283,12 +280,12 @@ func TestExternalTitleOnlyAndSessionTitlePlugins(t *testing.T) {
 		t.Fatal(err)
 	}
 	both, err := plugin.ParseManifest([]byte(`{
-		"apiVersion": 1,
+		"apiVersion": 3,
 		"id": "acme/both",
 		"name": "Acme Both",
 		"program": "` + titlerScript + `",
-		"session": {"presetArgs": ["-i"]},
-		"title": {"argsPrefix": ["--title"]}
+		"terminal": {"args": ["-i"]},
+		"title": {"args": ["--title"]}
 	}`))
 	if err != nil {
 		t.Fatal(err)
@@ -322,15 +319,12 @@ func TestDraftLaunchUsesTheCurrentManifestAndRefusesAMissingPlugin(t *testing.T)
 		t.Fatal(err)
 	}
 	manifest, err := plugin.ParseManifest([]byte(`{
-		"apiVersion": 1,
+		"apiVersion": 3,
 		"id": "acme/guard",
 		"name": "Acme Guard",
 		"program": "guard",
-		"session": {
-			"permissions": [
-				{"value": "read-only", "label": "Read Only", "args": ["--sandbox", "read-only"]}
-			]
-		}
+		"terminal": {"permissions": {"read-only": {"args": ["--sandbox", "read-only"]}}},
+		"permissions": [{"id": "read-only", "label": "Read Only"}]
 	}`))
 	if err != nil {
 		t.Fatal(err)
@@ -403,11 +397,11 @@ func TestExternalPluginModelsUsageTildeAndCacheInvalidation(t *testing.T) {
 
 	// Minimal session-only plugin works with zero optional capabilities.
 	minimal, err := plugin.ParseManifest([]byte(`{
-		"apiVersion": 1,
+		"apiVersion": 3,
 		"id": "acme/minimal",
 		"name": "Acme Minimal",
 		"program": "acme-min",
-		"session": {}
+		"terminal": {}
 	}`))
 	if err != nil {
 		t.Fatal(err)
@@ -454,7 +448,7 @@ func TestExternalPluginModelsUsageTildeAndCacheInvalidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantEnv := "2\nacme/dyn\n" + filepath.Join(home, "bin/dyn-cli") + "\n"
+	wantEnv := "3\nacme/dyn\n" + filepath.Join(home, "bin/dyn-cli") + "\n"
 	if string(logged) != wantEnv {
 		t.Fatalf("env = %q, want %q", string(logged), wantEnv)
 	}
@@ -544,7 +538,7 @@ func TestStatusWatchPublishesThePluginRevision(t *testing.T) {
 		}
 	}
 	revision("first message", 0)
-	manifest := json.RawMessage(`{"apiVersion":1,"id":"acme/watch","name":"Acme Watch","program":"acme","session":{}}`)
+	manifest := json.RawMessage(`{"apiVersion":3,"id":"acme/watch","name":"Acme Watch","program":"acme","terminal":{}}`)
 	if _, err := client.Call(u.target, rpc.WorkspaceServiceClient.PluginAdd, &pb.PluginAddRequest{Plugin: manifest}); err != nil {
 		t.Fatal(err)
 	}
@@ -564,7 +558,7 @@ func TestSavedManifestChecksAgainNearTheSizeLimit(t *testing.T) {
 	for i := range items {
 		items[i] = fmt.Sprintf(`{"id":"m%04d","name":"R&D R&D"}`, i)
 	}
-	file := []byte(`{"apiVersion":2,"id":"acme/large","name":"Acme Large","program":"acme-large",` +
+	file := []byte(`{"apiVersion":3,"id":"acme/large","name":"Acme Large","program":"acme-large",` +
 		`"models":{"source":"static","items":[` + strings.Join(items, ",") + `]},` +
 		`"permissions":[{"id":"default","label":"Use CLI default"}],` +
 		`"terminal":{"model":{"args":["--model","{model}"]},"effort":{"style":"model-suffix"},"permissions":{"default":{}},"message":{"style":"positional-after-dash"}},` +

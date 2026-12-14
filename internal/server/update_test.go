@@ -248,7 +248,7 @@ func TestStatusShowsTheCheck(t *testing.T) {
 	releases := &fakeReleases{offers: []*protocol.Update{nil, &offer002}, gate: make(chan struct{}), checking: make(chan struct{})}
 	u := serveReleases(t, releases)
 	<-releases.checking
-	if running := u.state("running check", func(r protocol.Release) bool { return r.Checking }); running != (protocol.Release{Version: "0.0.1", CanUpdate: true, Checking: true}) {
+	if running := u.state("running check", func(r protocol.Release) bool { return r.Checking }); !sameRelease(running, protocol.Release{Version: "0.0.1", CanUpdate: true, Checking: true}) {
 		t.Fatalf("running check: %+v", running)
 	}
 	// Later checks do not wait.
@@ -460,7 +460,7 @@ func TestUpdateSettingKeepsTheNewestSave(t *testing.T) {
 // A development build shows its version, but it cannot check or update.
 func TestDevelopmentBuildCannotUpdate(t *testing.T) {
 	u := serveReleases(t, nil)
-	if state := u.state("status", func(protocol.Release) bool { return true }); state != (protocol.Release{Version: "0.0.1"}) {
+	if state := u.state("status", func(protocol.Release) bool { return true }); !sameRelease(state, protocol.Release{Version: "0.0.1"}) {
 		t.Fatalf("release state: %+v", state)
 	}
 	if err := u.check(); err == nil || !strings.Contains(err.Error(), "cannot check") {

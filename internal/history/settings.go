@@ -175,10 +175,10 @@ func saveSettings(tx *sql.Tx, old, s Settings) (Settings, error) {
 			}
 		}
 	}
-	// A settings save upgrades any remaining version 1 manifests.
+	// A settings save upgrades any remaining version 2 manifests.
 	var upgrade bool
 	if len(s.Plugins) > 0 {
-		if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM external_plugins WHERE manifest->>'apiVersion'=1)").Scan(&upgrade); err != nil {
+		if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM external_plugins WHERE manifest->>'apiVersion'=2)").Scan(&upgrade); err != nil {
 			return s, err
 		}
 	}

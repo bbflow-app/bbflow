@@ -1,0 +1,1 @@
+-- Format 41 adds executable plugins. migrateManifests upgrades saved version 1 manifests in this transaction.

@@ -2,7 +2,7 @@ package builtin
 
 import (
 	"encoding/json"
-	"maps"
+
 	"os"
 	"path/filepath"
 	"slices"
@@ -166,9 +166,9 @@ func TestBuiltinCommandEquivalence(t *testing.T) {
 
 // Check the conversion of the frozen bbflow 0.0.40 manifests against the current
 // built-ins. Account for the chat commands that changed since that release.
-func TestBuiltinManifestsMatchTheirVersion1Files(t *testing.T) {
+func TestBuiltinManifestsMatchTheirVersion2Files(t *testing.T) {
 	for _, current := range Manifests() {
-		data, err := os.ReadFile(filepath.Join("testdata", "v1", string(current.ID)+".json"))
+		data, err := os.ReadFile(filepath.Join("testdata", "v2", string(current.ID)+".json"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -176,34 +176,10 @@ func TestBuiltinManifestsMatchTheirVersion1Files(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", current.ID, err)
 		}
-		if current.ID == PiID {
-			for _, mode := range []*plugin.ModeSpec{&converted.Terminal.ModeSpec, &converted.Chat.ModeSpec} {
-				mode.Permissions = maps.Clone(mode.Permissions)
-				mode.Permissions["read-only"] = plugin.Binding{Args: []string{"--tools", "read,grep,find,ls", "--no-extensions", "--no-mcp"}}
-			}
-		}
-		if current.ID == ClaudeID {
-			converted.Chat.ArgsSuffix = append(converted.Chat.ArgsSuffix, "--include-partial-messages")
-		}
-		if current.ID == CodexID {
-			// Version 1 used the terminal approval options in chat too.
-			chat := *current.Chat
-			chat.Permissions = maps.Clone(chat.Permissions)
-			for _, id := range []string{"ask", "read-only", "full-access"} {
-				chat.Permissions[id] = current.Terminal.Permissions[id]
-			}
-			current.Chat = &chat
-		}
-		if current.ID == AgyID {
-			if converted.Chat.ACP() || !current.Chat.ACP() {
-				t.Errorf("agy chat: the version 1 file has %+v, the built-in manifest %+v", converted.Chat, current.Chat)
-			}
-			converted.Chat, current.Chat = nil, nil
-		}
 		got, _ := json.Marshal(converted)
 		want, _ := json.Marshal(current)
 		if string(got) != string(want) {
-			t.Errorf("%s: the version 1 file converts to\n%s\nthe built-in manifest is\n%s", current.ID, got, want)
+			t.Errorf("%s: the version 2 file converts to\n%s\nthe built-in manifest is\n%s", current.ID, got, want)
 		}
 	}
 }

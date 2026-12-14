@@ -547,6 +547,10 @@ const updatePanel = new UpdatePanel({
     const session = sessions.find(item => item.id === id);
     return session ? sessionTitle(session) || 'Untitled session' : undefined;
   },
+  async startPlugin(pluginId, version, revision) {
+    if (!server) throw new Error('The server is not connected.');
+    await call(server, { operation: 'update-start', version, revision, pluginId });
+  },
   async start(offer) {
     if (!server) throw new Error('The server is not connected.');
     await preparation.flush();

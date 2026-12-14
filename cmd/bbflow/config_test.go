@@ -38,7 +38,7 @@ func TestToolAndSettingsCommandsEditSavedSettings(t *testing.T) {
 	addPlugin := func(id, name, program string) {
 		t.Helper()
 		path := filepath.Join(t.TempDir(), "manifest.json")
-		manifest := `{"apiVersion":1,"id":"` + id + `","name":"` + name + `","program":"` + program + `","session":{}}`
+		manifest := `{"apiVersion":3,"id":"` + id + `","name":"` + name + `","program":"` + program + `","terminal":{}}`
 		if err := os.WriteFile(path, []byte(manifest), 0o600); err != nil {
 			t.Fatal(err)
 		}

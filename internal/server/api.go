@@ -30,7 +30,12 @@ func (s *workspaceAPI) UpdateCheck(ctx context.Context, request *pb.UpdateCheckR
 }
 
 func (s *workspaceAPI) UpdateStart(ctx context.Context, request *pb.UpdateStartRequest) (*pb.Updating, error) {
-	err := s.startUpdate(request.Version, request.Revision)
+	var err error
+	if request.PluginId != "" {
+		err = s.startPluginUpdate(plugin.ID(request.PluginId), request.Version, request.Revision)
+	} else {
+		err = s.startUpdate(request.Version, request.Revision)
+	}
 	return &pb.Updating{Updating: err == nil}, err
 }
 

@@ -10,8 +10,8 @@ import (
 )
 
 // CurrentAPIVersion is the manifest schema version that bbflow saves. bbflow also reads
-// a manifest of version 1. See DecodeManifest.
-const CurrentAPIVersion = 2
+// a manifest of version 2. See DecodeManifest.
+const CurrentAPIVersion = 3
 
 // FirstMessage choices for a tool: give the draft message to the CLI at the start, or
 // keep it in the message editor for the user to send. FirstArgument gives the message
@@ -44,6 +44,7 @@ type ModelSource string
 const (
 	SourceStatic  ModelSource = "static"
 	SourceCommand ModelSource = "command"
+	SourcePlugin  ModelSource = "plugin"
 )
 
 // Mode is one kind of command that bbflow builds from a manifest. Each mode has its
@@ -152,13 +153,13 @@ type UsageReport struct {
 // Manifest declares a CLI plugin in two parts. Models, Permissions, and Inputs are the
 // choices that the user has. Terminal, Chat, and Title are the modes: each one tells how
 // its command starts the CLI, and how each choice reaches the CLI in that command. A
-// plugin must declare Terminal, Title, or both. Built-in and external plugins use the
-// same format.
+// tool needs Terminal, Title, or both. An executable plugin puts its tools in Tools.
+// Built-in and external plugins use the same format.
 type Manifest struct {
 	APIVersion  int           `json:"apiVersion"`
 	ID          ID            `json:"id"`
 	Name        string        `json:"name"`
-	Program     string        `json:"program"`
+	Program     string        `json:"program,omitempty"`
 	Models      *ModelSpec    `json:"models,omitempty"`
 	Permissions []Permission  `json:"permissions,omitempty"`
 	Inputs      []Input       `json:"inputs,omitempty"`
@@ -166,9 +167,13 @@ type Manifest struct {
 	Chat        *ChatSpec     `json:"chat,omitempty"`
 	Title       *TitleSpec    `json:"title,omitempty"`
 	Usage       *UsageSpec    `json:"usage,omitempty"`
-	// v1Errors are the errors of a version 1 manifest that its conversion would hide.
-	// ManifestErrors reports them.
-	v1Errors []error
+	Icon        string        `json:"icon,omitempty"`
+	Version     string        `json:"version,omitempty"`
+	Executable  string        `json:"executable,omitempty"`
+	Update      bool          `json:"update,omitempty"`
+	Tools       []ToolSpec    `json:"tools,omitempty"`
+	owner       ID
+	binary      string
 }
 
 // HasSession reports whether the plugin can run interactive sessions.
@@ -384,6 +389,8 @@ type InputDescriptor struct {
 // Descriptor is the client-facing capability summary of an active plugin. Clients use it
 // to render menus and controls without hardcoding CLI names or building shell commands.
 type Descriptor struct {
+	PluginID         ID                     `json:"pluginId,omitempty"`
+	Icon             string                 `json:"icon,omitempty"`
 	ID               ID                     `json:"id"`
 	Name             string                 `json:"name"`
 	Origin           Origin                 `json:"origin"`
@@ -409,7 +416,7 @@ type Descriptor struct {
 // Describe returns the client-facing Descriptor of a plugin.
 func Describe(p *Plugin) Descriptor {
 	m := p.Manifest()
-	d := Descriptor{
+	d := Descriptor{PluginID: m.owner, Icon: m.Icon,
 		ID:               m.ID,
 		Name:             m.Name,
 		Origin:           p.Origin(),
@@ -478,6 +485,7 @@ func (p *Plugin) Origin() Origin     { return p.origin }
 // Runner executes non-interactive CLI commands in an empty temporary folder with the
 // server shell environment, timeout, stdout/stderr limits, and process-group cleanup.
 type Runner interface {
+	ExecProgram(ctx context.Context, executable string, args, extraEnv []string, timeout time.Duration, limit int) (string, error)
 	Exec(ctx context.Context, command string, extraEnv []string, timeout time.Duration, limit int) (string, error)
 	ExecUntil(ctx context.Context, command, input string, done func([]byte) bool, extraEnv []string, timeout time.Duration, limit int) (string, error)
 }

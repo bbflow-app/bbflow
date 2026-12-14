@@ -132,3 +132,17 @@ func TestVersionReadsInstalledExecutable(t *testing.T) {
 		t.Fatal("accepted a development version", err)
 	}
 }
+
+func TestCheckReadsReleaseAPIs(t *testing.T) {
+	f := newFixture(t)
+	f.existing("0.0.0")
+	f.use()
+	f.write(filepath.Join(f.assets, "release.json"), `{"tag_name":"v0.0.1","assets":[{"id":3,"name":"release.json"}]}`)
+	for _, version := range []string{"0.0.1", "0.0.2"} {
+		f.write(filepath.Join(f.assets, "plugin-info.json"), `{"version":"`+version+`","pluginApiVersions":[2,3]}`)
+		r, err := Check(f.destination)
+		if err != nil || version == "0.0.1" && r.PluginAPIs != "[2,3]" || version != "0.0.1" && r.PluginAPIs != "" {
+			t.Fatal(r, err)
+		}
+	}
+}

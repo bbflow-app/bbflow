@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import { Resvg } from '@resvg/resvg-js';
-import { copyFile, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { bundledPackages, licenseNotices } from './licenses.mjs';
 
@@ -18,6 +18,7 @@ const result = await build({
 for (const file of ['index.html', 'push.js', 'manifest.webmanifest']) {
   await copyFile(new URL(file, import.meta.url), new URL(file, output));
 }
+await cp(new URL('src/tool-icons/', import.meta.url), new URL('assets/tool-icons/', output), { recursive: true });
 const logo = await readFile(new URL('src/bbflow.svg', import.meta.url), 'utf8');
 // macOS shows the status item image at 22 points. Render it at 2x (44 pixels) with a
 // 4-unit margin around the 32-unit viewBox, so the mark fills roughly 16 points.

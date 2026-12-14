@@ -37,7 +37,13 @@ func (p *Plugin) baseEnv(program string) []string {
 // or as the JSON of a Catalog, and it validates the list.
 func (p *Plugin) ListModels(ctx context.Context, run Runner, program string) (Catalog, error) {
 	spec := p.manifest.Models
-	output, err := run.Exec(ctx, spec.Command, p.baseEnv(program), ModelListTimeout, ModelListLimit)
+	var output string
+	var err error
+	if m := p.manifest; m.binary != "" {
+		output, err = run.ExecProgram(ctx, m.binary, []string{"model-list", string(m.ID)}, p.baseEnv(program), ModelListTimeout, ModelListLimit)
+	} else {
+		output, err = run.Exec(ctx, spec.Command, p.baseEnv(program), ModelListTimeout, ModelListLimit)
+	}
 	if err != nil {
 		return Catalog{}, fmt.Errorf("%s did not list its models: %w", p.manifest.Name, err)
 	}
@@ -69,7 +75,9 @@ func (p *Plugin) CheckUsage(ctx context.Context, run Runner, program string) (Us
 	env := append(p.baseEnv(program), "BBFLOW_NOW="+now.UTC().Format(time.RFC3339))
 	var output string
 	var err error
-	if spec.Format == FormatCodexUsage {
+	if m := p.manifest; m.binary != "" {
+		output, err = run.ExecProgram(ctx, m.binary, []string{"usage", string(m.ID)}, env, UsageTimeout, UsageLimit)
+	} else if spec.Format == FormatCodexUsage {
 		output, err = run.ExecUntil(ctx, spec.Command, codexUsageRequests, codexDone, env, UsageTimeout, UsageLimit)
 	} else {
 		output, err = run.Exec(ctx, spec.Command, env, UsageTimeout, UsageLimit)

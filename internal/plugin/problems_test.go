@@ -27,7 +27,7 @@ func TestManifestErrorsReportsEachMistake(t *testing.T) {
 "startup":[{"expect":"(","send":"{input.other}","confirm":""},{"expect":"> ","send":"{message}","confirm":"ok"}]},
 "usage":{"command":"","format":"other"}}`
 	want := []string{
-		`unsupported plugin apiVersion 0; supported versions are 1 and 2`,
+		`unsupported plugin apiVersion 0; supported versions are 2 and 3`,
 		`external plugin ID "Acme" must use <namespace>/<name> in lowercase ASCII (at most 93 bytes)`,
 		`plugin name: name must not start or end with a space`,
 		`model "fast" name: name must be 1 to 200 characters without control characters`,
@@ -121,18 +121,13 @@ func TestCheckManifestReportsEachUnknownField(t *testing.T) {
 	if _, err := ParseManifest([]byte(data)); err == nil || !strings.Contains(err.Error(), "unknown field") {
 		t.Errorf("ParseManifest = %v", err)
 	}
-	// A version 1 manifest has the fields of version 1.
-	version1 := `{"apiVersion":1,"id":"acme/typo","name":"Typo","program":"typo","terminal":{},"session":{"presetArgs":["--tui"],"args":[],"permissions":[{"value":"a","label":"A","id":"a"}]}}`
-	if _, errs := CheckManifest([]byte(version1)); !reflect.DeepEqual(texts(errs), []string{`session: unknown field "args"`, `session.permissions[0]: unknown field "id"`, `unknown field "terminal"`}) {
-		t.Fatalf("version 1 errors:\n%s", strings.Join(texts(errs), "\n"))
-	}
 	for name, c := range map[string]struct{ data, want string }{
 		"not JSON":      {`{"apiVersion":2,`, "parse plugin manifest: unexpected EOF"},
 		"wrong type":    {`{"apiVersion":"2","id":"Acme","name":""}`, "parse plugin manifest: json: cannot unmarshal string"},
 		"two objects":   {`{"apiVersion":2,"id":"acme/two","name":"Two","program":"two","terminal":{}} {}`, "plugin manifest must contain one JSON object"},
 		"too large":     {`{"name":"` + strings.Repeat("a", MaxManifestBytes) + `"}`, "plugin manifest exceeds"},
 		"a list":        {`[]`, "parse plugin manifest: json: cannot unmarshal array"},
-		"newer version": {`{"apiVersion":3,"id":"acme/new","name":"New","program":"new","terminal":{},"future":true}`, "unsupported plugin apiVersion 3"},
+		"newer version": {`{"apiVersion":4,"id":"acme/new","name":"New","program":"new","terminal":{},"future":true}`, "unsupported plugin apiVersion 4"},
 	} {
 		_, errs := CheckManifest([]byte(c.data))
 		if got := texts(errs); len(got) != 1 || !strings.Contains(got[0], c.want) {

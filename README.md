@@ -17,8 +17,8 @@ agent.
   one session, one project, or all sessions.
 - **Change agents during a task.** After a session ends, continue it in a new terminal
   with a different tool. A handoff prompt points the new agent to the earlier work.
-- **Add another agent CLI.** A [CLI plugin](docs/PLUGIN.md) describes the options of a
-  CLI in a JSON file, without a change to bbflow.
+- **Add another agent CLI.** A [CLI plugin](docs/PLUGIN.md) can describe one CLI in a
+  JSON file or register several tools from one executable.
 - **Keep tasks apart.** Start a session in its own Git worktree.
 - **Work from your phone.** Open the web UI on another device through
   [Tailscale Serve](docs/REMOTE.md).
@@ -79,7 +79,8 @@ bbflow is at an early version. Commands and APIs can still change.
 - The recording includes all terminal input and output, including secrets that you
   type. bbflow does not redact or encrypt it.
 - The server asks GitHub for the latest release when it starts, once a day, and when you
-  click **Check now** in Settings. The request sends no history or settings. Turn off
+  click **Check now** in Settings. The GitHub request sends no history or settings.
+  The server also runs the checks of plugins that provide updates. Turn off
   the daily check with **Check for a new version every day** in Settings.
 - **Usage** in the sidebar asks each agent CLI for the usage limits of your account.
   bbflow adds no history to the request.

@@ -25,13 +25,14 @@ const pluginUsage = `Usage:
   bbflow [--dir DIR] plugin remove ID
   bbflow plugin validate [--test-commands] FILE
 
-list prints each active built-in and external plugin: ID, name, origin, capabilities (session, title, or session,title), program, and on, off, or — (for title-only plugins), divided by tabs.
+list prints one row per tool. For executable plugins, plugin=ID gives the ID for removal.
 add installs or updates an external CLI plugin from a JSON manifest file without restarting the server.
-The tool of a new plugin with sessions starts off unless --enable is set.
+New tools start off unless --enable is set.
+Use - for FILE to read a manifest from standard input.
 Put --enable and --reset-invalid-defaults before FILE.
 remove uninstalls an external plugin by its ID (namespace/name). Built-in plugins cannot be removed.
 validate checks a JSON manifest file offline without a running server. It prints each error of the manifest.
---test-commands also runs models.command and usage.command and prints their normalized JSON output.`
+--test-commands also runs each model list and usage command and prints their normalized JSON output.`
 
 func pluginCommand(target client.Target, args []string) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
@@ -73,6 +74,9 @@ func pluginCommand(target client.Target, args []string) error {
 				program = customPath
 			}
 			var caps []string
+			if d.PluginID != "" {
+				caps = append(caps, "plugin="+string(d.PluginID))
+			}
 			if d.HasSession {
 				caps = append(caps, "session")
 			}
@@ -118,6 +122,8 @@ func pluginCommand(target client.Target, args []string) error {
 		res := bridge.FromPluginAddResult(result)
 		if res.Added {
 			switch {
+			case len(manifest.Tools) > 0:
+				fmt.Printf("Added plugin %q (%s) with %d tools.\n", manifest.Name, manifest.ID, len(manifest.Tools))
 			case !manifest.HasSession():
 				fmt.Printf("Added title-only plugin %q (%s). Select it with: bbflow title-tool set %s\n", manifest.Name, manifest.ID, manifest.ID)
 			case *enable:
@@ -189,33 +195,36 @@ func pluginCommand(target client.Target, args []string) error {
 		if !*testCommands {
 			return nil
 		}
-		ext := plugin.NewExternal(manifest)
-		ctx := context.Background()
-		runner := server.CLIRunner{}
 		ran := false
-		if manifest.Models != nil && manifest.Models.Source == plugin.SourceCommand {
-			ran = true
-			catalog, err := ext.ListModels(ctx, runner, manifest.Program)
-			if err != nil {
-				return err
+		for _, manifest := range manifest.Members() {
+			ext := plugin.NewExternal(manifest)
+			ctx := context.Background()
+			runner := server.CLIRunner{}
+
+			if manifest.Models != nil && manifest.Models.Source == plugin.SourceCommand {
+				ran = true
+				catalog, err := ext.ListModels(ctx, runner, manifest.Program)
+				if err != nil {
+					return err
+				}
+				encoded, err := json.MarshalIndent(catalog, "", "  ")
+				if err != nil {
+					return err
+				}
+				fmt.Printf("models:\n%s\n", encoded)
 			}
-			encoded, err := json.MarshalIndent(catalog, "", "  ")
-			if err != nil {
-				return err
+			if manifest.Usage != nil {
+				ran = true
+				report, err := ext.CheckUsage(ctx, runner, manifest.Program)
+				if err != nil {
+					return err
+				}
+				encoded, err := json.MarshalIndent(report, "", "  ")
+				if err != nil {
+					return err
+				}
+				fmt.Printf("usage:\n%s\n", encoded)
 			}
-			fmt.Printf("models:\n%s\n", encoded)
-		}
-		if manifest.Usage != nil {
-			ran = true
-			report, err := ext.CheckUsage(ctx, runner, manifest.Program)
-			if err != nil {
-				return err
-			}
-			encoded, err := json.MarshalIndent(report, "", "  ")
-			if err != nil {
-				return err
-			}
-			fmt.Printf("usage:\n%s\n", encoded)
 		}
 		if !ran {
 			fmt.Println("This manifest has no dynamic models.command or usage.command to test.")
@@ -230,6 +239,9 @@ func pluginCommand(target client.Target, args []string) error {
 // readManifestFile reads the bytes of a manifest file. It reads one byte more than
 // MaxManifestBytes at most, so that the check of the manifest rejects a larger file.
 func readManifestFile(path string) ([]byte, error) {
+	if path == "-" {
+		return io.ReadAll(io.LimitReader(os.Stdin, plugin.MaxManifestBytes+1))
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
