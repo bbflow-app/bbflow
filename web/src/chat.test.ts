@@ -393,7 +393,8 @@ test('only live requests have permission controls, including on an empty refresh
   assert.equal(root.querySelector('.chat-permission'), null);
   await view.refresh();
   assert.match(root.querySelector('.chat-plan')!.textContent!, /Read/);
-  assert.equal(root.querySelector('.chat-usage')!.textContent, '40 tokens');
+  assert.equal(root.querySelector('.chat-info')!.textContent, '');
+  assert.equal(root.querySelector('.chat-details .chat-total'), null);
   assert.match(root.querySelector('.chat-added')!.textContent!, /new/);
   assert.equal(root.querySelector('.chat-permission script'), null);
   assert.equal(root.querySelector('.chat-permission pre')!.textContent, '<script>');
@@ -421,6 +422,37 @@ test('a final reply replaces partial text and exposes the token breakdown and to
   assert.match(root.querySelector('.chat-args')!.textContent!, /<script>/);
   assert.equal(root.querySelector('.chat-removed')?.textContent?.trim(), '-red');
   assert.equal(root.querySelector('.chat-added')?.textContent?.trim(), '+blue');
-  assert.equal(root.querySelector('.chat-usage summary')?.textContent, '15 tokens');
-  assert.match(root.querySelector('.chat-usage')!.textContent!, /10 input · 5 output/);
+  assert.equal(root.querySelector('.chat-info')?.textContent, '15 tokens');
+  assert.deepEqual([...root.querySelectorAll('.chat-details dd')].map(el => el.textContent),
+    ['Codex', '9 s', '15', '10', '5']);
+});
+
+test('the token count opens Details with exact usage for print and ACP turns', async t => {
+  const cases = [
+    ['12400 thread tokens', '12000 input · 400 output · 100 cache read · 30 reasoning', '12.4k thread tokens',
+      ['Thread tokens', '12,400', 'Input', '12,000', 'Output', '400', 'Cache read', '100', 'Reasoning', '30']],
+    ['1450 tokens · $0.012 reported', '1400 input · 50 output · 120 cache write', '1.5k tokens',
+      ['Tokens', '1,450', 'Input', '1,400', 'Output', '50', 'Cache write', '120', 'Cost', '$0.012 reported']],
+    ['99 tokens · $0.001 estimated', '79 input · 20 output', '99 tokens',
+      ['Tokens', '99', 'Input', '79', 'Output', '20', 'Cost', '$0.001 estimated']],
+    ['1234 tokens (1200 input, 34 output) · 3000 of 10000 context tokens', '', '1.2k tokens',
+      ['Tokens', '1,234', 'Input', '1,200', 'Output', '34', 'Context tokens', '3,000 of 10,000']],
+    ['3000 of 10000 context tokens', '', '3k context tokens', ['Context tokens', '3,000 of 10,000']],
+  ] as const;
+  const turns = cases.map(([text, output], i) => chatTurn({ ...turn(i + 1), durationMs: 0,
+    steps: [{ kind: 'text', name: 'Usage', text, output }] }));
+  const { root } = fixture(t, { turns, through: turns.length, more: false });
+  await Promise.resolve();
+  assert.equal(root.querySelector('.chat-work, .chat-usage'), null);
+  const buttons = root.querySelectorAll<HTMLButtonElement>('.chat-info');
+  assert.equal(buttons.length, cases.length);
+  for (const [i, button] of buttons.entries()) {
+    const [, , label, fields] = cases[i]!;
+    assert.equal(button.textContent, label);
+    assert.equal(button.getAttribute('aria-label'), `Details, ${label}`);
+    button.querySelector('span')!.click();
+    const visible = root.querySelectorAll('.chat-details:not([hidden])');
+    assert.equal(visible.length, 1);
+    assert.deepEqual([...visible[0]!.children].map(el => el.textContent), ['Tool', 'Codex', ...fields]);
+  }
 });

@@ -2589,9 +2589,11 @@ previous page in place.
   two lines. A call of 5 s or more stands out. A running call counts whole seconds with
   the clock of the device. A click on a call opens its output. A refresh keeps the
   steps and the outputs that the user opened.
-- **Details** (ⓘ) shows the tool, the model, the thinking effort, the permissions, and
-  the time of the turn. A hover shows the same values. A click outside the details or
-  Escape closes them.
+- **Details** (ⓘ) shows the tool, model, thinking effort, permissions, and time on hover.
+  After a turn ends, the button includes a short token count when available.
+  It labels thread totals and uses a context label when ACP reports only context usage.
+  A click opens the same details with exact counts, a breakdown, and cost when available.
+  A click outside the details or Escape closes them.
 - The view reads the latest turns that fit in one reply of
   [`chat-turns`](PROTOCOL.md#chat-turns). **Earlier turns** at the top reads the turns
   before them. A large turn shows its latest steps and the number of the steps that it

@@ -244,6 +244,7 @@ export class ChatView {
   private showDetails(run: string): void {
     this.details = run;
     this.render();
+    if (run) this.root.querySelector('.chat-details:not([hidden])')?.scrollIntoView({ block: 'nearest' });
   }
 
   private async decide(run: string, request: string, allow: boolean): Promise<void> {
@@ -275,7 +276,6 @@ export class ChatView {
         const permission = value && (this.host.permission(turn.toolType ?? '', value) ?? value);
         const open = this.details === turn.run;
         const last = turn.steps.filter(workStep).at(-1);
-        const usage = turn.steps.find(step => step.kind === 'text' && step.name === 'Usage');
         const partial = turn.steps.find(step => step.kind === 'text' && step.name === 'Partial');
         const requests = !turn.ended && this.agent?.run === turn.run ? this.agent.requests : [];
         return <Fragment key={turn.run}>
@@ -283,8 +283,8 @@ export class ChatView {
           <article class="chat-turn" data-turn={turn.run}>
             {turn.message && <Message message={turn.message} prompt={prompt} />}
             <div class="chat-agent">
-              <Work turn={turn} expanded={this.expanded} />
               <Details turn={turn} permission={permission} open={open} toggle={() => this.showDetails(open ? '' : turn.run)} />
+              <Work turn={turn} expanded={this.expanded} />
             </div>
             {!turn.ended && !partial && last && <div class="chat-now">
               <span class="chat-spinner" />
@@ -300,9 +300,6 @@ export class ChatView {
             </div>)}
             {partial?.text && !turn.result && <Reply text={partial.text} error={false} />}
             {turn.result && <Reply text={turn.reply} error={!!turn.replyError} />}
-            {usage && (usage.output ? <details class="chat-usage">
-              <summary>{usage.text}</summary>{usage.output}
-            </details> : <div class="chat-usage">{usage.text}</div>)}
             {turn.problem && <pre class="chat-output">{turn.problem}</pre>}
             {turn.denials.length > 0 && <div class="chat-note chat-denied">
               <strong>Denied actions </strong><span>{turn.denials.join(', ')}</span>
@@ -430,22 +427,60 @@ function ToolSwitch({ turn, prompt }: { turn: ChatTurn; prompt: string }) {
   </span></div>;
 }
 
+const compactTokens = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+const exactTokens = new Intl.NumberFormat('en');
+
+// The server puts ACP counts in the summary and print mode counts in the breakdown.
+function usageDetails(step: ChatStep) {
+  const rows: [string, string][] = [];
+  let label = '';
+  let cost = '';
+  const summary = step.text?.replace(/ \((\d+) input, (\d+) output\)/, ' · $1 input · $2 output');
+  for (const part of [summary, step.output].filter(Boolean).join(' · ').split(' · ')) {
+    const total = /^(\d+)( thread)? tokens$/.exec(part);
+    const context = /^(\d+) of (\d+) context tokens$/.exec(part);
+    const count = /^(\d+) (input|output|cache read|cache write|reasoning)$/.exec(part);
+    if (total) {
+      label = compactTokens.format(Number(total[1])) + (total[2] ? ' thread tokens' : ' tokens');
+      rows.push([total[2] ? 'Thread tokens' : 'Tokens', exactTokens.format(Number(total[1]))]);
+    } else if (context) {
+      label ||= compactTokens.format(Number(context[1])) + ' context tokens';
+      rows.push(['Context tokens', `${exactTokens.format(Number(context[1]))} of ${exactTokens.format(Number(context[2]))}`]);
+    } else if (count) {
+      const name = count[2]!;
+      rows.push([name.charAt(0).toUpperCase() + name.slice(1), exactTokens.format(Number(count[1]))]);
+    } else if (part.startsWith('$')) {
+      cost = part;
+    } else if (part) {
+      rows.push(['Usage', part]);
+    }
+  }
+  if (cost) rows.push(['Cost', cost]);
+  return { label: label.replace('K', 'k'), rows };
+}
+
 function Details({ turn, permission, open, toggle }: { turn: ChatTurn; permission: string; open: boolean; toggle(): void }) {
   const all = [
     ['Tool', turn.tool], ['Model', turn.choices?.model], ['Thinking effort', turn.choices?.effort],
     ['Permissions', permission], ['Time', turn.durationMs ? seconds(turn.durationMs) : ''],
   ];
   const rows = all.filter(([, value]) => value);
-  if (!rows.length) return null;
+  const step = turn.ended && turn.steps.find(step => step.kind === 'text' && step.name === 'Usage');
+  const usage = step ? usageDetails(step) : null;
+  if (!rows.length && !usage?.rows.length) return null;
   return <>
-    <button type="button" class="chat-info" aria-label="Details" aria-expanded={open}
+    <button type="button" class="chat-info" aria-label={usage?.label ? `Details, ${usage.label}` : 'Details'} aria-expanded={open}
       data-tip={rows.map(([, value]) => value).join(' · ')} onClick={toggle}>
+      {usage?.label && <span class="chat-tokens">{usage.label}</span>}
       <svg viewBox="0 0 16 16" aria-hidden="true">
         <circle cx="8" cy="8" r="6.25" /><path d="M8 7.6v3.6" /><circle class="dot" cx="8" cy="4.85" r=".85" />
       </svg>
     </button>
     <dl class="chat-details" hidden={!open}>
       {rows.map(([name, value]) => <Fragment key={name}><dt>{name}</dt><dd>{value}</dd></Fragment>)}
+      {usage?.rows.map(([name, value], i) => <Fragment key={name}>
+        <dt class={i === 0 ? 'chat-total' : ''}>{name}</dt><dd>{value}</dd>
+      </Fragment>)}
     </dl>
   </>;
 }

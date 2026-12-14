@@ -374,8 +374,9 @@ no terminal. Codex, Claude Code, Antigravity, and Pi have chat.
 3. After the turn, the steps close into one line, for example **Worked for 12 s · 3 tool
    calls: Read, Edit, Bash**. To see the steps again, click the line. To see the output
    of a tool call, click the call.
-4. Click **Details** (ⓘ) beside the steps or reply to see the tool, model, thinking
-   effort, permissions, and time of the turn.
+4. Click the token count or **Details** (ⓘ) to see the tool, model, thinking effort,
+   permissions, and time of the turn. The same panel shows exact token counts and
+   cost when available. Codex shows the thread total. A cost can differ from your bill.
 
 To change the next turn, click the tool name beside **＋** in the editor.
 Choose a tool, profile, or other options and click **Done**. On phones, scroll
@@ -413,9 +414,6 @@ for supported files and limits.
 When the agent reports a plan, expand the work line to see its progress.
 Open a tool call to see its output and any recorded edits. Expand **Arguments**
 to inspect the input. Codex can report changed paths without a patch.
-
-Click the token count below a reply for the breakdown when available.
-Codex shows the thread total. A cost comes from the agent and can differ from your bill.
 
 While the agent works, write a follow-up or attach a file. Click **Queue** or press
 Command+Enter or Ctrl+Enter. You can queue one message. To edit it, click **Unqueue**
