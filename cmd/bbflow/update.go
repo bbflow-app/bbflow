@@ -87,7 +87,7 @@ sessions, and starts the new version in the same directory. It does not open the
 		fmt.Printf("This stops the bbflow server in %s and ends all of its running sessions.\n", target.Dir)
 		fmt.Println("Then the new version starts in the same directory.")
 		if !*yes {
-			if err = confirm(); err != nil {
+			if err = confirm("update"); err != nil {
 				return err
 			}
 		}
@@ -142,7 +142,7 @@ func shellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
 
-func confirm() error {
+func confirm(action string) error {
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return errors.New("confirmation needs a terminal; use --yes to continue without it")
 	}
@@ -152,7 +152,7 @@ func confirm() error {
 		return err
 	}
 	if answer = strings.ToLower(strings.TrimSpace(answer)); answer != "y" && answer != "yes" {
-		return errors.New("update canceled; nothing changed")
+		return fmt.Errorf("%s canceled; nothing changed", action)
 	}
 	return nil
 }

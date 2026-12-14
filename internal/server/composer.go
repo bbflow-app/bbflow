@@ -28,6 +28,10 @@ const maxAttachment = 32 << 20
 const maxDraft = 64 << 10
 
 func (s *Server) composer(sid history.SessionID, draft *protocol.Draft) (protocol.Composer, error) {
+	return s.composerDraft(sid, draft, false)
+}
+
+func (s *Server) composerDraft(sid history.SessionID, draft *protocol.Draft, latest bool) (protocol.Composer, error) {
 	if r := s.running(sid); r != nil && r.chat {
 		r.mu.Lock()
 		defer r.mu.Unlock()
@@ -37,6 +41,9 @@ func (s *Server) composer(sid history.SessionID, draft *protocol.Draft) (protoco
 			state.Rejected = draft != nil
 			return state, err
 		}
+	}
+	if latest {
+		return s.saveComposer(sid, draft, s.store.SaveLatestDraft)
 	}
 	return s.saveComposer(sid, draft, s.store.SaveDraft)
 }
@@ -412,4 +419,62 @@ func (s *Server) attachment(sid history.SessionID, id int64, restore bool) (prot
 		return attachment, err
 	}
 	return attachment, nil
+}
+
+func (s *Server) messageDraft(sid history.SessionID, revision int64) (protocol.Composer, []string, error) {
+	state, err := s.composer(sid, nil)
+	if err != nil {
+		return protocol.Composer{}, nil, err
+	}
+	switch {
+	case state.Draft.Revision != revision:
+		return protocol.Composer{}, nil, errors.New("the message changed in another view; check it before sending")
+	case state.Draft.Pending:
+		return protocol.Composer{}, nil, errors.New("a send of this message can have reached a terminal; unlock the draft first")
+	case strings.TrimSpace(state.Draft.Text) == "" && len(state.Attachments) == 0:
+		return protocol.Composer{}, nil, errors.New("the message is empty")
+	}
+	// The message editor refuses the same characters before a send: the C0 controls
+	// except the tab and the line breaks, the delete character, and the C1 controls.
+	if strings.ContainsFunc(state.Draft.Text, func(r rune) bool {
+		return r < 0x20 && r != '\n' && r != '\r' && r != '\t' || r >= 0x7f && r <= 0x9f
+	}) {
+		return protocol.Composer{}, nil, errors.New("the message has a terminal control character")
+	}
+	paths := make([]string, len(state.Attachments))
+	for i, attachment := range state.Attachments {
+		paths[i] = attachment.Path
+	}
+	return state, paths, nil
+}
+
+// terminalMessage reserves the exact draft before queueing its bytes. The sending
+// view clears the pending revision only after the PTY acknowledges the write.
+func (s *Server) terminalMessage(r *runningSession, revision int64) (protocol.TerminalControl, error) {
+	state, paths, err := s.messageDraft(r.id, revision)
+	if err != nil {
+		return protocol.TerminalControl{}, err
+	}
+	for _, path := range paths {
+		if strings.ContainsFunc(path, unicode.IsControl) {
+			return protocol.TerminalControl{}, errors.New("attachment path contains a control character")
+		}
+	}
+	bracketed, plain := editorBytes(state.Draft.Text, paths)
+	input := bracketed
+	if !r.bracketedPaste() {
+		if strings.ContainsAny(strings.TrimSuffix(plain, "\r"), "\r\t") {
+			return protocol.TerminalControl{}, errors.New("multiple lines and tabs need bracketed paste")
+		}
+		input = plain
+	}
+	state.Draft.Pending = true
+	pending, err := s.saveComposer(r.id, &state.Draft, s.store.SaveLatestDraft)
+	if err != nil {
+		return protocol.TerminalControl{}, err
+	}
+	if pending.Rejected {
+		return protocol.TerminalControl{}, history.ErrDraftChanged
+	}
+	return protocol.TerminalControl{Type: "input", ID: receiptPrefix + strconv.FormatInt(pending.Draft.Revision, 10), Data: []byte(input)}, nil
 }

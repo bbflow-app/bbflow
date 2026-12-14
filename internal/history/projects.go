@@ -57,7 +57,14 @@ func (s *Store) CreateProject(name, workspace string) (Project, error) {
 	}
 	p := Project{ID: ProjectID(ID()), Name: name, Workspace: workspace, Created: Now()}
 	_, err = s.db.Exec("INSERT INTO projects(id,name,workspace,created) VALUES(?,?,?,?)", p.ID, p.Name, p.Workspace, p.Created)
-	return p, err
+	return p, projectWriteError(err)
+}
+
+func projectWriteError(err error) error {
+	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed: projects.name") {
+		return errors.New("a project with this name already exists")
+	}
+	return err
 }
 
 func changedRow(result sql.Result, err error) error {
@@ -80,8 +87,8 @@ func (s *Store) EditProject(id ProjectID, name, workspace *string) error {
 		}
 		name = &trimmed
 	}
-	return changedRow(s.db.Exec(`UPDATE projects SET name=coalesce(?,name),
- workspace=coalesce(?,workspace) WHERE id=?`, name, workspace, id))
+	return projectWriteError(changedRow(s.db.Exec(`UPDATE projects SET name=coalesce(?,name),
+ workspace=coalesce(?,workspace) WHERE id=?`, name, workspace, id)))
 }
 
 // Foreign keys detach sessions without deleting their history or workspace paths.

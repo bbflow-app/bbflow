@@ -116,7 +116,7 @@ var optionalInputs = map[string]string{
 	"ProjectEdit": "name workspace",
 	"SessionList": "limit offset session archived query", "SessionConfig": "preparation name",
 	"SessionArchive": "members", "SessionStop": "members run", "SideTerminalStop": "shell",
-	"ChatSend": "inputs", "ChatTurns": "run since", "ComposerDraft": "draft", "ComposerSent": "revision",
+	"ChatSend": "inputs", "ChatTurns": "run since", "ComposerDraft": "draft latest", "ComposerSent": "revision",
 	"PluginAdd": "enable resetInvalidDefaults", "ToolModels": "refresh", "ToolUsage": "refresh",
 	"ToolPreview": "toolType base path titleTool chat model effort permission inputs",
 }

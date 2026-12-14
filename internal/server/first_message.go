@@ -52,28 +52,9 @@ func (s *Server) firstMessage(session history.Session, m plugin.Manifest, mode p
 			return nil, errors.New("Settings keeps the first message of this tool in the message editor; start the session, then send the message")
 		}
 	}
-	state, err := s.composer(session.ID, nil)
+	state, paths, err := s.messageDraft(session.ID, revision)
 	if err != nil {
 		return nil, err
-	}
-	switch {
-	case state.Draft.Revision != revision:
-		return nil, errors.New("the message changed in another view; check it and start again")
-	case state.Draft.Pending:
-		return nil, errors.New("a send of this message can have reached a terminal; unlock the draft first")
-	case strings.TrimSpace(state.Draft.Text) == "" && len(state.Attachments) == 0:
-		return nil, errors.New("the message is empty")
-	}
-	// The message editor refuses the same characters before a send: the C0 controls
-	// except the tab and the line breaks, the delete character, and the C1 controls.
-	if strings.ContainsFunc(state.Draft.Text, func(r rune) bool {
-		return r < 0x20 && r != '\n' && r != '\r' && r != '\t' || r >= 0x7f && r <= 0x9f
-	}) {
-		return nil, errors.New("the message has a terminal control character")
-	}
-	paths := make([]string, len(state.Attachments))
-	for i, attachment := range state.Attachments {
-		paths[i] = attachment.Path
 	}
 	if name := string(session.ID); name == "" || filepath.Base(name) != name || strings.HasPrefix(name, ".") {
 		return nil, errors.New("invalid session ID for a first message")

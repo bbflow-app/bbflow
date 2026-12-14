@@ -185,7 +185,8 @@ in that folder. If you select **Use worktree**, the session starts in a new work
 that folder.
 
 1. Click **Project** at the bottom of the sidebar.
-2. Enter the path of an existing folder in **Folder**. The project name is optional.
+2. Enter the path of an existing folder in **Folder**. Leave the name empty to use the
+   folder name. If another project already uses that name, enter a unique name.
 3. Click **Add project**.
 
 A new instance has no projects. Add one before your first session.

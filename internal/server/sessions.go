@@ -562,7 +562,7 @@ func (s *Server) sessionAttachment(ctx context.Context, conn *protocol.Conn, ses
 			r.finish(code, status, errors.Join(err, failure))
 		})
 	}
-	return func() { s.attach(conn, r, run.Size, launch, notice) }
+	return func() { s.attach(conn, r, run.Size, launch, notice, false) }
 }
 
 // Session launches always use the server environment and its shell. A terminal runs the
@@ -639,7 +639,7 @@ func (s *Server) running(id history.SessionID) *runningSession {
 // runID. A view joins a live terminal. Other terminals show their saved final screen. A
 // view of an earlier terminal never attaches to the live process, and the process
 // continues.
-func (s *Server) resumeSession(conn *protocol.Conn, id history.SessionID, runID history.RunID, size protocol.Size) {
+func (s *Server) resumeSession(conn *protocol.Conn, id history.SessionID, runID history.RunID, size protocol.Size, screenOnly bool) {
 	if !terminal.ValidSize(size) {
 		viewError(conn, errors.New("terminal size must be 2–512 columns and 1–256 rows"))
 		return
@@ -654,7 +654,7 @@ func (s *Server) resumeSession(conn *protocol.Conn, id history.SessionID, runID 
 		return
 	}
 	if r := s.running(id); r != nil && (runID == "" || runID == r.run()) {
-		s.attach(conn, r, size, nil, "")
+		s.attach(conn, r, size, nil, "", screenOnly)
 		return
 	}
 	run := session.Run
@@ -720,7 +720,7 @@ func (r *runningSession) bracketedPaste() bool {
 // Only one frame can be outstanding. Capture continues to update the emulator while the
 // client renders. After acknowledgment, compare the latest state with the accepted
 // baseline. A non-empty notice goes to this view in its session message.
-func (s *Server) attach(conn *protocol.Conn, r *runningSession, size protocol.Size, launch func(), notice string) {
+func (s *Server) attach(conn *protocol.Conn, r *runningSession, size protocol.Size, launch func(), notice string, screenOnly bool) {
 	a := r.subscribe(conn)
 	if launch != nil {
 		launch()
@@ -808,8 +808,12 @@ func (s *Server) attach(conn *protocol.Conn, r *runningSession, size protocol.Si
 				defer r.mu.Unlock()
 				// Each view gets the screen at the PTY size. A smaller view scrolls.
 				if r.revision != sent || previous == nil {
-					next = r.terminal.View()
-					next.TrimHistory()
+					if screenOnly {
+						next = r.terminal.KeyboardView()
+					} else {
+						next = r.terminal.View()
+						next.TrimHistory()
+					}
 				}
 				return r.revision, r.ended, r.exit
 			}()
@@ -866,12 +870,23 @@ func (s *Server) attach(conn *protocol.Conn, r *runningSession, size protocol.Si
 				if conn.Send(&pb.Event{Body: &pb.Event_Pong{Pong: &pb.Empty{}}}) != nil {
 					return
 				}
-			case *pb.Control_Input, *pb.Control_Resize, *pb.Control_Signal:
+			case *pb.Control_Input, *pb.Control_Resize, *pb.Control_Signal, *pb.Control_Submit:
 				if acked == 0 {
 					viewError(conn, errors.New("terminal is not ready for input"))
 					return
 				}
-				if in := control.GetInput(); in != nil {
+				if submit, ok := b.(*pb.Control_Submit); ok {
+					if r.side {
+						viewError(conn, errors.New("a side terminal has no message editor"))
+						return
+					}
+					input, err := s.terminalMessage(r, submit.Submit)
+					if err != nil {
+						viewError(conn, err)
+						return
+					}
+					r.control(a, input)
+				} else if in := control.GetInput(); in != nil {
 					if len(in.Id) > 80 {
 						return
 					}

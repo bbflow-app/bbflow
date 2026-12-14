@@ -29,7 +29,7 @@ The CLI reads `GET /client-config` on the TCP connection that will carry the RPC
 The reported `dataDir` must match the canonical selected directory. The `protocol`,
 `instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
 
-Each unary request carries `Bbflow-Protocol: bbflow/73` and `Bbflow-Instance` with
+Each unary request carries `Bbflow-Protocol: bbflow/74` and `Bbflow-Instance` with
 the verified instance ID. A missing or mismatched header returns HTTP 409 with
 Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -44,9 +44,10 @@ again and calls `Stop` with the expected `instance`. Require `stopping` to be tr
 Wait for the archive lock before starting a replacement. Never kill a stored PID.
 The menu companion verifies the original identity even if `server.json` changes.
 
-For an older running server, the CLI can verify its original WebSocket greeting and
-send a stop with its advertised protocol. Only these lifecycle operations use the
-older transport. The current server does not expose the old endpoint.
+The CLI uses the verified server protocol for shutdown. It uses Connect from protocol
+69 onward and the original WebSocket greeting and stop for earlier servers. Other
+operations require the current protocol. The current server does not expose the old
+endpoint.
 
 ### Request
 
@@ -56,7 +57,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/73' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/74' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -107,7 +108,7 @@ nulls, and 64-bit integers.
 | `session-fork` | Create the draft of a [fork](#forks) of a session, with the saved defaults. It starts no process and writes no files. |
 | `session-config` | Read a session with its derived [`status`](#session-status), or save its `preparation` and `name`. See [Preparation](#preparation). |
 | `session-start` | Start a terminal draft with its preparation `revision`, and then stream its terminal. A launch is claimed once. With `message`, the startup command or a startup step passes that draft revision as the [first message](#first-message). While the server fetches the base and creates the worktree, a `status` of `running` comes every 5 seconds before `session`. |
-| `session-resume` | Join the live terminal, or read the recorded history. With `run`, read the recorded history of that run. See [Ended sessions](#ended-sessions). It rejects a chat session, which has no terminal. |
+| `session-resume` | Join the live terminal, or read the recorded history. With `run`, join only that run or read its recorded history. For a live view, `screenOnly: true` omits scrollback, mouse tracking, and focus reports from the rendered frames. See [Ended sessions](#ended-sessions). It rejects a chat session, which has no terminal. |
 | `session-stop` | End the live terminal of a session, or of `members` of its family. See [Session stop](#session-stop). |
 | `session-rename` | Set the user title. An empty `name` removes it. |
 | `session-list` | List sessions by group and by family. See [Session list](#session-list). |
@@ -192,8 +193,9 @@ user set, or else `autoTitle`. See [session titles](SPEC.md#session-titles).
 
 ### Projects
 
-A project has a stable ID, a unique canonical workspace path, and a name of 1–200
-characters without control characters, after the server trims it. `workspace` accepts
+A project has a stable ID, a unique canonical workspace path, and a unique name.
+The server trims the name and accepts 1–200 characters without control characters.
+Name comparisons ignore case for ASCII letters. `workspace` accepts
 only an absolute path, `~`, or `~/path`, with the `HOME` of the server, and it must name
 an existing folder.
 
@@ -945,6 +947,7 @@ is not a report, is written and recorded without change. See
 | Direction | Type | Contents and effect |
 | --- | --- | --- |
 | Client → server | `input` | Input bytes in `data`, recorded before PTY delivery. An optional `id` requests a receipt. An optional `report: true` marks a focus report or a mouse report of the view. |
+| Client → server | `submit` | Latest nonpending draft revision. After the first frame acknowledgment, the server formats the message for the live terminal, saves a pending revision, and queues the input. The receipt names the pending revision. Side terminals reject this control. |
 | Client → server | `resize` | A new PTY `size`. The server resizes the PTY. |
 | Client → server | `signal` | Numeric `signal`. The server accepts only SIGINT. |
 | Client → server | `frame-ack` | `revision` of the frame that finished rendering |
@@ -1081,9 +1084,13 @@ read the latest saved state. To save, send the whole draft with the revision tha
 view last loaded or saved. The reply has the new revision. A negative revision or a
 revision above the current revision fails.
 
-The latest save wins, even when its revision is older than the current revision, and the
-archive keeps the earlier revisions. The server rejects edits to a queued message. It
-also rejects an older revision when that revision or a later one is pending.
+With `latest: true`, a save requires the current revision. An older revision fails
+without changing the draft. Use this check to clear a pending revision after a
+successful `submit` receipt. Keep an uncertain send pending.
+
+By default, the latest save wins even when it uses an older revision. The archive
+keeps the earlier revisions. The server rejects edits to a queued message. It also
+rejects an older revision when that revision or a later one is pending.
 In both cases the reply has the latest draft and `rejected: true`.
 
 ### composer-handoff
@@ -1119,7 +1126,7 @@ the transfer. Send the file bytes as the body of this request:
 
 ```text
 POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/73
+Bbflow-Protocol: bbflow/74
 Bbflow-Instance: INSTANCE
 Content-Type: MEDIA-TYPE
 ```
@@ -1331,6 +1338,9 @@ starts at protocol 15.
   and `push-test` for chat notifications.
 - 72: Adds `chat-queue`, `queued` on the composer, and optional `run` on `session-stop`.
 - 73: Replaces `project-rename` with `project-edit` to change a project name or folder.
+- 74: Requires unique project names for project lookup by name. Adds `latest` to
+  `composer-draft`, `screenOnly` to `session-resume`, and the `submit` terminal control.
+  SQLite format 40.
 
 ## Source files
 

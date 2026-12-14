@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -110,6 +111,16 @@ func greeting(conn net.Conn, saved protocol.ServerInfo) (protocol.ServerInfo, er
 // A client performs exactly one call on its verified socket. No redirect
 // or automatic redial may repeat a command after a lost response.
 func service(ctx context.Context, saved protocol.ServerInfo) (rpc.WorkspaceServiceClient, func(), error) {
+	httpClient, release, err := verifiedHTTP(ctx, saved)
+	if err != nil {
+		return nil, nil, err
+	}
+	wire := connecthttp.NewTransport(httpClient, "http://"+address(saved), connecthttp.WithWebSocket(),
+		connecthttp.WithReadMaxBytes(protocol.MaxMessage), connecthttp.WithSendMaxBytes(protocol.MaxMessage))
+	return rpc.NewWorkspaceServiceClient(connect.NewClient(wire)), release, nil
+}
+
+func verifiedHTTP(ctx context.Context, saved protocol.ServerInfo) (*http.Client, func(), error) {
 	conn, _, err := dial(ctx, saved)
 	if err != nil {
 		return nil, nil, err
@@ -122,15 +133,13 @@ func service(ctx context.Context, saved protocol.ServerInfo) (rpc.WorkspaceServi
 		return conn, nil
 	}}
 	httpClient := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	wire := connecthttp.NewTransport(httpClient, "http://"+address(saved), connecthttp.WithWebSocket(),
-		connecthttp.WithReadMaxBytes(protocol.MaxMessage), connecthttp.WithSendMaxBytes(protocol.MaxMessage))
-	return rpc.NewWorkspaceServiceClient(connect.NewClient(wire)), func() { conn.Close() }, nil
+	return httpClient, func() { conn.Close() }, nil
 }
 
 func (t Target) current() (protocol.ServerInfo, error) {
 	saved, err := t.descriptor()
 	if err == nil && saved.Protocol != protocol.Version {
-		_, err = identifyLegacy(saved, false)
+		_, err = identify(saved)
 		if err == nil {
 			err = fmt.Errorf("%w: server uses %s, client uses %s; run bbflow --dir %q server restart", ErrServerVerification, saved.Protocol, protocol.Version, t.Dir)
 		}
@@ -198,13 +207,21 @@ func (t Target) Identify() (protocol.ServerInfo, error) {
 	if err != nil {
 		return saved, err
 	}
-	if saved.Protocol != protocol.Version {
-		return identifyLegacy(saved, false)
-	}
 	return identify(saved)
 }
 
+// Protocol 69 moved the greeting and shutdown to Connect. Only these lifecycle
+// operations accept another protocol version.
+func usesConnect(version string) bool {
+	number, ok := strings.CutPrefix(version, "bbflow/")
+	n, err := strconv.Atoi(number)
+	return ok && err == nil && n >= 69
+}
+
 func identify(saved protocol.ServerInfo) (protocol.ServerInfo, error) {
+	if !usesConnect(saved.Protocol) {
+		return identifyLegacy(saved, false)
+	}
 	conn, info, err := dial(context.Background(), saved)
 	if err == nil {
 		conn.Close()
@@ -225,7 +242,7 @@ func StopInstance(saved protocol.ServerInfo) error {
 	if err := verify(saved, saved); err != nil {
 		return err
 	}
-	if saved.Protocol != protocol.Version {
+	if !usesConnect(saved.Protocol) {
 		_, err := identifyLegacy(saved, true)
 		return err
 	}

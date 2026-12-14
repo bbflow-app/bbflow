@@ -3,6 +3,7 @@ package history
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -98,4 +99,79 @@ func TestProjectOrderAndValidation(t *testing.T) {
 	if err = s.RemoveProject("missing"); err == nil {
 		t.Fatal("removed nonexistent project")
 	}
+}
+
+func TestUniqueProjectNames(t *testing.T) {
+	s := testStore(t)
+	a, err := s.CreateProject("Backend", "/a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.CreateProject(" backend ", "/b"); err == nil || !strings.Contains(err.Error(), "name already exists") {
+		t.Fatal(err)
+	}
+	b, err := s.CreateProject("Web", "/b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.EditProject(b.ID, new("BACKEND"), nil); err == nil || !strings.Contains(err.Error(), "name already exists") {
+		t.Fatal(err)
+	}
+	if err = s.EditProject(a.ID, new("backend"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Project(b.ID); err != nil || got.Name != "Web" {
+		t.Fatal(got, err)
+	}
+}
+
+func TestProjectNameUpgrade(t *testing.T) {
+	for _, version := range []int{37, 38, 39} {
+		path, db := oldDatabase(t, version)
+		execSQL(t, db, `INSERT INTO projects VALUES
+		  ('b','saved PROJECT','/b','2026-10-02'),
+		  ('c','Saved project (2)','/c','2026-10-03'),
+		  ('d','Saved project','/d','2026-10-04');
+		  UPDATE sessions SET project_id='b' WHERE id='active';`)
+		long := strings.Repeat("界", 200)
+		if _, err := db.Exec("INSERT INTO projects VALUES ('e',?,'/e','e'),('f',?,'/f','f')", long, long); err != nil {
+			t.Fatal(err)
+		}
+		db.Close()
+		for range 2 {
+			s, err := Open(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for id, want := range map[ProjectID]string{
+				"project": "Saved project",
+				"b":       "saved PROJECT (3)",
+				"c":       "Saved project (2)",
+				"d":       "Saved project (4)",
+				"e":       long,
+				"f":       strings.Repeat("界", 196) + " (2)",
+			} {
+				if p, err := s.Project(id); err != nil || p.Name != want {
+					t.Fatal(id, p, err)
+				}
+			}
+			if session, err := s.Session("active"); err != nil || session.ProjectID != "b" {
+				t.Fatal(session, err)
+			}
+			s.Close()
+		}
+	}
+}
+
+func TestProjectNameUpgradeRollback(t *testing.T) {
+	path, db := oldDatabase(t, 39)
+	execSQL(t, db, `INSERT INTO projects VALUES ('b','Saved project','/b','2026-10-02');
+	CREATE INDEX projects_name ON projects(created);`)
+	before := snapshotDatabase(t, db)
+	db.Close()
+	if s, err := Open(path); err == nil {
+		s.Close()
+		t.Fatal("expected a failed index creation")
+	}
+	assertSnapshot(t, rawDatabase(t, path), before, true)
 }

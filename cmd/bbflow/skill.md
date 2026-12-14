@@ -14,8 +14,8 @@ Use this guide to read that archive with the `bbflow` command.
   Check the current files, for example with `git status`.
 - The archive can contain secrets and private data. Read only what the task needs.
 - Read your own session first. Read other sessions only when the task needs them.
-- `bbflow query` cannot change the archive. Use the bbflow web UI to create, stop, or
-  archive a session.
+- `bbflow query` cannot change the archive. See `bbflow session --help` for
+  commands that change sessions.
 
 ## Find your session
 
@@ -27,7 +27,7 @@ bbflow sets two environment variables in each terminal that it starts:
 | `BBFLOW_DIR` | The instance directory. `bbflow` commands use it automatically. |
 
 If `BBFLOW_SESSION` is empty, the terminal is not a bbflow terminal. Then ask the user
-for a session ID, or list the sessions with SQL.
+for a session ID, or run `bbflow session list`.
 
 A side terminal sets the same variables for its session. bbflow does not record a side
 terminal, so the archive has no events of its commands.
@@ -307,7 +307,7 @@ the output before it, so a query with `text` reads the terminal from its start.
 | Column | Meaning |
 | --- | --- |
 | `id` | Project ID. |
-| `name` | Project name. |
+| `name` | Unique project name. Use `COLLATE NOCASE` for a lookup that ignores ASCII case. |
 | `workspace` | Project directory. |
 | `created` | Creation time. |
 

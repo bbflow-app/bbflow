@@ -273,7 +273,7 @@ func (s *workspaceAPI) ComposerDraft(ctx context.Context, req *pb.ComposerDraftR
 		d := bridge.FromDraft(req.Draft)
 		draft = &d
 	}
-	v, err := s.composer(history.SessionID(req.Session), draft)
+	v, err := s.composerDraft(history.SessionID(req.Session), draft, req.Latest)
 	return bridge.ToComposer(v), err
 }
 

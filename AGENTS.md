@@ -162,13 +162,13 @@ it.
 ### Server and clients
 
 - Keep PTY ownership, terminal parsing, query replies, session operations, and durable
-  history in the server. Keep the web client thin.
+  history in the server. Keep both the web client and the CLI thin.
 - Clients receive rendered frames and acknowledge them. Clients do not open SQLite.
 - Keep the lossless recording separate from display updates.
-- Treat browser tabs as equal views. Every view can send input. Do not add a controller
-  role.
-- The CLI opens the UI, manages the server, edits settings, and queries history. Do not
-  add a CLI terminal client or session commands.
+- Treat browser tabs and CLI terminal views as equal views. Every view can send input.
+  Do not add a controller role.
+- Aim to support every web UI operation in the `bbflow` CLI. Use the same server APIs
+  for session commands and interactive terminal views in both clients.
 
 ### Structure
 

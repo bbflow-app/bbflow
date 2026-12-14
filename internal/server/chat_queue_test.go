@@ -110,6 +110,12 @@ func TestChatQueue(t *testing.T) {
 				t.Fatal("stale stop", stopped, err)
 			}
 			files := queue(state.Draft.Revision, true)
+			for _, latest := range []bool{false, true} {
+				reply, err := api.ComposerDraft(ctx, &pb.ComposerDraftRequest{Session: string(id), Latest: latest, Draft: &pb.Draft{Revision: files.Draft.Revision, Text: "replace queue"}})
+				if err != nil || !reply.GetQueued() || !reply.GetRejected() || reply.GetDraft().GetRevision() != files.Draft.Revision {
+					t.Fatalf("edit of a queued message: %v, %v", reply, err)
+				}
+			}
 			if _, err = s.queueChat(id, run, files.Draft.Revision, true); err == nil {
 				t.Fatal("queued twice")
 			}
