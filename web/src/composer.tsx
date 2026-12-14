@@ -111,6 +111,7 @@ export class Composer {
   private readonly attach = element('composer-attach', HTMLButtonElement);
   private readonly submit = element('composer-submit', HTMLButtonElement);
   private readonly submitLabel = element('composer-submit-label', HTMLElement);
+  private readonly expandButton = element('chat-expand', HTMLButtonElement);
   private readonly review = element('composer-review', HTMLButtonElement);
   private readonly menuBox = element('composer-menu-box', HTMLElement);
   private session = '';
@@ -152,6 +153,10 @@ export class Composer {
 
   constructor(private readonly host: Host) {
     this.text.oninput = () => this.edited();
+    this.expandButton.onclick = () => {
+      this.expand(!this.panel.classList.contains('expanded'));
+      this.text.focus({ preventScroll: true });
+    };
     this.text.onkeydown = event => {
       if (!sendShortcut(event)) return;
       event.preventDefault();
@@ -195,20 +200,39 @@ export class Composer {
     if (this.panel.parentElement) limit.observe(this.panel.parentElement);
   }
 
-  // The draft editor can use all the space below the harbor. Browsers without
+  expand(open: boolean): void {
+    if (this.panel.classList.contains('expanded') === open) return;
+    this.panel.classList.toggle('expanded', open);
+    this.expandButton.setAttribute('aria-expanded', String(open));
+    this.expandButton.title = open ? 'Collapse message' : 'Expand message';
+    this.expandButton.setAttribute('aria-label', this.expandButton.title);
+    this.fitText();
+  }
+
+  // The draft and chat editors grow with the message. Browsers without
   // field-sizing need the height of the wrapped text after an edit or a resize.
-  private fitDraftText(): void {
-    if (this.panel.parentElement?.id !== 'draft-editor' || window.CSS.supports('field-sizing', 'content')) return;
-    const top = this.text.scrollTop;
-    this.text.style.removeProperty('--draft-text-height');
-    this.text.style.setProperty('--draft-text-height', `${this.text.scrollHeight}px`);
-    this.text.scrollTop = top;
+  private fitText(): void {
+    const chat = this.panel.parentElement?.classList.contains('chat-mode');
+    if (!chat && this.panel.parentElement?.id !== 'draft-editor') return;
+    const expanded = this.panel.classList.contains('expanded');
+    if (!expanded && !window.CSS.supports('field-sizing', 'content')) {
+      const top = this.text.scrollTop;
+      this.text.style.removeProperty('--draft-text-height');
+      this.text.style.setProperty('--draft-text-height', `${this.text.scrollHeight}px`);
+      this.text.scrollTop = top;
+    }
+    if (chat) {
+      this.expandButton.hidden = !expanded && this.text.scrollHeight <= this.text.clientHeight + 1;
+      // Safari can leave the start of an inserted prompt in view when the
+      // keyboard shortens the editor. Keep the insertion point visible.
+      if (this.focused && this.text.selectionStart === this.text.value.length) this.text.scrollTop = this.text.scrollHeight;
+    }
   }
 
   // During a session the editor takes at most 40% of the height of the view.
   private limitLines(): void {
     const view = this.panel.parentElement;
-    if (view?.id === 'draft-editor') return this.fitDraftText();
+    if (view?.id === 'draft-editor' || view?.classList.contains('chat-mode')) return this.fitText();
     const line = parseFloat(getComputedStyle(this.text).lineHeight);
     if (!view || !(line > 0)) return;
     const style = getComputedStyle(view);
@@ -441,7 +465,7 @@ export class Composer {
   }
 
   private edited(): void {
-    this.fitDraftText();
+    this.fitText();
     this.state.draft.text = this.block ? withHandoff(this.prompt, this.text.value) : this.text.value;
     this.changed();
   }
@@ -512,7 +536,7 @@ export class Composer {
       const focused = document.activeElement === this.text;
       const { selectionStart, selectionEnd } = this.text;
       this.text.value = shown;
-      this.fitDraftText();
+      this.fitText();
       if (focused) this.text.setSelectionRange(Math.min(selectionStart, shown.length), Math.min(selectionEnd, shown.length));
     }
     this.renderFiles();
@@ -526,6 +550,7 @@ export class Composer {
     this.status.textContent = text;
     this.status.classList.toggle('form-error', error);
     this.status.classList.toggle('saved', text === 'Draft saved');
+    this.status.classList.toggle('saving', text === 'Saving draft…');
   }
 
   private savedMessage(): string {

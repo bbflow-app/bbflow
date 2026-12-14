@@ -164,6 +164,29 @@ test('a message that the editor rejects before the pending save reports nothing'
 // The draft of a send from another view: a clear draft with a newer revision.
 const pushed = (revision: number, text = ''): Extract<ServerMessage, { type: 'draft' }> => ({ type: 'draft', session: 'one', composer: { draft: { revision, text, attachments: [], pending: false }, attachments: [] } });
 
+test('expanding a long chat message keeps the text and selection', async t => {
+  const { nodes, composer } = await fixture(t, () => Promise.resolve());
+  node('session-view').classList.add('chat-mode');
+  const text = nodes['composer-text'], button = node<HTMLButtonElement>('chat-expand');
+  Object.defineProperty(text, 'clientHeight', { value: 72 });
+  Object.defineProperty(text, 'scrollHeight', { get: () => text.value.length * 2 });
+  text.value = 'Long message. '.repeat(10);
+  text.dispatchEvent(new window.Event('input'));
+  text.setSelectionRange(3, 9);
+  assert.ok(!button.hidden);
+  for (const open of [true, false]) {
+    button.click();
+    assert.equal(button.getAttribute('aria-expanded'), String(open));
+    assert.equal(nodes.composer.classList.contains('expanded'), open);
+    assert.deepEqual([text.selectionStart, text.selectionEnd], [3, 9]);
+    assert.equal(text.value, 'Long message. '.repeat(10));
+  }
+  text.value = 'Short';
+  text.dispatchEvent(new window.Event('input'));
+  assert.ok(button.hidden);
+  await composer.flush();
+});
+
 test('without field-sizing the draft measures wrapped text on load, edit and deletion', async t => {
   const { composer, nodes } = await fixture(t, () => Promise.resolve());
   node('draft-editor').append(nodes.composer);

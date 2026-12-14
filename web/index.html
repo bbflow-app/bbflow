@@ -130,13 +130,22 @@
         <p id="continue-warning" class="form-warning" role="alert" hidden>The latest terminal was interrupted. If the server stopped unexpectedly, its agent can still run and change files in this workspace. Check this before you continue.</p>
         <p id="continue-error" class="form-error" role="alert" hidden></p>
       </section>
+      <dialog id="chat-options" aria-label="Next turn" closedby="any"></dialog>
       <section id="composer" aria-label="Message editor">
         <button type="button" id="composer-close" class="text-button" aria-label="Close message editor">✕</button>
         <div id="composer-files" aria-label="Attached files"></div>
+        <button type="button" id="chat-expand" aria-label="Expand message" title="Expand message" aria-expanded="false" aria-controls="composer-text" hidden>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path class="expand-icon" d="M11 4h5v5m0-5-5 5M9 16H4v-5m0 5 5-5"/><path class="collapse-icon" d="M16 9h-5V4m0 5 5-5M4 11h5v5m0-5-5 5"/></svg>
+        </button>
         <textarea id="composer-text" rows="1" placeholder="Write a message…" spellcheck="true" aria-label="Message" aria-describedby="composer-help" disabled></textarea>
         <p id="composer-help" class="sr-only">Enter adds a line. Command+Enter or Ctrl+Enter sends the message.</p>
         <div class="composer-actions" id="composer-actions"><span id="composer-menu-box" class="action-menu-box"><span id="composer-menu-status" class="sr-only" role="status"></span><button id="composer-menu-open" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="composer-menu" aria-label="Add to message">＋</button>
-          <div id="composer-menu" class="action-menu" role="menu" aria-label="Add to message" hidden><div id="composer-menu-actions"><button id="composer-attach" type="button" role="menuitem" disabled>Attach files…</button><button id="handoff-open" type="button" role="menuitem" hidden>Handoff prompt</button><div role="separator"></div></div><p class="menu-label" id="composer-prompts-label">Saved prompts</p><div id="composer-prompts" role="group" aria-labelledby="composer-prompts-label"></div><p id="composer-prompts-note" class="menu-note" hidden></p><div role="separator"></div><button id="composer-prompts-manage" type="button" role="menuitem">Manage prompts…</button><div id="composer-flyout" class="action-menu" role="menu" aria-label="Prompts of the group" hidden></div></div></span><input id="composer-picker" type="file" multiple hidden><span id="composer-status" role="status"></span><button id="composer-review" hidden>I checked the terminal · edit draft</button><button type="button" id="composer-submit" class="primary" disabled title="Send (⌘Enter or Ctrl+Enter)"><span id="composer-submit-label">Send</span><span class="send-keys"> ⌘↵</span></button></div>
+          <div id="composer-menu" class="action-menu" role="menu" aria-label="Add to message" hidden><div id="composer-menu-actions"><button id="composer-attach" type="button" role="menuitem" disabled>Attach files…</button><button id="handoff-open" type="button" role="menuitem" hidden>Handoff prompt</button><div role="separator"></div></div><p class="menu-label" id="composer-prompts-label">Saved prompts</p><div id="composer-prompts" role="group" aria-labelledby="composer-prompts-label"></div><p id="composer-prompts-note" class="menu-note" hidden></p><div role="separator"></div><button id="composer-prompts-manage" type="button" role="menuitem">Manage prompts…</button><div id="composer-flyout" class="action-menu" role="menu" aria-label="Prompts of the group" hidden></div></div></span><input id="composer-picker" type="file" multiple hidden>
+          <button type="button" id="chat-choices" aria-haspopup="dialog" aria-controls="chat-options" hidden>
+            <span id="chat-badge"></span><strong id="chat-tool"></strong><span id="chat-profile"></span><span id="chat-permission"></span>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+          </button>
+          <span id="composer-status" role="status"></span><button id="composer-review" hidden>I checked the terminal · edit draft</button><button type="button" id="composer-submit" class="primary" disabled title="Send (⌘Enter or Ctrl+Enter)"><span id="composer-submit-label">Send</span><span class="send-keys"> ⌘↵</span></button></div>
       </section>
     </section>
     <section id="settings-view" aria-label="Settings" hidden>

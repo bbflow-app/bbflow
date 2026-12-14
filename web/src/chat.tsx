@@ -26,6 +26,8 @@ export class ChatView {
   private expanded = new Map<string, boolean>();
   // The run whose details show, or an empty string.
   private details = '';
+  // The keyboard and the editor resize the transcript without a new turn.
+  private height = 0;
 
   constructor(private readonly root: HTMLElement, private readonly host: {
     server(): ServerInfo | null;
@@ -40,6 +42,7 @@ export class ChatView {
     // The handoff prompt of the session, or an empty string.
     handoff(): string;
   }) {
+    new ResizeObserver(() => this.resize()).observe(root);
     // A click outside the details or Escape closes them.
     document.addEventListener('click', event => {
       if (this.details && !(event.target instanceof Element && event.target.closest('.chat-details, .chat-info'))) this.showDetails('');
@@ -56,6 +59,7 @@ export class ChatView {
     this.hide();
     this.controller = new AbortController();
     this.session = session;
+    this.height = this.root.clientHeight;
     this.problem = this.earlierProblem = '';
     this.target = '';
     this.pages = new ChatPages();
@@ -112,7 +116,19 @@ export class ChatView {
     if (this.changedDuringRead) return this.refresh();
   }
 
+  // Test the old viewport before following a shrinking view. A reader above
+  // the end keeps the same top line. A hidden tab has no height.
+  private resize(): void {
+    const height = this.root.clientHeight;
+    if (!this.session || !height) return;
+    if (!this.target && height < this.height && this.root.scrollTop + this.height >= this.root.scrollHeight - 40) {
+      this.root.scrollTop = this.root.scrollHeight;
+    }
+    this.height = height;
+  }
+
   private renderLatest(): void {
+    this.resize();
     const bottom = this.root.scrollHeight - this.root.clientHeight;
     const follow = !this.target && this.root.scrollTop >= bottom - 40;
     this.render();
@@ -121,7 +137,8 @@ export class ChatView {
       if (running) this.timer = setTimeout(() => void this.refresh(), 1000);
       this.host.running(running);
     }
-    // The bar for the next turn can change the height of the view.
+    this.height = this.root.clientHeight;
+    // A status change can resize the editor during the render.
     if (follow && this.root.scrollHeight - this.root.clientHeight !== bottom) this.root.scrollTop = this.root.scrollHeight;
     this.reach();
   }
@@ -254,7 +271,9 @@ function Message({ message, prompt }: { message: SentMessage; prompt: string }) 
 
 function Work({ turn, expanded }: { turn: ChatTurn; expanded: Map<string, boolean> }) {
   const live = !turn.ended;
-  const label = <>{live ? <span class="chat-spinner" /> : <Chevron />}<span>{workText(turn)}</span></>;
+  const text = workText(turn);
+  if (!text) return null;
+  const label = <>{live ? <span class="chat-spinner" /> : <Chevron />}<span>{text}</span></>;
   if (!live && !turn.steps.length) return <div class="chat-work">{label}</div>;
   const open = expanded.get(turn.run) ?? live;
   return <details class="chat-work" open={open} onToggle={event => {
@@ -376,7 +395,7 @@ function seconds(ms: number): string {
 export function workText(turn: ChatTurn): string {
   const tools = turn.steps.filter(step => step.kind === 'tool');
   const names = [...new Set(tools.map(step => step.name))].join(', ');
-  if (turn.ended && !turn.steps.length) return turn.durationMs ? `Worked for ${seconds(turn.durationMs)}` : '';
+  if (turn.ended && !turn.steps.length) return turn.durationMs && turn.durationMs >= 500 ? `Worked for ${seconds(turn.durationMs)}` : '';
   const lead = turn.ended ? (turn.durationMs ? `Worked for ${seconds(turn.durationMs)}` : 'Steps') : 'Working';
   return tools.length ? `${lead} · ${tools.length} tool ${tools.length === 1 ? 'call' : 'calls'}: ${names}` : lead;
 }

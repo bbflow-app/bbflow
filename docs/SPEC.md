@@ -1678,8 +1678,11 @@ watch reconnects. When a terminal starts or ends, the page reads the list at onc
 
 #### Session toolbar
 
-The session toolbar shows the status, the active worktree branch, and the tool of the
-shown terminal. A live view gets each status change on its terminal stream. An ended
+The session toolbar shows the status and the active worktree branch. In a terminal
+session, it also names the tool of the visible terminal. A [chat](#chat-view) omits
+the tool name from the toolbar.
+
+A live terminal view gets each status change on its terminal stream. An ended
 session also shows the exit code of a normal exit, or the stored run status. The `exit`
 message carries the recorded run status and the run ID, so each view shows the same
 reason. A view uses an `exit` message only while its run is the latest run.
@@ -2154,7 +2157,7 @@ earlier terminal hides it.
   without the workspace choices, and the button becomes **Done**. The options also show
   when a [launch input](PLUGIN.md#launch-inputs) has no value or the command has an
   error.
-- A [chat session](#next-turn) uses the bar for its next turn.
+- A [chat session](#next-turn) uses the same choices in its message editor.
 - The bar selects the tool of the latest terminal, with its model, effort, permission
   mode, and input values. When that tool is no longer a choice, the bar selects the tool
   that the session started with, then the default tool, then Shell.
@@ -2373,8 +2376,15 @@ each choice reaches the CLI.
 
 #### Next turn
 
-After a turn ends, the [bar of a new terminal](#bar-of-a-new-terminal) chooses the tool
-and the options of the next turn. The button of the message editor is **Send**.
+After a turn ends, the message editor shows the tool for the next turn beside **＋**.
+It uses the selection rules of the [bar of a new terminal](#bar-of-a-new-terminal).
+The editor shows the permission mode on narrow screens and more choices when space
+allows. The button of the message editor is **Send**.
+
+The tool name opens a dialog with the tool choices and command preview. The dialog
+fills the mobile layout. **Done** stays visible while the fields scroll. Closing the
+dialog keeps the choices and message. Missing inputs and preview errors block **Send**.
+The editor shows the problem when the dialog closes.
 
 - The server reads the native session ID of the CLI from the recorded lines of the
   turns. The lines are untrusted, so an ID counts only when it has 1 to 128 characters
@@ -2475,16 +2485,26 @@ run ID and each step by its position in the full turn. A refresh keeps the text
 selection in an unchanged reply. **Earlier turns** keeps the first turn of the
 previous page in place.
 
+- The toolbar keeps the branch and any start warning. While a turn runs, **Details**
+  names its tool. Between turns, the editor shows the tool for the [next turn](#next-turn).
+- The message starts at one line and grows until it reaches the height limit. The
+  limit is four lines on phones and fewer when the keyboard leaves little room.
+  **Expand message** gives an overflowing message the space of the transcript.
+  **Collapse message** restores the transcript. Save errors stay visible.
+- When the keyboard or the editor changes height, the view keeps the latest reply
+  visible if the reader was within 40 CSS pixels of the end. A reader farther up
+  keeps the same scroll position while the content fits.
 - A message without a receipt of its delivery has the **Not confirmed** badge of the
   **Messages** view. See [Sent messages](#sent-messages).
 - When the tool of a turn differs from the tool of the turn before, a rule names the
   tool and **new session**, or **new session with the handoff prompt** when the message
   starts with that prompt.
 - A line summarizes the steps of a turn, for example **Worked for 12 s · 3 tool calls:
-  Read, Edit, Bash**. A turn without steps shows only its time. The steps of a running
-  turn are open, and the steps of an ended turn are closed, until the user opens or
-  closes them. While the steps of a running turn are closed, the view shows its latest
-  step.
+  Read, Edit, Bash**. A turn without steps shows only its time. If the time rounds to
+  zero seconds, the view omits that line and keeps **Details** beside the reply.
+  By default, the view opens the steps while a turn runs and closes them when it ends.
+  If the reader opens or closes the steps, the view keeps that choice. When the steps
+  of a running turn are closed, the view shows the latest step.
 - A tool call shows the duration that the CLI reported, or else the time between its
   two lines. A call of 5 s or more stands out. A running call counts whole seconds with
   the clock of the device. A click on a call opens its output. A refresh keeps the
@@ -2850,8 +2870,12 @@ terminal starts with the size of its view. When the main area is narrower than
 #### View switch
 
 In such a narrow main area, a session shows a view switch for the session and for each
-view of the pane except Search. A hidden session terminal stays connected and keeps its
-PTY size. When a session opens while a view of its pane shows, its hidden terminal uses
+view of the pane except Search. A chat calls its session button **Chat**. Its switch
+shares the title row when the main area is at least 760 pixels wide. Otherwise it
+sits below the title. The on-screen keyboard hides the switch.
+
+A hidden session terminal stays connected and keeps its PTY size.
+When a session opens while a view of its pane shows, its hidden terminal uses
 its last shown size in the browser tab. Without that size, it uses the last shown size
 of another session terminal, or else 80 columns and 24 rows. A terminal that starts
 hidden starts with that size, and a join keeps the PTY size.
