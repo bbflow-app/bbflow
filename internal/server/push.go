@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	pb "bbflow/internal/gen/bbflow/v1"
@@ -57,7 +59,7 @@ func (s *workspaceAPI) PushSubscribe(ctx context.Context, req *pb.PushSubscribeR
 		return nil, errors.New("Invalid push public key.")
 	}
 	rpc := currentRPC(ctx)
-	err = s.store.Subscribe(history.PushSubscription{Endpoint: req.Endpoint, Auth: req.Auth, P256dh: req.P256Dh, Host: rpc.remoteHost, Login: rpc.remoteLogin})
+	err = s.store.Subscribe(history.PushSubscription{Endpoint: req.Endpoint, Auth: req.Auth, P256dh: req.P256Dh, Host: rpc.host, Login: rpc.remoteLogin})
 	return &pb.PushState{Enabled: err == nil}, err
 }
 
@@ -69,7 +71,7 @@ func (s *workspaceAPI) PushStatus(ctx context.Context, req *pb.PushEndpoint) (*p
 	if req.Endpoint == "" {
 		return &pb.PushState{}, nil
 	}
-	subs, err := s.store.PushSubscriptions(req.Endpoint)
+	subs, err := s.store.PushSubscriptions(req.Endpoint, s.info.Port)
 	return &pb.PushState{Enabled: len(subs) > 0}, err
 }
 
@@ -77,15 +79,18 @@ func (s *workspaceAPI) PushTest(ctx context.Context, req *pb.PushEndpoint) (*pb.
 	if req.Endpoint == "" {
 		return nil, errors.New("Turn on chat notifications first.")
 	}
-	subs, err := s.store.PushSubscriptions(req.Endpoint)
+	subs, err := s.store.PushSubscriptions(req.Endpoint, s.info.Port)
 	if err != nil {
 		return nil, err
 	}
 	if len(subs) == 0 {
 		return nil, errors.New("Turn on chat notifications first.")
 	}
-	err = s.sendPush(ctx, subs[0], "Test notification", "/settings")
-	return &pb.PushTestResult{Accepted: err == nil}, err
+	if err := s.sendPush(ctx, subs[0], "Test notification", "/settings"); err != nil {
+		log.Printf("cannot send test notification: %v", err)
+		return nil, err
+	}
+	return &pb.PushTestResult{Accepted: true}, nil
 }
 
 func (s *workspaceAPI) ChatViewed(ctx context.Context, req *pb.ChatViewedRequest) (*pb.ChatViewedResult, error) {
@@ -105,7 +110,7 @@ func (s *Server) schedulePush(r *runningSession, run history.Run, delay time.Dur
 	if run.Status != history.RunExited && run.Status != history.RunFailed {
 		return
 	}
-	subs, err := s.store.PushSubscriptions("")
+	subs, err := s.store.PushSubscriptions("", s.info.Port)
 	if err != nil {
 		log.Printf("cannot read push subscriptions: %v", err)
 		return
@@ -146,7 +151,7 @@ func (s *Server) schedulePush(r *runningSession, run history.Run, delay time.Dur
 				return
 			}
 			// The user may have switched notifications or remote access off during the delay.
-			active, err := s.store.PushSubscriptions(p.Endpoint)
+			active, err := s.store.PushSubscriptions(p.Endpoint, s.info.Port)
 			if err == nil && len(active) == 1 && active[0] == p {
 				err = s.sendPush(ctx, p, body, "/sessions/"+url.PathEscape(string(run.SessionID)))
 			}
@@ -209,7 +214,20 @@ func (s *Server) sendPush(ctx context.Context, p history.PushSubscription, body,
 		VAPIDPublicKey: public, VAPIDPrivateKey: private,
 	})
 	if err != nil {
-		return errors.New("Could not send the notification. Check the server's internet connection.")
+		// A transport error can include the secret endpoint. Report only the cause.
+		if request, ok := errors.AsType[*url.Error](err); ok {
+			if request.Timeout() {
+				return errors.New("The push service request timed out.")
+			}
+			if _, ok := errors.AsType[*net.DNSError](request); ok {
+				return errors.New("Could not resolve the push service host name.")
+			}
+			if cause, ok := errors.AsType[syscall.Errno](request); ok {
+				return fmt.Errorf("Could not reach the push service: %w", cause)
+			}
+			return fmt.Errorf("The push service request failed (%T).", request.Err)
+		}
+		return fmt.Errorf("Could not prepare the notification: %w", err)
 	}
 	defer resp.Body.Close()
 	switch resp.StatusCode {

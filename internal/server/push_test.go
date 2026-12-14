@@ -2,10 +2,13 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"testing"
@@ -18,6 +21,7 @@ import (
 )
 
 type pushTransport struct {
+	err    error
 	status int
 	tokens []string
 	bodies [][]byte
@@ -25,6 +29,9 @@ type pushTransport struct {
 
 func (p *pushTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	defer r.Body.Close()
+	if p.err != nil {
+		return nil, p.err
+	}
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
 		return nil, err
@@ -38,6 +45,7 @@ func pushFixture(t *testing.T) (*Server, *pushTransport, *pb.PushSubscribeReques
 	t.Helper()
 	s, _ := composerServer(t)
 	s.ctx = t.Context()
+	s.info.Port = 4321
 	transport := &pushTransport{status: http.StatusCreated}
 	s.push.transport = transport
 	key, err := ecdh.P256().GenerateKey(rand.Reader)
@@ -111,7 +119,7 @@ func TestPushControls(t *testing.T) {
 
 func TestPushUnseenTurn(t *testing.T) {
 	s, transport, req := pushFixture(t)
-	if err := s.store.Subscribe(history.PushSubscription{Endpoint: req.Endpoint, Auth: req.Auth, P256dh: req.P256Dh}); err != nil {
+	if err := s.store.Subscribe(history.PushSubscription{Host: "localhost:4321", Endpoint: req.Endpoint, Auth: req.Auth, P256dh: req.P256Dh}); err != nil {
 		t.Fatal(err)
 	}
 	api := &workspaceAPI{s}
@@ -158,7 +166,7 @@ func TestPushUnseenTurn(t *testing.T) {
 // still schedule its notification without a connected browser.
 func TestPushAfterChatProcessExit(t *testing.T) {
 	s, transport, req := pushFixture(t)
-	if err := s.store.Subscribe(history.PushSubscription{Endpoint: req.Endpoint, Auth: req.Auth, P256dh: req.P256Dh}); err != nil {
+	if err := s.store.Subscribe(history.PushSubscription{Host: "localhost:4321", Endpoint: req.Endpoint, Auth: req.Auth, P256dh: req.P256Dh}); err != nil {
 		t.Fatal(err)
 	}
 	project, err := s.store.CreateProject("Test", t.TempDir())
@@ -186,5 +194,33 @@ func TestPushAfterChatProcessExit(t *testing.T) {
 	s.jobs.Wait()
 	if len(transport.bodies) != 0 {
 		t.Fatal("sent after the user viewed the turn")
+	}
+}
+
+func TestPushSendErrors(t *testing.T) {
+	s, transport, req := pushFixture(t)
+	var logged bytes.Buffer
+	writer := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(writer) })
+	p := history.PushSubscription{Endpoint: req.Endpoint, Auth: req.Auth, P256dh: req.P256Dh, Host: "localhost:4321"}
+	if err := s.store.Subscribe(p); err != nil {
+		t.Fatal(err)
+	}
+	transport.err = context.DeadlineExceeded
+	s.schedulePush(&runningSession{}, history.Run{ID: "timeout", Status: history.RunExited}, 0)
+	s.jobs.Wait()
+	if !strings.Contains(logged.String(), "timed out") || strings.Contains(logged.String(), "synthetic") {
+		t.Fatal(logged.String())
+	}
+	transport.err = errors.New("transport failure at " + req.Endpoint)
+	api := &workspaceAPI{s}
+	if _, err := api.PushTest(t.Context(), &pb.PushEndpoint{Endpoint: req.Endpoint}); err == nil || strings.Contains(err.Error(), "synthetic") || strings.Contains(logged.String(), "synthetic") {
+		t.Fatal(err, logged.String())
+	}
+	transport.err = nil
+	p.P256dh = "!"
+	if err := s.sendPush(t.Context(), p, "Test", "/settings"); err == nil || !strings.Contains(err.Error(), "base64") {
+		t.Fatal(err)
 	}
 }

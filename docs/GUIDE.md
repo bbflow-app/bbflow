@@ -418,13 +418,14 @@ Turn on **Open as Web App** if Safari offers it. Open bbflow from the Home Scree
 
 1. Open **Settings** and select **General**.
 2. Turn on **Chat notifications** and allow notifications when the browser asks.
-3. Tap **Test** to send a notification to this device immediately. Check the device
+3. Click **Test** to send a notification to this device immediately. Check the device
    for the notification. If it does not appear, check notification permissions and Focus.
 
-Tap a chat notification to open its session. Connect Tailscale first on a remote device.
-Turn off **Chat notifications** in the same browser or Home Screen app to stop them.
-Each installation has its own switch. See [Chat notifications](SPEC.md#chat-notifications)
-for the delay and the delivery limits.
+Click a chat notification to open its session. Connect Tailscale first on a remote device.
+To stop notifications, turn off **Chat notifications** at the same address in the same
+browser profile or Home Screen app. Use only one local address to avoid duplicate
+notifications. If the server changes ports, turn on notifications at the new address.
+See [Chat notifications](SPEC.md#chat-notifications) for the delay and delivery limits.
 
 ## See the live sessions on Home
 

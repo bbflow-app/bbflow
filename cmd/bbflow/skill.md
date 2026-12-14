@@ -355,7 +355,7 @@ One row for each session that has launch choices.
 | `endpoint` | Push service URL for this subscription. |
 | `auth` | Authentication secret of the subscription. |
 | `p256dh` | Encryption public key of the browser. |
-| `host` | Remote host, or empty for local access. |
+| `host` | HTTP Host of the page that subscribed, including the port when present. |
 | `login` | Tailscale login, or empty for local access. |
 
 ### `settings`

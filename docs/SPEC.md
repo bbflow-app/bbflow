@@ -95,7 +95,9 @@ an older server use `github.com/gorilla/websocket`.
 
 The core uses `github.com/creack/pty`, `golang.org/x/sys`, `golang.org/x/term`,
 and the pure Go SQLite driver
-`github.com/ncruces/go-sqlite3`. Deployment builds use no CGO. The headless emulator is
+`github.com/ncruces/go-sqlite3`. The server uses `github.com/SherClockHolmes/webpush-go`
+to encrypt [chat notifications](#chat-notifications) and sign Web Push requests.
+Deployment builds use no CGO. The headless emulator is
 the pinned pure-Go `github.com/eugenioenko/xterm-go`. This fork of
 `github.com/gitpod-io/xterm-go` fixes a panic when a narrower size reflows more rows
 than the scrollback holds. The reflow drops the oldest rows. On macOS,
@@ -997,13 +999,18 @@ immediately. The push service can accept a message even if the device never show
 - A focused, visible page reports the latest ended turn when its result enters the
   chat pane. A report from any device cancels the pending notification for that run.
   A background read alone leaves the timer running.
-- The server checks the subscription again before sending. A remote subscription
-  requires active remote access with the same host and login. A server stop cancels
-  pending timers. The server does not replay sends after a restart.
+- The server checks the subscription again before sending. A local subscription
+  works only on the current server port. The browser treats `localhost` and
+  `127.0.0.1` as separate origins. Subscribing at both gives two notifications.
+  A remote subscription requires active remote access with the same host and login.
+- A server stop cancels pending timers. The server does not replay sends after a restart.
 - The server needs outbound HTTPS to the browser's push service. It supports Apple,
   Google, Mozilla and Windows push endpoints. It encrypts a short status and the
   session path. It sends no title, prompt, or reply. The push service can keep a
   message for up to five minutes. HTTP 404 or 410 removes the subscription.
+- Each page links the web app manifest at `/manifest.webmanifest`, even when
+  notifications are off. It requests standalone display so the Home Screen icon
+  opens bbflow as a web app on iOS and iPadOS.
 - The service worker at `/push.js` shows each push immediately. It can receive one
   while the page is closed. Opening a session still needs a connection to the server.
   The worker caches no pages or session data.
@@ -4027,9 +4034,10 @@ run.
 ### Checks of chat notifications
 
 Server fixtures use a simulated push service. They check encrypted requests, the test
-action, cancellation, subscription removal and push service errors. Storage fixtures
-check repeated opens, remote access changes and access from SQL. Web fixtures check
-the switch, visibility, the iPhone setup hint and notification clicks.
+action, cancellation, subscription removal and error logs without subscription URLs.
+Storage fixtures check repeated opens, local port changes, remote access changes and
+access from SQL. Web fixtures check the switch, visibility, the iPhone setup hint and
+notification clicks.
 
 ### Checks of chat sessions
 

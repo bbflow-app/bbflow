@@ -18,9 +18,9 @@ import (
 
 type rpcKey struct{}
 type rpcRequest struct {
-	remoteHost, remoteLogin string
-	conn                    *protocol.Conn
-	stop                    bool
+	host, remoteLogin string
+	conn              *protocol.Conn
+	stop              bool
 }
 
 func currentRPC(ctx context.Context) *rpcRequest { return ctx.Value(rpcKey{}).(*rpcRequest) }
@@ -139,9 +139,9 @@ func (s *Server) rpcHandler(local func(*http.Request) bool) http.Handler {
 		} else {
 			defer context.AfterFunc(s.ctx, cancel)()
 		}
-		state := &rpcRequest{conn: conn}
+		state := &rpcRequest{conn: conn, host: r.Host}
 		if remote {
-			state.remoteHost, state.remoteLogin = r.Host, r.Header.Get(loginHeader)
+			state.remoteLogin = r.Header.Get(loginHeader)
 		}
 		mux.ServeHTTP(w, r.WithContext(context.WithValue(ctx, rpcKey{}, state)))
 		if state.stop {

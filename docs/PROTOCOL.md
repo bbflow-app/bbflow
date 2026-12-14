@@ -1216,7 +1216,9 @@ The embedded UI reads `GET /client-config` for the current `ServerInfo`. Before 
 a request, it checks the protocol, directory, instance ID, and port of each WebSocket
 greeting against that information. Unary calls and uploads send the instance ID
 and protocol in headers. The UI requires a reload when the identity changes.
-Static assets are under `/assets/`.
+The UI serves static assets under `/assets/` and two files at the root.
+`GET /manifest.webmanifest` returns the web app manifest for standalone installation.
+`GET /push.js` returns the service worker for [chat notifications](SPEC.md#chat-notifications).
 
 A UI that the instance serves uses its own local origin. A client that connects to an
 endpoint that it found elsewhere must also verify the expected instance identity.

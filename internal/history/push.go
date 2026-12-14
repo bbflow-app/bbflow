@@ -40,11 +40,14 @@ func (s *Store) Unsubscribe(endpoint string) error {
 	return err
 }
 
-// PushSubscriptions skips remote devices when their host or login no longer has access.
+// PushSubscriptions skips old local ports and remote devices that no longer have access.
 // An empty endpoint selects all active subscriptions.
-func (s *Store) PushSubscriptions(endpoint string) ([]PushSubscription, error) {
+func (s *Store) PushSubscriptions(endpoint string, localPort int) ([]PushSubscription, error) {
 	rows, err := s.db.Query(`SELECT endpoint,auth,p256dh,host,login FROM push_subscriptions,settings
- WHERE (?='' OR endpoint=?) AND (login='' OR (remote_enabled AND host=remote_host AND login=remote_login COLLATE NOCASE))`, endpoint, endpoint)
+ WHERE (?1='' OR endpoint=?1) AND (
+   (login='' AND host IN ('localhost:' || ?2, '127.0.0.1:' || ?2)) OR
+   (login<>'' AND remote_enabled AND host=remote_host AND login=remote_login COLLATE NOCASE)
+ )`, endpoint, localPort)
 	if err != nil {
 		return nil, err
 	}
