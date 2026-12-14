@@ -73,3 +73,21 @@ export function followKeyboard(): void {
   window.addEventListener('scroll', update);
   update();
 }
+
+// Safari can scroll to an input before the keyboard changes the panel height.
+// Keep the related fields together when they fit above the keyboard.
+export function followField(panel: HTMLElement, form: HTMLElement): void {
+  const reveal = () => {
+    const field = document.activeElement;
+    if (!shown || !field || !panel.contains(field) || panel.scrollHeight <= panel.clientHeight) return;
+    if (!field.matches('input, textarea')) return;
+    const card = field.closest('#draft-footer, #composer, .worktree-fields, .model-field, #continue-inputs > label');
+    const target = card && card.clientHeight <= panel.clientHeight ? card : field;
+    target.scrollIntoView({ block: 'nearest' });
+  };
+  const resize = new ResizeObserver(reveal);
+  resize.observe(panel);
+  // A launch input can make the command preview wrap.
+  resize.observe(form);
+  panel.addEventListener('focusin', reveal);
+}

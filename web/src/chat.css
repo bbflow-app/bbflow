@@ -1,0 +1,117 @@
+/* The switch shares the toolbar when the title has enough room. Wide
+   layouts keep the pane icons and show the pane beside the chat. */
+main:has(#session-view.chat-mode) .toolbar { min-height: 56px; padding: 8px 16px; gap: 12px; flex-wrap: nowrap; }
+.toolbar:has(#view-switch) {
+  .toolbar-title { min-width: 0; gap: 8px; }
+  #session-title { font-size: 15px; }
+  #workspace { margin-top: 3px; }
+  #view-switch { padding: 0; gap: 2px; border: none; }
+  #view-switch button { flex: none; border: none; border-radius: 9px; padding: 8px 14px; font-size: 13px; color: var(--text-muted); }
+  #view-switch button[aria-pressed=true] { color: var(--primary); font-weight: 600; }
+}
+@container main (width < 760px) {
+  main:has(#session-view.chat-mode) .toolbar { flex-wrap: wrap; gap: 4px; min-height: 0; padding: 5px 9px; }
+  .toolbar #view-switch { order: 1; flex-basis: 100%; }
+  .toolbar:has(#view-switch) #view-switch button { flex: 1; padding: 8px 4px; }
+  .toolbar:has(#view-switch) .toolbar-icon { padding: 10px; }
+}
+
+#page-row:has(.chat-mode), #session-view.chat-mode, .chat-mode #terminal-pane { min-height: 0; }
+#session-view.chat-mode { --content-width: 800px; container: chat / size; }
+.chat-mode #composer {
+  position: relative; anchor-name: --chat-editor; gap: 10px; padding: 14px; border-radius: 19px;
+  background: light-dark(white, #2b2e35); box-shadow: 0 6px 22px #0a183a0c;
+}
+.chat-mode #composer-files { max-height: 25cqh; overflow: auto; }
+.chat-mode #composer-text {
+  width: auto; min-height: 1lh; height: var(--draft-text-height, auto); max-height: 10lh;
+  overflow-y: auto; font-size: 16px; margin: 2px 4px;
+}
+.chat-mode #composer-actions { flex-wrap: nowrap; gap: 8px; }
+.chat-mode #composer-submit { white-space: nowrap; }
+.chat-mode #composer-submit.stop { background: var(--text); color: var(--workspace); border-color: transparent; }
+.chat-mode #composer-status { flex: none; }
+.chat-mode #composer:has(#composer-text:placeholder-shown) #composer-status.saved,
+.chat-mode #composer-status:empty { display: none; }
+.chat-mode #composer-actions:has(#composer-status:not(:empty,.saving,.saved), #composer-review:not([hidden])) { flex-wrap: wrap; }
+.chat-mode #composer-status:not(.saving,.saved,:empty) { order: 1; flex-basis: 100%; overflow-wrap: anywhere; max-height: 18cqh; overflow: auto; font-size: 13px; }
+
+#chat-choices {
+  display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 42px;
+  padding: 4px 8px; border-color: transparent; background: transparent; font-size: 13px;
+}
+#chat-choices:hover:not(:disabled), #chat-expand:hover { background: var(--hover); }
+#chat-tool, #chat-profile, #chat-permission { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chat-tool { flex-shrink: 0; max-width: 40cqw; }
+#chat-badge { display: flex; }
+#chat-profile, #chat-permission { color: var(--text-muted); font-weight: 400; }
+#chat-permission { display: none; }
+:is(#chat-expand, #chat-choices) svg { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--primary); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#chat-expand { position: absolute; top: 4px; right: 6px; padding: 11px; background: transparent; border: none; }
+#chat-expand svg { display: block; width: 20px; height: 20px; }
+#chat-expand[aria-expanded=true] .expand-icon, #chat-expand[aria-expanded=false] .collapse-icon { display: none; }
+#session-view:not(.chat-mode) #chat-expand { display: none; }
+.chat-mode #chat-expand:not([hidden]) ~ #composer-text { margin-right: 38px; }
+.chat-mode #composer:has(#chat-expand:not([hidden])) #composer-files { margin-right: 38px; }
+.chat-mode #composer.expanded { flex: 1; min-height: 0; margin-top: 0; }
+.chat-mode #composer.expanded #composer-text { flex: 1; field-sizing: fixed; max-height: none; }
+.chat-mode:has(#composer.expanded) #terminal-pane { flex: none; height: 0; visibility: hidden; }
+
+@container chat (width < 620px) {
+  .chat-mode #composer { padding: 10px; border-radius: 17px; gap: 6px; margin-top: 6px; }
+  .chat-mode #composer-text { max-height: 4lh; }
+  .chat-mode #composer-actions { gap: 4px; }
+  #session-view.chat-mode #composer-submit { padding-inline: 13px; }
+  .chat-mode :is(.send-keys, #composer-status.saving, #composer-status.saved), #chat-profile { display: none; }
+  #chat-choices { gap: 5px; padding-inline: 4px; }
+  #chat-tool { flex-shrink: 1; }
+  #chat-choices:has(#chat-permission:empty) #chat-tool { max-width: none; }
+  #chat-permission:not(:empty) { display: block; flex-shrink: 0; max-width: 34cqw; }
+}
+@container chat (width < 360px) {
+  #chat-badge { display: none; }
+  #chat-choices { display: grid; grid-template-columns: minmax(0, 1fr) 16px; gap: 2px; text-align: left; }
+  #chat-choices svg { grid-column: 2; grid-row: 1 / span 2; }
+  #chat-permission:not(:empty) { max-width: none; }
+}
+@container chat (height < 440px) {
+  .chat-mode #composer-text { max-height: 3lh; }
+}
+@container chat (height < 280px) {
+  .chat-mode #composer-text { max-height: 2lh; }
+}
+
+/* The trigger stays inside the editor. Only warnings and errors occupy
+   space above it when the options are closed. */
+.chat-mode > #continue-bar .continue-card,
+.chat-mode > #continue-bar:not(:has(> p:not([hidden]))) { display: none; }
+#chat-options {
+  width: min(760px, 94vw); padding: 0; overflow: hidden; container-type: inline-size;
+  max-height: min(76dvh, calc(var(--viewport-height, 100dvh) - 24px));
+}
+#chat-options::backdrop { background: #0a183a22; backdrop-filter: none; }
+#chat-options[open] { display: flex; flex-direction: column; }
+#chat-options #continue-bar { margin: 0; flex: auto; min-height: 0; }
+#chat-options .continue-card { border: none; min-height: 0; gap: 10px; padding: 12px; }
+#chat-options #continue-change { color: var(--primary); font-weight: 600; min-height: 36px; font-size: 14px; }
+#chat-options #continue-box { overflow: auto; overscroll-behavior: contain; padding: 2px; }
+#chat-options #continue-box > * { flex: none; }
+#chat-options p:is(.form-error, .form-warning) { margin: 0 12px 12px; max-height: 20dvh; overflow: auto; }
+@supports (bottom: anchor(top)) {
+  @media (min-width: 701px) and (min-height: 480px) {
+    :root:not(.keyboard) .chat-mode:not(:has(#composer.expanded)) #chat-options {
+      position-anchor: --chat-editor; inset: auto auto calc(anchor(top) + 8px) anchor(left);
+      margin: 0; width: anchor-size(width); max-height: calc(100dvh - anchor-size(height) - 42px);
+    }
+  }
+}
+@media (max-width: 700px) {
+  #chat-options {
+    inset: var(--viewport-top, 0px) 0 auto; width: 100%; max-width: none; height: var(--viewport-height, 100dvh);
+    max-height: none; border: none; margin: 0; border-radius: 0; background: var(--workspace);
+  }
+  #chat-options #continue-bar { height: 100%; }
+  #chat-options #continue-summary-choices { display: none; }
+  #chat-options #continue-inputs input { min-height: 42px; font-size: 16px; }
+  #chat-options #continue-change { margin-left: auto; min-height: 42px; }
+}

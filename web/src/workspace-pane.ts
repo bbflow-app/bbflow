@@ -32,7 +32,7 @@ interface MessagesView { select(session: string): void; setShown(shown: boolean)
 // The CSS keeps the minimum widths of the page and the pane. A narrower window makes the
 // pane narrower first, and a wider window gives back the preferred width.
 //
-// When the main area is narrower than 1187 pixels, the CSS shows the view switch below
+// When the main area is narrower than 1187 pixels, the CSS shows the view switch in or below
 // the toolbar of a session. The switch replaces the close buttons and the icons, except
 // the icon of Search. It has one button for the session and one for each other view.
 // The open pane then takes the place of the page.
@@ -116,6 +116,7 @@ export class WorkspacePane {
   setChat(chat: boolean): void {
     if (chat === this.chat) return;
     this.chat = chat;
+    this.sessionButton.textContent = chat ? 'Chat' : 'Session';
     if (chat && this.views.get(this.session) === 'messages') this.views.delete(this.session);
     this.apply(false);
   }

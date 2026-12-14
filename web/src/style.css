@@ -335,23 +335,22 @@ h1 { margin: 0; font-size: 18px; font-weight: 600; overflow: hidden; text-overfl
 #terminal-stack > * { grid-area: 1 / 1; min-width: 0; min-height: 0; }
 #terminal-stack > #terminal { isolation: isolate; }
 /* The chat view reaches the top and the right edge of the session area. */
-#chat-view { z-index: 1; overflow-y: auto; scrollbar-gutter: stable both-edges; background: var(--workspace); margin: calc(-1 * var(--session-top)) calc(-1 * var(--session-side)) 0 0; padding: calc(var(--session-top) + 4px) calc(var(--session-side) + 4px) 24px 4px; }
+#chat-view { z-index: 1; overflow-y: auto; scrollbar-gutter: stable both-edges; background: var(--workspace); margin: calc(-1 * var(--session-top)) calc(-1 * var(--session-side)) 0 0; padding: calc(var(--session-top) + 4px) calc(var(--session-side) + 4px) 8px 4px; }
 /* The workspace divider overlaps the session area by 4px. The chat view ends before it. */
 #page-row:has(> #workspace-divider:not([hidden])) #chat-view { margin-right: calc(4px - var(--session-side)); padding-right: var(--session-side); }
 #session-view.chat-mode :is(#terminal-keys, .view-heading), #chat-view[hidden] { display: none; }
 .chat-turns { max-width: var(--content-width); margin: 0 auto; display: flex; flex-direction: column; }
 .chat-earlier { align-self: center; margin-bottom: 12px; }
 /* A hairline separates two turns. A rule at a change of tool takes its place. */
-.chat-turn { display: flex; flex-direction: column; gap: 12px; padding: 20px 0; }
+.chat-turn { display: flex; flex-direction: column; gap: 12px; padding: 18px 0; }
 .chat-turn:first-of-type { padding-top: 2px; }
-.chat-turn ~ .chat-turn { border-top: 1px solid var(--border); }
 .chat-switch { display: flex; align-items: center; gap: 10px; margin-top: 8px; color: var(--text-muted); font-size: 12px; }
 .chat-switch::before, .chat-switch::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 .chat-switch > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
 .chat-switch strong { color: var(--text); font-weight: 600; }
 .chat-switch .tool-badge { width: 16px; height: 16px; border-radius: 4px; font-size: 9px; }
-.chat-switch + .chat-turn { border-top: 0; padding-top: 12px; }
-.chat-user { padding: 11px 15px; border-left: 3px solid var(--accent); border-radius: 0 10px 10px 0; background: var(--selected); font-weight: 500; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-switch + .chat-turn { padding-top: 12px; }
+.chat-user { align-self: end; max-width: 86%; padding: 11px 15px; border-radius: 15px 15px 4px 15px; background: var(--selected); font-size: 15px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-user .badge.unconfirmed { display: inline-block; margin-bottom: 6px; white-space: nowrap; }
 .chat-handoff { margin-bottom: 6px; color: var(--text-muted); font-size: 13px; font-weight: 400; }
 .chat-handoff > summary { cursor: pointer; }
@@ -364,7 +363,7 @@ h1 { margin: 0; font-size: 18px; font-weight: 600; overflow: hidden; text-overfl
 .chat-work > summary { cursor: pointer; list-style: none; }
 .chat-work > summary::-webkit-details-marker, .chat-step > summary::-webkit-details-marker { display: none; }
 .chat-work > summary:hover { background: var(--hover); color: var(--text); }
-div.chat-work .chat-chevron { visibility: hidden; }
+div.chat-work .chat-chevron { display: none; }
 .chat-chevron { display: inline-flex; flex: none; color: var(--text-muted); transition: transform .15s; }
 .chat-chevron svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 :is(.chat-work, .chat-step)[open] > summary .chat-chevron { transform: rotate(90deg); }
@@ -394,14 +393,22 @@ button.chat-info:hover, button.chat-info:focus-visible, button.chat-info[aria-ex
 .chat-details { position: absolute; z-index: 5; top: 28px; right: -4px; margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 16px; width: max-content; max-width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 10px 28px var(--shadow-overlay); font-size: 12px; line-height: 1.45; }
 .chat-details dt { color: var(--text-muted); }
 .chat-details dd { margin: 0; font-weight: 550; overflow-wrap: anywhere; }
-@media (pointer: coarse) { button.chat-info { top: -5px; right: -4px; padding: 8px; } .chat-details { top: 30px; } }
+@media (pointer: coarse) { button.chat-info { top: -9px; padding: 13px; } .chat-details { top: 35px; } .chat-work > summary, div.chat-work { max-width: calc(100% - 42px); } }
 /* A running turn shows its latest step when its steps are closed. */
 .chat-now { display: none; align-items: center; gap: 8px; color: var(--text-muted); font-size: 13px; overflow-wrap: anywhere; }
 .chat-agent:has(> details.chat-work:not([open])) + .chat-now { display: flex; }
 .chat-spinner { flex: none; width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--running); border-radius: 50%; animation: chat-spin .8s linear infinite; }
 @keyframes chat-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .chat-spinner { animation: none; } }
-.chat-reply.markdown-body { padding: 0; overflow: visible; font-size: 14px; line-height: 1.6; }
+.chat-reply.markdown-body { padding: 0; overflow: visible; font-size: 16px; line-height: 1.55; }
+.chat-reply > :first-child { margin-top: 0; }
+.chat-agent:not(:has(.chat-work)) { height: 0; margin-bottom: -12px; }
+.chat-agent:not(:has(.chat-work)) + :is(.chat-reply, .chat-note, .chat-output) { margin-right: 40px; }
+@media (max-width: 700px) {
+  .chat-user { max-width: 94%; padding: 9px 12px; }
+  .chat-reply.markdown-body { font-size: 15px; }
+  .chat-turn { padding: 13px 0; }
+}
 .chat-reply > :last-child { margin-bottom: 0; }
 .chat-reply-error { color: var(--danger); }
 .chat-note { padding: 8px 11px; border-radius: 8px; font-size: 13px; }
@@ -908,7 +915,7 @@ button.primary.danger-action:hover:not(:disabled) { background: var(--danger); b
 #continue-bar > p { margin: 0; }
 .continue-summary { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
 #continue-badge { display: contents; }
-#continue-badge .tool-badge { width: 20px; height: 20px; border-radius: 6px; font-size: 10px; }
+:is(#continue-badge, #chat-badge) .tool-badge { width: 20px; height: 20px; border-radius: 6px; font-size: 10px; }
 #continue-summary-tool { font-weight: 650; white-space: nowrap; }
 #continue-summary-choices { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
 #continue-change { flex: none; padding: 4px 12px; font-size: 12px; }
@@ -1129,7 +1136,7 @@ body.resizing-file-list, body.resizing-file-list * { cursor: col-resize !importa
 .hl-marker { color: var(--code-meta); }
 /* The main area cannot hold Home or Settings and the pane at their minimum widths:
    740 px + 1 px of divider + 420 px + 26 px of pane margin = 1187 px. A session uses the
-   same limit. The open pane then takes the place of the page. In a session, the view switch below the toolbar replaces
+   same limit. The open pane then takes the place of the page. In a session, the view switch in or below the toolbar replaces
    the close buttons and the pane icons, except the search icon. It shows the session or
    one view of the pane. A page without a session has no switch, so its Search view keeps
    the close button. WorkspacePane reads --narrow of the pane. */
@@ -1138,7 +1145,7 @@ body.resizing-file-list, body.resizing-file-list * { cursor: col-resize !importa
 @container main (width < 1187px) {
   #view-switch { display: flex; }
   #pane-changes, #pane-files, #pane-terminal, #pane-messages, #diff-close, #side-close, #sent-close { display: none; }
-  main:has(> #view-switch:not([hidden])) #search-close { display: none; }
+  main:has(#view-switch:not([hidden])) #search-close { display: none; }
   #page-row > :is(#home, #session-view, #settings-view) { min-width: 0; }
   #page-row:has(> #workspace-pane:not([hidden])) > :is(#home, #session-view, #settings-view) { display: none; }
   #workspace-divider { display: none; }

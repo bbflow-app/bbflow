@@ -337,3 +337,14 @@ test('the arrow keys change the preferred width inside the widths that the row c
   assert.equal(pane.style['--pane-width'], '320px');
   assert.equal(key('Enter'), false, 'other keys keep their default action');
 });
+
+test('the chat switch names Chat and leaves out Messages only for a chat', () => {
+  const { nodes, pane } = setup();
+  pane.select('a');
+  pane.setChat(true);
+  assert.equal(nodes['view-session'].textContent, 'Chat');
+  assert.equal(nodes['view-messages'].hidden, true);
+  pane.setChat(false);
+  assert.equal(nodes['view-session'].textContent, 'Session');
+  assert.equal(nodes['view-messages'].hidden, false);
+});

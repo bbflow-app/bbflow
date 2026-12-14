@@ -19,12 +19,13 @@ import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import './style.css';
 import './draft.css';
+import './chat.css';
 import { element, showCommand } from './dom.js';
 import { Composer, stopKept } from './composer.js';
 import { ActionMenu } from './action-menu.js';
 import { RowMenus } from './row-menu.js';
 import { SessionList } from './session-list.js';
-import { followKeyboard, hideKeyboard, keyboardShown } from './keyboard.js';
+import { followField, followKeyboard, hideKeyboard, keyboardShown } from './keyboard.js';
 import { followCursor, showCursor, showRow, wheelScroll } from './terminal-clip.js';
 import { fitEndedRows } from './ended-fit.js';
 import { touchScroll } from './terminal-touch.js';
@@ -91,6 +92,8 @@ const elements = {
   'stop-session': element('stop-session', HTMLButtonElement),
   'fit-terminal': element('fit-terminal', HTMLButtonElement),
   'reconnect': element('reconnect', HTMLButtonElement),
+  'chat-options': element('chat-options', HTMLDialogElement),
+  'chat-choices': element('chat-choices', HTMLButtonElement),
   'continue-bar': element('continue-bar', HTMLElement),
   'continue-summary': element('continue-summary', HTMLElement),
   'continue-summary-tool': element('continue-summary-tool', HTMLElement),
@@ -273,7 +276,14 @@ function chatActive(): boolean {
 function showChat(): void {
   const chat = chatActive();
   $('chat-view').hidden = !chat;
-  $('session-view').classList.toggle('chat-mode', chat);
+  if ($('session-view').classList.contains('chat-mode') !== chat) {
+    $('session-view').classList.toggle('chat-mode', chat);
+    $('continue-bar').setAttribute('aria-label', chat ? 'Next turn' : 'New terminal');
+    const tabs = element('view-switch', HTMLElement);
+    const toolbar = document.querySelector('.toolbar')!;
+    if (chat) toolbar.querySelector('.actions')!.before(tabs);
+    else toolbar.after(tabs);
+  }
   workspacePane.setChat(chat);
   continueModels.chat = chat;
   // The terminal of a chat turn runs the CLI for its JSON output. It takes no focus and
@@ -346,6 +356,7 @@ const editorKey = terminalKeys.add('✎', 'Message editor', () => {
 function closeEditor(): void {
   const active = document.activeElement;
   if (active instanceof HTMLElement && $('composer').contains(active)) active.blur();
+  composer.expand(false);
   $('session-view').classList.remove('editor-open');
   $('terminal-pane').inert = false;
 }
@@ -628,7 +639,7 @@ const startWarnings = new Map<string, string>();
 // Show the tool of the shown terminal and the active worktree branch below the session
 // title. An empty path hides the line. A start warning shows as a mark at the end.
 function showWorkspace(path: string, worktree?: Worktree) {
-  const tool = path ? shownTool() : '';
+  const tool = path && !chatActive() ? shownTool() : '';
   const branch = path && worktree ? `⑂ ${worktree.branch}` : '';
   const removed = !!path && worktree?.state === 'removed';
   const label = [tool, removed ? '' : branch].filter(Boolean).join(' · ');
@@ -665,9 +676,8 @@ function showPlaceholder(): void {
     if (preparation.writing) text = 'What would you like to work on?';
     else if (preparation.chatOn) text = 'Describe the task for the chat…';
     else if (preparation.delivery === 'argument') text = 'Describe the task, or leave it empty…';
-  } else if (continueShown()) {
-    if (chatActive()) text = `Message ${continueTool()?.name ?? 'the tool'}…`;
-    else if (continueDelivery() === 'argument') text = 'First message for the new terminal, or leave it empty…';
+  } else if (continueShown() && !chatActive() && continueDelivery() === 'argument') {
+    text = 'First message for the new terminal, or leave it empty…';
   }
   element('composer-text', HTMLTextAreaElement).placeholder = text;
 }
@@ -1806,6 +1816,16 @@ function previewContinue(): void {
   $('continue-badge').hidden = !tool && chatActive();
   $('continue-summary-tool').textContent = name;
   $('continue-summary-choices').textContent = continueSummary(tool, getPlugin(type), continueModels.options, continueInputs.values);
+  if (chatActive()) {
+    const { permission } = continueModels.options;
+    const plugin = getPlugin(type);
+    showToolBadge(element('chat-badge', HTMLElement), name, type);
+    element('chat-tool', HTMLElement).textContent = name;
+    element('chat-profile', HTMLElement).textContent = $('continue-summary-choices').textContent;
+    element('chat-permission', HTMLElement).textContent = permission
+      ? plugin?.permissions?.find(mode => mode.value === permission)?.label ?? permission
+      : plugin?.permissions?.length ? 'CLI default' : '';
+  }
   const base = tool?.command ?? '';
   showCommand($('continue-command'), base);
   if (!type) {
@@ -1852,32 +1872,48 @@ function continueProblem(): string {
   return continueAction(selected, !!connection?.peer?.active, terminalPicker.shownRun).problem || continueLoadProblem || continuePreviewProblem || chatToolProblem() || chatHandoffProblem();
 }
 
-// The bar shows its tool box when the user opened it, and when a launch input has no
-// value or the command has a problem, so that the user sees the field to fix.
+// Chat reuses the terminal controls in a dialog. Keep the same fields and the
+// same pending choices when the dialog closes. Problems stay above the editor.
+function showChatOptions(open: boolean): void {
+  const dialog = $('chat-options');
+  if (open && !dialog.open) {
+    dialog.append($('continue-bar'));
+    dialog.showModal();
+  } else if (!open && dialog.contains($('continue-bar'))) {
+    dialog.close();
+    dialog.before($('continue-bar'));
+  }
+}
+
 function renderContinueBar(): void {
   const shown = continueShown();
   if (chatChangeable !== shown) {
     chatChangeable = shown;
     if (chatActive()) chatView.redraw();
   }
+  const chat = chatActive();
   $('continue-bar').hidden = !shown || continueStarting;
-  if (continueStarting) return;
-  if (!shown) {
-    continueKey = '';
+  if (!shown || continueStarting) {
+    $('chat-choices').hidden = true;
+    showChatOptions(false);
+    if (!continueStarting) continueKey = '';
     return;
   }
   const key = `${selected?.id}:${selected?.run?.id ?? ''}`;
   if (continueKey !== key) continueLoading = loadContinue();
-  const open = continueReady && (continueOpen || continueInputs.missing || !!continuePreviewProblem);
+  const open = continueReady && (continueOpen || (!chat && (continueInputs.missing || !!continuePreviewProblem)));
+  $('chat-choices').hidden = !chat || !continueReady;
   $('continue-box').hidden = !open;
   $('continue-change').textContent = open ? 'Done' : 'Change';
   $('continue-change').setAttribute('aria-expanded', String(open));
   showContinueProblem();
   $('continue-change').disabled = !continueReady;
+  showChatOptions(chat && open);
 }
 
 function showContinueProblem(): void {
-  const problem = continueProblem();
+  const missing = chatActive() && continueReady && !continueOpen && continueInputs.missing;
+  const problem = continueProblem() || (missing ? 'Open the tool options and fill in the required fields.' : '');
   $('continue-error').textContent = problem;
   $('continue-error').hidden = !problem;
 }
@@ -1927,7 +1963,7 @@ async function loadContinue(restore?: { tool: string; model: string; effort: str
     $('continue-warning').hidden = selected.run?.status !== 'interrupted';
     continueReady = true;
   } catch (error) {
-    if (continueKey === key) continueLoadProblem = `Cannot read the tools for a new terminal. ${errorMessage(error)}`;
+    if (continueKey === key) continueLoadProblem = `Cannot read the tools for ${chatActive() ? 'the next turn' : 'a new terminal'}. ${errorMessage(error)}`;
   }
   controls();
 }
@@ -2421,6 +2457,12 @@ async function initialize() {
     if (problem) composer.problem(problem);
     else composer.focus();
   }, failed('add the handoff prompt of', selected));
+  $('chat-choices').onclick = () => { continueOpen = true; controls(); };
+  $('chat-options').onclose = () => {
+    if (!$('chat-options').contains($('continue-bar')) || $('chat-options').open) return;
+    continueOpen = false;
+    controls();
+  };
   $('continue-tool').onchange = selectContinueTool;
   $('continue-change').onclick = () => {
     continueOpen = $('continue-box').hidden === true;
@@ -2434,6 +2476,7 @@ async function initialize() {
   new ResizeObserver(() => requestFit(true)).observe($('terminal'));
   stopGlide = touchScroll($('terminal'), () => terminal);
   wheelScroll($('terminal'));
+  followField($('continue-box'), $('continue-command'));
   followKeyboard();
   window.addEventListener('pagehide', () => connection?.close());
   try {
