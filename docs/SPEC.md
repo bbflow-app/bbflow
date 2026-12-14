@@ -2611,8 +2611,9 @@ run ID and each step by its position in the full turn. A refresh keeps the text
 selection in an unchanged reply. **Earlier turns** keeps the first turn of the
 previous page in place.
 
-- The toolbar keeps the branch and any start warning. While a turn runs, **Details**
-  names its tool. Between turns, the editor shows the tool for the [next turn](#next-turn).
+- The toolbar keeps the branch and any start warning. During a turn, the editor shows
+  the tool and its choices as read-only, even with a queued message. Between turns,
+  the editor shows the tool for the [next turn](#next-turn).
 - The message starts at one line and grows until it reaches the height limit. The
   limit is four lines on phones and fewer when the keyboard leaves little room.
   **Expand message** gives an overflowing message the space of the transcript.

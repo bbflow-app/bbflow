@@ -383,7 +383,8 @@ no terminal. Codex, Claude Code, Antigravity, and Pi have chat.
    permissions, and time of the turn. The same panel shows exact token counts and
    cost when available. Codex shows the thread total. A cost can differ from your bill.
 
-To change the next turn, click the tool name beside **＋** in the editor.
+While the agent works, the editor shows the current tool and its choices.
+After the turn ends, click the tool name beside **＋** to change the next turn.
 Choose a tool, profile, or other options and click **Done**. On phones, scroll
 the options to see all the fields. The editor keeps your message.
 
