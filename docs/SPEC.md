@@ -3223,15 +3223,18 @@ session.
 
 ### Terminal size
 
-A session terminal keeps the size of its start. A change of the window, a pane, the
-message editor, or the on-screen keyboard does not resize it, and neither do a join,
-input, a report, or a signal. Each PTY resize makes the application draw its screen
-again, and Claude Code also leaves a copy of its screen in the scrollback.
+A session terminal keeps its initial size until a view requests a resize. Input,
+reports, and signals do not resize it. Each PTY resize makes the application draw
+its screen again. Claude Code also leaves a copy of its screen in the scrollback.
 
 - The start request has the size of the terminal area. See
   [Size of a session view](#size-of-a-session-view).
-- **Fit to this view** resizes the PTY to the area of this view with one `resize`. It
-  shows only while the PTY size differs from the size that fits.
+- Joining a web view or changing its window, pane, message editor, or on-screen
+  keyboard leaves the PTY size alone. **Fit to this view** sends one `resize`.
+  It shows only while the PTY size differs from the size that fits.
+- By default, [`session attach`](COMMANDS.md#attach-to-a-terminal) keeps the PTY size.
+  With `--fit`, the CLI sends a `resize` when it joins and on each window size change.
+  All views see the new size.
 - A [side terminal](#side-terminal) takes the size of each view that joins it, and of
   each size change of its pane.
 
@@ -3241,7 +3244,7 @@ writes it to the PTY like other input. A frame causes no input. See
 
 ### Viewport of each view
 
-Each view shows the terminal at the PTY size. A smaller area scrolls in both directions:
+Each web view shows the terminal at the PTY size. A smaller area scrolls in both directions:
 a finger drag or a trackpad moves the shown part, and a vertical wheel moves it first
 and then scrolls the history. A larger area shows blank space outside xterm.js, where a
 click makes no mouse report. The shown part follows the cursor row, with the rules of

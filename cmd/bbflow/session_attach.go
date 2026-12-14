@@ -52,6 +52,13 @@ func attachSession(target client.Target, id string, fit bool) error {
 	return viewTerminal(conn, signals, fit)
 }
 
+func checkViewSize(shown, window *pb.Size) error {
+	if shown.Cols > window.Cols || shown.Rows > window.Rows {
+		return errors.New("shared terminal is larger than this view, enlarge the window or attach with --fit")
+	}
+	return nil
+}
+
 func viewTerminal(conn *protocol.ClientConn, signals <-chan os.Signal, fit bool) error {
 	type reply struct {
 		event *pb.Event
@@ -97,12 +104,15 @@ func viewTerminal(conn *protocol.ClientConn, signals <-chan os.Signal, fit bool)
 				return fmt.Errorf("detached on %v", sig)
 			}
 			if shown != nil {
-				if !fit {
-					return errors.New("terminal size changed, attach again or use --fit")
-				}
 				size, err := viewSize()
 				if err != nil {
 					return err
+				}
+				if !fit {
+					if err := checkViewSize(shown, size); err != nil {
+						return err
+					}
+					continue
 				}
 				ready = size.Cols == shown.Cols && size.Rows == shown.Rows
 				if err := resize(size); err != nil {
@@ -188,9 +198,9 @@ func viewTerminal(conn *protocol.ClientConn, signals <-chan os.Signal, fit bool)
 				if shown == nil {
 					return errors.New("missing terminal size")
 				}
-				if shown.Cols > size.Cols || shown.Rows > size.Rows {
+				if err := checkViewSize(shown, size); err != nil {
 					if !fit || ready {
-						return errors.New("shared terminal is larger than this view, enlarge the window or attach with --fit")
+						return err
 					}
 				} else {
 					screen := bytes.Replace(f.Data, []byte("\x1b[3J"), nil, 1)

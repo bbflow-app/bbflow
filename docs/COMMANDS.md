@@ -468,9 +468,13 @@ Join a live terminal from an interactive terminal. The view shows the current
 screen and accepts keyboard input. Use the browser for scrollback and mouse input.
 Press Ctrl+] to detach. Ctrl+C goes to the shared terminal.
 
-**Impact:** All views share the process and can send input. By default, the view
-keeps the shared size. Use `--fit` to resize the shared terminal to this window and
-follow window size changes. Detaching leaves the session running.
+By default, resizing the window keeps the shared terminal size. If the window
+becomes too small or another view makes the terminal too large, the CLI detaches
+with an error. Enlarge the window or attach again with `--fit`.
+
+**Impact:** All views share the process and can send input. With `--fit`, the CLI
+resizes the shared terminal when it joins and when the window size changes.
+Detaching leaves the session running.
 
 ## Rename a session
 

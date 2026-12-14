@@ -32,6 +32,7 @@ func projectCLI(t *testing.T, dir, folder string) func(string, ...string) string
 }
 
 func TestProjectAndSessionCLI(t *testing.T) {
+	t.Parallel()
 	dir, folder := t.TempDir(), t.TempDir()
 	startTestServer(t, dir)
 	target := testTarget(t)
@@ -130,7 +131,8 @@ func TestProjectAndSessionCLI(t *testing.T) {
 	if len(sent.Messages) != 1 || !sent.Messages[0].Confirmed {
 		t.Fatal(sent)
 	}
-	testInteractiveAttach(t, dir, live, view)
+	testInteractiveAttach(t, dir, live, view, false)
+	testInteractiveAttach(t, dir, live, view, true)
 	command("--yes", "session", "stop", live)
 	fork := strings.TrimSpace(cli("session", "fork", "--draft", "--name", "Copy", live))
 	if out, err := testCommand("--dir", dir, "session", "configure", "--handoff", fork).Output(); err != nil || strings.TrimSpace(string(out)) != fork {
@@ -272,6 +274,7 @@ echo '{"type":"result","is_error":false,"result":"Fixture reply","session_id":"c
 }
 
 func TestSessionListAllPages(t *testing.T) {
+	t.Parallel()
 	dir, folder := t.TempDir(), t.TempDir()
 	store := archive(t, dir)
 	project, err := store.CreateProject("Pages", folder)
@@ -292,9 +295,13 @@ func TestSessionListAllPages(t *testing.T) {
 	}
 }
 
-func testInteractiveAttach(t *testing.T, dir, id string, other *sessionView) {
+func testInteractiveAttach(t *testing.T, dir, id string, other *sessionView, fit bool) {
 	t.Helper()
-	cmd := testCommand("--dir", dir, "session", "attach", "--fit", id)
+	args := []string{"--dir", dir, "session", "attach"}
+	if fit {
+		args = append(args, "--fit")
+	}
+	cmd := testCommand(append(args, id)...)
 	tty, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: 90, Rows: 26})
 	if err != nil {
 		t.Fatal(err)
@@ -327,10 +334,18 @@ func testInteractiveAttach(t *testing.T, dir, id string, other *sessionView) {
 	case <-time.After(8 * time.Second):
 		t.Fatal("no terminal frame")
 	}
-	if _, err = tty.WriteString("printf 'tty-%s\\n' delivered\r"); err != nil {
+	want := "SIZE-26x90"
+	if !fit {
+		// A larger window must leave the shared terminal at its original size.
+		if err := pty.Setsize(tty, &pty.Winsize{Cols: 110, Rows: 35}); err != nil {
+			t.Fatal(err)
+		}
+		want = "SIZE-24x80"
+	}
+	if _, err = tty.WriteString("echo SIZE-$(stty size | tr ' ' x)\r"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, func() bool { return strings.Contains(other.text(), "tty-delivered") })
+	waitFor(t, func() bool { return strings.Contains(other.text(), want) })
 	if _, err = tty.WriteString("\x1d"); err != nil {
 		t.Fatal(err)
 	}
@@ -368,6 +383,7 @@ func TestSessionLaunchOptionsCLI(t *testing.T) {
 }
 
 func TestProjectEditCLI(t *testing.T) {
+	t.Parallel()
 	dir, root := t.TempDir(), t.TempDir()
 	startTestServer(t, dir)
 	command := projectCLI(t, dir, root)
