@@ -257,7 +257,7 @@ the `output` events. A row enters the table when it leaves the screen of its ter
 Thus a status line or a progress bar that an application draws again is not in the
 table many times. The end of a terminal adds the rows that its screen still shows. A
 chat turn has no screen. The end of the turn adds the lines of its steps, its reply,
-its problem, and its denials.
+its problem, and its denials. The row log skips usage metadata.
 
 | Column | Meaning |
 | --- | --- |

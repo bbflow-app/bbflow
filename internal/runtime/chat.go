@@ -331,14 +331,20 @@ func (c *Connection) Respond(run history.RunID, id protocol.ChatPermissionID, al
 	return p.client.Respond(id, allow)
 }
 
-func (c *Connection) Close() error {
-	if c != nil {
-		if p := c.get(); p != nil {
-			p.close()
-			return errors.Join(p.waitErr, p.failure)
-		}
+// Close reports whether it stopped a live process. A queued send also needs
+// the exit status when the process already ended.
+func (c *Connection) Close() (bool, error) {
+	p := c.get()
+	if p == nil {
+		return false, nil
 	}
-	return nil
+	select {
+	case <-p.done:
+		return false, errors.Join(p.waitErr, p.failure)
+	default:
+		p.close()
+		return true, errors.Join(p.waitErr, p.failure)
+	}
 }
 
 func (p *chatProcess) kill(signal syscall.Signal) {

@@ -21,6 +21,7 @@ func TestChatQueue(t *testing.T) {
 	}{
 		{"send", success},
 		{"ACP", ""},
+		{"ACP without resume", ""},
 		{"ACP setup failure", ""},
 		{"stop", success},
 		{"shutdown", success},
@@ -35,7 +36,14 @@ func TestChatQueue(t *testing.T) {
 			s.sessions = map[history.SessionID]*runningSession{}
 			ctx, cancel := context.WithCancel(context.Background())
 			s.ctx = ctx
-			t.Cleanup(func() { cancel(); s.wg.Wait(); s.jobs.Wait() })
+			t.Cleanup(func() {
+				cancel()
+				s.wg.Wait()
+				s.jobs.Wait()
+				for _, c := range s.connections {
+					c.Close()
+				}
+			})
 			project, err := s.addProject("Chat", t.TempDir())
 			if err != nil {
 				t.Fatal(err)
@@ -52,6 +60,9 @@ func TestChatQueue(t *testing.T) {
 				script = strings.Replace(acpAgent(requests), `"session/prompt"'*)`, `"session/prompt"'*) `+wait+";", 1)
 				if test.name == "ACP setup failure" {
 					script = strings.Replace(script, `"session/resume"'*)`, `"session/resume"'*) exit 1;`, 1)
+				}
+				if test.name == "ACP without resume" {
+					script = strings.Replace(script, `"resume":{},`, "", 1)
 				}
 			}
 			tool, args := standInChatTool(t, s, kind, script)
@@ -178,6 +189,14 @@ func TestChatQueue(t *testing.T) {
 				}
 				if len(turns) != count || state.Draft.Text != "second" || len(state.Attachments) != 1 || state.Draft.Revision <= queued.Draft.Revision {
 					t.Fatalf("recovery: %+v, %+v", turns, state)
+				}
+				if test.name == "ACP without resume" {
+					if s.connection(id).Snapshot() == nil {
+						t.Fatal("queue closed the only connection for a manual follow-up")
+					}
+					if stopped, err := s.stopSession(id, nil); err != nil || !stopped || s.connection(id) != nil {
+						t.Fatalf("stop idle agent: %v, %v", stopped, err)
+					}
 				}
 			}
 		})

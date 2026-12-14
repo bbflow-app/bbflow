@@ -385,9 +385,11 @@ func TestACPConnection(t *testing.T) {
 	if third.PID == second.PID || !strings.Contains(lines[history.EventStdin], "initialize") {
 		t.Fatalf("did not replace the process: %v", lines)
 	}
-	c.Close()
-	if c.Snapshot() != nil {
-		t.Fatal("connection survived close")
+	if stopped, err := c.Close(); !stopped || err != nil || c.Snapshot() != nil {
+		t.Fatalf("close live connection: %v, %v", stopped, err)
+	}
+	if stopped, err := c.Close(); stopped || err != nil {
+		t.Fatalf("close ended connection: %v, %v", stopped, err)
 	}
 }
 

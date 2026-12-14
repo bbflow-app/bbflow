@@ -2414,7 +2414,8 @@ each choice reaches the CLI.
   The same chat can reuse it when the tool ID, workspace, shell and command match.
   Each turn still has a separate run ID. Lines between turns have an empty run ID.
 - A tool or command change closes the old process. Stop, archive, worktree removal
-  and server shutdown also close idle connections. Closing a view leaves them open.
+  and server shutdown also close idle connections. A stop that names an ended run
+  leaves the idle connection open. Closing a view leaves it open too.
   An agent has five seconds to exit after its input closes.
 - The server applies the selected options before sending one `session/prompt`.
   It uses the latest config options and command list the agent reports.
@@ -2431,10 +2432,12 @@ each choice reaches the CLI.
   raster images and audio up to 256 KiB of base64. It never fetches agent URLs.
 - A reply ends the turn. The server preserves partial steps for a cancellation,
   refusal, limit or error. Stop sends `session/cancel` during a prompt and cancels
-  pending permissions. After two seconds it can kill an unresponsive process.
+  pending permissions. A stop ends the connection even when the agent answers.
+  After two seconds the server can kill an unresponsive process.
   A protocol error ends the connection. The run detail has the error.
 - After a disconnect the server can reuse a native session ID only if the agent
-  advertised resume or load. The server never resends a prompt on reconnect.
+  advertised resume or load. Otherwise the next message starts a new native
+  session with the [handoff folder](#handoff-folder). The server never resends a prompt on reconnect.
 - An ACP turn gets no trust option of a managed worktree. `agy acp` has no
   `--settings` option, and it does not ask about folder trust.
 
@@ -2531,7 +2534,8 @@ lines stay the original record, and a turn is derived content.
   of such a chat resumes the same conversation over ACP.
 - The end of a turn writes its text to the [row log](#row-log): the lines of its steps,
   its reply, its problem, and its denials. Each row has the last event of the turn. A
-  server start builds the rows of a turn whose log is not complete.
+  server start builds the rows of a turn whose log is not complete. The row log
+  and handoff transcript omit usage metadata.
 
 #### Approvals in a chat
 
@@ -2542,6 +2546,11 @@ when the agent offers no such choice. The server never selects a permanent optio
 It cancels requests without a one-time choice, requests over 128 KiB of tool data
 and requests beyond eight pending ones. A recorded request has no authority.
 The transcript derives denials from recorded selections.
+
+A pending request has no time limit. The turn can keep running until a web view
+answers or the user stops it. [Chat notifications](#chat-notifications) report turn
+completion or failure. They do not announce permission requests.
+`bbflow session send` can start a turn that asks for permission. The CLI cannot answer it.
 
 | Type | Source of a denial |
 | --- | --- |
@@ -2633,8 +2642,9 @@ previous page in place.
   reports a successful result, and the same tool can resume its native session. It
   uses the choices and launch inputs of the completed turn. It checks the run and
   draft revision again before starting the next turn. For a queued follow-up, the
-  server closes the ACP connection and checks the exit before it resumes. An agent
-  without native resume or load leaves the follow-up in the editor.
+  server checks for a usable native session ID before it closes the ACP connection.
+  It checks the exit before it resumes. Without resume or load, the connection
+  stays open and the follow-up returns to the editor for a manual send.
 - A stop, a failed or incomplete turn, or a failure to resume leaves the message in
   the editor. A send that reached the pending revision follows the usual
   [delivery rules](#message-at-the-start). A newer draft always stays.

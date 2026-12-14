@@ -1196,6 +1196,9 @@ func cut(text string, limit int) string {
 func chatRows(turn *protocol.ChatTurn, seq int64) []history.LoggedRow {
 	var parts []string
 	for _, step := range turn.Steps {
+		if step.Kind == protocol.ChatText && step.Name == "Usage" {
+			continue
+		}
 		if step.Kind == protocol.ChatTool {
 			parts = append(parts, step.Name+" "+step.Input, step.Output)
 		} else {
@@ -1220,10 +1223,12 @@ func chatRows(turn *protocol.ChatTurn, seq int64) []history.LoggedRow {
 func chatTranscript(turn protocol.ChatTurn, cut bool) string {
 	var b strings.Builder
 	b.WriteString("bbflow derived this text from its recorded output, and it cut long text.\n\n## Steps\n\n")
-	if len(turn.Steps) == 0 {
-		b.WriteString("None.\n")
-	}
+	hasSteps := false
 	for _, step := range turn.Steps {
+		if step.Kind == protocol.ChatText && step.Name == "Usage" {
+			continue
+		}
+		hasSteps = true
 		switch step.Kind {
 		case protocol.ChatThinking:
 			b.WriteString("- Thinking:\n\n" + indent(step.Text) + "\n")
@@ -1239,6 +1244,9 @@ func chatTranscript(turn protocol.ChatTurn, cut bool) string {
 				b.WriteString("\n" + indent(fenced(step.Output)) + "\n")
 			}
 		}
+	}
+	if !hasSteps {
+		b.WriteString("None.\n")
 	}
 	b.WriteString("\n## Reply\n\n")
 	switch {

@@ -965,12 +965,10 @@ func (s *Server) archiveSession(id history.SessionID, archived bool, members []h
 	return nil
 }
 
-// stopSession ends the live terminal of a session. With members, it stops a family:
+// stopSession ends a terminal, chat turn or idle ACP agent. With members, it stops a family:
 // id is a top-level session, and members are the sessions of its family that the client
 // listed. They can include id. Every member must be id or a sub-session of id, or
-// nothing stops. A member without a live terminal is skipped, for example one that ended
-// after the client listed it. Other live sessions of the family continue. stopped is true
-// when the request ended at least one terminal. Side terminals continue.
+// nothing stops. Other live sessions of the family and side terminals continue.
 func (s *Server) stopSession(id history.SessionID, members []history.SessionID) (bool, error) {
 	return s.stopRun(id, members, "")
 }
@@ -996,7 +994,7 @@ func (s *Server) stopRun(id history.SessionID, members []history.SessionID, expe
 			}
 			r.cancel()
 			stopping = append(stopping, r)
-		} else if r == nil {
+		} else if r == nil && expected == "" {
 			s.launchMu.Lock()
 			if s.running(member) == nil && s.closeConnection(member) {
 				closed = true

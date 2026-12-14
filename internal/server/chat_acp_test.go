@@ -246,7 +246,7 @@ func TestExternalACPChat(t *testing.T) {
 			c.Close()
 		}
 	})
-	project, err := s.addProject("ACP project", t.TempDir())
+	project, err := s.addProject("ACP project", fixtureRepository(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestExternalACPChat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if draft, err = s.savePreparation(&protocol.Configure{Session: draft.ID, Preparation: &protocol.PreparationConfig{Revision: draft.Preparation.Revision, ToolID: tool, Chat: true, Inputs: inputs}}); err != nil {
+	if draft, err = s.savePreparation(&protocol.Configure{Session: draft.ID, Preparation: &protocol.PreparationConfig{Revision: draft.Preparation.Revision, ToolID: tool, Chat: true, Inputs: inputs, Worktree: true, Base: "HEAD"}}); err != nil {
 		t.Fatal(err)
 	}
 	size := protocol.Size{Rows: 24, Cols: 200}
@@ -298,6 +298,16 @@ func TestExternalACPChat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if stopped, err := s.stopRun(draft.ID, nil, current.Run.ID); err != nil || stopped {
+		t.Fatalf("late stop of an ended turn: %v, %v", stopped, err)
+	}
+	if err := os.WriteFile(filepath.Join(current.Workspace, "pending"), []byte("unsaved"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.removeWorktree(ctx, draft.ID); err == nil || !strings.Contains(err.Error(), "untracked") {
+		t.Fatalf("remove dirty worktree: %v", err)
+	}
+	// Neither the late stop nor the refused removal should interrupt the session.
 	session, run, err = s.prepareContinue(&protocol.Continue{Session: draft.ID, LatestRun: current.Run.ID, Tool: tool, Inputs: inputs, Message: message("second"), Size: size}, true)
 	if err != nil {
 		t.Fatal(err)
@@ -322,6 +332,14 @@ func TestExternalACPChat(t *testing.T) {
 	}
 	if err = s.archiveSession(draft.ID, true, nil); err != nil || s.connection(draft.ID) != nil {
 		t.Fatalf("archive left an agent: %v", err)
+	}
+}
+
+func TestStopEmptyACPConnection(t *testing.T) {
+	s, id := composerServer(t)
+	s.connections = map[history.SessionID]*agent.Connection{id: {}}
+	if stopped, err := s.stopSession(id, nil); err != nil || stopped || s.connection(id) != nil {
+		t.Fatalf("stop empty connection: %v, %v", stopped, err)
 	}
 }
 

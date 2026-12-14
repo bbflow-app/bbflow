@@ -39,7 +39,7 @@ that tells what the command changes. See [README.md](../README.md) for installat
 | [`bbflow session unpin`](#unpin-a-session) | Unpin a session. | Returns the family to its project or to Standalone. |
 | [`bbflow session archive`](#archive-a-session) | Archive a session. | Hides the selected sessions from the default list, removes their pins, and stops their side terminals. |
 | [`bbflow session restore`](#restore-a-session) | Restore a session. | Returns the sessions to the default list. |
-| [`bbflow session stop`](#stop-a-session) | Stop a session. | Stops the live terminal or chat turn of each selected session. |
+| [`bbflow session stop`](#stop-a-session) | Stop a session. | Stops the terminal, chat turn or idle ACP agent of each selected session. |
 | [`bbflow query SQL`](#query-sqlite) | Read sessions, events, and run details with SQL. | Reads the archive. SQL selects the scope. Returns JSON. |
 | [`bbflow storage [--redact]`](#storage-report) | See which projects, sessions, and event kinds use the most space. | Reads the archive. Prints a Markdown report. |
 | [`bbflow tool list\|enable\|disable`](#manage-tools) | Show tools, or turn them on and off from a script. | Changes saved settings. Starts no session. |
@@ -451,6 +451,7 @@ bbflow [--dir DIR] session send [OPTIONS] --send-draft SESSION
 Give text as an argument in place of `--message`. Use `-` for standard input.
 Other message [options](#session-options) apply. A chat also accepts launch options
 for the next turn. Wait for the previous turn to end first.
+An ACP turn can wait for [approval in the web UI](SPEC.md#approvals-in-a-chat).
 
 **Impact:** Saves and submits the message. In a chat, returns when the server accepts
 the new turn. In a live terminal, sends the message and Enter to the current prompt.
@@ -537,10 +538,10 @@ bbflow [--dir DIR] session stop [--family] [--yes] SESSION
 ```
 
 Use `--family` with a top-level session to include its sub-sessions. The command asks
-first unless you pass `--yes`. It reports when no terminal or turn stopped.
+first unless you pass `--yes`. It reports when nothing stopped.
 See [Session stop](PROTOCOL.md#session-stop) for limits.
 
-**Impact:** Stops the live terminal or chat turn of each selected session. Side
+**Impact:** Stops the terminal, chat turn or idle ACP agent of each selected session. Side
 terminals continue. The server keeps partial output and history.
 
 ## Query SQLite

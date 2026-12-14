@@ -385,6 +385,22 @@ func TestChatTranscript(t *testing.T) {
 	}
 }
 
+func TestChatUsageIsNotAgentText(t *testing.T) {
+	turn := parseLines([]acpLine{
+		received(`{"type":"item.completed","item":{"type":"agent_message","text":"Done."}}`),
+		received(`{"type":"turn.completed","usage":{"input_tokens":15,"output_tokens":4}}`),
+	})
+	if len(turn.Steps) != 1 || turn.Steps[0].Name != "Usage" {
+		t.Fatalf("missing usage: %+v", turn.Steps)
+	}
+	if rows := chatRows(&turn, 2); len(rows) != 1 || rows[0].Text != "Done." {
+		t.Fatalf("search rows: %+v", rows)
+	}
+	if text := chatTranscript(turn, false); !strings.Contains(text, "## Steps\n\nNone.") || strings.Contains(text, "tokens") {
+		t.Fatal(text)
+	}
+}
+
 func builtinManifest(id plugin.ID) plugin.Manifest {
 	for _, manifest := range builtin.Manifests() {
 		if manifest.ID == id {

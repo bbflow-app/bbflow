@@ -109,7 +109,7 @@ nulls, and 64-bit integers.
 | `session-config` | Read a session with its derived [`status`](#session-status), or save its `preparation` and `name`. See [Preparation](#preparation). |
 | `session-start` | Start a terminal draft with its preparation `revision`, and then stream its terminal. A launch is claimed once. With `message`, the startup command or a startup step passes that draft revision as the [first message](#first-message). While the server fetches the base and creates the worktree, a `status` of `running` comes every 5 seconds before `session`. |
 | `session-resume` | Join the live terminal, or read the recorded history. With `run`, join only that run or read its recorded history. For a live view, `screenOnly: true` omits scrollback, mouse tracking, and focus reports from the rendered frames. See [Ended sessions](#ended-sessions). It rejects a chat session, which has no terminal. |
-| `session-stop` | End the live terminal of a session, or of `members` of its family. See [Session stop](#session-stop). |
+| `session-stop` | Stop a terminal, chat turn or idle ACP agent. See [Session stop](#session-stop). |
 | `session-rename` | Set the user title. An empty `name` removes it. |
 | `session-list` | List sessions by group and by family. See [Session list](#session-list). |
 | `session-archive` | Archive or restore a family. See [Session archive](#session-archive). |
@@ -315,19 +315,20 @@ archived data.
 
 ### Session stop
 
-The optional `run` limits the stop to that run of `session`. A different live run
-continues and the reply has `stopped: false`. Do not combine `run` with `members`.
+The optional `run` limits the stop to that run of `session`. If it already ended,
+the server leaves any idle ACP agent or later run alone and returns `stopped: false`.
+Do not combine `run` with `members`.
 
-The `members.ids` list selects a family. An empty list selects no terminals.
-Without `members`, `session-stop` ends the live terminal of `session`. With `members`,
-`session` must be a top-level session, and each member must be `session` or one of its
-sub-sessions. Otherwise the request fails, and nothing stops. The server ends the live
-terminals of the members at the same time. It skips a member without a live terminal,
-such as a member that ended after the client listed it, or that creates its worktree.
+Without `members`, the request selects `session`. With `members`, it selects only
+the sessions in `members.ids`. An empty list selects none. The session must be a
+top-level session, and each member must be that session or one of its sub-sessions.
+Otherwise the request fails and nothing stops.
 
-`stopped` is true when the request ended at least one terminal. The request waits up to
-10 seconds for the terminals to end. Then it fails, and the terminals that ended stay
-ended. A stop does not end the [side terminal](#side-terminals) of a session.
+Without `run`, the server also closes idle ACP connections in the selected sessions.
+`stopped` is true when the request ended at least one terminal, chat turn or idle ACP
+agent. The server waits up to 10 seconds for the running turns and terminals to end.
+On timeout the request fails. Any processes that ended stay ended.
+A stop leaves [side terminals](#side-terminals) running.
 
 ### Session pins
 

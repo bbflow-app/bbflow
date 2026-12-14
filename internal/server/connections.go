@@ -21,6 +21,6 @@ func (s *Server) closeConnection(id history.SessionID) bool {
 	if c == nil {
 		return false
 	}
-	c.Close()
-	return true
+	stopped, _ := c.Close()
+	return stopped
 }
