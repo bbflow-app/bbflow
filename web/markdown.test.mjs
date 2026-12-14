@@ -30,7 +30,7 @@ test('script links stay Markdown source text', () => {
   }
 });
 
-test('images do not load and show their text and source', () => {
+test('chat shows image text and sources without loading images', () => {
   const html = renderMarkdown('![Flow <chart>](images/flow.png) ![](https://example.com/x.png)\n');
   assert.doesNotMatch(html, /<img/);
   assert.match(html, /<span class="md-image">Image not loaded: Flow &lt;chart&gt; \(images\/flow\.png\)<\/span>/);

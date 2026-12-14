@@ -8,7 +8,7 @@ import type { DiffLayout, FileEntry, FileScope, Scope, TreeRow } from './diff-mo
 import { showDiff, showFile } from './diff-editor.js';
 import type { CodeView } from './diff-editor.js';
 import { showImages } from './image-view.js';
-import { previewable, renderMarkdown } from './markdown.js';
+import { previewable, previewMarkdown } from './markdown.js';
 
 type Send = typeof call;
 export interface Editor { showDiff: typeof showDiff; showFile: typeof showFile; showImages: typeof showImages }
@@ -93,6 +93,7 @@ export class DiffPane {
   private readonly fileGeneration = new Generation();
   private listAbort: AbortController | null = null;
   private fileAbort: AbortController | null = null;
+  private previewAbort: AbortController | null = null;
   // Counts the clicks of the file menu and the changes of its file. Only the result of
   // the latest click on the selected file shows.
   private menuRequest = 0;
@@ -159,6 +160,11 @@ export class DiffPane {
     this.previewButton.onclick = () => this.openPreview();
     this.openItem.onclick = () => this.openInBrowser();
     element('preview-close', HTMLButtonElement).onclick = () => this.previewDialog.close();
+    this.previewDialog.onclose = () => {
+      if (this.previewDialog.open) return;
+      this.previewAbort?.abort();
+      this.previewBody.replaceChildren();
+    };
     // The divider of the file list changes the editor width without a change of the pane.
     const observer = new ResizeObserver(() => this.relayout());
     observer.observe(this.pane);
@@ -802,11 +808,18 @@ export class DiffPane {
   // closes. Refresh reads the file again, and the next Preview shows the new text.
   private openPreview(): void {
     const file = this.previewFile();
-    if (!file) return;
+    const server = this.server(), session = this.session;
+    if (!file || !server) return;
     render(<PathLabel path={file.path} />, this.previewTitle);
     this.previewTitle.title = file.path;
-    // renderMarkdown escapes the file text and adds no raw HTML from it.
-    this.previewBody.innerHTML = renderMarkdown(file.new.text ?? '');
+    this.previewAbort?.abort();
+    const { signal } = this.previewAbort = new AbortController();
+    const baseline = file.baseline.to ? baselineRequest(file.baseline) : {};
+    void previewMarkdown(this.previewBody, file, async path => {
+      const diff = { ...baseline, path };
+      const image = await this.send(server, { operation: 'workspace-file', session, diff }, signal);
+      return baselineMoved(diff, image.baseline) ? null : image.new;
+    }, signal);
     this.previewBody.scrollTop = 0;
     this.previewDialog.showModal();
   }

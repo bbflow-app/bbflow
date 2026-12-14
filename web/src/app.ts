@@ -20,7 +20,7 @@ import '@xterm/xterm/css/xterm.css';
 import './style.css';
 import './draft.css';
 import './chat.css';
-import { element, showCommand } from './dom.js';
+import { darkScheme, element, showCommand } from './dom.js';
 import { Composer } from './composer.js';
 import { ActionMenu } from './action-menu.js';
 import { RowMenus } from './row-menu.js';
@@ -1166,11 +1166,6 @@ async function fitToView(): Promise<void> {
   requestFit();
   const size = fitTarget();
   if (size) connection?.fit(size);
-}
-
-function darkScheme(): boolean {
-  const scheme = getComputedStyle(document.documentElement).colorScheme;
-  return scheme === 'dark' || (scheme === 'light dark' && systemDark.matches);
 }
 
 // The color of the marks of the sent messages, on the terminal background.

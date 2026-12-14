@@ -678,3 +678,85 @@ test('a folder keeps focus while its entries load and a file click updates the s
   assert.equal(folder.getAttribute('aria-expanded'), 'false');
   assert.ok(!file.isConnected);
 });
+
+async function openMarkdown(text: string, baseline = baselines.head) {
+  const { pending } = setup();
+  const path = 'docs/readme.md';
+  pending[0]!.resolve(changes(baseline, { files: [{ path, status: 'M', added: 1, removed: 1 }] }));
+  await settle();
+  pending[1]!.resolve({ ...file(baseline), path, new: { state: 'text', size: text.length, text } });
+  await settle();
+  get('diff-preview').click();
+  return { pending, body: get('preview-body') };
+}
+
+const pngSide = { state: 'image', mediaType: 'image/png', data: 'AA==', size: 1 };
+
+test('Markdown preview shows local images once per path and keeps other sources inert', async () => {
+  const { pending, body } = await openMarkdown([
+    '![A](../a%20b.png) ![B](../a%20b.png#icon)',
+    '<img src="./images/b.png" alt="&lt;b&gt;" onerror="bad()" srcset="https://example.org/b.png">',
+    '![x](https://example.org/a) ![x](//example.org/a) ![x](/x) ![x](../../x) ![x](%2e%2e/%2e%2e/x)',
+    '<img src="data:image/png;base64,AA==">',
+    '<script>alert(1)</script>',
+    '`<img src="code.png">`',
+    '~~~\n![code](code.png)\n~~~',
+  ].join('\n\n'));
+  assert.deepEqual(pending[2]!.request.diff, { path: 'a b.png' });
+  pending[2]!.resolve({ new: pngSide, baseline: baselines.head });
+  await settle();
+  assert.deepEqual(pending[3]!.request.diff, { path: 'docs/images/b.png' });
+  pending[3]!.resolve({ new: pngSide, baseline: baselines.head });
+  await settle();
+  assert.equal(pending.length, 4);
+  assert.deepEqual([...body.querySelectorAll('img')].map(img => img.alt), ['A', 'B', '<b>']);
+  for (const img of body.querySelectorAll('img')) assert.equal(img.src, 'data:image/png;base64,AA==');
+  assert.equal(body.querySelector('script, [onerror], [srcset]'), null);
+  assert.match(body.textContent, /Image not loaded: x \(https:/);
+  body.querySelector('img')!.dispatchEvent(new window.Event('error'));
+  assert.match(body.textContent, /Image not loaded: A/);
+});
+
+test('Markdown preview selects the picture for the page appearance and keeps the heading', async () => {
+  const text = `<h1 onclick="bad()">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="dark.svg">
+    <img src="light.svg" width="30" alt="">
+  </picture>&nbsp;bbflow<!-- hidden note --></h1>`;
+  const { pending, body } = await openMarkdown(text);
+  assert.equal(pending[2]!.request.diff?.path, 'docs/light.svg');
+  pending[2]!.resolve({ new: { state: 'text', text: svgText }, baseline: baselines.head });
+  await settle();
+  const heading = body.querySelector('h1')!;
+  assert.equal(heading.getAttribute('align'), null);
+  assert.equal(heading.textContent.trim(), 'bbflow');
+  assert.equal(heading.hasAttribute('onclick'), false);
+  assert.equal(heading.querySelector('img')!.getAttribute('width'), '30');
+  assert.match(heading.querySelector('img')!.src, /^data:image\/svg\+xml/);
+  get('preview-close').click();
+  await settle();
+  document.documentElement.style.colorScheme = 'dark';
+  get('diff-preview').click();
+  assert.equal(pending[3]!.request.diff?.path, 'docs/dark.svg');
+  get('preview-close').click();
+  await settle();
+  assert.equal(pending[3]!.signal?.aborted, true);
+  pending[3]!.resolve({ new: { state: 'text', text: svgText }, baseline: baselines.head });
+  await settle();
+  assert.equal(body.childElementCount, 0);
+});
+
+test('Markdown preview uses the same commit and keeps labels for unavailable images', async () => {
+  const { pending, body } = await openMarkdown('![a](a.png) ![b](b.png) ![c](c.svg) ![d](d.png)', baselines.commit);
+  assert.deepEqual(pending[2]!.request.diff, { baseline: 'commit', from: commit, to: commit, path: 'docs/a.png' });
+  pending[2]!.resolve({ new: pngSide, baseline: baselines.head });
+  await settle();
+  pending[3]!.reject(new Error('missing image'));
+  await settle();
+  pending[4]!.resolve({ new: { state: 'text', text: svgText, symlink: true }, baseline: baselines.commit });
+  await settle();
+  pending[5]!.resolve({ new: pngSide, baseline: baselines.commit });
+  await settle();
+  assert.equal(body.querySelectorAll('.md-image').length, 3);
+  assert.equal(body.querySelector('img')!.alt, 'd');
+});
