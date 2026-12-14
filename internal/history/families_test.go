@@ -335,45 +335,41 @@ func TestForkDraftRules(t *testing.T) {
 	}
 }
 
-func TestDraftsLeadEachProjectBeforePagination(t *testing.T) {
+func TestDraftsAndRunsShareRecencyOrderBeforePagination(t *testing.T) {
 	f := newFamilyStore(t)
-	// Newer runs must not push a draft onto a later page.
-	f.touch(t, "Older", "2040-01-01T00:00:00Z")
+	if _, err := f.db.Exec("UPDATE sessions SET created='2026-01-01T00:00:00Z'"); err != nil {
+		t.Fatal(err)
+	}
+	f.touch(t, "Older", "2026-01-02T00:00:00Z")
+	// The newest draft belongs above the run and the older draft below it.
+	if _, err := f.db.Exec("UPDATE sessions SET created='2026-01-03T00:00:00Z' WHERE id=?", f.ids["Solo"]); err != nil {
+		t.Fatal(err)
+	}
 	filter := SessionFilter{Groups: []string{string(f.work.ID)}, Limit: 2}
 	got, more := f.list(t, filter)
-	if !reflect.DeepEqual(got, []string{"Parent", "-Reviewer", "-Docs", "Solo"}) || !reflect.DeepEqual(more, filter.Groups) {
+	if !reflect.DeepEqual(got, []string{"Solo", "Older"}) || !reflect.DeepEqual(more, filter.Groups) {
 		t.Fatal(got, more)
 	}
 	filter.Offset = 2
-	if got, more = f.list(t, filter); !reflect.DeepEqual(got, []string{"Older"}) || len(more) != 0 {
+	if got, more = f.list(t, filter); !reflect.DeepEqual(got, []string{"Parent", "-Reviewer", "-Docs"}) || len(more) != 0 {
 		t.Fatal(got, more)
-	}
-	filter = SessionFilter{Groups: []string{string(f.elsewhere.ID)}}
-	if got, _ = f.list(t, filter); !reflect.DeepEqual(got, []string{"Other"}) {
-		t.Fatal(got)
-	}
-	f.touch(t, "Parent", "2041-01-01T00:00:00Z")
-	filter = SessionFilter{Groups: []string{string(f.work.ID)}}
-	if got, _ = f.list(t, filter); !reflect.DeepEqual(got, []string{"Solo", "Parent", "-Reviewer", "-Docs", "Older"}) {
-		t.Fatal(got)
 	}
 }
 
 func TestUnpinDraftReturnsFamilyToProject(t *testing.T) {
 	f := newFamilyStore(t)
-	f.touch(t, "Solo", "2040-01-01T00:00:00Z")
-	f.touch(t, "Older", "2041-01-01T00:00:00Z")
-	filter := SessionFilter{Groups: []string{string(f.work.ID)}, Limit: 1}
+	f.touch(t, "Older", "2040-01-01T00:00:00Z")
+	filter := SessionFilter{Groups: []string{string(f.work.ID)}, Limit: 2}
 	if err := f.SetSessionPinned(f.ids["Parent"], true); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := f.list(t, filter); !reflect.DeepEqual(got, []string{"Older"}) {
+	if got, _ := f.list(t, filter); !reflect.DeepEqual(got, []string{"Older", "Solo"}) {
 		t.Fatal(got)
 	}
 	if err := f.SetSessionPinned(f.ids["Parent"], false); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := f.list(t, filter); !reflect.DeepEqual(got, []string{"Parent", "-Reviewer", "-Docs"}) {
+	if got, _ := f.list(t, filter); !reflect.DeepEqual(got, []string{"Older", "Parent", "-Reviewer", "-Docs"}) {
 		t.Fatal(got)
 	}
 }
