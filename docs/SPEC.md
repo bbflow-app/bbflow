@@ -3053,11 +3053,11 @@ The preview reads Markdown images from paths relative to the Markdown file, with
 the workspace. A preview at a commit reads images from that commit. Remote images
 and unavailable files show a label with the source and alternative text.
 
-The preview also recognizes a standalone `img` or `picture`, optionally inside a
-paragraph or heading with plain text. It keeps a numeric image width and centered
-alignment of the paragraph or heading. For a `picture`, it selects a single path from
-a `source` that matches the light or dark appearance when the preview opens.
-Otherwise it uses the `img` source. The preview shows other HTML as text.
+The preview also recognizes a standalone `img` or `picture`, optionally inside an
+`h1` with plain text. It keeps a numeric image width and skips comments in the heading.
+For a `picture`, it selects a single path from a `source` that matches the light or
+dark appearance when the preview opens. Otherwise it uses the `img` source.
+The preview shows other HTML as text.
 
 #### File menu
 

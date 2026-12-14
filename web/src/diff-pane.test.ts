@@ -718,22 +718,20 @@ test('Markdown preview shows local images once per path and keeps other sources 
 });
 
 test('Markdown preview selects the picture for the page appearance and keeps the heading', async () => {
-  const text = `<h1 align="center" onclick="bad()">
+  const text = `<h1 onclick="bad()">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="dark.svg">
-    <img src="light.svg" width="36" alt="">
-  </picture>
-  bbflow
-</h1>`;
+    <img src="light.svg" width="30" alt="">
+  </picture>&nbsp;bbflow<!-- hidden note --></h1>`;
   const { pending, body } = await openMarkdown(text);
   assert.equal(pending[2]!.request.diff?.path, 'docs/light.svg');
   pending[2]!.resolve({ new: { state: 'text', text: svgText }, baseline: baselines.head });
   await settle();
   const heading = body.querySelector('h1')!;
-  assert.equal(heading.getAttribute('align'), 'center');
+  assert.equal(heading.getAttribute('align'), null);
   assert.equal(heading.textContent.trim(), 'bbflow');
   assert.equal(heading.hasAttribute('onclick'), false);
-  assert.equal(heading.querySelector('img')!.getAttribute('width'), '36');
+  assert.equal(heading.querySelector('img')!.getAttribute('width'), '30');
   assert.match(heading.querySelector('img')!.src, /^data:image\/svg\+xml/);
   get('preview-close').click();
   await settle();

@@ -101,7 +101,7 @@ function imageLabel(source: string, alt: string, preview: boolean, width = ''): 
   return `<span class="md-image"${attrs}>Image not loaded: ${md.utils.escapeHtml(label)}</span>`;
 }
 
-// Recognize a standalone img or picture, optionally inside a paragraph or heading.
+// Recognize a standalone img or picture, optionally inside an h1 with text.
 // A template keeps the markup inert. Copy only text and the supported image fields.
 // No node or raw HTML from the template enters the page.
 function imageBlocks(state: StateCore): void {
@@ -109,13 +109,12 @@ function imageBlocks(state: StateCore): void {
   for (const [index, block] of state.tokens.entries()) {
     const open = state.tokens[index - 1], close = state.tokens[index + 1];
     if (block.type !== 'inline' || open?.type !== 'paragraph_open' || close?.type !== 'paragraph_close') continue;
-    if (!/^<(?:img|picture|p|h[1-6])\b/i.test(block.content) || !/<img\b/i.test(block.content)) continue;
+    if (!/^<(?:img|picture|h1)\b/i.test(block.content) || !/<img\b/i.test(block.content)) continue;
     const template = document.createElement('template');
     template.innerHTML = block.content;
     const root = template.content.firstElementChild;
     if (!root || template.content.childNodes.length !== 1) continue;
-    const wrapper = /^(?:p|h[1-6])$/.test(root.localName) ? root : null;
-    const container = wrapper ?? template.content;
+    const container = root.localName === 'h1' ? root : template.content;
     const media = container.firstElementChild;
     if (!media || container.childElementCount !== 1) continue;
     const picture = media.localName === 'picture' ? media : null;
@@ -135,12 +134,12 @@ function imageBlocks(state: StateCore): void {
     }
     const width = img.getAttribute('width') ?? '';
     const label = imageLabel(source, img.getAttribute('alt') ?? '', true, /^[1-9]\d*$/.test(width) ? width : '');
-    if (wrapper) {
-      open.tag = close.tag = wrapper.localName;
-      if (wrapper.getAttribute('align') === 'center') open.attrSet('align', 'center');
-    }
+    if (container === root) open.tag = close.tag = 'h1';
     block.type = 'html_inline';
-    block.content = Array.from(container.childNodes, node => node === media ? label : md.utils.escapeHtml(node.textContent ?? '')).join('');
+    block.content = Array.from(container.childNodes, node => {
+      if (node === media) return label;
+      return node.nodeType === Node.TEXT_NODE ? md.utils.escapeHtml(node.textContent ?? '') : '';
+    }).join('');
   }
 }
 
