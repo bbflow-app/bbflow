@@ -2639,7 +2639,7 @@ previous page in place.
   It labels thread totals and uses a context label when ACP reports only context usage.
   A click opens a panel with the tool, model, thinking effort, permissions, and time.
   The panel also shows exact token counts, a breakdown, and cost when available.
-  A click outside the details or Escape closes them.
+  A click outside the panel or Escape closes it.
 - The view reads the latest turns that fit in one reply of
   [`chat-turns`](PROTOCOL.md#chat-turns). **Earlier turns** at the top reads the turns
   before them. A large turn shows its latest steps and the number of the steps that it
