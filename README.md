@@ -31,7 +31,7 @@ agent.
 ## Install on macOS
 
 ```sh
-curl -fsSL https://github.com/gyson/bbflow/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/bbflow-app/bbflow/releases/latest/download/install.sh | sh
 ```
 
 The installer puts `bbflow` in `~/.local/bin`. It supports Apple Silicon Macs only, and

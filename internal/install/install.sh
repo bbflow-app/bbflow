@@ -87,7 +87,7 @@ main() {
     github_token=${GITHUB_TOKEN:-}
     unset GITHUB_TOKEN
     case "$github_token" in *[!A-Za-z0-9_.-]*) fail "invalid characters in GITHUB_TOKEN" ;; esac
-    api=https://api.github.com/repos/gyson/bbflow
+    api=https://api.github.com/repos/bbflow-app/bbflow
     temporary=$(mktemp -d "${TMPDIR:-/tmp}/bbflow-download.XXXXXX")
     staging=
     trap 'rm -rf "$temporary"; if [ -n "$staging" ]; then rm -rf "$staging"; fi' EXIT
