@@ -167,8 +167,9 @@ The logo source is `web/src/bbflow.svg`. It draws a lowercase "b" beside a promp
 on a 32-unit viewBox, with light and dark colors. The frontend build renders the 44-pixel
 menu bar PNG and the 180-pixel home screen PNG from this source.
 
-GitHub selects the README logo by theme. Keep the light and dark copies in
-`docs/images/` at `width="30" height="40"` with the original square viewBox.
+GitHub selects README images from its own theme, so the README uses fixed-color light
+and dark copies in `docs/images/`. Keep both copies at `width="30" height="40"` with
+the original square viewBox.
 The SVG centers the artwork in a box as tall as GitHub's 40px `h1` line.
 Use `width="30" align="top"` on the README image to align the box with that line.
 `web/logo.test.mjs` checks the dimensions, alignment attributes, shape, and colors.
