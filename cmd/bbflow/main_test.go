@@ -214,16 +214,3 @@ func queryCLI(t *testing.T, global ...string) history.QueryResult {
 	}
 	return result
 }
-
-func TestSessionCommandsRemoved(t *testing.T) {
-	directory := filepath.Join(t.TempDir(), "absent")
-	for _, action := range []string{"new", "list", "resume", "stop"} {
-		err := run([]string{"--dir", directory, "session", action})
-		if err == nil || !strings.Contains(err.Error(), `unknown command "session"`) {
-			t.Fatalf("session %s: %v", action, err)
-		}
-	}
-	if _, err := os.Stat(directory); !os.IsNotExist(err) {
-		t.Fatal("removed commands accessed the instance", err)
-	}
-}

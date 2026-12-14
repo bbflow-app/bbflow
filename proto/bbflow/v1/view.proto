@@ -23,6 +23,7 @@ message Control {
     int32 signal = 10;
     int64 frameAck = 11;
     Empty ping = 12;
+    int64 submit = 15;
   }
 }
 
@@ -36,6 +37,7 @@ message Resume {
   string session = 1;
   Size size = 2;
   string run = 3;
+  bool screenOnly = 4;
 }
 message Continue {
   string session = 1;

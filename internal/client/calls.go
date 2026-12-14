@@ -30,7 +30,7 @@ func invoke[In, Out any](saved protocol.ServerInfo, method Method[In, Out], req 
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	ctx, info := connect.NewClientContext(ctx)
-	info.RequestHeader().Set(protocol.ProtocolHeader, protocol.Version)
+	info.RequestHeader().Set(protocol.ProtocolHeader, saved.Protocol)
 	info.RequestHeader().Set(protocol.InstanceHeader, saved.Instance)
 	c, release, err := service(ctx, saved)
 	if err != nil {

@@ -15,6 +15,9 @@ const usage = `Usage:
   bbflow [--dir DIR] update [--yes]
   bbflow [--dir DIR] server start|stop|restart
   bbflow [--dir DIR] ui
+  bbflow [--dir DIR] project list|show|add|edit|remove
+  bbflow [--dir DIR] session list|show|create|configure|start|attach|send|continue|fork
+  bbflow [--dir DIR] session rename|pin|unpin|archive|restore|stop
   bbflow [--dir DIR] query SQL
   bbflow [--dir DIR] storage [--redact]
   bbflow [--dir DIR] tool list|enable|disable
@@ -25,7 +28,7 @@ const usage = `Usage:
 
 --dir selects a bbflow instance, not the agent's working directory.
 Start the server with bbflow server start, then open bbflow ui.
-Create and manage interactive shell sessions in the web UI.
+Use project names and the session IDs from bbflow session list.
 Use tool, plugin, and settings to prepare tools, plugins, and defaults from a setup script.
 Use title-tool to select and test the tool for automatic session titles.
 Closing a browser view leaves its session running.
@@ -80,6 +83,10 @@ func run(args []string) error {
 		return ui(target, args[1:])
 	case "update":
 		return update(target, args[1:])
+	case "project":
+		return projectCommand(target, args[1:])
+	case "session":
+		return sessionCommand(target, args[1:])
 	case "query":
 		return query(target, args[1:])
 	case "storage":

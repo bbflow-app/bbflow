@@ -495,18 +495,27 @@ func sharedHistory(rows []string) []string {
 }
 
 func (s *State) View() *View {
-	v := s.screen()
+	v := s.screen(false)
 	v.History = sharedHistory(s.history.rows)
 	v.histGen = s.history.gen
 	return v
 }
 
+// KeyboardView shows the current screen on a host terminal. Never enable
+// mouse or focus reports there. They would arrive as ordinary keystrokes.
+func (s *State) KeyboardView() *View {
+	v := s.screen(true)
+	v.Offset = 0
+	v.Reports = Reports{}
+	return v
+}
+
 // screen updates the history cache and returns a view without history rows.
-func (s *State) screen() *View {
+func (s *State) screen(keyboard bool) *View {
 	t := s.term
 	s.syncHistory()
 	v := &View{Size: protocol.Size{Cols: uint16(t.Cols()), Rows: uint16(t.Rows())}, Offset: s.history.first, Epoch: s.epoch,
-		CursorX: min(t.CursorX(), t.Cols()-1), CursorY: t.CursorY(), Modes: inputModes(t),
+		CursorX: min(t.CursorX(), t.Cols()-1), CursorY: t.CursorY(), Modes: inputModes(t, keyboard),
 		Reports: reports(t.DecPrivateModes(), t.Rows(), t.Cols())}
 	active := t.Buffer()
 	for y := 0; y < t.Rows(); y++ {
@@ -696,7 +705,7 @@ func appendStyleColor(buf []byte, prefix string, value int, rgb, palette bool) [
 // The modes that are off come first. xterm.js turns mouse tracking off for the reset of
 // each tracking mode, and it selects the default encoding for the reset of each mouse
 // encoding. A reset after the mode that is on would thus turn that mode off.
-func inputModes(t *xterm.Terminal) string {
+func inputModes(t *xterm.Terminal, keyboard bool) string {
 	m := t.DecPrivateModes()
 	var off, on strings.Builder
 	for _, mode := range []struct {
@@ -708,6 +717,9 @@ func inputModes(t *xterm.Terminal) string {
 		{1002, m.MouseTrackingMode == "DRAG"}, {1003, m.MouseTrackingMode == "ANY"},
 		{1006, m.MouseEncoding == "SGR"}, {1016, m.MouseEncoding == "SGR_PIXELS"}, {25, !t.IsCursorHidden()},
 	} {
+		if keyboard && mode.code != 1 && mode.code != 66 && mode.code != 2004 && mode.code != 25 {
+			continue
+		}
 		if mode.on {
 			fmt.Fprintf(&on, "\x1b[?%dh", mode.code)
 		} else {

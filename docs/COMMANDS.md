@@ -20,6 +20,26 @@ that tells what the command changes. See [README.md](../README.md) for installat
 | [`bbflow server stop`](#stop-the-server) | Stop the local server. | Stops its active agents and saves their partial history. |
 | [`bbflow server restart`](#restart-the-server) | Replace the server with the invoked executable. | Stops active agents, then starts a new server and its macOS menu. |
 | [`bbflow [--dir DIR] update [--yes]`](#update-bbflow) | Install the latest release and restart the server with it. | Asks first when a server runs. Replaces the invoked executable, then stops the server, which ends its sessions, and starts the new version. |
+| [`bbflow project list`](#list-projects) | List projects. | Reads the saved projects. |
+| [`bbflow project show`](#show-a-project) | Show a project. | Reads one project from the list. |
+| [`bbflow project add`](#add-a-project) | Add a project. | Saves a project. |
+| [`bbflow project edit`](#edit-a-project) | Change a project name, folder, or both. | Updates the project and keeps existing workspaces. |
+| [`bbflow project remove`](#remove-a-project) | Remove a project. | Removes the project. |
+| [`bbflow session list`](#list-sessions) | List sessions. | Reads the project list and session summaries. |
+| [`bbflow session show`](#show-a-session) | Show a session. | Reads the session without joining its terminal. |
+| [`bbflow session create`](#create-a-session-draft) | Prepare a session or sub-session. | Saves a draft. |
+| [`bbflow session configure`](#configure-a-session-draft) | Edit a draft. | Saves launch settings or a message. |
+| [`bbflow session start`](#start-a-session) | Start a session. | Can save a draft, create a worktree, and start a terminal or chat turn. |
+| [`bbflow session fork`](#fork-a-session) | Fork a session. | Saves a new session and starts it unless you use `--draft`. |
+| [`bbflow session continue`](#continue-a-session) | Continue an ended terminal session. | Starts another terminal. |
+| [`bbflow session send`](#send-a-message) | Submit a message. | Writes to a live terminal or starts a chat turn. |
+| [`bbflow session attach`](#attach-to-a-terminal) | Join a live terminal. | Shares input and can resize the terminal. |
+| [`bbflow session rename`](#rename-a-session) | Rename a session. | Changes the user title. |
+| [`bbflow session pin`](#pin-a-session) | Pin a session. | Pins the family. |
+| [`bbflow session unpin`](#unpin-a-session) | Unpin a session. | Returns the family to its project or to Standalone. |
+| [`bbflow session archive`](#archive-a-session) | Archive a session. | Hides the selected sessions from the default list, removes their pins, and stops their side terminals. |
+| [`bbflow session restore`](#restore-a-session) | Restore a session. | Returns the sessions to the default list. |
+| [`bbflow session stop`](#stop-a-session) | Stop a session. | Stops the live terminal or chat turn of each selected session. |
 | [`bbflow query SQL`](#query-sqlite) | Read sessions, events, and run details with SQL. | Reads the archive. SQL selects the scope. Returns JSON. |
 | [`bbflow storage [--redact]`](#storage-report) | See which projects, sessions, and event kinds use the most space. | Reads the archive. Prints a Markdown report. |
 | [`bbflow tool list\|enable\|disable`](#manage-tools) | Show tools, or turn them on and off from a script. | Changes saved settings. Starts no session. |
@@ -28,8 +48,7 @@ that tells what the command changes. See [README.md](../README.md) for installat
 | [`bbflow title-tool list\|show\|set\|test`](#title-tool) | Show, select, or test the tool for automatic session titles. | `set` and `test` run the tool once with a sample message. `set` saves the tool only after the test passes. |
 | [`bbflow skill`](#agent-guide) | Teach an agent how to read bbflow sessions and history. | Prints a Markdown guide. Does not contact a server. |
 
-Create, browse, reopen, and stop sessions in the web UI. The CLI has no session
-operations and no terminal client. `tool`, `plugin`, `settings`, and `title-tool`
+`tool`, `plugin`, `settings`, and `title-tool`
 change the same saved settings as the Settings page.
 
 ## Instance directory
@@ -63,9 +82,9 @@ system, saves it, and writes a message to `server.log`.
 
 Clients read the port from `server.json`. Before a command, they verify the directory
 and the instance ID of the server on the same TCP connection. There is no
-authentication token. The `ui`, `query`, `storage`, `tool`, `plugin` (except
-`validate`), `settings`, and `title-tool` commands need a running server and do not
-start one.
+authentication token. The `ui`, `project`, `session`, `query`, `storage`, `tool`,
+`plugin` (except `validate`), `settings`, and `title-tool` commands need a running
+server and do not start one.
 
 ### Files
 
@@ -233,6 +252,292 @@ that server after the confirmation, which ends its sessions and saves their part
 history. A failure before the rename changes nothing. A failure after the rename leaves
 the new executable; then run `bbflow --dir DIR server start`. Other instances of the
 same executable keep the earlier version until they restart.
+
+## List projects
+
+```sh
+bbflow [--dir DIR] project list [--json]
+```
+
+Each line gives the project name and folder, separated by a tab. Use `--json` for an
+array of project records. A path with control characters appears as a quoted string.
+Project commands take the unique name of a saved project.
+They ignore case for ASCII letters.
+
+**Impact:** Reads the saved projects.
+
+## Show a project
+
+```sh
+bbflow [--dir DIR] project show NAME
+```
+
+Print the project as JSON with its ID, name, folder (`workspace`), and creation time.
+
+**Impact:** Reads one project from the list.
+
+## Add a project
+
+```sh
+bbflow [--dir DIR] project add NAME PATH
+bbflow project add backend ~/github/my-api
+```
+
+Give a unique name and an existing folder. The CLI resolves relative paths from the
+current directory. Use `.` for that directory. See [Projects](PROTOCOL.md#projects)
+for name and path rules.
+
+**Impact:** Saves a project. Leaves the folder and its files unchanged.
+
+## Edit a project
+
+```sh
+bbflow [--dir DIR] project edit [--name NEW_NAME] [--folder PATH] NAME
+bbflow project edit --folder ~/github/my-api backend
+bbflow project edit --name api --folder ./services/api backend
+```
+
+Give the current project name last. Supply at least one option. Use `--name` alone
+to rename a project even if the old folder is missing. Use the new name in later
+commands. The folder follows the same rules as [adding a project](#add-a-project).
+
+**Impact:** Saves both changes together and keeps any omitted field. The project ID
+stays the same. New project drafts use the updated folder. Existing drafts, sessions,
+and worktrees keep their paths. The command moves no files and stops no processes.
+
+## Remove a project
+
+```sh
+bbflow [--dir DIR] project remove [--yes] NAME
+```
+
+The command asks for confirmation. Use `--yes` to skip the question or to run without
+a terminal.
+
+**Impact:** Removes the project. Its sessions become standalone. Their history, files,
+and running processes stay in place.
+
+## List sessions
+
+```sh
+bbflow [--dir DIR] session list [--project NAME] [--archived] [--json]
+```
+
+Each line gives the full session ID, project name, status, and title, separated by tabs.
+A standalone session has an empty project name. Use the ID as `SESSION` in the other
+commands. A title can be empty. See [Session status](PROTOCOL.md#session-status) for
+the meaning of each status. An idle agent can still be working.
+
+The default list includes drafts and pinned sessions. Use `--project` to select one
+project, including its pinned sessions. Use `--archived` to list only archived sessions.
+Use `--json` for an array of session summaries with the project name in `project`.
+The CLI reads all pages. Changes during the read can move a session past a page boundary.
+
+**Impact:** Reads the project list and session summaries.
+
+## Show a session
+
+```sh
+bbflow [--dir DIR] session show SESSION
+```
+
+Print the session as JSON, including the project name, status, and any saved launch
+settings, latest run, and managed worktree. This also works for drafts and archived sessions.
+
+**Impact:** Reads the session without joining its terminal.
+
+## Session options
+
+Put flags before positional arguments. The commands below print the full session ID
+on success, except for `attach`. They write notices to standard error.
+
+| Group | Options | Effect |
+| --- | --- | --- |
+| Draft | `--name TITLE`, `--mode terminal\|chat` | Set the title and session mode. A mode change also sets the default mode for new drafts. |
+| Draft | `--worktree`, `--worktree=false`, `--base REF`, `--branch NAME` | Choose a new Git worktree or use the existing folder. A nonempty base or branch selects a worktree. |
+| Launch | `--tool NAME`, `--profile NAME` | Select an enabled tool and a profile by exact name. Use `Shell` for a shell. Switching tools resets the launch inputs and applies the new tool's defaults. |
+| Launch | `--model MODEL`, `--effort LEVEL`, `--permission MODE` | Override individual profile choices. An empty value clears a choice. |
+| Launch | `--input KEY=VALUE` | Set a plugin launch input. Repeat for different keys. |
+| Message | `--message TEXT`, `--attach FILE` | Save text, files, or both. Use `-` for text from standard input. Repeat `--attach` for each file. |
+| Message | `--handoff` | Print the available handoff prompt to standard error and include it before the text. |
+
+Omitted options keep the saved settings. See [Preparation](SPEC.md#preparation) for
+new draft defaults. A command can save settings or upload a file before a later step
+fails. Check the session ID in the error before creating another draft.
+
+A new message needs an empty editor. Use `--send-draft` where listed to submit the
+saved text and attachments instead. Review the editor first. A pending send blocks
+another send. The CLI never retries a launch or a message automatically.
+See [Drafts and file references](PROTOCOL.md#drafts-and-file-references) for limits.
+
+## Create a session draft
+
+```sh
+bbflow [--dir DIR] session create (--project NAME | --parent SESSION) [OPTIONS]
+```
+
+Use a project name for a top-level session or a parent ID for a sub-session.
+Accepts draft, launch, and message [options](#session-options).
+
+**Impact:** Saves a new draft. Starts no process.
+
+## Configure a session draft
+
+```sh
+bbflow [--dir DIR] session configure OPTIONS SESSION
+```
+
+Set one or more draft, launch, or message [options](#session-options) on an
+unarchived draft. Use `session show` to inspect the saved launch settings.
+
+**Impact:** Saves the changes without starting the session.
+
+## Start a session
+
+```sh
+bbflow [--dir DIR] session start [OPTIONS] (--project NAME | --parent SESSION)
+bbflow [--dir DIR] session start [OPTIONS] [--send-draft] SESSION
+```
+
+Create and start a draft or start an existing draft. Accepts draft, launch, and
+message [options](#session-options). A chat requires a message. A terminal start
+with a message requires a tool that accepts it at startup.
+See [First message](PROTOCOL.md#first-message).
+
+The command returns when the server accepts the launch. The session stays running.
+A terminal starts at the size of the output terminal, or 80 columns by 24 rows when
+the command cannot read the size. The CLI limits the size to 20–512 columns and
+5–256 rows. The ID does not confirm agent readiness or message delivery.
+
+**Impact:** Can save a draft, create a worktree, and start a terminal or chat turn.
+A failure can leave a draft or a run. After a lost reply, check `session list` and
+`session show` before you act.
+
+## Fork a session
+
+```sh
+bbflow [--dir DIR] session fork [--draft] [OPTIONS] SESSION
+```
+
+Create a top-level session in the source project. Accepts draft, launch, and
+message [options](#session-options). Use `--draft` to review the fork before launch.
+The fork inherits history up to the fork point. It does not copy historical files
+or the agent's live state.
+
+**Impact:** Saves a new session with a fixed history cutoff. By default, starts it
+and creates any requested worktree. The source can keep running.
+
+## Continue a session
+
+```sh
+bbflow [--dir DIR] session continue [OPTIONS] [--send-draft] SESSION
+```
+
+Start another terminal in an ended session. Accepts launch and message
+[options](#session-options). Defaults to the latest run's tool, choices, and inputs.
+Choose `--tool` if the archive lacks the tool ID. Use `session send` for chats.
+
+**Impact:** Starts a new process in the same workspace and keeps the session ID.
+The earlier process stays ended. Only an explicit message or saved draft can
+supply a first message.
+
+## Send a message
+
+```sh
+bbflow [--dir DIR] session send [OPTIONS] SESSION [TEXT]
+bbflow [--dir DIR] session send [OPTIONS] --send-draft SESSION
+```
+
+Give text as an argument in place of `--message`. Use `-` for standard input.
+Other message [options](#session-options) apply. A chat also accepts launch options
+for the next turn. Wait for the previous turn to end first.
+
+**Impact:** Saves and submits the message. In a chat, returns when the server accepts
+the new turn. In a live terminal, sends the message and Enter to the current prompt.
+**A shell can execute the message.** Check the prompt before sending. Multiple lines
+and tabs require bracketed paste. A receipt confirms a PTY write. It cannot confirm
+that an agent read the message or finished the task.
+
+## Attach to a terminal
+
+```sh
+bbflow [--dir DIR] session attach [--fit] SESSION
+```
+
+Join a live terminal from an interactive terminal. The view shows the current
+screen and accepts keyboard input. Use the browser for scrollback and mouse input.
+Press Ctrl+] to detach. Ctrl+C goes to the shared terminal.
+
+**Impact:** All views share the process and can send input. By default, the view
+keeps the shared size. Use `--fit` to resize the shared terminal to this window and
+follow window size changes. Detaching leaves the session running.
+
+## Rename a session
+
+```sh
+bbflow [--dir DIR] session rename SESSION TITLE
+```
+
+Use an empty title (`""`) to show the automatic title again.
+
+**Impact:** Changes the user title. Keeps the session ID.
+
+## Pin a session
+
+```sh
+bbflow [--dir DIR] session pin SESSION
+```
+
+Choose a top-level session outside the archive. See [Session pins](PROTOCOL.md#session-pins).
+
+**Impact:** Pins the family.
+
+## Unpin a session
+
+```sh
+bbflow [--dir DIR] session unpin SESSION
+```
+
+Give the ID of the top-level session.
+
+**Impact:** Returns the family to its project or to Standalone.
+
+## Archive a session
+
+```sh
+bbflow [--dir DIR] session archive [--yes] SESSION
+```
+
+Choose a draft or an ended session. A top-level session includes its unarchived
+sub-sessions. The command lists those IDs and asks first when there are any.
+Use `--yes` to skip the question. A sub-session can enter the archive on its own.
+
+**Impact:** Hides the selected sessions from the default list, removes their pins,
+and stops their side terminals. Keeps files and history.
+
+## Restore a session
+
+```sh
+bbflow [--dir DIR] session restore SESSION
+```
+
+A top-level session includes its archived sub-sessions. Restoring a sub-session also
+restores its parent.
+
+**Impact:** Returns the sessions to the default list. Starts no process and restores no pin.
+
+## Stop a session
+
+```sh
+bbflow [--dir DIR] session stop [--family] [--yes] SESSION
+```
+
+Use `--family` with a top-level session to include its sub-sessions. The command asks
+first unless you pass `--yes`. It reports when no terminal or turn stopped.
+See [Session stop](PROTOCOL.md#session-stop) for limits.
+
+**Impact:** Stops the live terminal or chat turn of each selected session. Side
+terminals continue. The server keeps partial output and history.
 
 ## Query SQLite
 

@@ -140,11 +140,17 @@ instance that it seeded. Releases do not include it. See
 
 ## Commands
 
-The CLI opens the UI, manages the server, and edits tools, plugins, and settings. It
-also runs read-only SQL queries, prints a storage report and the agent guide, and
-updates the executable. It has no session operations, terminal attachment, or `history`
-command group. [COMMANDS.md](COMMANDS.md) is the reference for each command, its
-options, its output, and its effects.
+The CLI opens the UI, manages the server, projects, and sessions, and edits tools,
+plugins, and settings. It also runs read-only SQL queries, prints a storage report and
+the agent guide, and updates the executable. The CLI resolves project names to stable
+IDs through the same server API as the web UI. [COMMANDS.md](COMMANDS.md) describes
+each command, its options, its output, and its effects.
+
+The CLI uses the server's draft, launch, chat, and fork operations. A terminal
+view requests the current screen, acknowledges rendered frames, and sends keyboard
+input. The server keeps the PTY and scrollback. A CLI send targets one run and one
+draft revision. The server checks the revision and uses the live paste mode.
+The CLI clears only the pending revision that the PTY acknowledged.
 
 ## Release installation
 
@@ -791,8 +797,8 @@ interactive shell of the server. This section also gives the rules of the termin
 #### Projects
 
 `project-add` saves an existing canonical directory and a name, by default the folder
-basename. The folder does not need to be a Git repository. Two saved projects cannot
-share a canonical path, but one project folder can contain another. Project IDs are
+basename. The folder does not need to be a Git repository. Each project has a unique
+name and canonical path. One project folder can contain another. Project IDs are
 independent of names and paths. See [Projects](PROTOCOL.md#projects).
 
 An edit saves the changed name and folder together. A new folder follows the same
@@ -3648,8 +3654,8 @@ reader reads the blocks and the rows of a run together.
 ### Database upgrades
 
 The server upgrades the database by itself at start, in one transaction. A failed
-upgrade changes nothing and stops the start. The current format is 39, and formats 3
-through 39 are supported. See [Database migrations](DEVELOPMENT.md#database-migrations)
+upgrade changes nothing and stops the start. The current format is 40, and formats 3
+through 40 are supported. See [Database migrations](DEVELOPMENT.md#database-migrations)
 for the procedure of a new migration.
 
 - The server opens the archive after it takes the exclusive instance lock, before
@@ -3673,7 +3679,7 @@ for the procedure of a new migration.
 
 #### Formats
 
-An empty database runs the format 3 baseline and migrations 4 through 39. A new database
+An empty database runs the format 3 baseline and migrations 4 through 40. A new database
 also sets `use_worktree` to 1, so new installations select **Use worktree**. In the
 table, a format is the format before its migration. Unless the table says otherwise, an
 upgrade keeps existing records, IDs, order, and revisions, and each launch submits the
@@ -3718,6 +3724,7 @@ changes.
 | 36 | 37 | No data change. A saved manifest can then have `apiVersion` 2, with `terminal.startup`, the `env` of a mode, and `chat.protocol`. A chat turn can then record `stdin`, `stdout`, and `stderr` events. Thus a bbflow that supports only format 36 rejects the database. A saved manifest of version 1 stays as it is until the next save of the settings. See [Version 1 manifests](PLUGIN.md#version-1-manifests) and [Turn recording](#turn-recording). |
 | 37 | 38 | Moves the session mode to `sessions.mode`. Splits event headers and payloads. Keeps `events` and `terminal_rows` as read-only views. Adds chat launch facts and derived results. Converts settings to columns and ordered tables. Keeps each external manifest as JSON. |
 | 38 | 39 | Adds the VAPID key pair and browser subscriptions for [chat notifications](#chat-notifications). Existing data stays unchanged. |
+| 39 | 40 | Makes project names unique. The first project in creation order keeps its name. Later duplicates get the first free suffix starting at ` (2)`. The upgrade shortens a name if needed to fit the suffix within 200 characters. |
 
 Format 33 can also hold `session.inputs` in a saved manifest and `inputs` in a
 preparation, for [launch inputs](PLUGIN.md#launch-inputs), without a new format. bbflow
@@ -3899,8 +3906,8 @@ list and in search, and `TestDemo` checks the pins of the demo.
 
 ### Checks of projects and launches
 
-Project fixtures check a new instance without projects, name order, unique canonical
-folders, removal while a session runs, and persistence after a restart. They check
+Project fixtures check a new instance without projects, name order, unique names and
+canonical folders, removal while a session runs, and persistence after a restart. They check
 edits to the project name and folder. The server rejects a missing folder or a folder
 that another project uses. After a folder edit, an existing draft keeps its workspace
 and a new project draft uses the new folder.
@@ -3908,6 +3915,12 @@ and a new project draft uses the new folder.
 Draft fixtures check concurrent drafts, tool snapshots, the Shell choice, saved
 attachments, and a fresh draft after a launch. Web fixtures check the project menu
 and verify that **Edit project** keeps both inputs after a save error.
+
+CLI tests cover project lookup by name, edits to names and folders, pinned and
+archived sessions, family archive and restore, and starting and stopping sessions.
+They check draft revisions, forks, continuation, shared terminal input, and detaching.
+A chat fixture checks attachments and follow-up messages. Upgrade tests check
+duplicate names, reserved suffixes, and the name length limit.
 
 ### Checks of settings, preparation, and worktrees
 

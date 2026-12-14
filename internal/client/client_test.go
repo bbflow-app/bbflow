@@ -92,7 +92,7 @@ func fixtureServer(t *testing.T, version string, change func(*fixtureMessage), r
 	info := protocol.ServerInfo{Protocol: version, Instance: "current", DataDir: directory}
 	received := make(chan fixtureMessage, 1)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if version == protocol.Version {
+		if version == protocol.Version || version == "bbflow/70" || version == "bbflow/69" {
 			if r.URL.Path == "/client-config" {
 				greetingInfo := info
 				greeting := fixtureMessage{Type: "server", Server: &greetingInfo}
@@ -228,8 +228,18 @@ func TestQueryAndHealthRequireCurrentProtocol(t *testing.T) {
 	}
 }
 
+func TestEarlierConnectServerOnlyAcceptsLifecycleCommands(t *testing.T) {
+	target, _ := fixtureServer(t, "bbflow/70", nil, fixtureMessage{})
+	if info, err := target.Identify(); err != nil || info.Protocol != "bbflow/70" {
+		t.Fatal(info, err)
+	}
+	if _, err := Call(target, rpc.WorkspaceServiceClient.ProjectList, &pb.ProjectListRequest{}); !errors.Is(err, ErrServerVerification) {
+		t.Fatal("expected a protocol mismatch before project lookup", err)
+	}
+}
+
 func TestStopUsesVerifiedServerProtocol(t *testing.T) {
-	for _, version := range []string{protocol.Version, "bbflow/other"} {
+	for _, version := range []string{protocol.Version, "bbflow/70", "bbflow/69", "bbflow/other"} {
 		t.Run(version, func(t *testing.T) {
 			target, received := fixtureServer(t, version, nil, fixtureMessage{Type: "result", Result: json.RawMessage(`{"stopping":true}`)})
 			if err := target.Stop(); err != nil {

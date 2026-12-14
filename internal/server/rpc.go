@@ -182,7 +182,7 @@ func (s *workspaceAPI) View(ctx context.Context, stream rpc.WorkspaceServiceView
 		if err != nil {
 			return err
 		}
-		s.resumeSession(conn, history.SessionID(r.Session), history.RunID(r.Run), size)
+		s.resumeSession(conn, history.SessionID(r.Session), history.RunID(r.Run), size, r.ScreenOnly)
 	case *pb.Control_SessionContinue:
 		r := b.SessionContinue
 		size, err := protocol.ReadSize(r.Size)

@@ -20,6 +20,7 @@ import (
 	pb "bbflow/internal/gen/bbflow/v1"
 	"bbflow/internal/history"
 	"bbflow/internal/protocol"
+	"bbflow/internal/terminal"
 	"bbflow/internal/testview"
 )
 
@@ -510,5 +511,48 @@ func TestRemoteUploadNeedsRemoteAccessAtTheEnd(t *testing.T) {
 	}
 	if count := attachmentCount(t, s); count != 0 {
 		t.Fatalf("stored %d attachments", count)
+	}
+}
+
+func TestSubmitTerminalMessage(t *testing.T) {
+	s, id := composerServer(t)
+	r := &runningSession{id: id, terminal: terminal.New(protocol.Size{Cols: 80, Rows: 24})}
+	save := func(text string) int64 {
+		t.Helper()
+		state, err := s.composer(id, &protocol.Draft{Text: text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return state.Draft.Revision
+	}
+	stale := save("stale")
+	for _, text := range []string{"one\rtwo", "one\ntwo", "a\tb", "\x1b[201~"} {
+		if _, err := s.terminalMessage(r, save(text)); err == nil {
+			t.Fatalf("accepted %q without bracketed paste", text)
+		}
+	}
+	if _, err := r.terminal.Apply(history.Event{Kind: history.EventOutput, Data: []byte("\x1b[?2004h\x1b[?1004h\x1b[?1002h")}); err != nil {
+		t.Fatal(err)
+	}
+	modes := r.terminal.KeyboardView().Modes
+	if strings.Contains(modes, "1004h") || strings.Contains(modes, "1002h") || !strings.Contains(modes, "2004h") {
+		t.Fatalf("keyboard modes %q", modes)
+	}
+	message := save("one\ntwo")
+	if _, err := s.terminalMessage(r, stale); err == nil {
+		t.Fatal("sent stale draft")
+	}
+	control, err := s.terminalMessage(r, message)
+	if err != nil || string(control.Data) != "\x1b[200~one\rtwo\x1b[201~\r" {
+		t.Fatal(control, err)
+	}
+	pending, err := s.composer(id, nil)
+	if err != nil || !pending.Draft.Pending || control.ID != fmt.Sprintf("draft-%d", pending.Draft.Revision) {
+		t.Fatal(control, pending, err)
+	}
+	for _, revision := range []int64{message, pending.Draft.Revision} {
+		if _, err = s.terminalMessage(r, revision); err == nil {
+			t.Fatal("replayed pending send")
+		}
 	}
 }

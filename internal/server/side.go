@@ -55,7 +55,7 @@ func (s *Server) openSide(ctx context.Context, conn *protocol.Conn, id history.S
 		}
 		return
 	}
-	s.attach(conn, r, size, nil, "")
+	s.attach(conn, r, size, nil, "", false)
 }
 
 // startSide starts the shell of a side terminal. The caller holds launchMu.

@@ -80,7 +80,7 @@ func TestResumeShowsAnEarlierTerminalWhileTheLatestRuns(t *testing.T) {
 		t.Helper()
 		conn, peer := attachmentPair(t)
 		done := make(chan struct{})
-		go func() { defer close(done); s.resumeSession(conn, session.ID, run, size) }()
+		go func() { defer close(done); s.resumeSession(conn, session.ID, run, size, false) }()
 		t.Cleanup(func() { peer.Close(); <-done })
 		var messages []testview.Event
 		peer.SetReadDeadline(time.Now().Add(5 * time.Second))
