@@ -628,8 +628,9 @@ inside native dialogs. An error leaves the edits in place for a retry.
 The sidebar lists the saved projects in name order, which ignores the case of ASCII
 letters only. [Pinned](#pinned-sessions) appears above the projects when at least
 one pinned family matches. The heading shows the count. Each pinned row shows its
-project or workspace. Each project lists top-level drafts before started sessions.
-Sub-sessions stay with their parent. Archived keeps its project groups.
+project or workspace. Each project lists drafts and started sessions together in
+[session list order](#session-list-order). Sub-sessions stay with their parent.
+Archived keeps its project groups.
 The user can resize and hide the sidebar. A reload resets both. On macOS, Command-B hides or shows the sidebar, and Ctrl+B stays
 available to terminal programs.
 
@@ -3452,9 +3453,9 @@ screen and history from before the panic.
 
 ### Session list order
 
-Each project and Standalone list top-level drafts first, then started families.
-The server sorts each set by the [recency](#recency) of the most recent member,
-newest first. Archived uses recency alone. [Pinned](#pinned-sessions) uses pin time.
+Each project and Standalone list families by the [recency](#recency) of their
+most recent member, newest first. Drafts use their creation time. Archived uses
+the same order. [Pinned](#pinned-sessions) uses pin time.
 Only the start of a terminal and input move a session. Output and the end
 of a terminal do not. A family lists its top-level session first, then its sub-sessions
 in creation order. Normal listing excludes archived sessions. Archived listing has only

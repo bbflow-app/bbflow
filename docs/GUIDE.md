@@ -271,11 +271,10 @@ option, the message stays in the editor. Click **Send** after the agent is ready
   in the **More actions** (⋯) menu of the toolbar. The ⋯ button shows **Session ID
   copied** or **Workspace path copied** for a short time.
 - Close the tab when you want. The session and its recording continue in the server.
-- The sidebar lists drafts first in each project, then started sessions by last use,
-  newest first. A session moves up when you start a terminal in it or type or send input. The
-  output of an agent does not move it, and **Stop session** or **Stop family** does not
-  move it either. See
-  [Session list order](SPEC.md#session-list-order).
+- Each project lists drafts and started sessions together, newest first. A draft
+  keeps its creation time when you edit it. Starting a terminal or sending input
+  moves the session up. Agent output and stopping a session do not move it.
+  See [Session list order](SPEC.md#session-list-order).
 - Follow the line below each project to see the status of its sessions. A branch
   leads to the sub-sessions of a parent. Point to an icon to see its status.
 - To end the session, click **Stop session** in the **More actions** (⋯) menu.

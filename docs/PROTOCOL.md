@@ -287,14 +287,11 @@ The query follows these rules:
 
 ### Session order
 
-Outside Archived, each project and Standalone list families with a top-level
-draft first. The server applies this order before pagination. Within each set,
 `session-list` orders families by [recency](SPEC.md#recency), newest first.
-Archived uses recency alone. The `updated` field carries the recency of each session. Only the start of a terminal and an `input` that is not a focus
-report or a mouse report change the recency. A session without terminals has its
-creation time. The Pinned group orders by the time of the pin, newest first, and recency
-does not change that order. See [session list order](SPEC.md#session-list-order) for
-equal times.
+The Pinned group uses pin time instead, newest first. The server applies this
+order before pagination. The `updated` field carries the recency of each session.
+For a draft, it holds the creation time. See
+[session list order](SPEC.md#session-list-order) for equal times.
 
 ### Session archive
 
