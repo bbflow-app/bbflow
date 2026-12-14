@@ -1678,8 +1678,11 @@ watch reconnects. When a terminal starts or ends, the page reads the list at onc
 
 #### Session toolbar
 
-The session toolbar shows the status, the active worktree branch, and the tool of the
-shown terminal. A live view gets each status change on its terminal stream. An ended
+The session toolbar shows the status and the active worktree branch. In a terminal
+session, it also names the tool of the visible terminal. A [chat](#chat-view) omits
+the tool name from the toolbar.
+
+A live terminal view gets each status change on its terminal stream. An ended
 session also shows the exit code of a normal exit, or the stored run status. The `exit`
 message carries the recorded run status and the run ID, so each view shows the same
 reason. A view uses an `exit` message only while its run is the latest run.
@@ -2482,8 +2485,9 @@ run ID and each step by its position in the full turn. A refresh keeps the text
 selection in an unchanged reply. **Earlier turns** keeps the first turn of the
 previous page in place.
 
-- The toolbar keeps the branch and any start warning. The editor shows the tool.
-  The message starts at one line and grows until it reaches the height limit. The
+- The toolbar keeps the branch and any start warning. While a turn runs, **Details**
+  names its tool. Between turns, the editor shows the tool for the [next turn](#next-turn).
+- The message starts at one line and grows until it reaches the height limit. The
   limit is four lines on phones and fewer when the keyboard leaves little room.
   **Expand message** gives an overflowing message the space of the transcript.
   **Collapse message** restores the transcript. Save errors stay visible.

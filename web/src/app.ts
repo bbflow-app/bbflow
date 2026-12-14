@@ -264,7 +264,7 @@ const chatView = new ChatView($('chat-view'), {
   handoff: () => (handoff && handoff.session === selected?.id ? handoff.info.prompt : ''),
   permission: (type, value) => getPlugin(type)?.permissions?.find(item => item.value === value)?.label,
 });
-// True when the bar of the next turn shows. Then Change permissions in a chat opens it.
+// When the editor shows the tool button, Change permissions opens the same dialog.
 let chatChangeable = false;
 // True when the selected session is a started chat. The mode of a session stays fixed
 // after its start.
@@ -636,8 +636,8 @@ function shownTool(): string {
 // base fetch that failed. This page keeps it for each session until the page reloads.
 const startWarnings = new Map<string, string>();
 
-// Show the tool of the shown terminal and the active worktree branch below the session
-// title. An empty path hides the line. A start warning shows as a mark at the end.
+// Show the active worktree branch and any start warning below the session title.
+// Only a terminal session includes the tool name. An empty path hides the line.
 function showWorkspace(path: string, worktree?: Worktree) {
   const tool = path && !chatActive() ? shownTool() : '';
   const branch = path && worktree ? `⑂ ${worktree.branch}` : '';
@@ -1578,8 +1578,8 @@ async function stopSelected(): Promise<void> {
   if (stopped) showStatus();
   await loadTerminals(id);
   // The status is ended now, so the status watch does not report the end of a chat
-  // turn. Read the handoff offer here, and show the bar of the next turn. A turn that
-  // ended just before the stop also needs this, so stopped does not matter.
+  // turn. Read the handoff offer here and show the tool button for the next turn.
+  // A turn that ended just before the stop also needs this, so stopped does not matter.
   if (selected?.id === id && chatActive() && !live(selected.status)) {
     chatView.changed();
     controls();

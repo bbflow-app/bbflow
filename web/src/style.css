@@ -341,7 +341,7 @@ h1 { margin: 0; font-size: 18px; font-weight: 600; overflow: hidden; text-overfl
 #session-view.chat-mode :is(#terminal-keys, .view-heading), #chat-view[hidden] { display: none; }
 .chat-turns { max-width: var(--content-width); margin: 0 auto; display: flex; flex-direction: column; }
 .chat-earlier { align-self: center; margin-bottom: 12px; }
-/* A hairline separates two turns. A rule at a change of tool takes its place. */
+/* A divider marks a change of tool between turns. */
 .chat-turn { display: flex; flex-direction: column; gap: 12px; padding: 18px 0; }
 .chat-turn:first-of-type { padding-top: 2px; }
 .chat-switch { display: flex; align-items: center; gap: 10px; margin-top: 8px; color: var(--text-muted); font-size: 12px; }
