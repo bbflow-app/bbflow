@@ -210,7 +210,7 @@ func (s *Server) sendPush(ctx context.Context, p history.PushSubscription, body,
 	}
 	sub := webpush.Subscription{Endpoint: p.Endpoint, Keys: webpush.Keys{Auth: p.Auth, P256dh: p.P256dh}}
 	resp, err := webpush.SendNotificationWithContext(ctx, data, &sub, &webpush.Options{
-		HTTPClient: &s.push, Subscriber: "https://github.com/gyson/bbflow", TTL: 300, Urgency: webpush.UrgencyHigh,
+		HTTPClient: &s.push, Subscriber: "https://github.com/bbflow-app/bbflow", TTL: 300, Urgency: webpush.UrgencyHigh,
 		VAPIDPublicKey: public, VAPIDPrivateKey: private,
 	})
 	if err != nil {

@@ -61,7 +61,7 @@ test('an installed release needs only a restart', () => {
   const download = updateDialog(offer);
   assert.equal(download.title, 'Update bbflow');
   assert.equal(download.submit, 'Update and restart');
-  assert.equal(download.notes, 'https://github.com/gyson/bbflow/releases/tag/v0.0.15');
+  assert.equal(download.notes, 'https://github.com/bbflow-app/bbflow/releases/tag/v0.0.15');
   const restart = updateDialog({ ...offer, installed: true });
   assert.equal(restart.title, 'Restart bbflow');
   assert.equal(restart.submit, 'Restart');
@@ -232,7 +232,7 @@ test('the dot on Settings tells of an offer that the user can start', () => {
   assert.equal(settings.attributes.get('aria-label'), 'Settings, Update available: 0.0.15');
   assert.equal(settings.title, 'Update available: 0.0.15. bbflow 0.0.14 runs now.');
   assert.ok(!nodes['release-notes'].hidden);
-  assert.equal(nodes['release-notes'].href, 'https://github.com/gyson/bbflow/releases/tag/v0.0.15');
+  assert.equal(nodes['release-notes'].href, 'https://github.com/bbflow-app/bbflow/releases/tag/v0.0.15');
   panel.show(state(offer, { failed }), []);
   assert.ok(settings.classList.contains('failed'));
   assert.equal(settings.attributes.get('aria-label'), 'Settings, The update to 0.0.15 failed');

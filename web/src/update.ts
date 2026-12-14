@@ -48,7 +48,7 @@ export function updateDialog(update: Update): { title: string; submit: string; n
   return {
     title: update.installed ? 'Restart bbflow' : 'Update bbflow',
     submit: update.installed ? 'Restart' : 'Update and restart',
-    notes: `https://github.com/gyson/bbflow/releases/tag/v${encodeURIComponent(update.available)}`,
+    notes: `https://github.com/bbflow-app/bbflow/releases/tag/v${encodeURIComponent(update.available)}`,
   };
 }
 

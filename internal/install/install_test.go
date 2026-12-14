@@ -58,16 +58,16 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 case "$url" in
-    https://api.github.com/repos/gyson/bbflow/releases/latest)
+    https://api.github.com/repos/bbflow-app/bbflow/releases/latest)
         tag=${TEST_TAG:-v0.0.1} ;;
-    https://api.github.com/repos/gyson/bbflow/releases/tags/v*)
+    https://api.github.com/repos/bbflow-app/bbflow/releases/tags/v*)
         tag=${url##*/} ;;
-    https://api.github.com/repos/gyson/bbflow/releases/assets/1)
+    https://api.github.com/repos/bbflow-app/bbflow/releases/assets/1)
         [ "$accept" = 'Accept: application/octet-stream' ] || exit 5
         name=$(plutil -extract assets.0.name raw -o - "$TEST_ASSETS/release.json")
         cp "$TEST_ASSETS/$name" "$output"
         exit ;;
-    https://api.github.com/repos/gyson/bbflow/releases/assets/2)
+    https://api.github.com/repos/bbflow-app/bbflow/releases/assets/2)
         cp "$TEST_ASSETS/checksums.txt" "$output"
         exit ;;
     *) exit 6 ;;

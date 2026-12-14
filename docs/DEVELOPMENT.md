@@ -415,7 +415,7 @@ To publish with the Release workflow, do these steps:
 
 1. Write the release notes in `docs/releases/X.Y.Z.md`. Link to a document of the
    repository at the tag of the release, for example
-   `https://github.com/gyson/bbflow/blob/vX.Y.Z/docs/SPEC.md#release-check`. Such a
+   `https://github.com/bbflow-app/bbflow/blob/vX.Y.Z/docs/SPEC.md#release-check`. Such a
    link shows the document of that release, also after later changes.
 2. Commit the source.
 3. Push an annotated `vX.Y.Z` tag at that commit.
