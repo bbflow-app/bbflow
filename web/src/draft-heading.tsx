@@ -72,7 +72,7 @@ export function DraftHeading() {
         <stop stop-color={tone('#87c8e4', '#324879', '#edb7a2')}/><stop offset="1" stop-color="var(--workspace)"/>
       </linearGradient>
       <linearGradient id="beam">
-        <stop stop-color="#fff0a9"/><stop offset="1" stop-color={mix(sky, 'var(--workspace)', .52)}/>
+        <stop stop-color="#fff0a9"/><stop offset="1" stop-color="#fff0a9" stop-opacity="0"/>
       </linearGradient>
       <radialGradient id="halo">
         <stop stop-color={disk} stop-opacity=".78"/><stop offset="1" stop-color={disk} stop-opacity="0"/>
