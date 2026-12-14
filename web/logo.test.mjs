@@ -57,10 +57,17 @@ test('the logo draws the b> monogram with light and dark colors', async () => {
 
 // GitHub shows the README logo with <img> and selects a <picture> source from its own
 // theme, so the README uses fixed-color copies of the light and dark logo.
-test('the README logos keep the shape and colors of the main logo', async () => {
+test('the README logos fit the title line and keep the shape and colors of the main logo', async () => {
   const logo = await read('src/bbflow.svg');
+  const heading = (await read('../README.md')).match(/<h1\b[^>]*>[\s\S]*?<\/h1>/)?.[0] ?? '';
+  const image = heading.match(/<img\b[^>]*>/)?.[0] ?? '';
+  assert.equal(attribute(image, 'width'), '30');
+  assert.equal(attribute(image, 'align'), 'top');
   for (const [name, colors] of [['light', lightColors(logo)], ['dark', darkColors(logo)]]) {
     const copy = await read(`../docs/images/bbflow-${name}.svg`);
+    const root = copy.match(/<svg\b[^>]*>/)?.[0] ?? '';
+    assert.equal(attribute(root, 'width'), '30');
+    assert.equal(attribute(root, 'height'), '40');
     assert.ok(!copy.includes('<style>'), `docs/images/bbflow-${name}.svg should have fixed colors`);
     assert.deepEqual(shapes(copy), shapes(logo), `docs/images/bbflow-${name}.svg shape`);
     assert.deepEqual(lightColors(copy), colors, `docs/images/bbflow-${name}.svg colors`);
