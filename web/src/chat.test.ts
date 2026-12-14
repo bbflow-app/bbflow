@@ -139,7 +139,7 @@ test('Details shows known choices and closes on Escape or a click outside', asyn
   const button = root.querySelector<HTMLButtonElement>('.chat-info')!;
   const list = root.querySelector<HTMLElement>('.chat-details')!;
   assert.equal(button.getAttribute('aria-expanded'), 'false');
-  assert.equal(button.dataset.tip, 'Codex · gpt-5.3-codex · Read Only · 9 s');
+  assert.equal(button.hasAttribute('data-tip'), false);
   assert.ok(list.hidden);
   assert.deepEqual([...list.children].map(item => item.textContent), ['Tool', 'Codex', 'Model', 'gpt-5.3-codex', 'Permissions', 'Read Only', 'Time', '9 s']);
   button.click();
