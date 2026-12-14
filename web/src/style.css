@@ -500,14 +500,6 @@ button.chat-info:hover, button.chat-info:focus-visible, button.chat-info[aria-ex
 .action-menu button.prompt-back-item { color: var(--accent-text); font-weight: 500; }
 #composer-status { flex: 1; color: var(--text-muted); font-size: 11px; line-height: 1.5; }
 #composer-submit { margin-left: auto; padding: 7px 14px; }
-/* During a chat turn, the button stops the turn. It shows a square. Without a message,
-   it has the text color, so that it differs from Send. */
-#composer-submit.stop { display: inline-flex; align-items: center; gap: 7px; animation: submit-swap .24s cubic-bezier(.2, .8, .3, 1.25); }
-#composer-submit.stop::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 1.5px; background: currentColor; }
-#composer-submit.stop-only .send-keys { display: none; }
-#composer-submit.stop-only, #composer-submit.stop-only:hover:not(:disabled) { background: var(--text); border-color: var(--text); color: var(--workspace); }
-@keyframes submit-swap { from { opacity: .2; transform: scale(.85); } }
-@media (prefers-reduced-motion: reduce) { #composer-submit.stop { animation: none; } }
 @media (pointer: coarse) { #composer-submit { padding: 11px 16px; } }
 /* A device without a pointer that hovers has no Command key. */
 @media (hover: none) { .send-keys { display: none; } }

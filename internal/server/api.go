@@ -151,7 +151,7 @@ func (s *workspaceAPI) SessionStop(ctx context.Context, request *pb.SessionStopR
 	if request.Members != nil {
 		members = sessionIDs(request.Members.Ids)
 	}
-	stopped, err := s.stopSession(history.SessionID(request.Session), members)
+	stopped, err := s.stopRun(history.SessionID(request.Session), members, history.RunID(request.Run))
 	return &pb.Stopped{Stopped: stopped}, err
 }
 
@@ -201,6 +201,11 @@ func (s *workspaceAPI) ChatSend(ctx context.Context, req *pb.ChatSendRequest) (*
 	}
 	v, err := s.sendChat(&request)
 	return bridge.ToSessionDetail(v), err
+}
+
+func (s *workspaceAPI) ChatQueue(ctx context.Context, req *pb.ChatQueueRequest) (*pb.Composer, error) {
+	v, err := s.queueChat(history.SessionID(req.Session), history.RunID(req.Run), req.Revision, req.Queued)
+	return bridge.ToComposer(v), err
 }
 
 func (s *workspaceAPI) ChatTurns(ctx context.Context, request *pb.ChatTurnsRequest) (*pb.ChatTurns, error) {

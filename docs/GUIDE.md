@@ -367,9 +367,9 @@ no terminal. Codex, Claude Code, Antigravity, and Pi have chat.
 1. Write the next message in the message editor. If the text overflows, click
    **Expand message** to review it. **Collapse message** returns to the conversation.
    Click **Send** when the message is ready.
-2. While the agent works, the toolbar shows **Working**, and the turn lists each step,
-   such as a thought or a tool call. Each tool call shows its time. A call of 5 s or
-   more is in bold.
+2. While the agent works, a timer above the editor shows how long the turn has run.
+   The turn lists each step, such as a thought or a tool call. Each tool call shows
+   its time. A call of 5 s or more is in bold.
 3. After the turn, the steps close into one line, for example **Worked for 12 s · 3 tool
    calls: Read, Edit, Bash**. To see the steps again, click the line. To see the output
    of a tool call, click the call.
@@ -393,13 +393,17 @@ needs an approval, and the turn lists these actions under **Denied without a pro
 To allow them, click **Change permissions**, select other **Permissions**, and send the
 message again.
 
-While a turn runs, the button of the message editor is **Stop**. Click it to end the
-turn. To correct the agent, type your message first, then click **Stop and send**, or
-press Command+Enter. The turn ends. When the next turn can continue the same
-conversation, your message starts it. Otherwise your message stays in the editor with
-the reason, for example after a first turn that stopped before the agent started its
-session. Check the message, then click **Send**. A command that the stop ended does not
-continue, and the changes that the agent made to files stay.
+While the agent works, write a follow-up or attach a file. Click **Queue** or press
+Command+Enter or Ctrl+Enter. You can queue one message. To edit it, click **Unqueue**
+and queue it again when ready.
+
+After a successful turn, bbflow sends the queued message with the same tool and
+options, even if you close the page. If the turn fails, the server restarts, or the
+agent cannot resume the conversation, check the draft and click **Send** yourself.
+
+To interrupt the agent, click **Stop** beside the timer. This keeps your draft and
+returns a queued message to the editor. To send it now, click **Send**. Changes the
+agent already made to files stay.
 
 A long chat first shows its latest turns. To read earlier turns, click **Earlier turns**
 at the top.

@@ -179,7 +179,7 @@ func TestPushAfterChatProcessExit(t *testing.T) {
 	}
 	s.sessions = map[history.SessionID]*runningSession{}
 	launch := &agent.Launch{Shell: "/bin/sh", Run: protocol.Run{Command: "exit 0"}, Chat: &agent.Chat{}}
-	if err := s.startChat(session, launch); err != nil {
+	if err := s.startChat(session, launch, 0); err != nil {
 		t.Fatal(err)
 	}
 	s.wg.Wait()

@@ -1999,9 +1999,11 @@ The editor saves the draft 400 milliseconds after an editing pause and before a 
 switch. Each save is an immutable `draft` event in SQLite, without a run ID, and its
 event sequence is the revision. Drafts never appear in terminal frames. The server
 pushes each saved draft to every view of the session. A view without unsaved edits
-applies a newer draft. A view with unsaved edits keeps them, and its next save wins.
+applies a newer draft. A view with unsaved edits keeps them. Its next save wins
+unless another view sent or [queued](#chat-sessions) the message.
 
-An older view never replaces a pending draft. The server does not store a save from an
+The server rejects edits to a queued message. An older view never replaces a pending
+draft. The server does not store a save from an
 older revision when that revision or a later one is pending. That view then shows the
 latest draft and reports that its last edit was not saved. A view applies a pushed
 pending draft at once, even over unsaved edits. A send stops when a draft from the
@@ -2520,7 +2522,7 @@ previous page in place.
 - The message starts at one line and grows until it reaches the height limit. The
   limit is four lines on phones and fewer when the keyboard leaves little room.
   **Expand message** gives an overflowing message the space of the transcript.
-  **Collapse message** restores the transcript. Save errors stay visible.
+  **Collapse message** and **Queue** restore the transcript. Save errors stay visible.
 - When the keyboard or the editor changes height, the view keeps the latest reply
   visible if the reader was within 40 CSS pixels of the end. A reader farther up
   keeps the same scroll position while the content fits.
@@ -2556,33 +2558,33 @@ previous page in place.
 - In [History search](#history-search), the heading of a result of a chat names its
   turn. **Show in chat** opens the chat and scrolls it to that turn, also when the view
   must read earlier turns first.
-- Between turns, the session is `ended`. The toolbar hides the status then, and it shows
-  **Working** during a turn. The [status watch](PROTOCOL.md#session-status) and the
+- Between turns, the session is `ended`. A chat hides the toolbar status.
+  The [status watch](PROTOCOL.md#session-status) and the
   turns tell the view when a turn starts or ends, also a turn of another view. A chat
   has no view of an earlier terminal, and **More actions** has no **Fit to this view**.
 - **Change permissions** in the denials of the latest turn opens the choices of the next
   turn. It shows only when the view can start the next turn.
 - The details of a turn give the label of its permission mode from the plugin of its
   tool. A tool that the settings no longer have shows the recorded value.
-- During a turn, the button of the message editor is **Stop**. It sends
-  [`session-stop`](PROTOCOL.md#session-stop), without a confirmation, and it shows
-  **Stopping…** until the process ends. Then the view reads the
-  [handoff offer](#next-turn), because the status watch reports no end of the turn. It
-  also reads it when the turn ended just before the stop.
-- With text or a file in the editor, the button is **Stop and send**. The click saves
-  the draft. From the click, the text, inserts, and files are off, and a draft from
-  another view waits, as in a [start with a message](#message-at-the-start). When the
-  server rejects the save after a send from another view, nothing stops.
-- After the stop, **Stop and send** sends the message as the next turn only when that
-  turn resumes the native session with the tool of the bar. Otherwise the message stays
-  in the editor with the reason, and the user sends it. Such a turn starts a new native
-  session, for example after a first turn that stopped before the CLI printed its
-  session ID. The message can then get the [handoff block](#handoff-block).
-- The message also stays when the bar cannot start the turn, when the view could not
-  read the handoff information, when the view still holds the start for the handoff
-  offer, and when another view changed the draft during the stop.
-- The send shortcut does what **Stop and send** does. With an empty editor, it does
-  nothing, so a repeated shortcut does not stop the turn that it started.
+- During a turn, a floating control above the editor shows **Working for** and the
+  time since the recorded start. Only **Stop** is a button. It sends
+  [`session-stop`](PROTOCOL.md#session-stop) with the run ID, without a confirmation.
+  A late stop cannot end a later turn. The view reads the [handoff offer](#next-turn)
+  after a stop.
+- **Queue** and the send shortcut save and queue one draft with text or files for the
+  running turn. The editor shows the queued message in place of an editable draft.
+  The shortcut does nothing with an empty editor or a queued message. **Unqueue**
+  restores the draft for editing. Each transition saves a revision for all views.
+- The live turn holds the queued revision. The server keeps the draft and its files
+  in history. Closing a view leaves the queue active. A server restart leaves the
+  draft without a queue.
+- The server sends the queued revision once if the process exits successfully, the CLI
+  reports a successful result, and the same tool can resume its native session. It
+  uses the choices and launch inputs of the completed turn. It checks the run and
+  draft revision again before starting the next turn.
+- A stop, a failed or incomplete turn, or a failure to resume leaves the message in
+  the editor. A send that reached the pending revision follows the usual
+  [delivery rules](#message-at-the-start). A newer draft always stays.
 - **Stop session** also ends a running turn.
 - The stop ends the CLI as described in [Turn process](#turn-process). A tool call that
   the stop cut off does not continue, and its changes to files stay.
@@ -4086,11 +4088,10 @@ call, the line of the steps, the rule at a change of tool, the details of a turn
 repeated read. The [chat view tests](../web/src/chat.test.ts) also check scroll
 position, open steps and outputs, and **Change permissions** after a refresh.
 A fixture of the draft checks that the command preview of a chat draft
-asks for the command of a chat turn. Composer fixtures check **Stop** and **Stop and
-send** during a turn, the send shortcut with and without a message, the lock of the
-message during a slow stop, a draft from another view during the stop, a rejected save
-before the stop, a start that the view holds, and a reason that stays after the save
-delay when the next turn cannot start.
+asks for the command of a chat turn. Composer fixtures check **Queue** and **Unqueue**,
+the send shortcut, the lock during a save, updates from other views, and a rejected save.
+The [queue tests](../internal/server/chat_queue_test.go) check a resumed turn, files,
+stale requests, stops, shutdown, and turns without a successful result or a resume ID.
 
 After a change of the chat options, of a chat format, or of the turn process, run a
 chat with each installed CLI. Send a second turn with the same tool, and check that it

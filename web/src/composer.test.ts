@@ -40,6 +40,7 @@ async function fixture(t: TestContext, writeInput: () => Promise<void>, host: Ho
   };
   let revision = 0;
   const saved: Draft[] = [], sockets: Socket[] = [];
+  const queue: RequestFor<'chat-queue'>[] = [];
   let rejection: ComposerState | null = null; // The reply to the next save, when the server rejects it.
   let failure = ''; // The error of the next save, when it fails.
   let gate: (() => void)[] | null = null; // The saves that wait for release, when the test delays them.
@@ -71,7 +72,7 @@ async function fixture(t: TestContext, writeInput: () => Promise<void>, host: Ho
     // The connection ends without a close from this page.
     drop() { this.readyState = 3; this.onclose(); }
   }
-  t.mock.method(transport, 'unary', (_: unknown, request: RequestFor<'composer-draft'>) => new Promise<unknown>((resolve, reject) => {
+  t.mock.method(transport, 'unary', (_: unknown, request: RequestFor<'composer-draft'> | RequestFor<'chat-queue'>) => new Promise<unknown>((resolve, reject) => {
       const save = () => {
         if (failure) {
           reject(new ConnectionError(failure, false, true));
@@ -82,6 +83,12 @@ async function fixture(t: TestContext, writeInput: () => Promise<void>, host: Ho
           resolve({ ...rejection, rejected: true });
           revision = rejection.draft.revision;
           rejection = null;
+          return;
+        }
+        if (request.operation === 'chat-queue') {
+          queue.push(request);
+          const draft = { ...saved.at(-1)!, revision: ++revision };
+          resolve({ draft, attachments: [], queued: request.queued });
           return;
         }
         const draft = { ...request.draft!, revision: ++revision };
@@ -110,7 +117,7 @@ async function fixture(t: TestContext, writeInput: () => Promise<void>, host: Ho
   };
   const watch = () => [...sockets].reverse().find(socket => socket.operation === 'composer-watch')!;
   // advance adds draft revisions that another view saved.
-  return { composer, nodes, saved, writes, send, watch, reports: () => reports, advance: (count: number) => { revision += count; },
+  return { composer, nodes, saved, writes, send, watch, queue, reports: () => reports, advance: (count: number) => { revision += count; },
     reject: (state: ComposerState) => { rejection = state; }, fail: (text: string) => { failure = text; },
     uploads, holdUploads: () => { uploadsHeld = true; },
     // delay holds each save until release. release sends the replies of the held saves.
@@ -819,148 +826,89 @@ test('a chat starts only with a message', async t => {
   await composer.flush();
 });
 
-// A chat whose turn runs until stopTurn. problem is the reason that stopTurn gives when
-// the next turn cannot start. gate holds the end of the stop until the test opens it.
-function turnHost(problem = '', gate?: ReturnType<typeof gated>) {
-  const calls: string[] = [];
-  const state = { running: true };
-  return { calls, state, host: {
-    turn: () => state.running,
-    stopTurn: async () => { calls.push('stop'); await gate?.promise; state.running = false; return problem; },
-    draft: () => (state.running ? { ready: false, delivery: 'argument' as const, label: 'Send', target: 'the next turn', chat: 'continue' as const }
-      : { ready: true, delivery: 'argument' as const, label: 'Send', target: 'the next turn', chat: 'continue' as const }),
-    start: async (message: number) => { calls.push(`start ${message}`); },
-  } };
-}
+const working = { turn: () => 'turn-1' };
 
-function gated() {
-  let open!: () => void;
-  const promise = new Promise<void>(resolve => { open = resolve; });
-  return { promise, open };
-}
+test('Queue saves and locks one message. Unqueue restores the draft for editing', async t => {
+  const { composer, nodes, saved, queue } = await fixture(t, () => Promise.resolve(), working);
+  const button = nodes['composer-submit'];
+  const label = nodes['composer-submit-label'];
+  assert.equal(label.textContent, 'Queue');
+  assert.equal(button.disabled, true);
+  type(nodes, 'Review the tests');
+  composer.expand(true);
+  assert.equal(button.disabled, false);
+  await submit(nodes);
+  assert.deepEqual(queue, [{ operation: 'chat-queue', session: 'one', run: 'turn-1', revision: saved[0]!.revision, queued: true }]);
+  assert.equal(nodes.composer.classList.contains('expanded'), false);
+  assert.equal(nodes['composer-status'].textContent, 'Queued');
+  assert.equal(label.textContent, 'Unqueue');
+  assert.equal(nodes['composer-text'].readOnly, true);
+  assert.equal(nodes['composer-attach'].disabled, true);
+  assert.equal(composer.insert('other'), 'Unqueue the message before editing it.');
+  await submit(nodes);
+  assert.equal(queue[1]!.queued, false);
+  assert.equal(queue[1]!.revision, saved[0]!.revision + 1);
+  assert.equal(label.textContent, 'Queue');
+  assert.equal(nodes['composer-text'].readOnly, false);
+  assert.equal(nodes['composer-text'].value, 'Review the tests');
+  assert.equal(nodes['composer-attach'].disabled, false);
+});
 
-test('during a chat turn, the button stops the turn, and a message makes it stop and send', async t => {
-  const { calls, state, host } = turnHost();
-  const { composer, nodes, saved } = await fixture(t, () => Promise.resolve(), host);
-  composer.controls(false, false);
-  assert.equal(nodes['composer-submit-label'].textContent, 'Stop');
-  assert.equal(nodes['composer-submit'].disabled, false);
-  await submit(nodes);
+test('the shortcut queues a draft and ignores an empty editor and a queued message', async t => {
+  const { nodes, queue } = await fixture(t, () => Promise.resolve(), working);
+  const shortcut = () => nodes['composer-text'].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', metaKey: true, cancelable: true }));
+  shortcut();
+  assert.equal(queue.length, 0);
+  type(nodes, 'Check the result');
+  shortcut();
   await settle();
-  assert.deepEqual(calls, ['stop']);
-  state.running = true;
-  type(nodes, 'Skip the slow test');
-  composer.controls(false, false);
-  assert.equal(nodes['composer-submit-label'].textContent, 'Stop and send');
-  await submit(nodes);
+  shortcut();
   await settle();
-  assert.deepEqual(calls, ['stop', 'stop', `start ${saved.at(-1)!.revision}`]);
+  assert.deepEqual(queue.map(request => request.queued), [true]);
+});
+
+test('a slow draft save keeps the turn from the click and locks edits', async t => {
+  let run = 'one';
+  const { composer, nodes, delay, release, queue } = await fixture(t, () => Promise.resolve(), { turn: () => run });
+  type(nodes, 'Check the result');
+  delay();
+  const click = submit(nodes);
+  await settle();
+  assert.equal(nodes['composer-text'].disabled, true);
+  assert.equal(composer.insertBlocked(), 'Wait for the current action to finish.');
+  run = 'two';
+  release();
+  await click;
+  assert.equal(queue[0]!.run, 'one');
+});
+
+test('another view can queue and stop without losing the draft', async t => {
+  let run: string | undefined = 'one';
+  const { composer, nodes, watch } = await fixture(t, () => Promise.resolve(), { turn: () => run });
+  const message = pushed(3, 'Review the tests');
+  message.composer.queued = true;
+  watch().reply(message);
+  await settle();
+  assert.equal(nodes['composer-text'].readOnly, true);
+  run = undefined;
+  composer.controls();
+  assert.equal(nodes['composer-submit'].disabled, true);
+  watch().reply(pushed(4, 'Review the tests'));
+  await settle();
+  assert.equal(nodes['composer-text'].value, 'Review the tests');
+  assert.equal(nodes['composer-text'].readOnly, false);
   assert.equal(nodes['composer-submit-label'].textContent, 'Send');
 });
 
-test('during a chat turn, the shortcut stops and sends a message, and does nothing without one', async t => {
-  const { calls, state, host } = turnHost();
-  const { composer, nodes, saved } = await fixture(t, () => Promise.resolve(), host);
-  const shortcut = () => nodes['composer-text'].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', metaKey: true, cancelable: true }));
-  composer.controls(false, false);
-  shortcut();
-  await settle();
-  assert.deepEqual(calls, []);
-  assert.equal(state.running, true);
-  type(nodes, 'Skip the slow test');
-  composer.controls(false, false);
-  assert.equal(nodes['composer-help'].textContent, 'Enter adds a line. Command+Enter or Ctrl+Enter stops the turn and sends the message.');
-  shortcut();
-  await settle();
-  assert.deepEqual(calls, ['stop', `start ${saved.at(-1)!.revision}`]);
-});
-
-test('a stop and send keeps the message and the reason when the next turn cannot start', async t => {
-  const reason = 'The turn stopped. The next turn starts a new session. Check the message, then send it.';
-  const { calls, host } = turnHost(reason);
-  const { composer, nodes } = await fixture(t, () => Promise.resolve(), host);
-  type(nodes, 'Skip the slow test');
-  composer.controls(false, false);
-  // The click comes before the save of the edit.
+test('a rejected save cannot queue the message that replaced it', async t => {
+  const { nodes, reject, queue } = await fixture(t, () => Promise.resolve(), working);
+  type(nodes, 'Check the result');
+  reject({ ...pushed(4, 'Their message').composer, queued: true });
   await submit(nodes);
-  await settle();
-  assert.deepEqual(calls, ['stop']);
-  assert.equal(nodes['composer-text'].value, 'Skip the slow test');
-  assert.equal(nodes['composer-status'].textContent, reason);
-  // No later save replaces the reason.
-  await new Promise(resolve => setTimeout(resolve, 500));
-  await settle();
-  assert.equal(nodes['composer-status'].textContent, reason);
-});
-
-test('a stop and send fixes the message at the click, and sends the revision of the click', async t => {
-  const gate = gated();
-  const { calls, host } = turnHost('', gate);
-  const { composer, nodes, saved } = await fixture(t, () => Promise.resolve(), host);
-  type(nodes, 'Skip the slow test');
-  composer.controls(false, false);
-  const click = submit(nodes);
-  await settle();
-  const revision = saved.at(-1)!.revision;
-  assert.equal(saved.at(-1)!.text, 'Skip the slow test');
-  // The stop takes time. The text, the inserts, and the files are off until the start.
-  assert.equal(nodes['composer-text'].disabled, true);
-  assert.equal(nodes['composer-attach'].disabled, true);
-  assert.equal(composer.insertBlocked(), 'Wait for the current action to finish.');
-  assert.equal(nodes['composer-submit-label'].textContent, 'Stopping…');
-  gate.open();
-  await click;
-  await settle();
-  assert.deepEqual(calls, ['stop', `start ${revision}`]);
-});
-
-test('a stop and send sends nothing when another view changed the message during the stop', async t => {
-  const gate = gated();
-  const { calls, host } = turnHost('', gate);
-  const { composer, nodes, saved, watch } = await fixture(t, () => Promise.resolve(), host);
-  type(nodes, 'Skip the slow test');
-  composer.controls(false, false);
-  const click = submit(nodes);
-  await settle();
-  watch().reply(pushed(saved.at(-1)!.revision + 1, 'their draft'));
-  await settle();
-  // The draft of the other view waits until the stop ends.
-  assert.equal(nodes['composer-text'].value, 'Skip the slow test');
-  gate.open();
-  await click;
-  await settle();
-  assert.deepEqual(calls, ['stop']);
-  assert.equal(nodes['composer-text'].value, 'their draft');
-  assert.equal(nodes['composer-status'].textContent, 'The turn stopped. Another view changed the message, so it was not sent.');
-});
-
-test('a stop and send stops nothing when the save finds a send from another view', async t => {
-  const { calls, host } = turnHost();
-  const { composer, nodes, reject } = await fixture(t, () => Promise.resolve(), host);
-  type(nodes, 'Skip the slow test');
-  composer.controls(false, false);
-  // Another view sent a message, so the server rejects the save of this edit.
-  reject({ draft: { revision: 4, text: '', attachments: [], pending: false }, attachments: [] });
-  await submit(nodes);
-  await settle();
-  assert.deepEqual(calls, []);
-  assert.equal(nodes['composer-status'].textContent, 'A message was sent from another view. Your last edit here was not saved.');
-});
-
-test('a stop and send keeps the message while the view holds the start for the handoff offer', async t => {
-  const { calls, state, host } = turnHost();
-  let composer: Composer;
-  // The view reads the handoff offer, and it holds the start, when the stop ends.
-  const { composer: shown, nodes } = await fixture(t, () => Promise.resolve(),
-    { ...host, stopTurn: async () => { calls.push('stop'); state.running = false; composer.holdStart(true); return ''; } });
-  composer = shown;
-  type(nodes, 'Skip the slow test');
-  composer.controls(false, false);
-  await submit(nodes);
-  await settle();
-  assert.deepEqual(calls, ['stop']);
-  assert.equal(nodes['composer-status'].textContent, 'The turn stopped. The message stays in the editor.');
-  composer.holdStart(false);
+  assert.equal(queue.length, 0);
+  assert.equal(nodes['composer-text'].value, 'Their message');
+  assert.equal(nodes['composer-text'].readOnly, true);
+  assert.match(nodes['composer-status'].textContent!, /Another view queued/);
 });
 
 test('a start waits until the view applied the handoff offer, also for two reads', async t => {

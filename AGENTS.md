@@ -143,7 +143,12 @@ it.
 - Do not inject prompts into a new run. The first message of a draft or of a new
   terminal is a message of the user, so a start can pass it in the startup command. A
   [startup step](docs/PLUGIN.md#startup-steps) of a plugin can also type it at a prompt
-  that the manifest names. Do not send a message after another wait for the agent.
+  that the manifest names. Do not send a message to a running terminal after another
+  wait for the agent.
+- A follow-up that the user queues in a [chat session](docs/SPEC.md#chat-sessions)
+  starts a new turn. The server sends it only after the previous process exits
+  successfully and the recording shows a successful result. The same tool must
+  resume the native session.
 - A startup step types only a value that the user chose for this start: a launch input,
   the model, or the first message. It must not answer a sign-in, trust, or permission
   question. It stops at input of the user, and it never runs again for the same

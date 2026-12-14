@@ -38,6 +38,7 @@ service WorkspaceService {
   rpc PushSubscribe(PushSubscribeRequest) returns (PushState);
   rpc PushUnsubscribe(PushEndpoint) returns (PushState);
   rpc PushTest(PushEndpoint) returns (PushTestResult);
+  rpc ChatQueue(ChatQueueRequest) returns (.bbflow.v1.Composer);
   rpc ChatTurns(ChatTurnsRequest) returns (.bbflow.v1.ChatTurns);
   rpc HistorySearch(HistorySearchRequest) returns (.bbflow.v1.SearchPage);
   rpc HistoryContext(HistoryContextRequest) returns (.bbflow.v1.SearchContext);
@@ -173,6 +174,7 @@ message SessionPinRequest {
 message SessionStopRequest {
   string session = 1;
   Family members = 2;
+  string run = 3;
 }
 
 message SideTerminalStopRequest {
@@ -207,6 +209,13 @@ message ChatSendRequest {
   string permission = 6;
   map<string, string> inputs = 7;
   int64 message = 8;
+}
+
+message ChatQueueRequest {
+  string session = 1;
+  string run = 2;
+  int64 revision = 3;
+  bool queued = 4;
 }
 
 message ChatTurnsRequest {

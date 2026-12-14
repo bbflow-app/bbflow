@@ -1,11 +1,17 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { callTime, ChatPages, ChatView, workText } from './chat.js';
+import { callTime, ChatPages, ChatView, workingTime, workText } from './chat.js';
 import type { RequestFor } from './gen/api.js';
 import { ConnectionError, retryLimit, transport, type ChatStep, type ChatTurn, type ChatTurns, type SentMessage, type ServerInfo } from './protocol.js';
 import { mountPage, node } from './test/page.js';
 
 const at = (seconds: number) => new Date(Date.UTC(2026, 11, 10, 10) + seconds * 1000).toISOString();
+test('the working timer uses the turn start and counts whole seconds', () => {
+  for (const [elapsed, label] of [[-1, '0s'], [32.9, '32s'], [84, '1m 24s'], [4325, '1h 12m']] as const) {
+    assert.equal(workingTime(at(0), Date.parse(at(0)) + elapsed * 1000), `Working for ${label}`);
+  }
+});
+
 const call = (start: number, end?: number): ChatStep => ({
   kind: 'tool', name: 'Bash', input: 'make race', done: end !== undefined, started: at(start),
   ...(end !== undefined && { ended: at(end) }),

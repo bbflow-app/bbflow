@@ -6,7 +6,7 @@ import (
 	"bbflow/internal/plugin"
 )
 
-const Version = "bbflow/71"
+const Version = "bbflow/72"
 const MaxMessage = 16 << 20
 
 // UploadPath is the HTTP path of an upload. In an upload, ProtocolHeader carries Version,
@@ -282,6 +282,7 @@ type Composer struct {
 	Draft       Draft        `json:"draft"`
 	Attachments []Attachment `json:"attachments"`
 	Rejected    bool         `json:"rejected,omitempty"`
+	Queued      bool         `json:"queued,omitempty"`
 }
 
 // SentMessage is one send from the message editor. It is derived from the pending draft

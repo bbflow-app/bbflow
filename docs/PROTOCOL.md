@@ -29,7 +29,7 @@ The CLI reads `GET /client-config` on the TCP connection that will carry the RPC
 The reported `dataDir` must match the canonical selected directory. The `protocol`,
 `instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
 
-Each unary request carries `Bbflow-Protocol: bbflow/71` and `Bbflow-Instance` with
+Each unary request carries `Bbflow-Protocol: bbflow/72` and `Bbflow-Instance` with
 the verified instance ID. A missing or mismatched header returns HTTP 409 with
 Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -56,7 +56,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/71' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/72' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -118,6 +118,7 @@ nulls, and 64-bit integers.
 | `chat-start` | Start a chat draft with its preparation `revision` and the first turn. See [chat-start and chat-send](#chat-start-and-chat-send). |
 | `chat-send` | Start the next turn of an ended chat. See [chat-start and chat-send](#chat-start-and-chat-send). |
 | `chat-viewed` | Report the visible result of `run` in `session`. The server cancels a pending [chat notification](SPEC.md#chat-notifications) for that turn and returns `viewed`. |
+| `chat-queue` | Queue or unqueue the current draft for a running chat turn. See [chat-queue](#chat-queue). |
 | `chat-turns` | List the turns of a chat session in start order, with their derived steps and replies. See [chat-turns](#chat-turns). |
 | `session-handoff` | Read the handoff `folder`, `prompt`, `available`, `offer`, and `resume` of a session. It writes no files and starts no process. See [Handoff folder](#handoff-folder). |
 | `session-continue` | Write the handoff folder, start one new terminal in an ended terminal session, and stream it. See [session-continue](#session-continue). |
@@ -304,6 +305,9 @@ is restored. Direct reads, composer operations, and read-only SQL can still read
 archived data.
 
 ### Session stop
+
+The optional `run` limits the stop to that run of `session`. A different live run
+continues and the reply has `stopped: false`. Do not combine `run` with `members`.
 
 The `members.ids` list selects a family. An empty list selects no terminals.
 Without `members`, `session-stop` ends the live terminal of `session`. With `members`,
@@ -751,6 +755,15 @@ with `chat-turns`, and the [status watch](#status-watch) shows that the session 
   has a new turn with the status `failed`. After such a `chat-start`, the session is
   started, not a draft.
 
+### chat-queue
+
+Send `session`, the running chat `run`, the latest draft `revision`, and `queued`.
+Use `true` to queue a nonempty draft and `false` to unqueue it. The server rejects
+a stale run or revision, a pending send, and a request that repeats the current state.
+The reply and `composer-watch` carry the new composer revision. The optional `queued`
+flag on the composer is true while the live turn holds the message. See
+[Chat sessions](SPEC.md#chat-sessions) for delivery and recovery.
+
 ### chat-turns
 
 `chat-turns` lists turns of a [chat session](SPEC.md#chat-sessions) in start order.
@@ -1063,16 +1076,16 @@ view last loaded or saved. The reply has the new revision. A negative revision o
 revision above the current revision fails.
 
 The latest save wins, even when its revision is older than the current revision, and the
-archive keeps the earlier revisions. One exception keeps sends safe. The server does not
-store a save from an older revision when that revision or a later one is pending. The
-reply then has the latest draft and `rejected: true`.
+archive keeps the earlier revisions. The server rejects edits to a queued message. It
+also rejects an older revision when that revision or a later one is pending.
+In both cases the reply has the latest draft and `rejected: true`.
 
 ### composer-handoff
 
 `composer-handoff` puts the handoff prompt, a blank line, and the text at the start of
 the draft, as a new draft revision that `composer-watch` pushes. It saves nothing and
 returns the latest draft when `session-handoff` does not offer the prompt, when
-`revision` is not the latest draft revision, when the draft is pending, or when the text
+`revision` is not the latest draft revision, when the draft is pending or queued, or when the text
 starts with the prompt already. Thus a later edit or a removal of the prompt wins. A
 prompt that makes the text longer than 64 KiB fails with an error, and the draft stays.
 
@@ -1100,7 +1113,7 @@ the transfer. Send the file bytes as the body of this request:
 
 ```text
 POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/71
+Bbflow-Protocol: bbflow/72
 Bbflow-Instance: INSTANCE
 Content-Type: MEDIA-TYPE
 ```
@@ -1310,6 +1323,7 @@ starts at protocol 15.
 - 70: Adds `since` and `through` to `chat-turns` for incremental reads.
 - 71: Adds `chat-viewed`, `push-key`, `push-status`, `push-subscribe`, `push-unsubscribe`
   and `push-test` for chat notifications.
+- 72: Adds `chat-queue`, `queued` on the composer, and optional `run` on `session-stop`.
 
 ## Source files
 
