@@ -205,10 +205,7 @@ const composerMenu = new ComposerMenu({
   blocked: () => composer.insertBlocked(),
   insert: text => composer.insert(text),
   problem: text => composer.problem(text),
-  manage: () => void action(async () => {
-    await showSettings();
-    settingsView.revealPrompts();
-  }, 'Could not open Settings.'),
+  manage: () => void showSettings(() => settingsView.revealPrompts()),
 });
 const composer = new Composer({
   server: () => server,
@@ -563,10 +560,7 @@ const preparation = new PreparationEditor({
   start: () => composer.startDraft(),
   controls: () => { composer.controls(); showPlaceholder(); },
   // Manage… opens Settings at the profiles of this tool.
-  manage: toolId => void action(async () => {
-    await showSettings();
-    settingsView.revealProfiles(toolId);
-  }, 'Could not open Settings.'),
+  manage: toolId => void showSettings(() => settingsView.revealProfiles(toolId)),
 });
 
 // The status watch sends the release check state of the server. The Updates card of
@@ -1756,11 +1750,9 @@ const continueProfiles = new ProfileRow('continue', {
     continueModels.set(continueTool()?.type ?? '', profile.model, profile.effort, profile.permission);
     previewContinue();
   },
-  manage: tool => void action(async () => {
-    if (!selected?.id) return;
-    await showSettings();
-    settingsView.revealProfiles(tool.id);
-  }, 'Could not open Settings.'),
+  manage: tool => {
+    if (selected?.id) void showSettings(() => settingsView.revealProfiles(tool.id));
+  },
 });
 
 // The cards of the tools of the bar. The tool menu holds the value.
@@ -2081,13 +2073,18 @@ async function showHome(): Promise<void> {
   sidebar.setDrawer(false);
 }
 
-async function showSettings(): Promise<void> {
-  closeEditor();
-  await preparation.flush();
-  await composer.flush();
-  sidebar.setDrawer(false);
-  await settingsView.open();
-  history.replaceState(null, '', settingsPath);
+function showSettings(reveal?: () => void): Promise<void> {
+  // Remember the focused control before action disables the workspace controls.
+  const previous = document.activeElement;
+  return action(async () => {
+    closeEditor();
+    await preparation.flush();
+    await composer.flush();
+    sidebar.setDrawer(false);
+    await settingsView.open(previous);
+    history.replaceState(null, '', settingsPath);
+    reveal?.();
+  }, 'Could not open Settings.');
 }
 
 // The page of the Search view: the session, and the project of the session or the draft.
@@ -2385,12 +2382,9 @@ async function initialize() {
     event.preventDefault();
     void action(showHome, 'Could not open Home.');
   };
-  // The dot on Settings tells of a new release. Then Settings opens at its card.
-  $('settings-open').onclick = () => action(async () => {
-    const updates = updatePanel.attention;
-    await showSettings();
-    if (updates) updatePanel.reveal();
-  }, 'Could not open Settings.');
+  // Keep the focus in the workspace until Settings opens.
+  $('settings-open').onmousedown = event => { if (event.button === 0) event.preventDefault(); };
+  $('settings-open').onclick = () => showSettings(updatePanel.attention ? () => updatePanel.reveal() : undefined);
   $('usage-open').onclick = () => action(() => usageDialog.open(), 'Could not open Usage.');
   $('settings-close').onclick = () => settingsView.leaveEditor(() => {
     settingsView.close();
@@ -2499,7 +2493,7 @@ async function initialize() {
     void call(info, { operation: 'settings-get' }).then(updateToolSettings, () => {});
     watchStatuses(info);
     void composerMenu.refresh();
-    if (route.page === 'settings') await action(showSettings, 'Could not open Settings.');
+    if (route.page === 'settings') await showSettings();
     else if (route.page === 'session') await action(() => openSession(sessions.find(s => s.id === route.id) || { id: route.id, title: 'Session', workspace: '', status: 'unknown' }), 'Could not open the session of this address.', true);
     setInterval(() => {
       if (document.hidden || busy) return;

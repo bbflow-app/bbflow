@@ -238,7 +238,8 @@ A removal of the checkout worktree also discards these files, with no warning. T
 ## Limits
 
 - The Demo agent is a shell script. It does not show how a real agent tool draws its
-  screen. For that, add the real tool in Settings of the demo.
+  screen. For that, enable the tool in **Settings** under **Tools & profiles**.
+  To add an external tool, use `./bin/bbflow --dir .bbflow-demo plugin add --enable FILE`.
 - An older `bin/bbflow` rejects the database of a newer one. After a checkout of an
   older commit, run `clean`, then create the demo again.
 - If `seed` stops before it completes, the data is not complete. Run `clean`, then

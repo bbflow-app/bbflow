@@ -1533,6 +1533,54 @@ test('Use worktree reveals the base immediately and keeps the saved base when sw
   }
 });
 
+test('only a click that starts on the backdrop closes Settings', async () => {
+  const { view } = await setup();
+  const panel = node<HTMLDialogElement>('settings-view');
+  button('settings-close').onclick = () => view.close();
+  field('settings-remote-host').dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true }));
+  panel.click();
+  assert.ok(panel.open);
+  panel.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true }));
+  panel.click();
+  assert.ok(!panel.open);
+});
+
+test('holding Escape leaves the editor once and blocks the next dialog cancellation', async () => {
+  await setup();
+  button('settings-cat-tools').click();
+  button('tool-edit-a').click();
+  assert.equal(press('tool-path', 'Escape'), false);
+  assert.ok(!node<HTMLDialogElement>('tool-editor-dialog').open);
+  const repeat = new window.KeyboardEvent('keydown', { key: 'Escape', repeat: true, bubbles: true, cancelable: true });
+  assert.equal(button('tool-edit-a').dispatchEvent(repeat), false);
+  assert.ok(node<HTMLDialogElement>('settings-view').open);
+});
+
+test('closing Settings returns focus to the previous workspace control', async () => {
+  const { view, reopen } = await setup();
+  view.close();
+  const entry = node<HTMLTextAreaElement>('composer-text');
+  entry.disabled = false;
+  entry.focus();
+  await reopen();
+  assert.equal(document.activeElement, node('settings-title'));
+  view.close();
+  assert.equal(document.activeElement, entry);
+});
+
+test('each row button toggles its own native menu', async () => {
+  await setup();
+  button('settings-cat-prompts').click();
+  const more = node('settings-prompt-groups').querySelectorAll('.setting-more');
+  assert.equal(more.length, 2);
+  for (const button of more) {
+    const menu = button.nextElementSibling!;
+    assert.equal(button.getAttribute('popovertarget'), menu.id);
+    assert.equal(menu.getAttribute('popover'), 'auto');
+    assert.equal(document.getElementById(menu.id), menu);
+  }
+});
+
 test('the categories show one pane each, and Manage prompts opens Prompts', async () => {
   const { view } = await setup();
   const panes = () => ['general', 'tools', 'prompts', 'server'].filter(name => !node(`settings-pane-${name}`).hidden);
@@ -1543,10 +1591,7 @@ test('the categories show one pane each, and Manage prompts opens Prompts', asyn
   assert.deepEqual(panes(), ['server']);
   assert.equal(node('settings-cat-server').getAttribute('aria-current'), 'page');
   assert.equal(node('settings-scroll').scrollTop, 0);
-  press('settings-cat-server', 'ArrowRight');
-  assert.deepEqual(panes(), ['general']);
-  assert.equal(document.activeElement, node('settings-cat-general'));
-  // The ＋ menu of the message editor opens the Prompts card.
+  // The ＋ menu of the message editor opens the Prompts tab.
   view.revealPrompts();
   assert.deepEqual(panes(), ['prompts']);
   assert.equal(document.activeElement, node('settings-prompts-title'));

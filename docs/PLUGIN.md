@@ -70,7 +70,7 @@ Each tool has sessions, automatic titles, or both.
 
 | Capability | Manifest field | Effect in bbflow |
 | --- | --- | --- |
-| Sessions | `terminal` | A plugin tool in **Tools**, with a CLI path. |
+| Sessions | `terminal` | A plugin tool in **Tools & profiles** with a CLI path. |
 | Model and thinking effort | `models`, with `model` and `effort` in each mode | The **Model** and **Thinking effort** menus, and the model of the title tool. |
 | Permission modes | `permissions`, with `permissions` in `terminal` and `chat` | The **Permissions** menu. |
 | First message | `terminal.message` | The start passes the message of the draft in the startup command. |

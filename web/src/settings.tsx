@@ -54,6 +54,7 @@ function TitleNotes({ shown }: { shown: TitleTool | undefined }) {
 
 export class SettingsView {
   private readonly panel = element('settings-view', HTMLDialogElement);
+  private returnFocus: HTMLElement | null = null;
   private readonly notifications = new NotificationSettings();
   private readonly theme = element('settings-theme', HTMLElement);
   private readonly updateOption = element('settings-update-option', HTMLElement);
@@ -146,32 +147,22 @@ export class SettingsView {
     this.panel.onclose = () => {
       if (!this.panel.hidden && !this.panel.open) close.click();
     };
+    // A drag from a field to the backdrop also sends a click to the dialog.
+    let pressedBackdrop = false;
+    this.panel.onpointerdown = event => { pressedBackdrop = event.target === this.panel; };
     this.panel.onclick = event => {
-      if (event.target === this.panel) close.click();
+      if (pressedBackdrop && event.target === this.panel) close.click();
+      pressedBackdrop = false;
       if (event.target instanceof Element && event.target.closest('.editor-back')) this.leaveEditor();
     };
     this.panel.addEventListener('scroll', () => {
       this.panel.querySelector<HTMLElement>('.setting-menu:popover-open')?.hidePopover();
     }, true);
     this.panel.onkeydown = event => {
-      if (event.defaultPrevented || event.isComposing) return;
-      if (event.key === 'Escape') {
-        // An inline editor is a non-modal dialog. Escape must leave it first.
-        if (!event.repeat && !this.panel.querySelector('.setting-menu:popover-open')) cancel(event);
-        return;
-      }
-      const target = event.target;
-      if (!(target instanceof HTMLButtonElement)) return;
-      const nav = target.closest('nav');
-      if (!nav) return;
-      const vertical = target.hasAttribute('data-choice');
-      const step = event.key === (vertical ? 'ArrowDown' : 'ArrowRight') ? 1 : event.key === (vertical ? 'ArrowUp' : 'ArrowLeft') ? -1 : 0;
-      if (!step) return;
-      event.preventDefault();
-      const buttons = [...nav.querySelectorAll('button')];
-      const next = buttons[(buttons.indexOf(target) + step + buttons.length) % buttons.length]!;
-      next.focus();
-      next.click();
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      // A held key must not dismiss the editor and then the whole window.
+      if (event.repeat) event.preventDefault();
+      else if (!this.panel.querySelector('.setting-menu:popover-open')) cancel(event);
     };
     const connected = (): ServerInfo => {
       const server = this.server();
@@ -215,7 +206,7 @@ export class SettingsView {
 
   private get saved(): Settings | null { return this.saves.saved; }
 
-  async open(): Promise<void> {
+  async open(previous = document.activeElement): Promise<void> {
     const server = this.server();
     if (!server) return;
     await loadPlugins(server, this.send);
@@ -223,6 +214,7 @@ export class SettingsView {
       ({ tools: this.titleTools, sample: this.titleSample } = await this.send(server, { operation: 'title-tools' }));
     } else void this.refreshTitleTools(server);
     await this.reload(server);
+    this.returnFocus = previous instanceof HTMLElement ? previous : null;
     this.panel.hidden = false;
     this.panel.showModal();
     this.showCategory('general');
@@ -362,6 +354,8 @@ export class SettingsView {
     this.prompts.close();
     this.profiles.close();
     this.render();
+    this.returnFocus?.focus({ preventScroll: true });
+    this.returnFocus = null;
   }
 
   // Show the Prompts tab. Settings must be open.

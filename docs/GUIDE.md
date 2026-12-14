@@ -221,7 +221,7 @@ See [Project menu](SPEC.md#project-menu) for the rules.
    See [Work in a chat](#work-in-a-chat).
 5. Check the profile, model, thinking effort, permissions, and command.
    A tool starts with its default profile. To edit profiles, click **Manage…**.
-   **Done** returns to the draft.
+   Close **Settings** to return to the draft.
 6. To use separate files, select **Use worktree**. You can set the starting branch
    or commit in **from** and a new branch name in **branch**. To name the session,
    edit its name in the toolbar.

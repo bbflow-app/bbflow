@@ -1023,7 +1023,8 @@ a base commit.
 
 Settings opens in a window over the current view. The session stays connected, and
 its pane and draft stay in place. Opening `/settings` directly shows Settings over
-Home. Closing Settings restores the URL of the view underneath.
+Home. Closing Settings restores the URL of the view underneath and returns focus
+to the previous control when it is still available.
 
 The tabs open **General**, **Tools & profiles**, **Prompts**, and **Server**.
 **General** shows **Appearance**, **Chat notifications**, **New sessions**, and
@@ -1034,7 +1035,9 @@ On a wide screen, the list of tools or prompt groups stays beside the selected
 item or its editor. On a narrow screen, Settings fills the screen. Each tab shows
 its items in a single list. **Jump to tool** scrolls to a tool.
 
-Escape closes the current editor or, when no editor is open, closes Settings.
+A click on the backdrop closes Settings. Dragging from a field to the backdrop
+keeps Settings open. Escape closes the current editor or, when no editor is open,
+closes Settings. Holding Escape dismisses only one layer.
 When navigation would discard changes in an editor, bbflow asks first.
 **Cancel** discards the edit directly.
 

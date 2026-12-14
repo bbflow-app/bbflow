@@ -1,22 +1,16 @@
 import type { ComponentChildren } from 'preact';
 
 // Keep the menu inside the viewport even on the last row of a long list.
-function MoreActions({ name, locked, children }: { name: string; locked: boolean; children: ComponentChildren }) {
+function MoreActions({ id, name, locked, children }: { id: string; name: string; locked: boolean; children: ComponentChildren }) {
   return <>
-    <button class="setting-more" type="button" aria-label={`More actions for ${name}`} disabled={locked}
-      onClick={event => {
-        const button = event.currentTarget;
-        const menu = button.nextElementSibling as HTMLElement;
-        const rect = button.getBoundingClientRect();
-        if (menu.matches(':popover-open')) {
-          menu.hidePopover();
-          return;
-        }
-        menu.showPopover({ source: button });
-        menu.style.right = `${window.innerWidth - rect.right}px`;
-        menu.style.top = `${rect.bottom + menu.offsetHeight <= window.innerHeight ? rect.bottom : rect.top - menu.offsetHeight}px`;
-      }}>⋯</button>
-    <div class="setting-menu" popover="auto" onClickCapture={event => {
+    <button class="setting-more" type="button" aria-label={`More actions for ${name}`} disabled={locked} popovertarget={id}>⋯</button>
+    <div id={id} class="setting-menu" popover="auto" onToggle={event => {
+      const menu = event.currentTarget;
+      if (!menu.matches(':popover-open')) return;
+      const rect = menu.previousElementSibling!.getBoundingClientRect();
+      menu.style.right = `${window.innerWidth - rect.right}px`;
+      menu.style.top = `${rect.bottom + menu.offsetHeight <= window.innerHeight ? rect.bottom : rect.top - menu.offsetHeight}px`;
+    }} onClickCapture={event => {
       if (event.target instanceof HTMLButtonElement) event.currentTarget.hidePopover();
     }}>
       {children}
@@ -47,7 +41,7 @@ export function SettingsActions({ prefix, id, name, index, count, locked, edit, 
         <span class="prompt-row-text">{summary}</span>
       </>}
     </button>
-    <MoreActions name={name} locked={locked}>
+    <MoreActions id={`${prefix}-menu-${id}`} name={name} locked={locked}>
       <button type="button" id={`${prefix}-move-up-${id}`} aria-label={`Move up ${name}`}
         disabled={locked || index === 0} onClick={() => move(-1)}>Move up</button>
       <button type="button" id={`${prefix}-move-down-${id}`} aria-label={`Move down ${name}`}
