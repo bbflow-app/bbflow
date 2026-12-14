@@ -167,10 +167,13 @@ The logo source is `web/src/bbflow.svg`. It draws a lowercase "b" beside a promp
 on a 32-unit viewBox, with light and dark colors. The frontend build renders the 44-pixel
 menu bar PNG and the 180-pixel home screen PNG from this source.
 
-GitHub selects README images from its own theme, so the README uses fixed-color light
-and dark SVGs in `docs/images/`. Each SVG combines the original logo paths and the
-bbflow lettering in one 137 by 40 pixel image. Keep the lettering as paths so the
-alignment does not depend on the reader's fonts.
+The README uses `docs/images/bbflow-wordmark.svg`. It combines the original logo
+paths and the bbflow lettering in one 137 by 40 pixel image. Keep the lettering as
+paths so the alignment does not depend on the reader's fonts.
+
+Keep the light and dark colors in the SVG. An embedded SVG can follow the page's
+color scheme. A `picture` element can select the system theme even when GitHub uses
+a different theme.
 
 Keep `id="bbflow"` on the heading for existing links and `alt="bbflow"` on the image
 for screen readers. `web/logo.test.mjs` checks the heading, image dimensions, paths,

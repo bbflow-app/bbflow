@@ -58,30 +58,24 @@ test('the README heading names the image and keeps the bbflow link target', asyn
   const heading = (await read('../README.md')).match(/<h1\b[^>]*>[\s\S]*?<\/h1>/)?.[0] ?? '';
   assert.equal(attribute(heading, 'id'), 'bbflow');
   assert.equal(heading.replace(/<[^>]*>/g, '').trim(), '');
-  const source = heading.match(/<source\b[^>]*>/)?.[0] ?? '';
-  assert.equal(attribute(source, 'media'), '(prefers-color-scheme: dark)');
-  assert.equal(attribute(source, 'srcset'), 'docs/images/bbflow-dark.svg');
+  assert.doesNotMatch(heading, /<source\b/);
   const image = heading.match(/<img\b[^>]*>/)?.[0] ?? '';
-  assert.equal(attribute(image, 'src'), 'docs/images/bbflow-light.svg');
+  assert.equal(attribute(image, 'src'), 'docs/images/bbflow-wordmark.svg');
   assert.equal(attribute(image, 'alt'), 'bbflow');
 });
 
-test('both README images use the same lettering and the main logo in the matching colors', async () => {
+test('the README wordmark uses the main logo and follows the page color scheme', async () => {
   const logo = await read('src/bbflow.svg');
-  const light = await read('../docs/images/bbflow-light.svg');
-  const lettering = attribute(pathByClass(light, 'wordmark'), 'd');
-  assert.ok(lettering);
-  for (const [name, colors] of [['light', lightColors(logo)], ['dark', darkColors(logo)]]) {
-    const copy = await read(`../docs/images/bbflow-${name}.svg`);
-    const root = copy.match(/<svg\b[^>]*>/)?.[0] ?? '';
-    assert.equal(attribute(root, 'width'), '137');
-    assert.equal(attribute(root, 'height'), '40');
-    assert.equal(attribute(root, 'viewBox'), '0 -4 137 40');
-    assert.doesNotMatch(copy, /<(?:style|text)\b/);
-    const wordmark = pathByClass(copy, 'wordmark');
-    assert.equal(attribute(wordmark, 'd'), lettering);
-    assert.equal(attribute(wordmark, 'fill'), colors.letter);
-    assert.deepEqual(shapes(copy), shapes(logo), `docs/images/bbflow-${name}.svg shape`);
-    assert.deepEqual(lightColors(copy), colors, `docs/images/bbflow-${name}.svg colors`);
-  }
+  const svg = await read('../docs/images/bbflow-wordmark.svg');
+  assert.equal(attribute(svg, 'width'), '137');
+  assert.equal(attribute(svg, 'height'), '40');
+  assert.equal(attribute(svg, 'viewBox'), '0 -4 137 40');
+  assert.doesNotMatch(svg, /<text\b/);
+  assert.deepEqual(shapes(svg), shapes(logo));
+  assert.deepEqual(lightColors(svg), lightColors(logo));
+  assert.deepEqual(darkColors(svg), darkColors(logo));
+  const wordmark = pathByClass(svg, 'wordmark');
+  assert.ok(attribute(wordmark, 'd'));
+  assert.equal(attribute(wordmark, 'fill'), lightColors(logo).letter);
+  assert.match(svg, /\.wordmark, \.letter \{ fill:/);
 });

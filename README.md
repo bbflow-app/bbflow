@@ -1,4 +1,4 @@
-<h1 id="bbflow"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/bbflow-dark.svg"><img src="docs/images/bbflow-light.svg" alt="bbflow"></picture></h1>
+<h1 id="bbflow"><img src="docs/images/bbflow-wordmark.svg" alt="bbflow"></h1>
 
 bbflow runs the agent command-line interface (CLI) tools that you already use, such as
 Codex and Claude Code, in one browser workspace. Sessions continue after you close the
