@@ -93,6 +93,11 @@ export class ChatView {
     });
   }
 
+  get current(): ChatTurn | undefined {
+    const last = this.pages.turns.at(-1);
+    return this.session && last && !last.ended ? last : undefined;
+  }
+
   hide(): void {
     this.observer.disconnect();
     this.viewed = '';
@@ -158,7 +163,7 @@ export class ChatView {
     const follow = !this.target && this.root.scrollTop >= bottom - 40;
     this.render();
     if (!this.problem && !this.changedDuringRead) {
-      const running = this.pages.turns.some(turn => !turn.ended);
+      const running = !!this.current;
       if (running) this.timer = setTimeout(() => void this.refresh(), 1000);
       this.host.running(running);
     }
@@ -415,6 +420,15 @@ export class ChatPages {
     this.turns = [...page.turns, ...this.turns];
     this.more = page.more;
   }
+}
+
+export function workingTime(started: string, now: number): string {
+  const seconds = Math.max(0, Math.floor((now - Date.parse(started)) / 1000));
+  if (!Number.isFinite(seconds)) return 'Working';
+  const minutes = Math.floor(seconds / 60);
+  const time = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+    : minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
+  return `Working for ${time}`;
 }
 
 function seconds(ms: number): string {

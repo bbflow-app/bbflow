@@ -7,8 +7,7 @@ import type { Attachment, ComposerState, Draft, Peer, ServerInfo } from './proto
 const encoder = new TextEncoder();
 const empty = (): ComposerState => ({ draft: { revision: 0, text: '', attachments: [], pending: false }, attachments: [] });
 const sentElsewhere = 'A message was sent from another view. Your last edit here was not saved.';
-export const stopKept = 'The turn stopped. The message stays in the editor.';
-const stopChanged = 'The turn stopped. Another view changed the message, so it was not sent.';
+const queuedElsewhere = 'Another view queued this message. Your last edit here was not saved.';
 
 // Decide whether a pushed draft replaces the draft in this view. The latest save wins,
 // so this view keeps its own unsaved edits. A pushed pending draft always applies,
@@ -93,11 +92,8 @@ interface Host {
   start?(message: number): Promise<void>;
   // A send of this view reached the terminal, and the draft is clear.
   delivered?(): void;
-  // True while a turn of the chat runs. The button then stops the turn.
-  turn?(): boolean;
-  // Stop the running turn. It gives the reason why the next turn cannot start now with
-  // the message, or an empty text.
-  stopTurn?(): Promise<string>;
+  // The running chat turn, an empty string while loading, or undefined when idle.
+  turn?(): string | undefined;
 }
 
 export class Composer {
@@ -131,7 +127,6 @@ export class Composer {
   private remote: ComposerState | undefined; // The newest pushed draft not yet applied.
   private generation = 0; // Changes when a draft from the server replaces this view's draft.
   private sending = false;
-  private stopping = false;
   private syncLost = false;
   // starting tells that a start passes the message in the startup command. The text is
   // off, as during a send. launching tells that the start request went out. The server
@@ -160,8 +155,7 @@ export class Composer {
     this.text.onkeydown = event => {
       if (!sendShortcut(event)) return;
       event.preventDefault();
-      // During a turn, the shortcut stops the turn only to send a message.
-      if (event.repeat || this.submit.disabled || (this.host.turn?.() && this.empty)) return;
+      if (event.repeat || this.submit.disabled || this.state.queued) return;
       // The send disables the editor, so the browser moves the focus to the page. Then
       // give the focus back to the editor, unless the user moved it to another control.
       void this.host.action(() => this.submitted()).then(() => {
@@ -255,22 +249,22 @@ export class Composer {
     this.active = active;
     const unavailable = blocked || !this.loaded || !!this.upload;
     const draft = this.host.draft?.() ?? null;
+    this.text.readOnly = !!this.state.queued;
+    this.panel.classList.toggle('queued', !!this.state.queued);
     this.text.disabled = !this.loaded || this.sending || this.starting || this.state.draft.pending;
     this.attach.disabled = this.filesOff;
     // On a draft, the button starts the session, also without a message. A chat needs a
     // message.
     const empty = this.empty;
-    const turn = this.stopping || !!this.host.turn?.();
-    this.submit.classList.toggle('stop', turn);
-    this.submit.classList.toggle('stop-only', turn && empty);
-    if (turn) {
-      this.submit.disabled = unavailable || this.stopping || this.state.draft.pending;
-      this.submitLabel.textContent = this.stopping ? 'Stopping…' : empty ? 'Stop' : 'Stop and send';
-      this.submit.title = empty ? 'Stop the turn' : 'Stop the turn, then send the message (⌘Enter or Ctrl+Enter)';
-      this.help.textContent = empty ? 'Enter adds a line.' : 'Enter adds a line. Command+Enter or Ctrl+Enter stops the turn and sends the message.';
+    const turn = this.host.turn?.();
+    if (turn !== undefined || this.state.queued) {
+      this.submit.disabled = unavailable || !turn || this.starting || this.state.draft.pending || empty;
+      this.submitLabel.textContent = this.state.queued ? 'Unqueue' : 'Queue';
+      this.submit.title = this.state.queued ? 'Move the message back to the editor' : 'Send after this turn finishes (⌘Enter or Ctrl+Enter)';
+      this.help.textContent = this.state.queued ? 'Unqueue to edit this message.' : 'Enter adds a line. Command+Enter or Ctrl+Enter queues the message.';
     } else if (draft) this.submit.disabled = unavailable || this.starting || !draft.ready || this.state.draft.pending || this.held > 0 || (!!draft.chat && empty);
     else this.submit.disabled = unavailable || !active || this.state.draft.pending || empty;
-    if (!turn) {
+    if (turn === undefined && !this.state.queued) {
       this.submitLabel.textContent = this.starting && draft?.chat === 'start' ? 'Starting…' : draft?.label ?? 'Send';
       if (draft?.next) {
         this.help.textContent = 'Enter adds a line. Command+Enter or Ctrl+Enter opens session options.';
@@ -293,7 +287,7 @@ export class Composer {
 
   // True when the user cannot add or remove a file now.
   private get filesOff(): boolean {
-    return this.blocked || !this.loaded || this.state.draft.pending || this.starting || !!this.upload;
+    return this.blocked || !this.loaded || !!this.state.queued || this.state.draft.pending || this.starting || !!this.upload;
   }
 
   // The form of the draft asks for the start, as a click on the button does.
@@ -302,9 +296,10 @@ export class Composer {
   }
 
   // The button and its shortcut start the session of a draft. Otherwise they send the
-  // message. During a turn of a chat, the button stops the turn.
+  // message. During a chat turn, the button changes the queue.
   private submitted(): Promise<void> {
-    if (this.host.turn?.()) return this.stopAndSend();
+    const turn = this.host.turn?.();
+    if (turn !== undefined || this.state.queued) return turn ? this.queue(turn) : Promise.resolve();
     const draft = this.host.draft?.();
     if (draft?.next) {
       draft.next();
@@ -313,38 +308,25 @@ export class Composer {
     return draft ? this.begin() : this.send();
   }
 
-  // Stop the running turn. A message in the editor then starts the next turn with the
-  // choices of the bar. The message is fixed from the click, as in a start: the text, the
-  // inserts, and the files are off, and a draft from another view waits. When the next
-  // turn cannot start, or another view changed the message, the message stays.
-  private async stopAndSend(): Promise<void> {
-    if (!this.host.stopTurn) return;
-    const filled = !this.empty;
+  // Keep the turn and message from the click, even if a save takes time.
+  private async queue(run: string): Promise<void> {
+    const server = this.host.server();
+    if (!server || this.empty || this.starting) return;
     const session = this.session, generation = this.generation;
-    this.stopping = true;
-    this.starting = filled;
+    const queued = !this.state.queued;
+    this.starting = true;
     this.controls();
-    let problem = stopKept;
     try {
-      if (filled) {
-        await this.flush();
-        // The server rejected the save after a send from another view. That view can
-        // have started the next turn, so nothing stops, and the warning stays.
-        if (generation !== this.generation) return;
-      }
-      problem = await this.host.stopTurn();
+      await this.flush();
+      if (session !== this.session || generation !== this.generation) return;
+      const next = await call(server, { operation: 'chat-queue', session, run, revision: this.state.draft.revision, queued });
+      if (session === this.session) this.receive(next);
     } finally {
-      if (session === this.session) {
-        this.stopping = this.starting = false;
-        this.reconcile();
-        this.controls();
-      }
+      this.starting = false;
+      this.reconcile();
+      this.controls();
     }
-    if (!filled || session !== this.session) return;
-    if (!problem && generation !== this.generation) problem = stopChanged;
-    if (!problem && (!this.host.draft?.()?.ready || this.held > 0)) problem = stopKept;
-    if (problem) this.message(problem);
-    else await this.begin();
+    if (!queued && session === this.session && !this.state.queued) this.text.focus({ preventScroll: true });
   }
 
   // Start the session of the draft. A tool can take the message in its startup command.
@@ -401,6 +383,7 @@ export class Composer {
   // is an edit of the text, so only a send or a start with a message of this view blocks
   // it, not other actions.
   insertBlocked(): string | undefined {
+    if (this.state.queued) return 'Unqueue the message before editing it.';
     return this.sending || this.starting ? 'Wait for the current action to finish.' : insertProblem({ loaded: this.loaded, pending: this.state.draft.pending });
   }
 
@@ -518,7 +501,7 @@ export class Composer {
 
   // Remove the block of the handoff prompt. The rest of the draft stays.
   dropHandoff(): void {
-    if (!this.block) return;
+    if (!this.block || this.state.queued) return;
     this.block = this.reading = false;
     this.edited();
     this.renderFiles();
@@ -554,6 +537,7 @@ export class Composer {
   }
 
   private savedMessage(): string {
+    if (this.state.queued) return 'Queued';
     if (this.state.draft.pending) return 'Submission may have reached the terminal. Check it before editing and submitting again.';
     return this.copying ? `Copying ${this.copying}…` : 'Draft saved';
   }
@@ -567,9 +551,8 @@ export class Composer {
   }
 
   // Serialize saves with the server revision from the previous save. Edits during an
-  // active save get another revision. Session changes wait for all saves. The server
-  // rejects a save only to keep a send from another view. This view then shows the
-  // latest draft.
+  // active save get another revision. A send or queue in another view
+  // rejects a stale edit and returns the current message.
   async flush(): Promise<void> {
     clearTimeout(this.timer);
     if (this.saving) {
@@ -585,9 +568,7 @@ export class Composer {
         const result = await call(server, { operation: 'composer-draft', session: this.session,
           draft: { ...this.state.draft, attachments: [...this.state.draft.attachments] } });
         if (result.rejected) {
-          // The server rejects a save only after a send from another view. The watch
-          // gives the same draft later, so report the send here.
-          this.apply(result, sentElsewhere);
+          this.apply(result, result.queued ? queuedElsewhere : sentElsewhere);
           this.host.sent();
           return;
         }
@@ -692,7 +673,11 @@ export class Composer {
     this.generation++;
     clearTimeout(this.timer);
     this.remote = undefined;
-    this.state = { draft: next.draft, attachments: next.attachments };
+    this.state = next;
+    if (next.queued) {
+      this.upload?.abort();
+      this.expand(false);
+    }
     this.saved = this.edits;
     this.loaded = true;
     this.showText();
@@ -726,7 +711,7 @@ export class Composer {
   }
 
   private addFiles(files: File[]): void {
-    if (!files.length || !this.loaded || this.state.draft.pending) return;
+    if (!files.length || !this.loaded || this.state.queued || this.state.draft.pending) return;
     // The text is on during an action of the view and during an upload, so a paste or a
     // drop can bring files then.
     if (this.blocked || this.upload) { this.message('Wait for the current action to finish.', true); return; }

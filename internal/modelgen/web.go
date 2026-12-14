@@ -114,7 +114,7 @@ var values = map[string][]string{
 // even when the protobuf initializer would accept an empty object.
 var optionalInputs = map[string]string{
 	"SessionList": "limit offset session archived query", "SessionConfig": "preparation name",
-	"SessionArchive": "members", "SessionStop": "members", "SideTerminalStop": "shell",
+	"SessionArchive": "members", "SessionStop": "members run", "SideTerminalStop": "shell",
 	"ChatSend": "inputs", "ChatTurns": "run since", "ComposerDraft": "draft", "ComposerSent": "revision",
 	"PluginAdd": "enable resetInvalidDefaults", "ToolModels": "refresh", "ToolUsage": "refresh",
 	"ToolPreview": "toolType base path titleTool chat model effort permission inputs",

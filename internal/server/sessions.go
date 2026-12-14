@@ -46,6 +46,10 @@ type runningSession struct {
 	activity  activity
 	side      bool // A side terminal has no run, no recording, and no session status.
 	chat      bool // A chat turn has no PTY, no terminal, and no views. See startChat.
+	// The chat queue uses mu. While delivering, the revision belongs to
+	// this turn. After the pending save, it can hold the next message.
+	queued     int64
+	delivering bool
 	// received runs after the PTY accepts an input that has an ID. It gets the input
 	// bytes. It can be nil.
 	received func(id string, data []byte)
@@ -419,18 +423,36 @@ func (r *runningSession) finish(code int, status history.RunStatus, err error) {
 // After the turn ends, the server writes its text to the row log, so that search finds
 // it. A failed write leaves the log incomplete, and the next server start builds it
 // again.
-func (s *Server) startChat(session history.Session, run *agent.Launch) error {
+// queued is the revision from the previous turn, or zero for a manual send.
+func (s *Server) startChat(session history.Session, run *agent.Launch, queued int64) error {
 	// The first value is the result of the start. A failed start gives its error at the
 	// end of the turn, after the run records the failure.
 	started := make(chan error, 2)
-	run.Chat.Started = func(err error) {
-		if err == nil {
-			started <- nil
-		}
-	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	task := fmt.Sprintf("session %s: chat turn", session.ID)
 	r := &runningSession{id: session.ID, cancel: cancel, done: make(chan struct{}), chat: true, tool: run.Tool, toolID: run.ToolID}
+	// ACP can spend time on setup after the process starts. Keep the queued
+	// message locked until the pending revision, or restore it if setup fails.
+	if before := run.Before; before != nil {
+		r.queued, r.delivering = queued, true
+		run.Before = func() error {
+			if err := before(); err != nil {
+				return err
+			}
+			r.mu.Lock()
+			r.queued, r.delivering = 0, false
+			r.mu.Unlock()
+			return nil
+		}
+	}
+	run.Chat.Started = func(err error) {
+		if err == nil {
+			r.mu.Lock()
+			r.runID = run.Chat.RunID
+			r.mu.Unlock()
+			started <- nil
+		}
+	}
 	s.mu.Lock()
 	s.sessions[session.ID] = r
 	s.mu.Unlock()
@@ -461,13 +483,22 @@ func (s *Server) startChat(session history.Session, run *agent.Launch) error {
 		var status history.RunStatus
 		if lookupErr == nil && latest != nil {
 			status = latest.Status
-			r.mu.Lock()
-			r.runID = latest.ID
-			r.mu.Unlock()
 		}
 		r.finish(code, status, errors.Join(err, failure))
 		if latest != nil && latest.ID == run.Chat.RunID && ctx.Err() == nil {
 			s.schedulePush(r, *latest, 30*time.Second)
+		}
+		// finish freezes the queue. A closed view cannot cancel a queued send.
+		if r.queued != 0 {
+			complete := latest != nil && latest.ID == run.Chat.RunID && status == history.RunExited && latest.Detail == ""
+			if complete && !r.delivering && code == 0 && err == nil && failure == nil && ctx.Err() == nil {
+				err = s.sendQueued(ctx, r, run, leave)
+				if err == nil {
+					return
+				}
+				log.Printf("%s: cannot send the queued message: %v", task, err)
+			}
+			s.restoreQueued(r)
 		}
 		leave()
 		if latest == nil || !status.Ended() {
@@ -912,6 +943,13 @@ func (s *Server) archiveSession(id history.SessionID, archived bool, members []h
 // after the client listed it. Other live sessions of the family continue. stopped is true
 // when the request ended at least one terminal. Side terminals continue.
 func (s *Server) stopSession(id history.SessionID, members []history.SessionID) (bool, error) {
+	return s.stopRun(id, members, "")
+}
+
+func (s *Server) stopRun(id history.SessionID, members []history.SessionID, expected history.RunID) (bool, error) {
+	if expected != "" && members != nil {
+		return false, errors.New("a family stop cannot name a run")
+	}
 	family := members != nil
 	if family {
 		if err := s.checkFamily(id, members); err != nil {
@@ -923,6 +961,9 @@ func (s *Server) stopSession(id history.SessionID, members []history.SessionID) 
 	var stopping []*runningSession
 	for _, member := range members {
 		if r := s.running(member); r != nil && !slices.Contains(stopping, r) {
+			if expected != "" && r.run() != expected {
+				return false, nil
+			}
 			r.cancel()
 			stopping = append(stopping, r)
 		}

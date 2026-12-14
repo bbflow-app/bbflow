@@ -112,7 +112,7 @@ func (s *Server) addHandoff(sid history.SessionID, revision int64) (protocol.Com
 		return protocol.Composer{}, err
 	}
 	latest, err := s.composer(sid, nil)
-	if err != nil || !info.Offer || latest.Draft.Revision != revision || latest.Draft.Pending || strings.HasPrefix(latest.Draft.Text, info.Prompt) {
+	if err != nil || !info.Offer || latest.Draft.Revision != revision || latest.Queued || latest.Draft.Pending || strings.HasPrefix(latest.Draft.Text, info.Prompt) {
 		return latest, err
 	}
 	draft := latest.Draft
@@ -166,7 +166,7 @@ func (s *Server) sendChat(request *protocol.Continue) (protocol.SessionDetail, e
 	if err != nil {
 		return protocol.SessionDetail{}, err
 	}
-	if err = s.startChat(session, run); err != nil {
+	if err = s.startChat(session, run, 0); err != nil {
 		return protocol.SessionDetail{}, err
 	}
 	if session, err = s.store.Session(session.ID); err != nil {
@@ -181,6 +181,12 @@ func (s *Server) sendChat(request *protocol.Continue) (protocol.SessionDetail, e
 // turn tells that the request is the next turn of a chat, which must match the mode of
 // the session.
 func (s *Server) prepareContinue(request *protocol.Continue, turn bool) (history.Session, *agent.Launch, error) {
+	return s.prepareNext(request, turn, false)
+}
+
+// A queued turn can only resume the same native session. A new session
+// needs the user to review the handoff first.
+func (s *Server) prepareNext(request *protocol.Continue, turn, resumeOnly bool) (history.Session, *agent.Launch, error) {
 	if s.running(request.Session) != nil {
 		return history.Session{}, nil, errors.New("this session already has a live terminal; reload the session")
 	}
@@ -228,6 +234,9 @@ func (s *Server) prepareContinue(request *protocol.Continue, turn bool) (history
 		}
 		if tool == request.Tool {
 			native = id
+		}
+		if resumeOnly && native == "" {
+			return session, nil, errors.New("the next turn needs a new native session")
 		}
 		folder := ""
 		if native == "" {

@@ -504,7 +504,7 @@ func (s *Server) startChatDraft(ctx context.Context, request *protocol.Start) (p
 	if err != nil {
 		return protocol.SessionDetail{}, err
 	}
-	if err = s.startChat(session, run); err != nil {
+	if err = s.startChat(session, run, 0); err != nil {
 		return protocol.SessionDetail{}, err
 	}
 	if session, err = s.store.Session(session.ID); err != nil {

@@ -111,6 +111,7 @@ message Composer {
   Draft draft = 1;
   repeated Attachment attachments = 2;
   optional bool rejected = 3;
+  optional bool queued = 4;
 }
 
 message DiffRequest {
