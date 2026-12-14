@@ -4,7 +4,7 @@ import { previewDialogError } from './continue.js';
 import { element, showCommand } from './dom.js';
 import { InputFields } from './launch-inputs.js';
 import { DraftHeading } from './draft-heading.js';
-import { keyboardShown } from './keyboard.js';
+import { followField, keyboardShown } from './keyboard.js';
 import { ModelPicker } from './model-choice.js';
 import { getPlugin, loadPlugins, onPluginsChanged, PreviewRequester } from './plugins.js';
 import { ProfileRow } from './profile-row.js';
@@ -98,20 +98,22 @@ export class PreparationEditor {
     manage(toolId: string): void;
   }) {
     render(<DraftHeading />, this.heading);
+    const writing = () => this.writing || this.editor.parentElement?.classList.contains('chat-mode');
     // iOS pans the whole page to a visible caret even when the editor fits.
     // Move only the textarea offscreen during focus and restore it before paint.
     this.message.addEventListener('focus', () => {
-      if (!this.writing || keyboardShown() || !window.CSS.supports('-webkit-touch-callout', 'none')) return;
+      if (!writing() || keyboardShown() || !window.CSS.supports('-webkit-touch-callout', 'none')) return;
       this.message.style.transform = 'translateY(-100vh)';
       window.requestAnimationFrame(() => this.message.style.removeProperty('transform'));
     });
-    // On iOS, blurring the message on mousedown can move ＋ or Next before the click.
+    // On iOS, blurring the message on mousedown can move a button before the click.
     // Let the menu or session options take focus on click.
     const keepFocus = (event: MouseEvent) => {
-      if (event.button === 0 && this.writing && keyboardShown() && document.activeElement === this.message) event.preventDefault();
+      if (event.button === 0 && writing() && keyboardShown() && document.activeElement === this.message) event.preventDefault();
     };
-    this.submit.addEventListener('mousedown', keepFocus);
-    element('composer-menu-open', HTMLButtonElement).addEventListener('mousedown', keepFocus);
+    for (const id of ['composer-submit', 'composer-menu-open', 'chat-choices', 'chat-expand']) {
+      element(id, HTMLButtonElement).addEventListener('mousedown', keepFocus);
+    }
     // Safari scrolls the page to the caret. Reset that offset when the draft
     // returns to full height, without scrolling the message or the draft panel.
     this.editorSlot.addEventListener('focusout', event => {
@@ -121,21 +123,7 @@ export class PreparationEditor {
         if (this.writing && keyboardShown() && document.activeElement !== event.target) window.scrollTo(0, 0);
       });
     });
-    // Safari can scroll to an input before the keyboard changes the draft height.
-    // Keep the fields and start button together when they fit above the keyboard.
-    const revealField = () => {
-      const field = document.activeElement;
-      if (!keyboardShown() || !field || !this.panel.contains(field) || this.panel.scrollHeight <= this.panel.clientHeight) return;
-      const card = field.closest('#draft-footer, #composer, .worktree-fields, .model-field');
-      if (!card || !field.matches('input, textarea')) return;
-      const target = card.clientHeight <= this.panel.clientHeight ? card : field;
-      target.scrollIntoView({ block: 'nearest' });
-    };
-    const resize = new ResizeObserver(revealField);
-    resize.observe(this.panel);
-    // A launch input can make the command preview wrap above the fields.
-    resize.observe(this.form);
-    this.panel.addEventListener('focusin', revealField);
+    followField(this.panel, this.form);
     // The draft shows no notes about the model list. Settings shows them.
     this.models = new ModelPicker('launch', { server: () => this.host.server(), changed: () => this.changed() });
     // A profile applies its choices to the menus of the draft.

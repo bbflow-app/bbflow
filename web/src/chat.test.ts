@@ -66,6 +66,8 @@ test('the work line counts the tool calls, and a turn without steps has only its
   assert.equal(workText(chatTurn({ steps })), 'Worked for 9 s · 2 tool calls: Bash, Read');
   assert.equal(workText(chatTurn()), 'Worked for 9 s');
   assert.equal(workText(chatTurn({ durationMs: 0 })), '');
+  assert.equal(workText(chatTurn({ durationMs: 240 })), '');
+  assert.equal(workText(chatTurn({ durationMs: 500 })), 'Worked for 1 s');
   assert.equal(workText(chatTurn({ durationMs: 59600 })), 'Worked for 1 min 0 s');
   assert.equal(workText(chatTurn({ ended: '', steps: [call(1)] })), 'Working · 1 tool call: Bash');
 });
@@ -202,6 +204,30 @@ test('the steps close by default when a turn ends, and only the latest denial of
   assert.equal(buttons[0]?.closest('article')?.dataset.turn, last.run);
   buttons[0]!.click();
   assert.equal(change.mock.callCount(), 1);
+});
+
+test('an instant reply has Details but no work line', async t => {
+  const { root } = fixture(t, { turns: [chatTurn({ durationMs: 32 })], through: 1, more: false });
+  await Promise.resolve();
+  assert.equal(root.querySelector('.chat-work'), null);
+  root.querySelector<HTMLButtonElement>('.chat-info')!.click();
+  assert.equal(root.querySelector<HTMLElement>('.chat-details')!.hidden, false);
+});
+
+test('a shorter chat keeps the latest reply visible unless the reader scrolled up', async t => {
+  const { root, view } = fixture(t, page([1, 2], false), page([1, 2], false), page([1, 2], false));
+  let height = 600;
+  Object.defineProperty(root, 'clientHeight', { get: () => height });
+  Object.defineProperty(root, 'scrollHeight', { get: () => Math.max(500, height) });
+  await Promise.resolve();
+  root.scrollTop = 0;
+  height = 240;
+  await view.refresh();
+  assert.equal(root.scrollTop, 500);
+  root.scrollTop = 95;
+  height = 160;
+  await view.refresh();
+  assert.equal(root.scrollTop, 95);
 });
 
 test('Chat follows the end, holds the visible turn on Earlier turns and leaves a reader above the end in place', async t => {

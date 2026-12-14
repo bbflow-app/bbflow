@@ -364,19 +364,23 @@ project, click **Unpin** in the same menu. **Pin** and **Unpin** are also in the
 A chat shows each message that you sent, the work of the agent, and its reply. It has
 no terminal. Codex, Claude Code, Antigravity, and Pi have chat.
 
-1. Write the next message in the message editor and click **Send**.
+1. Write the next message in the message editor. If the text overflows, click
+   **Expand message** to review it. **Collapse message** returns to the conversation.
+   Click **Send** when the message is ready.
 2. While the agent works, the toolbar shows **Working**, and the turn lists each step,
    such as a thought or a tool call. Each tool call shows its time. A call of 5 s or
    more is in bold.
 3. After the turn, the steps close into one line, for example **Worked for 12 s · 3 tool
    calls: Read, Edit, Bash**. To see the steps again, click the line. To see the output
    of a tool call, click the call.
-4. Read the reply below that line. To see the tool, the model, the thinking effort, the
-   permissions, and the time of the turn, click **Details** (ⓘ) at the end of the line.
+4. Click **Details** (ⓘ) beside the steps or reply to see the tool, model, thinking
+   effort, permissions, and time of the turn.
 
-The next message uses the tool and the choices of the line above the message editor. To
-change them, click **Change**, select a tool, a profile, or other options, and click
-**Done**. With the same tool, the agent continues its own conversation. When you select
+To change the next turn, click the tool name beside **＋** in the editor.
+Choose a tool, profile, or other options and click **Done**. On phones, scroll
+the options to see all the fields. The editor keeps your message.
+
+With the same tool, the agent continues its own conversation. When you select
 another tool, the message gets **Handoff prompt** at the top, so that the new agent can
 read the earlier work. To send without it, click its **×**. When you select the same tool
 again, the prompt goes away.
@@ -401,7 +405,8 @@ A long chat first shows its latest turns. To read earlier turns, click **Earlier
 at the top.
 
 A chat has no **Messages** view, because the chat shows your messages. **Changes**,
-**Files**, and **Terminal** work as in a terminal session. In search, a result of a chat
+**Files**, and **Terminal** work as in a terminal session. When one of these views
+fills the page, click **Chat** to return to the conversation. In search, a result of a chat
 has **Show in chat**, which scrolls the chat to the turn of the result. See
 [Chat sessions](SPEC.md#chat-sessions) for the rules and the limits.
 
