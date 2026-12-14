@@ -1,0 +1,18 @@
+{
+  "apiVersion": 3,
+  "id": "community/code-puppy",
+  "name": "Code Puppy",
+  "program": "code-puppy",
+  "terminal": {
+    "message": {"style": "positional-after-dash"}
+  },
+  "chat": {
+    "protocol": "acp",
+    "args": ["--acp"]
+  },
+  "title": {
+    "name": "Code Puppy",
+    "args": ["--no-tools"],
+    "message": {"style": "flag-equals", "flag": "--prompt"}
+  }
+}

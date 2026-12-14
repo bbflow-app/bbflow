@@ -342,7 +342,15 @@ func (c *Client) open(turn Turn, version string) error {
 	default:
 		return errors.New("the agent cannot resume a session")
 	}
-	if _, err = c.call(method, params); err != nil {
+	_, err = c.call(method, params)
+	// Some agents advertise resume even when their ACP library disables it.
+	if method == "session/resume" && caps.LoadSession {
+		if failure, ok := errors.AsType[*rpcError](err); ok && failure.Code == -32601 {
+			method = "session/load"
+			_, err = c.call(method, params)
+		}
+	}
+	if err != nil {
 		return err
 	}
 	if c.current().SessionID == "" {

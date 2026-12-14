@@ -666,15 +666,17 @@ bbflow [--dir DIR] plugin remove ID
 bbflow plugin validate [--test-commands] FILE
 ```
 
-```sh
-bbflow plugin validate --test-commands ./code-puppy.json
-bbflow plugin add --enable ./code-puppy.json
-bbflow plugin remove community/code-puppy
-```
-
 These commands list the built-in plugins, and install, update, remove, or check
 external [CLI plugins](PLUGIN.md) while the server runs. See
 [Add a CLI plugin](GUIDE.md#add-a-cli-plugin).
+
+To install the [Code Puppy example](PLUGIN.md#code-puppy), run these commands
+from the repository root with the server running.
+
+```sh
+bbflow plugin validate examples/code-puppy.json
+bbflow plugin add --enable examples/code-puppy.json
+```
 
 - `list` prints each plugin on one line: ID, name, origin (`builtin` or `external`),
   capabilities (`session`, `title`, or `session,title`), program, and `on`, `off`, or
@@ -684,8 +686,9 @@ external [CLI plugins](PLUGIN.md) while the server runs. See
   with sessions. A new plugin tool is off without it. `--reset-invalid-defaults` lets
   an update reset the saved settings that it makes invalid; without it, such an update
   fails and names them.
-- `remove ID` removes the external plugin with the ID `namespace/name`. A built-in
-  plugin cannot be removed.
+- `remove ID` removes the external plugin with the ID `namespace/name`. For example,
+  `bbflow plugin remove community/code-puppy` removes Code Puppy. A built-in plugin
+  cannot be removed.
 - `validate FILE` checks a manifest without a server. It prints each error of the
   manifest, not only the first one: each unknown field with its place, then each rule
   that the manifest breaks. JSON that is not valid, or a value of the wrong type, gives

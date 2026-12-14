@@ -2486,9 +2486,11 @@ each choice reaches the CLI.
   pending permissions. A stop ends the connection even when the agent answers.
   After two seconds the server can kill an unresponsive process.
   A protocol error ends the connection. The run detail has the error.
-- After a disconnect the server can reuse a native session ID only if the agent
-  advertised resume or load. Otherwise the next message starts a new native
-  session with the [handoff folder](#handoff-folder). The server never resends a prompt on reconnect.
+- After a disconnect the server prefers `session/resume` when the agent offers both
+  resume and load. If resume returns JSON-RPC error `-32601` (method not found),
+  the server tries `session/load` with the same native session ID. Other errors end the turn.
+  If the agent offers neither method, the next message starts a new native session
+  with the [handoff folder](#handoff-folder). The server never resends a prompt on reconnect.
 - An ACP turn gets no trust option of a managed worktree. `agy acp` has no
   `--settings` option, and it does not ask about folder trust.
 

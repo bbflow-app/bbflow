@@ -16,6 +16,8 @@ import (
 //     thought_level, and session modes in place of a mode option. Its prompt sends a
 //     thought, a tool call that needs a permission, a file read request, and a text.
 //   - "load" can resume only with session/load, and it replays an update.
+//   - "missing" rejects session/resume as an unknown method. "denied" requires
+//     authentication instead. Both advertise session/load. "missing-only" does not.
 //   - "bare" offers no capabilities and no choices.
 //   - "auth" fails session/new.
 //   - "version" answers with another protocol version.
@@ -58,6 +60,8 @@ func fakeAgent(scenario string, input io.Reader, output io.Writer) {
 				caps = map[string]any{"sessionCapabilities": map[string]any{"resume": map[string]any{}, "additionalDirectories": map[string]any{}}}
 			case "load":
 				caps = map[string]any{"loadSession": true}
+			case "missing", "denied", "missing-only":
+				caps = map[string]any{"loadSession": scenario != "missing-only", "sessionCapabilities": map[string]any{"resume": map[string]any{}}}
 			case "version":
 				version = 2
 			}
@@ -66,7 +70,11 @@ func fakeAgent(scenario string, input io.Reader, output io.Writer) {
 				return
 			}
 		case "session/new", "session/resume":
-			if scenario == "auth" {
+			if scenario == "missing" || scenario == "missing-only" {
+				write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32601, "message": "Method not found"}})
+				continue
+			}
+			if scenario == "auth" || scenario == "denied" {
 				write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32000, "message": "Authentication required"}})
 				continue
 			}
@@ -216,7 +224,7 @@ func TestTurnKeepsACurrentValue(t *testing.T) {
 // A turn resumes with session/resume, or else with session/load. An agent that can do
 // neither fails the turn before the prompt.
 func TestTurnResumes(t *testing.T) {
-	for scenario, method := range map[string]string{"full": "session/resume", "load": "session/load"} {
+	for scenario, method := range map[string]string{"full": "session/resume", "load": "session/load", "missing": "session/load"} {
 		messages, err := run(t, scenario, Turn{Resume: "s-1", Folder: "/data/handoff"})
 		if err != nil {
 			t.Fatalf("%s: %v", scenario, err)
@@ -224,8 +232,17 @@ func TestTurnResumes(t *testing.T) {
 		if p := params(messages[method]); p["sessionId"] != "s-1" || p["additionalDirectories"] != nil || messages["session/new"] != nil {
 			t.Fatalf("%s: %v", scenario, messages)
 		}
+		if scenario == "missing" && params(messages["session/resume"])["sessionId"] != "s-1" {
+			t.Fatalf("expected a resume before load: %v", messages)
+		}
 		if p := params(messages["session/prompt"]); p["sessionId"] != "s-1" {
 			t.Fatalf("%s: prompt = %v", scenario, p)
+		}
+	}
+	for _, scenario := range []string{"missing-only", "denied"} {
+		messages, err := run(t, scenario, Turn{Resume: "s-1"})
+		if err == nil || messages["session/resume"] == nil || messages["session/load"] != nil || messages["session/prompt"] != nil {
+			t.Fatalf("%s: %v\n%v", scenario, err, messages)
 		}
 	}
 	messages, err := run(t, "bare", Turn{Resume: "s-1"})
