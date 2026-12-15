@@ -82,7 +82,10 @@ export class ChatNav {
     const rows = turns.map(turn => Math.round(turn.getBoundingClientRect().top - top));
     // The first turn starts below the padding at the top of the chat.
     if (rows.length && !this.host.more()) rows[0] = -Math.round(this.root.scrollTop);
-    const pinned = this.pinned && this.top === this.root.scrollTop ? turns.indexOf(this.pinned) : -1;
+    // Following new output can move the selected message above the pane.
+    // From inside its reply, the first step back must reach that message.
+    const selected = this.pinned && this.top === this.root.scrollTop ? turns.indexOf(this.pinned) : -1;
+    const pinned = (rows[selected] ?? -1) >= 0 ? selected : -1;
     return { turns, rows, pinned };
   }
 

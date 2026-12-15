@@ -375,7 +375,8 @@ test('a reply without a token count ends with just the usage icon', async t => {
 });
 
 // Clamp scrollTop as a browser does when the view follows the end.
-function viewport(root: HTMLElement, height: number, contentHeight: () => number): void {
+function transcript(t: TestContext, root: HTMLElement, height: number, turnHeight = 300,
+  contentHeight = () => root.querySelectorAll('article').length * turnHeight): void {
   let top = 0;
   Object.defineProperties(root, {
     clientHeight: { value: height, configurable: true },
@@ -385,10 +386,6 @@ function viewport(root: HTMLElement, height: number, contentHeight: () => number
       set: (value: number) => { top = Math.max(0, Math.min(value, root.scrollHeight - root.clientHeight)); },
     },
   });
-}
-
-function transcript(t: TestContext, root: HTMLElement, height: number, turnHeight = 300): void {
-  viewport(root, height, () => root.querySelectorAll('article').length * turnHeight);
   const rect = window.HTMLElement.prototype.getBoundingClientRect;
   t.mock.method(window.HTMLElement.prototype, 'getBoundingClientRect', function (this: HTMLElement) {
     if (this.tagName !== 'ARTICLE') return rect.call(this);
@@ -434,26 +431,31 @@ test('chat navigation stays open for jumps and closes on manual scroll, an outsi
   assert.equal(node('chat-nav').hidden, true);
 });
 
-test('chat navigation stays open when the view follows progress or shrinks', async t => {
+test('following a growing reply keeps navigation open and steps back to its own message', async t => {
   const live = (through: number): ChatTurns => ({
-    turns: [chatTurn({ ended: '', result: false, steps: Array.from({ length: through },
+    turns: [turn(1), chatTurn({ ...turn(2), ended: '', result: false, steps: Array.from({ length: through },
       (_, i) => ({ kind: 'text', text: `Step ${i}` })) })],
     through, more: false,
   });
-  const { root, view } = fixture(t, live(1), live(2), live(2));
-  viewport(root, 200, () => root.querySelectorAll('.chat-progress').length * 300);
+  const { root, view } = fixture(t, live(1), live(10), live(10));
+  transcript(t, root, 250, 300, () => 300 + root.querySelectorAll('.chat-progress').length * 100);
   await Promise.resolve();
-  assert.equal(root.scrollTop, 100);
+  root.scrollTop = 0;
   root.dispatchEvent(new window.Event('scroll'));
   node('chat-nav-toggle').click();
-  for (const size of [200, 150]) {
+  // The short second turn cannot reach the top yet.
+  node('chat-next').click();
+  assert.equal(root.scrollTop, 150);
+  for (const size of [250, 150]) {
     Object.defineProperty(root, 'clientHeight', { value: size });
     await view.refresh();
-    assert.equal(root.scrollTop, 600 - size);
+    assert.equal(root.scrollTop, 1300 - size);
     root.dispatchEvent(new window.Event('scroll'));
     assert.equal(node('chat-nav-steps').hidden, false);
     assert.equal(node<HTMLButtonElement>('chat-latest').disabled, true);
   }
+  node('chat-previous').click();
+  assert.equal(root.scrollTop, 300);
   node('chat-previous').click();
   assert.equal(root.scrollTop, 0);
 });
