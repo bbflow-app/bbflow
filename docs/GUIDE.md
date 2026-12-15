@@ -223,8 +223,8 @@ See [Project menu](SPEC.md#project-menu) for the rules.
    click **Add a message** beside **Start chat** to enter text or attach a file.
    See [Work in a chat](#work-in-a-chat).
 5. Check the profile, model, thinking effort, and permissions. The options appear
-   beside the tools or below them on a narrow screen. Scroll the options to see
-   more fields. Expand **Command preview** to read the command.
+   beside the tools. On a phone, scroll down past the tools to see the options.
+   Expand **Command preview** to read the command.
    A tool starts with its default profile. To edit profiles, click **Manage…**.
    Close **Settings** to return to the draft.
 6. To use separate files, select **Use worktree**. You can set the starting branch

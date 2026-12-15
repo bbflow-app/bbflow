@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ToolOptions, showToolChoices } from './continue.js';
+import { followKeyboard } from './keyboard.js';
 import { ModelPicker } from './model-choice.js';
 import { setPlugins } from './plugins.js';
 import { ToolCards, showToolBadge, toolDetail } from './tool-cards.js';
@@ -140,6 +141,32 @@ test('the close button and browser dismissal keep the tool and report only the f
   assert.deepEqual(changes, [true, true, false, false]);
 });
 
+test('the scrolling dialog opens at the tools and follows an input above the keyboard', t => {
+  mountPage();
+  const bar = node('continue-bar');
+  const options = new ToolOptions(() => {});
+  const view = Object.assign(new window.EventTarget(), { height: 384, pageTop: 0, scale: 1 });
+  Object.defineProperty(window, 'visualViewport', { value: view });
+  Object.defineProperty(document.documentElement, 'clientHeight', { value: 714 });
+  Object.defineProperties(bar, { clientHeight: { value: 384 }, scrollHeight: { value: 780 } });
+  followKeyboard();
+  options.show();
+  const inputs = node('continue-inputs');
+  inputs.hidden = false;
+  const label = document.createElement('label'), input = document.createElement('input');
+  label.append(input);
+  inputs.append(label);
+  const reveal = t.mock.method(label, 'scrollIntoView', () => {});
+  input.focus();
+  assert.deepEqual(reveal.mock.calls[0]?.arguments, [{ block: 'nearest' }]);
+  view.height = 714;
+  view.dispatchEvent(new window.Event('resize'));
+  bar.scrollTop = 230;
+  node('continue-close').click();
+  options.show();
+  assert.equal(bar.scrollTop, 0);
+});
+
 test('one click on a card picks its tool, and a refresh with the same content keeps the cards', () => {
   setPlugins(plugins, 2);
   mountPage();
@@ -164,7 +191,7 @@ test('one click on a card picks its tool, and a refresh with the same content ke
   assert.ok([...root.querySelectorAll('button')].every(card => card.disabled));
 });
 
-test('both tool panels keep the list in place and return to the first option on a tool change', () => {
+test('wide tool panels keep the list in place and return to the first option on a tool change', () => {
   mountPage();
   setPlugins(plugins);
   for (const prefix of ['launch', 'continue'] as const) {

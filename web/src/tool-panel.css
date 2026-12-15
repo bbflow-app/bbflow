@@ -1,9 +1,9 @@
-/* The draft and the dialog give the panel its size. Neither pane sizes the other. */
+/* In the two-column layout each pane scrolls within the panel. */
 #preparation, #chat-options { container-name: launch; }
 .tool-panel {
   display: grid; grid-template-columns: clamp(168px, 24%, 200px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0;
-  background: var(--surface); overflow: hidden; container: tools / size;
+  background: var(--surface); overflow: hidden; container: tools / inline-size;
 }
 .tool-cards, .options-panel {
   min-width: 0; min-height: 0; overflow: auto;
@@ -65,11 +65,13 @@ button.profile-manage { font-size: 12px; min-height: 32px; padding: 0 4px; }
 @container tools (width < 790px) {
   .options-panel .profile-row { min-height: 95px; }
 }
-@container launch (max-width: 650px) {
-  .tool-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+/* A swipe anywhere on the stacked panel scrolls the draft or dialog. */
+@container launch (max-width: 700px) {
+  .tool-panel { display: block; overflow: clip; }
+  .tool-cards, .options-panel { overflow: visible; scrollbar-gutter: auto; }
   .tool-cards {
     grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 10px;
-    max-height: min(44cqh, 295px); border: 0; border-bottom: 1px solid var(--divider); background: var(--surface);
+    border: 0; border-bottom: 1px solid var(--divider); background: var(--surface);
   }
   .tool-card {
     flex-direction: column; justify-content: center; min-height: 64px; gap: 5px; padding: 6px 2px;
@@ -94,10 +96,7 @@ button.profile-manage { font-size: 12px; min-height: 32px; padding: 0 4px; }
   button.profile-chip { min-height: 38px; padding-inline: 4px; }
   button.profile-manage { grid-column: 1; align-self: start; justify-self: start; padding: 0; }
 }
-@container tools (max-width: 650px) and (height < 520px) {
-  .tool-cards { max-height: min(44cqh, 166px); }
-}
-@container tools (max-width: 650px) and (height < 420px) {
+@container launch (max-width: 700px) and (height < 650px) {
   .tool-cards { padding-block: 6px; }
   .tool-card { min-height: 54px; padding-block: 3px; gap: 3px; }
   .tool-card .tool-badge { width: 22px; height: 22px; }

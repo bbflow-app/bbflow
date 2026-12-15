@@ -1,4 +1,5 @@
 import { element } from './dom.js';
+import { followField } from './keyboard.js';
 import { permissionLabel, profileSummary } from './model-choice.js';
 import { getPlugin, hasModels, hasPermissions } from './plugins.js';
 import type { ChatTurn, InputValues, PluginDescriptor, Tool } from './protocol.js';
@@ -10,10 +11,12 @@ import type { ProfileChoices } from './settings-model.js';
 // final tool can change the shared message when the user closes the dialog.
 export class ToolOptions {
   private readonly dialog = element('chat-options', HTMLDialogElement);
+  private readonly bar = element('continue-bar', HTMLElement);
   private readonly menu = element('continue-tool', HTMLSelectElement);
   private original: string | undefined;
 
   constructor(closed: (toolChanged: boolean) => void) {
+    followField(this.bar, element('continue-command', HTMLElement));
     element('continue-close', HTMLButtonElement).onclick = () => this.dialog.close();
     this.dialog.onclose = () => {
       if (this.dialog.open) return;
@@ -29,8 +32,9 @@ export class ToolOptions {
   show(): void {
     if (this.active) return;
     this.original = this.menu.value;
-    this.dialog.append(element('continue-bar', HTMLElement));
+    this.dialog.append(this.bar);
     this.dialog.showModal();
+    this.bar.scrollTop = 0;
   }
 
   // A session change or an unavailable tool must not trigger a handoff.

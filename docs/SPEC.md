@@ -863,9 +863,11 @@ Removal preserves recorded workspace paths, runs, recordings, drafts, and files.
 
 Preact renders the [draft mode and workspace controls](../web/src/preparation.tsx).
 Drafts and the tool options dialog share a [tool panel](../web/src/tool-cards.tsx).
-The tool list sits to the left of the options. In a narrow panel, the list
-forms a grid above the options. The two areas scroll separately.
-The panel keeps its size when the tool changes. The options return to the top.
+In a wide panel, the tool list sits to the left of the options. The two areas
+scroll separately. A tool change keeps the panel size and scrolls the options
+to the top.
+In a narrow panel, the tools form a grid above the options. Both scroll with
+the draft or the dialog. The dialog keeps its heading and close button in view.
 
 The **＋** button beside a project name creates a draft in that project without
 starting a process. It expands the project and clears the sidebar filter.
@@ -2549,8 +2551,7 @@ The editor shows the permission mode on narrow screens and more choices when spa
 allows. The button of the message editor is **Send**.
 
 The tool button opens the [tool panel](#drafts-and-launch-options) in a centered
-dialog. The dialog fills the mobile layout. The close button stays visible while
-the fields scroll.
+dialog. The dialog fills the mobile layout.
 Missing inputs and preview errors block **Send**.
 The editor shows the problem when the dialog closes.
 
