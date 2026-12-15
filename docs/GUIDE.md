@@ -270,8 +270,8 @@ option, the message stays in the editor. Click **Send** after the agent is ready
   keeps its creation time when you edit it. Starting a terminal or sending input
   moves the session up. Agent output and stopping a session do not move it.
   See [Session list order](SPEC.md#session-list-order).
-- Follow the line below each project to see the status of its sessions. A branch
-  leads to the sub-sessions of a parent. Point to an icon to see its status.
+- Follow the line from a parent to find its sub-sessions. Point to a session icon
+  to see its status.
 - To end the session, click **Stop session** in the **More actions** (⋯) menu.
 - To end a session or a sub-session from the sidebar, point to it and click its ⋯
   button. Click **Stop session**. If the session is running, confirm in the dialog.

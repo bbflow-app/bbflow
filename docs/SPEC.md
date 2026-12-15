@@ -1757,7 +1757,7 @@ from silence, and it never sends input because of a status.
 
 #### Status in the sidebar
 
-The sidebar connects each parent’s status icon to the icons of its sub-sessions.
+The sidebar connects each parent's status icon to the icons of its sub-sessions.
 It draws no lines between families.
 A pulsing dot means running, a ring means idle, and a gray dot means ended.
 An amber diamond marks a failed or interrupted run. All drafts use the same
