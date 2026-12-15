@@ -302,7 +302,10 @@ h1 { margin: 0; font-size: 18px; font-weight: 600; overflow: hidden; text-overfl
 /* The terminal selector and the message bar share one row. In a narrow session, the bar
    goes to a second row below the selector. */
 .view-heading { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 26px; padding: 0 0 12px; }
-.view-heading:not(:has(> :is(#terminal-picker, #message-bar):not([hidden]))) { display: none; }
+/* Label both panes when the unrecorded shell sits beside the session. */
+#page-row:not(:has(#workspace-pane:not([hidden]) #side-terminal:not([hidden]))) {
+  .session-terminal-name, .view-heading:not(:has(> :is(#terminal-picker, #message-bar):not([hidden]))) { display: none; }
+}
 #terminal-picker { display: flex; align-items: center; gap: 4px; min-width: 0; }
 #terminal-picker button { padding: 3px 9px; font-size: 11px; }
 #terminal-menu { display: flex; align-items: center; gap: 7px; min-width: 0; }

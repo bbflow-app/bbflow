@@ -259,7 +259,7 @@ option, the message stays in the editor. Click **Send** after the agent is ready
   also paste or drop files in the editor.
 - In **Changes**, select **Split** for a side-by-side diff. If the view stays on
   **Unified**, widen the pane or narrow its file list. The layout switches automatically.
-- Click **Show terminal** in the toolbar, or **Terminal** in a narrow window, to open a
+- Click **Show shell** in the toolbar, or **Shell** in a narrow window, to open a
   shell in the session workspace. bbflow does not record this shell. Search history and
   the handoff folder cannot read it.
 - The terminal keeps the size that it started with. A change of the window, a pane, or
@@ -305,7 +305,8 @@ heading of the terminal that you see has the label **Shown**.
 
 - To go to a message of another terminal, click **Show in terminal 1** on the message.
   The number names the terminal of the message.
-- An earlier terminal shows its saved final screen. Input and **Send** are off there.
+- **History** marks an earlier terminal. Its saved final screen is read-only.
+  You can edit the draft there. Return to the latest terminal to send it.
 - To return, click **Back to live terminal** below the terminal. When the latest
   terminal has ended, the button is **Back to latest terminal**.
 
@@ -450,7 +451,7 @@ Scroll, click outside the buttons, or press Escape to close them.
 at the top.
 
 A chat has no **Messages** view, because the chat shows your messages. **Changes**,
-**Files**, and **Terminal** work as in a terminal session. When one of these views
+**Files**, and **Shell** work as in a terminal session. When one of these views
 fills the page, click **Chat** to return to the conversation. In search, a result of a chat
 has **Show in chat**, which scrolls the chat to the turn of the result. See
 [Chat sessions](SPEC.md#chat-sessions) for the rules and the limits.

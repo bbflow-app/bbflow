@@ -9,7 +9,7 @@ type SwitchView = Exclude<PaneView, 'search'>;
 const views: PaneView[] = ['search', 'messages', 'changes', 'files', 'terminal'];
 const switchViews: SwitchView[] = ['messages', 'changes', 'files', 'terminal'];
 // The names of the views in the labels of their icons.
-const names: Record<PaneView, string> = { search: 'Search history', messages: 'messages', changes: 'changes', files: 'files', terminal: 'terminal' };
+const names: Record<PaneView, string> = { search: 'Search history', messages: 'messages', changes: 'changes', files: 'files', terminal: 'shell' };
 
 // The Search view finds rows that the terminals showed. A click on its icon can move the
 // focus to its search field.
@@ -20,7 +20,7 @@ interface MessagesView { select(session: string): void; setShown(shown: boolean)
 // WorkspacePane is the pane to the right of the page. It shows one view at a time.
 // Search finds rows that the terminals showed. Messages lists the sent messages. Changes
 // shows the changed files and their diffs. Files shows the folders of the workspace and
-// the current files. Terminal shows the side terminal. Each view has an icon in the
+// the current files. Shell shows the side terminal. Each view has an icon in the
 // toolbar. The icon of the shown view closes the pane.
 //
 // Each session has its own open state and view. A session that this view of the page has
@@ -125,7 +125,7 @@ export class WorkspacePane {
   setChat(chat: boolean): void {
     if (chat === this.chat) return;
     this.chat = chat;
-    this.sessionButton.textContent = chat ? 'Chat' : 'Session';
+    this.sessionButton.textContent = chat ? 'Chat' : 'Terminal';
     if (chat && this.views.get(this.session) === 'messages') this.views.delete(this.session);
     this.apply(false);
   }

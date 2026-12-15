@@ -665,7 +665,23 @@ test('a start keeps the message in the editor for a tool that takes none in its 
   assert.deepEqual([saved.at(-1)!.text, saved.at(-1)!.pending], ['Later message', false]);
   assert.equal(text.value, 'Later message');
   assert.equal(text.disabled, false);
-  assert.equal(nodes['composer-status'].textContent, 'The message stays in the editor. Send it when the terminal is ready.');
+  assert.equal(nodes['composer-status'].textContent, 'Message kept in the editor.');
+});
+
+test('an earlier terminal keeps draft edits but has no send action', async t => {
+  let earlier = true;
+  const { composer, nodes } = await fixture(t, async () => {}, { earlierTerminal: () => earlier });
+  const text = nodes['composer-text'], send = nodes['composer-submit'];
+  text.value = 'Next steps';
+  text.dispatchEvent(new window.Event('input'));
+  composer.controls(false, false);
+  assert.ok(send.hidden && send.disabled && !text.disabled);
+  assert.match(node('composer-help').textContent, /latest terminal/);
+  earlier = false;
+  composer.controls(false, true);
+  assert.ok(!send.hidden && !send.disabled);
+  assert.equal(text.value, 'Next steps');
+  await composer.flush();
 });
 
 test('startup steps that stop leave the message of the start as the saved draft', async t => {

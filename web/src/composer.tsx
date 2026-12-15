@@ -75,6 +75,7 @@ interface Host {
   server(): ServerInfo | null;
   peer(): Pick<Peer, 'active' | 'writeInput'> | null;
   bracketed(): boolean;
+  earlierTerminal?(): boolean;
   action(work: () => Promise<void>): Promise<void>;
   // The sent messages of the session can have changed: this view sent a message, or
   // another view saved a draft.
@@ -307,16 +308,20 @@ export class Composer {
     // message.
     const empty = this.empty;
     const turn = this.host.turn?.();
+    const history = !!this.host.earlierTerminal?.();
+    this.submit.hidden = history;
     if (turn !== undefined || this.state.queued) {
       this.submit.disabled = unavailable || !turn || this.starting || this.state.draft.pending || empty;
       this.submitLabel.textContent = this.state.queued ? 'Unqueue' : 'Queue';
       this.submit.title = this.state.queued ? 'Move the message back to the editor' : 'Send after this turn finishes (⌘Enter or Ctrl+Enter)';
       this.help.textContent = this.state.queued ? 'Unqueue to edit this message.' : 'Enter adds a line. Command+Enter or Ctrl+Enter queues the message.';
     } else if (draft) this.submit.disabled = unavailable || this.starting || !draft.ready || this.state.draft.pending || this.held > 0 || (!!draft.chat && empty);
-    else this.submit.disabled = unavailable || !active || this.state.draft.pending || empty;
+    else this.submit.disabled = history || unavailable || !active || this.state.draft.pending || empty;
     if (turn === undefined && !this.state.queued) {
       this.submitLabel.textContent = this.starting && draft?.chat === 'start' ? 'Starting…' : draft?.label ?? 'Send';
-      if (draft?.next) {
+      if (history) {
+        this.help.textContent = 'You can edit the draft here. Return to the latest terminal to send it.';
+      } else if (draft?.next) {
         this.help.textContent = 'Enter adds a line. Command+Enter or Ctrl+Enter opens session options.';
         this.submit.title = 'Next (⌘Enter or Ctrl+Enter)';
       } else {
@@ -391,7 +396,7 @@ export class Composer {
       await this.flush();
       await this.host.start(0);
       // The draft form shows again after a start that failed.
-      if (filled && !this.host.draft?.()) this.message('The message stays in the editor. Send it when the terminal is ready.');
+      if (filled && !this.host.draft?.()) this.message('Message kept in the editor.');
       return;
     }
     // The start passes the message that the editor shows now. Thus the text is off from

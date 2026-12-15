@@ -43,11 +43,11 @@ test('steps move one terminal and stop at the first and the latest terminal', ()
 });
 
 test('labels name the terminal, its tool, and its status', () => {
-  assert.equal(terminalLabel(terminals[1], 3), 'Terminal 2 of 3 · Claude · interrupted');
-  assert.equal(terminalLabel({ ...terminals[0], tool: '' }, 3), 'Terminal 1 of 3 · Unknown tool · exited');
+  assert.equal(terminalLabel(terminals[1], 3), 'History 2 of 3 · Read-only · Claude · interrupted');
+  assert.equal(terminalLabel({ ...terminals[0], tool: '' }, 3), 'History 1 of 3 · Read-only · Unknown tool · exited');
   assert.equal(latestLabel(terminals), 'Back to live terminal');
   assert.equal(latestLabel(terminals.slice(0, 2)), 'Back to latest terminal');
-  assert.match(earlierHint(terminals[0]), /^Saved final screen of terminal 1\. Input and Send are off/);
+  assert.match(earlierHint(terminals[0]), /^Saved final screen of terminal 1\.$/);
   assert.match(earlierHint(undefined), /an earlier terminal/);
 });
 

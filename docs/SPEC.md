@@ -2928,7 +2928,9 @@ the latest terminal.
 
 Preact renders the [terminal selector](../web/src/terminal-picker.tsx). It names
 the shown terminal, lists the terminals in start order, and steps to the earlier
-or later terminal. A session with one terminal shows no selector.
+or later terminal. It marks an earlier terminal as **History** and **Read-only**.
+The editor keeps the session draft and hides **Send** in that view.
+A session with one terminal shows no selector.
 **Show in terminal** in the **Messages** view can also open an earlier terminal.
 See [Jump to another terminal](#jump-to-another-terminal).
 
@@ -3053,7 +3055,7 @@ the row again. The last click decides the session, the terminal, and the row.
 ### Workspace pane
 
 The workspace pane is to the right of the page. It shows one of five views: **Search**,
-**Messages**, **Changes**, **Files**, or **Terminal**. See
+**Messages**, **Changes**, **Files**, or **Shell**. See
 [History search](#history-search), [sent messages](#sent-messages),
 [Changes pane](#changes-pane), and [side terminal](#side-terminal). A session can show
 each view, except a [chat session](#chat-view), which has no **Messages**. Home and a
@@ -3073,7 +3075,7 @@ In such a narrow main area, a session shows a view switch for the session and fo
 view of the pane except Search. A chat calls its session button **Chat** and omits
 **Messages**. Both switches share the title row from 760 pixels and sit below it at
 smaller widths. Below 380 pixels, **Messages** reads **Sent**. The on-screen keyboard
-hides the switch. Using the keyboard to select **Session** or **Chat** returns focus
+hides the switch. Using the keyboard to select **Terminal** or **Chat** returns focus
 to the last focused control in that session view if it still accepts focus.
 
 A hidden session terminal stays connected and keeps its PTY size.
@@ -3287,7 +3289,7 @@ inside each block. The server finds the changed lines with these rules:
 ### Side terminal
 
 The side terminal is a shell for ad hoc commands in the session workspace. It is the
-Terminal view of the [workspace pane](#workspace-pane). Drafts have no side terminal. An
+**Shell** view of the [workspace pane](#workspace-pane). Drafts have no side terminal. An
 ended session has one while its workspace exists. See
 [PROTOCOL.md](PROTOCOL.md#side-terminals) for its operations.
 

@@ -210,6 +210,7 @@ const composerMenu = new ComposerMenu({
 const composer = new Composer({
   server: () => server,
   peer: () => connection?.peer ?? null,
+  earlierTerminal: () => !!terminalPicker.shownRun,
   bracketed: () => !!terminal?.modes.bracketedPasteMode,
   action,
   sent: () => messageNav.reload(),
