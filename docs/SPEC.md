@@ -2638,6 +2638,14 @@ run ID and each step by its position in the full turn. A refresh keeps the text
 selection in an unchanged reply. **Earlier turns** keeps the first turn of the
 previous page in place.
 
+- **Message navigation** appears on the right edge when the transcript overflows.
+  The tab overlays the transcript. It stays open across jumps and closes on a manual
+  scroll, an outside click, or Escape.
+- **Earlier message** and **Later message** step between turn starts. A step back
+  from inside a reply first returns to its message. A step before the first loaded
+  turn reads the previous page. A step past the last message goes to **Latest output**.
+  The [message bar](#message-bar) shortcuts also work in the chat and its navigation
+  buttons. They leave the message editor and other panes alone.
 - The toolbar keeps the branch and any start warning. During a turn, the editor shows
   the tool and its choices as read-only, even with a queued message. Between turns,
   the editor shows the tool for the [next turn](#next-turn).
@@ -2670,10 +2678,13 @@ previous page in place.
   groups and outputs that the user opened.
 - In a chat narrower than 540 CSS pixels, the input appears below the tool name.
   On touch screens, group and call buttons are at least 44 CSS pixels high.
-- **Details** (ⓘ) appears on the right below the user message. Its panel shows
-  the tool, model, thinking effort, permissions, and time. After the turn ends,
-  it also shows exact token counts, a breakdown, and cost when available.
-  The panel distinguishes thread totals from context usage. It opens above or
+- Progress messages, tool groups, and replies use the full width of the turn.
+- A left-aligned **Details** button ends each finished turn. It shows the usage
+  icon alone or with a compact token count. It uses the context count only when
+  the agent supplies no total. Its accessible description identifies thread
+  and context counts.
+  The panel shows the tool, model, thinking effort, permissions, time, exact token
+  counts, a breakdown, and cost when available. It opens above or
   below the button without scrolling the chat. A tall panel scrolls separately.
   A click outside the panel or Escape closes it.
 - The view reads the latest turns that fit in one reply of
@@ -4254,6 +4265,11 @@ call, progress messages, groups of calls, the rule at a change of tool, turn det
 repeated read. The [chat view tests](../web/src/chat.test.ts) check the read-only
 tool display during a turn and the editable choices between turns. They also check
 scroll position, open groups and outputs, and **Change permissions** after a refresh.
+They check the **Message navigation** buttons and shortcuts, loading older turns
+on a step back, and returning to the question after the view follows a growing reply.
+They check that rounding a jump to a physical pixel does not repeat a message.
+The buttons stay open as the pane shrinks or the chat follows output.
+They check the compact token count and the exact usage in **Details**.
 A fixture of the draft checks that the command preview of a chat draft
 asks for the command of a chat turn. Composer fixtures check **Queue** and **Unqueue**,
 the send shortcut, the lock during a save, updates from other views, and a rejected save.

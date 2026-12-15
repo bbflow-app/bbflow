@@ -373,9 +373,10 @@ no terminal. Codex, Claude Code, Antigravity, and Pi have chat.
 3. Click a group such as **3 tool calls · Read, Edit, Bash** to see the calls and
    thoughts between messages. Running calls stay visible when you close the group.
    The time of a call appears in bold after 5 seconds.
-4. Click **Details** (ⓘ) on the right below your message to see the tool, model,
-   thinking effort, and permissions. The panel also shows the time, exact token counts, and cost
-   when available. Codex shows the thread total. A cost can differ from your bill.
+4. After the turn ends, click the usage icon or token count below the reply
+   to open **Details**. The panel shows the tool, model, thinking effort,
+   permissions, time, exact token counts, and cost when available. Codex shows
+   the thread total. A cost can differ from your bill.
 
 While the agent works, the editor shows the current tool and its choices.
 After the turn ends, click the tool name beside **＋** to change the next turn.
@@ -430,7 +431,17 @@ To interrupt the agent, click **Stop** beside the timer. This keeps your draft a
 returns a queued message to the editor. To send it now, click **Send**. Changes the
 agent already made to files stay.
 
-A long chat first shows its latest turns. To read earlier turns, click **Earlier turns**
+When the chat is longer than the pane, click **Message navigation** on the
+right edge above the editor.
+
+- Click **Earlier message** to return to the message above the reply you are reading.
+  Click again to go to the previous message.
+- Click **Later message** to move forward or **Latest output** to go to the end.
+- With the chat in focus, press Command+Up or Command+Down to step between messages.
+  On other systems, press Ctrl+Shift+Up or Ctrl+Shift+Down.
+
+Scroll, click outside the buttons, or press Escape to close them.
+**Earlier message** loads older turns as needed. You can also click **Earlier turns**
 at the top.
 
 A chat has no **Messages** view, because the chat shows your messages. **Changes**,

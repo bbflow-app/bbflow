@@ -236,7 +236,7 @@ test('progress stays visible between independent groups and uses the reply Markd
   await Promise.resolve();
   const groups = root.querySelectorAll<HTMLButtonElement>('.chat-work > button');
   assert.deepEqual([...groups].map(item => item.textContent), ['2 tool calls · Bash · 3.0 s', '2 tool calls · Bash']);
-  assert.equal(root.querySelector('.chat-info span, .chat-reply, script, img'), null);
+  assert.equal(root.querySelector('.chat-meta, .chat-reply, script, img'), null);
   assert.equal(root.querySelector('.chat-progress code')?.textContent, 'main');
   const link = root.querySelector('.chat-progress a')!;
   assert.equal(link.getAttribute('href'), 'https://example.org/237');
@@ -252,10 +252,11 @@ test('progress stays visible between independent groups and uses the reply Markd
   assert.equal(groups[0]!.getAttribute('aria-expanded'), 'true');
   assert.equal(root.querySelectorAll('.chat-step:not([hidden])').length, 3);
   assert.deepEqual([...root.querySelector('article')!.children].map(node => node.classList[0]),
-    ['chat-meta', 'chat-progress', 'chat-work', 'chat-progress', 'chat-work', 'chat-reply']);
+    ['chat-progress', 'chat-work', 'chat-progress', 'chat-work', 'chat-reply', 'chat-meta']);
   const info = root.querySelector<HTMLButtonElement>('.chat-info')!;
   assert.equal(info.firstElementChild?.localName, 'svg');
-  assert.equal(info.textContent, '');
+  assert.equal(info.textContent, '40');
+  assert.equal(info.getAttribute('aria-description'), '40 tokens');
   assert.equal(info.getAttribute('aria-label'), 'Details');
   info.click();
   assert.equal(info.getAttribute('aria-expanded'), 'true');
@@ -352,8 +353,8 @@ test('a stopped call disappears from the closed group, and only the latest denia
   await view.refresh();
   assert.equal(root.querySelector('.chat-step:not([hidden]), .chat-time-running'), null);
   assert.equal(root.querySelector('.chat-stopped')?.textContent, 'Stopped.');
-  assert.ok(root.querySelector('.chat-stopped:last-child'));
-  assert.ok(root.querySelector('.chat-reply-error + .chat-denied:last-child'));
+  assert.ok(root.querySelector('.chat-stopped + .chat-meta:last-child'));
+  assert.ok(root.querySelector('.chat-reply-error + .chat-denied + .chat-meta:last-child'));
   const buttons = root.querySelectorAll<HTMLButtonElement>('.chat-denied button');
   assert.equal(buttons.length, 1);
   assert.equal(buttons[0]?.closest('article')?.dataset.turn, last.run);
@@ -361,13 +362,179 @@ test('a stopped call disappears from the closed group, and only the latest denia
   assert.equal(change.mock.callCount(), 1);
 });
 
-test('Details follows the user message even for an instant reply', async t => {
+test('a reply without a token count ends with just the usage icon', async t => {
   const { root } = fixture(t, { turns: [chatTurn({ message, durationMs: 32 })], through: 1, more: false });
   await Promise.resolve();
-  assert.equal(root.querySelector('.chat-work, .chat-info span'), null);
-  assert.ok(root.querySelector('.chat-user + .chat-meta:has(.chat-info svg) + .chat-reply:last-child'));
-  root.querySelector<HTMLButtonElement>('.chat-info')!.click();
+  const button = root.querySelector<HTMLButtonElement>('.chat-user + .chat-reply + .chat-meta:last-child .chat-info')!;
+  assert.equal(button.textContent, '');
+  assert.equal(button.getAttribute('aria-label'), 'Details');
+  assert.equal(button.hasAttribute('aria-description'), false);
+  assert.ok(button.querySelector('svg'));
+  button.click();
   assert.equal(root.querySelector<HTMLElement>('.chat-details')!.hidden, false);
+});
+
+// Clamp scrollTop as a browser does when the view follows the end.
+function transcript(t: TestContext, root: HTMLElement, height: number, turnHeight = 300,
+  contentHeight = () => root.querySelectorAll('article').length * turnHeight): void {
+  let top = 0;
+  Object.defineProperties(root, {
+    clientHeight: { value: height, configurable: true },
+    scrollHeight: { get: contentHeight },
+    scrollTop: {
+      configurable: true,
+      get: () => top,
+      set: (value: number) => { top = Math.max(0, Math.min(value, root.scrollHeight - root.clientHeight)); },
+    },
+  });
+  const rect = window.HTMLElement.prototype.getBoundingClientRect;
+  t.mock.method(window.HTMLElement.prototype, 'getBoundingClientRect', function (this: HTMLElement) {
+    if (this.tagName !== 'ARTICLE') return rect.call(this);
+    const index = [...root.querySelectorAll('article')].indexOf(this);
+    return new window.DOMRect(0, index * turnHeight - root.scrollTop, 400, turnHeight);
+  });
+}
+
+test('chat navigation stays open for jumps and closes on manual scroll, an outside click or Escape', async t => {
+  const { root, view } = fixture(t, page([1, 2, 3], false));
+  transcript(t, root, 200);
+  const toggle = node('chat-nav-toggle'), steps = node('chat-nav-steps');
+  const previous = node<HTMLButtonElement>('chat-previous');
+  await Promise.resolve();
+  assert.equal(node('chat-nav').hidden, false);
+  assert.equal(steps.hidden, true);
+  toggle.click();
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(node<HTMLButtonElement>('chat-latest').disabled, true);
+  previous.click();
+  assert.equal(root.scrollTop, 600);
+  root.dispatchEvent(new window.Event('scroll'));
+  assert.equal(steps.hidden, false);
+  previous.click();
+  assert.equal(root.scrollTop, 300);
+  previous.click();
+  assert.equal(root.scrollTop, 0);
+  assert.equal(previous.disabled, true);
+  node('chat-next').click();
+  assert.equal(root.scrollTop, 300);
+  node('chat-latest').click();
+  assert.equal(root.scrollTop, 700);
+  root.scrollTop = 100;
+  root.dispatchEvent(new window.Event('scroll'));
+  assert.equal(steps.hidden, true);
+  toggle.click();
+  root.click();
+  assert.equal(steps.hidden, true);
+  toggle.click();
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  view.hide();
+  assert.equal(node('chat-nav').hidden, true);
+});
+
+test('a jump rounded to a physical pixel still lets the next step reach the previous message', async t => {
+  const { root } = fixture(t, page([1, 2, 3], false));
+  transcript(t, root, 200, 300.625);
+  await Promise.resolve();
+  // One physical pixel is two CSS pixels at half scale.
+  let top = 700;
+  Object.defineProperty(root, 'scrollTop', {
+    get: () => top,
+    set: (value: number) => { top = Math.round(value / 2) * 2; },
+  });
+  node('chat-nav-toggle').click();
+  const previous = node<HTMLButtonElement>('chat-previous');
+  previous.click();
+  assert.equal(root.querySelector('article:last-of-type')!.getBoundingClientRect().top, -0.75);
+  previous.click();
+  assert.equal(root.scrollTop, 300);
+  previous.click();
+  assert.equal(root.scrollTop, 0);
+  assert.equal(previous.disabled, true);
+});
+
+test('following a growing reply keeps navigation open and steps back to its own message', async t => {
+  const live = (through: number): ChatTurns => ({
+    turns: [turn(1), chatTurn({ ...turn(2), ended: '', result: false, steps: Array.from({ length: through },
+      (_, i) => ({ kind: 'text', text: `Step ${i}` })) })],
+    through, more: false,
+  });
+  const { root, view } = fixture(t, live(1), live(10), live(10));
+  transcript(t, root, 250, 300, () => 300 + root.querySelectorAll('.chat-progress').length * 100);
+  await Promise.resolve();
+  root.scrollTop = 0;
+  root.dispatchEvent(new window.Event('scroll'));
+  node('chat-nav-toggle').click();
+  // The short second turn cannot reach the top yet.
+  node('chat-next').click();
+  assert.equal(root.scrollTop, 150);
+  for (const size of [250, 150]) {
+    Object.defineProperty(root, 'clientHeight', { value: size });
+    await view.refresh();
+    assert.equal(root.scrollTop, 1300 - size);
+    root.dispatchEvent(new window.Event('scroll'));
+    assert.equal(node('chat-nav-steps').hidden, false);
+    assert.equal(node<HTMLButtonElement>('chat-latest').disabled, true);
+  }
+  node('chat-previous').click();
+  assert.equal(root.scrollTop, 300);
+  node('chat-previous').click();
+  assert.equal(root.scrollTop, 0);
+});
+
+test('chat shortcuts keep the jump target near the end and leave the editor and other panes alone', async t => {
+  const { root } = fixture(t, page([1, 2, 3, 4], false));
+  transcript(t, root, 250, 100);
+  await Promise.resolve();
+  const key = (target: HTMLElement, down: boolean) => !target.dispatchEvent(new window.KeyboardEvent('keydown', {
+    bubbles: true, cancelable: true, key: down ? 'ArrowDown' : 'ArrowUp', metaKey: !down, ctrlKey: down, shiftKey: down,
+  }));
+  assert.equal(key(node('composer-text'), false), false);
+  assert.equal(key(node('workspace-pane'), true), false);
+  assert.equal(key(root, false), true);
+  assert.equal(root.scrollTop, 100);
+  assert.equal(key(root, true), true);
+  assert.equal(root.scrollTop, 150);
+  key(root, true);
+  key(root, false);
+  assert.equal(root.scrollTop, 150);
+  key(root, false);
+  assert.equal(root.scrollTop, 100);
+});
+
+test('the first step past the loaded chat reads earlier turns and lands on the preceding turn', async t => {
+  const { root, requests } = fixture(t, page([3], true), page([1, 2], false));
+  transcript(t, root, 200);
+  await Promise.resolve();
+  node('chat-nav-toggle').click();
+  node('chat-previous').click();
+  node('chat-previous').click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(requests[1]?.run, 'run-3');
+  assert.equal(root.scrollTop, 300);
+  assert.equal(node('chat-nav-steps').hidden, false);
+});
+
+test('a newer jump cancels a step waiting for earlier chat turns', async t => {
+  const { root } = fixture(t, page([3], true), page([1, 2], false));
+  transcript(t, root, 200);
+  await Promise.resolve();
+  node('chat-nav-toggle').click();
+  node('chat-previous').click();
+  node('chat-previous').click();
+  node('chat-latest').click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(root.querySelectorAll('article').length, 3);
+  assert.equal(root.scrollTop, 700);
+});
+
+test('the tab stays hidden while the chat fits and appears after a new reply', async t => {
+  const { root, view } = fixture(t, page([1], false), page([2], false));
+  transcript(t, root, 400);
+  await Promise.resolve();
+  assert.equal(node('chat-nav').hidden, true);
+  await view.refresh();
+  assert.equal(node('chat-nav').hidden, false);
 });
 
 test('a shorter chat keeps the latest reply visible unless the reader scrolled up', async t => {
@@ -543,8 +710,7 @@ test('only live requests have permission controls, including on an empty refresh
   assert.equal(root.querySelector('.chat-permission'), null);
   await view.refresh();
   assert.match(root.querySelector('.chat-plan')!.textContent!, /Read/);
-  assert.equal(root.querySelector('.chat-info')!.textContent, '');
-  assert.equal(root.querySelector('.chat-details .chat-total'), null);
+  assert.equal(root.querySelector('.chat-meta'), null);
   assert.match(root.querySelector('.chat-added')!.textContent!, /new/);
   assert.equal(root.querySelector('.chat-permission script'), null);
   assert.equal(root.querySelector('.chat-permission pre')!.textContent, '<script>');
@@ -572,24 +738,25 @@ test('a final reply replaces partial text and exposes the token breakdown and to
   assert.match(root.querySelector('.chat-args')!.textContent!, /<script>/);
   assert.equal(root.querySelector('.chat-removed')?.textContent?.trim(), '-red');
   assert.equal(root.querySelector('.chat-added')?.textContent?.trim(), '+blue');
-  assert.equal(root.querySelector('.chat-info')?.textContent, '');
+  assert.equal(root.querySelector('.chat-info')?.textContent, '15');
   assert.deepEqual([...root.querySelectorAll('.chat-details dd')].map(el => el.textContent),
     ['Codex', '9 s', '15', '10', '5']);
 });
 
-test('Details shows exact usage for print and ACP turns', async t => {
+test('the summary shows only the count and Details keeps exact usage for print and ACP turns', async t => {
   const cases = [
-    ['12400 thread tokens', '12000 input · 400 output · 100 cache read · 30 reasoning',
+    ['12.4k', '12.4k thread tokens', '12400 thread tokens', '12000 input · 400 output · 100 cache read · 30 reasoning',
       ['Thread tokens', '12,400', 'Input', '12,000', 'Output', '400', 'Cache read', '100', 'Reasoning', '30']],
-    ['1450 tokens · $0.012 reported', '1400 input · 50 output · 120 cache write',
+    ['1.5k', '1.5k tokens', '1450 tokens · $0.012 reported', '1400 input · 50 output · 120 cache write',
       ['Tokens', '1,450', 'Input', '1,400', 'Output', '50', 'Cache write', '120', 'Cost', '$0.012 reported']],
-    ['99 tokens · $0.001 estimated', '79 input · 20 output',
+    ['99', '99 tokens', '99 tokens · $0.001 estimated', '79 input · 20 output',
       ['Tokens', '99', 'Input', '79', 'Output', '20', 'Cost', '$0.001 estimated']],
-    ['1234 tokens (1200 input, 34 output) · 3000 of 10000 context tokens', '',
+    ['1.2k', '1.2k tokens', '1234 tokens (1200 input, 34 output) · 3000 of 10000 context tokens', '',
       ['Tokens', '1,234', 'Input', '1,200', 'Output', '34', 'Context tokens', '3,000 of 10,000']],
-    ['3000 of 10000 context tokens', '', ['Context tokens', '3,000 of 10,000']],
+    ['3k', '3k context tokens', '3000 of 10000 context tokens', '', ['Context tokens', '3,000 of 10,000']],
+    ['1', '1 token', '1 tokens', '', ['Tokens', '1']],
   ] as const;
-  const turns = cases.map(([text, output], i) => chatTurn({ ...turn(i + 1), durationMs: 0,
+  const turns = cases.map(([, , text, output], i) => chatTurn({ ...turn(i + 1), durationMs: 0,
     steps: [{ kind: 'text', name: 'Usage', text, output }] }));
   const { root } = fixture(t, { turns, through: turns.length, more: false });
   await Promise.resolve();
@@ -597,8 +764,9 @@ test('Details shows exact usage for print and ACP turns', async t => {
   const buttons = root.querySelectorAll<HTMLButtonElement>('.chat-info');
   assert.equal(buttons.length, cases.length);
   for (const [i, button] of buttons.entries()) {
-    const [, , fields] = cases[i]!;
-    assert.equal(button.textContent, '');
+    const [count, description, , , fields] = cases[i]!;
+    assert.equal(button.textContent, count);
+    assert.equal(button.getAttribute('aria-description'), description);
     assert.equal(button.getAttribute('aria-label'), 'Details');
     button.click();
     const visible = root.querySelectorAll('.chat-details:not([hidden])');

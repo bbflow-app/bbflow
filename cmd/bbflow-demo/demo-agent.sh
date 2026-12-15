@@ -29,7 +29,7 @@ if [ "${1:-}" = --issue ]; then
         review=$review'\n\n```sh\ngit show feature/tide-chart:src/chart.js\n```'
         review=$review'\n\nSkip missing readings before counting them.\n\n```js\nexport function chart(tides) {\n  return tides.filter(tide => tide != null).length;\n}\n```'
         review=$review'\n\nSuggested test case\n\n```\nInput: two readings with a gap between them\nExpected count: 2\n```'
-        printf '{"type":"result","subtype":"success","session_id":"demo-desk","is_error":false,"result":"%s"}\n' "$review"
+        printf '{"type":"result","subtype":"success","session_id":"demo-desk","is_error":false,"duration_ms":12000,"usage":{"input_tokens":3000,"output_tokens":200},"result":"%s"}\n' "$review"
         exit 0
     fi
     say "Desk Agent · Issue $2"
