@@ -19,7 +19,7 @@ main:has(#session-view.chat-mode) .toolbar { min-height: 56px; padding: 8px 16px
 #page-row:has(.chat-mode), #session-view.chat-mode, .chat-mode #terminal-pane { min-height: 0; }
 #session-view.chat-mode { --content-width: 800px; container: chat / size; }
 .chat-mode #composer {
-  position: relative; anchor-name: --chat-editor; gap: 10px; padding: 14px; border-radius: 19px;
+  position: relative; gap: 10px; padding: 14px; border-radius: 19px;
   background: light-dark(white, #2b2e35); box-shadow: 0 6px 22px #0a183a0c;
 }
 .chat-mode #composer-files { max-height: 25cqh; overflow: auto; }
@@ -55,6 +55,14 @@ main:has(#session-view.chat-mode) .toolbar { min-height: 56px; padding: 8px 16px
 .chat-mode #composer:not(.queued) #composer-actions:has(#composer-status:not(:empty,.saving,.saved), #composer-review:not([hidden])) { flex-wrap: wrap; }
 .chat-mode #composer:not(.queued) #composer-status:not(.saving,.saved,:empty) { order: 1; flex-basis: 100%; overflow-wrap: anywhere; max-height: 18cqh; overflow: auto; font-size: 13px; }
 
+#session-view > #composer { anchor-name: --chat-editor; }
+#session-view:not(.chat-mode) > #composer { container-type: inline-size; }
+#session-view:not(.chat-mode) #chat-choices { min-height: 30px; }
+#session-view:not(.chat-mode) #composer-actions:has(#chat-choices:not([hidden])) {
+  flex-wrap: nowrap; gap: 8px;
+  #composer-submit { white-space: nowrap; }
+  &:has(#composer-status:not(:empty,.saving,.saved), #composer-review:not([hidden])) { flex-wrap: wrap; }
+}
 #chat-choices {
   display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 42px;
   padding: 4px 8px; border-color: transparent; background: transparent; font-size: 13px;
@@ -83,13 +91,16 @@ main:has(#session-view.chat-mode) .toolbar { min-height: 56px; padding: 8px 16px
   .chat-mode #composer-text { max-height: 4lh; }
   .chat-mode #composer-actions { gap: 4px; }
   #session-view.chat-mode #composer-submit { padding-inline: 13px; }
-  .chat-mode :is(.send-keys, #composer-status.saving, #composer-status.saved), #chat-profile { display: none; }
+  .chat-mode :is(.send-keys, #composer-status.saving, #composer-status.saved) { display: none; }
+}
+@container (width < 620px) {
+  #composer-actions:has(#chat-choices:not([hidden])) :is(.send-keys, #composer-status.saving, #composer-status.saved), #chat-profile { display: none; }
   #chat-choices { gap: 5px; padding-inline: 4px; }
   #chat-tool { flex-shrink: 1; }
   #chat-choices:has(#chat-permission:empty) #chat-tool { max-width: none; }
   #chat-permission:not(:empty) { display: block; flex-shrink: 0; max-width: 34cqw; }
 }
-@container chat (width < 360px) {
+@container (width < 360px) {
   #chat-badge { display: none; }
   #chat-choices { display: grid; grid-template-columns: minmax(0, 1fr) 16px; gap: 2px; text-align: left; }
   #chat-choices:disabled { grid-template-columns: minmax(0, 1fr); }
@@ -105,8 +116,9 @@ main:has(#session-view.chat-mode) .toolbar { min-height: 56px; padding: 8px 16px
 
 /* The trigger stays inside the editor. Only warnings and errors occupy
    space above it when the options are closed. */
-.chat-mode > #continue-bar .continue-card,
-.chat-mode > #continue-bar:not(:has(> p:not([hidden]))) { display: none; }
+#continue-bar:not(dialog > *) .continue-card,
+#continue-bar:not(dialog > *):not(:has(> p:not([hidden]))) { display: none; }
+#composer > #continue-bar { margin: 0; max-height: 25%; overflow: auto; }
 #chat-options {
   width: min(760px, 94vw); padding: 0; overflow: hidden; container-type: inline-size;
   max-height: min(76dvh, calc(var(--viewport-height, 100dvh) - 24px));
@@ -121,7 +133,7 @@ main:has(#session-view.chat-mode) .toolbar { min-height: 56px; padding: 8px 16px
 #chat-options p:is(.form-error, .form-warning) { margin: 0 12px 12px; max-height: 20dvh; overflow: auto; }
 @supports (bottom: anchor(top)) {
   @media (min-width: 701px) and (min-height: 480px) {
-    :root:not(.keyboard) .chat-mode:not(:has(#composer.expanded)) #chat-options {
+    :root:not(.keyboard) #session-view:not(:has(#composer.expanded)) #chat-options {
       position-anchor: --chat-editor; inset: auto auto calc(anchor(top) + 8px) anchor(left);
       margin: 0; width: anchor-size(width); max-height: calc(100dvh - anchor-size(height) - 42px);
     }

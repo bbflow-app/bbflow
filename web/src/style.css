@@ -804,9 +804,7 @@ button.primary.danger-action:hover:not(:disabled) { background: var(--danger); b
 #continue-summary-tool { font-weight: 650; white-space: nowrap; }
 #continue-summary-choices { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
 #continue-change { flex: none; padding: 4px 12px; font-size: 12px; }
-#continue-box:not([hidden]) { display: flex; flex-direction: column; gap: 10px; }
-.continue-card { padding: 8px 8px 8px 12px; }
-.continue-card:has(#continue-box:not([hidden])) { padding: 10px 12px 12px; }
+#continue-box { display: flex; flex-direction: column; gap: 10px; }
 .form-warning { color: var(--warning); background: var(--warning-surface); border-radius: 7px; padding: 10px 12px; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 
 /* The Search view of the workspace pane. The project option shows the project name,

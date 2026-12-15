@@ -114,10 +114,10 @@
           </form>
         </div>
       </section>
-      <section id="continue-bar" aria-label="New terminal" hidden>
+      <section id="continue-bar" hidden>
         <div class="launch-card continue-card">
-          <div id="continue-summary" class="continue-summary"><span id="continue-badge"></span><strong id="continue-summary-tool"></strong><span id="continue-summary-choices"></span><button type="button" id="continue-change" aria-controls="continue-box" aria-expanded="false">Change</button></div>
-          <div id="continue-box" hidden>
+          <div id="continue-summary" class="continue-summary"><span id="continue-badge"></span><strong id="continue-summary-tool"></strong><span id="continue-summary-choices"></span><button type="button" id="continue-change">Done</button></div>
+          <div id="continue-box">
             <select id="continue-tool" aria-label="Tool" hidden></select>
             <div id="continue-tool-cards" class="tool-cards" role="group" aria-label="Tool"></div>
             <div class="options-panel">
@@ -131,7 +131,7 @@
         <p id="continue-warning" class="form-warning" role="alert" hidden>The latest terminal was interrupted. If the server stopped unexpectedly, its agent can still run and change files in this workspace. Check this before you continue.</p>
         <p id="continue-error" class="form-error" role="alert" hidden></p>
       </section>
-      <dialog id="chat-options" aria-label="Next turn" closedby="any"></dialog>
+      <dialog id="chat-options" aria-label="New terminal" closedby="any"></dialog>
       <div id="chat-working" hidden>
         <span class="chat-spinner" aria-hidden="true"></span><span id="chat-elapsed"></span>
         <button type="button" id="chat-stop">Stop</button>

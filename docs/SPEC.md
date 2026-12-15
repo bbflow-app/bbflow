@@ -523,8 +523,9 @@ newer toast takes its place.
   list and at the top of [Home](#home).
 - An update in progress and a server restart show in a bar at the top of the main area.
   A failed update removes the update bar and shows in the [Updates card](#updates-card).
-  After a server restart, the [bar of a new terminal](#bar-of-a-new-terminal) shows the
-  restart message until the page reloads.
+  After a server restart, the restart message also appears above the message editor
+  for a [new terminal](#bar-of-a-new-terminal) until the page reloads. If the tool
+  options dialog or phone editor is open, the message appears there.
 
 Archive, restore, stop, and worktree removal ask for no confirmation. Project removal
 asks first. A [stop from the sidebar](#stop-from-the-sidebar) asks first while a session
@@ -547,9 +548,8 @@ holds text, a file, or a pending draft.
 While the pop-up is open, the terminal pane below it gets no focus and sends no input.
 **✕** closes the pop-up and keeps the draft. The pop-up also closes after a send that
 reached the terminal, and when an action shows a terminal or leaves the session view.
-An ended session shows the [bar of a new terminal](#bar-of-a-new-terminal) below the
-terminal, and **✎** opens the pop-up with **Start new terminal**. The pop-up covers the
-bar.
+In an ended session, **✎** opens the pop-up with the
+[tool button](#bar-of-a-new-terminal) and **Start new terminal**.
 
 #### On-screen keyboard
 
@@ -849,7 +849,7 @@ Removal preserves recorded workspace paths, runs, recordings, drafts, and files.
 #### Drafts and launch options
 
 Preact renders the [draft mode and workspace controls](../web/src/preparation.tsx).
-Drafts and the bar of a new terminal share the tool cards, profile buttons,
+Drafts and the tool options dialog share the tool cards, profile buttons,
 and plugin input fields.
 
 The **＋** button beside a project name creates a draft in that project without
@@ -959,10 +959,11 @@ greeting rules.
 
 - A tab with an edit that the old server did not save does not reload. The page asks the
   user to copy the edit and reload. This applies to the message editor, the draft form,
-  Settings, the [bar of a new terminal](#bar-of-a-new-terminal), and the open Add
+  Settings, the [tool options dialog](#bar-of-a-new-terminal), and the open Add
   project, Edit project, and Rename dialogs.
-- A dialog has an edit when a field differs from its value at the open. The bar has an
-  edit when its choices differ from their values after it loaded.
+- The tool options dialog has an edit when its choices differ from the values the
+  view loaded, even after the dialog closes. Other dialogs compare each field with
+  its value when the dialog opened.
 - A tab that reloaded automatically in the last 10 seconds shows the same message.
 - Closing a view cancels its retries and ignores late callbacks of the old connection.
 - The page never retries input or a session creation automatically.
@@ -1137,7 +1138,7 @@ A profile is a named choice of the model, the thinking effort, and the permissio
 of one plugin tool. Only Settings changes profiles, in a group for each plugin tool
 whose plugin has models or permission modes, also when the tool is off. A tool whose
 plugin lost these options keeps its group while it has profiles, so that the user can
-remove them. A draft and the [bar of a new terminal](#bar-of-a-new-terminal) select a
+remove them. A draft and the [tool options dialog](#bar-of-a-new-terminal) select a
 profile in their **Profile** row.
 
 - Each tool with profiles has its own **Default profile** menu. New drafts and a
@@ -1170,7 +1171,7 @@ Each instance has **Shell** and one built-in session tool for each built-in agen
 - Only a change to an external plugin adds or removes a tool. bbflow
   keeps the name, the type, and the command of each plugin tool. The user sets only its
   CLI path, its defaults, and its switch. See [Settings](PROTOCOL.md#settings).
-- A tool that is off stays saved. It is not a choice for a new draft, the bar of a new
+- A tool that is off stays saved. It is not a choice for a new draft, a new
   terminal, or the default tool. A draft that chose it keeps it.
 - When the default tool turns off or leaves the list, Shell becomes the default tool,
   or the first other tool that is on when Shell is off. The last tool that is on cannot
@@ -1236,7 +1237,7 @@ executable and session history.
   `status-watch`. It builds the plugin registry from the saved manifests for each
   request, and it uses no model list or usage report of an earlier revision. Open views
   read the plugins and the title tools again. They drop the model lists and the late
-  replies of earlier revisions. The [bar of a new terminal](#bar-of-a-new-terminal)
+  replies of earlier revisions. The [tool options dialog](#bar-of-a-new-terminal)
   keeps its tool and pending choices and shows the current command, or selects the
   default tool when its tool is gone.
 
@@ -1541,7 +1542,7 @@ command, and the view selects the choices of its default profile. See
 - A draft keeps a choice that its plugin no longer accepts, and it shows that choice so
   that the user can change it. While the plugin is missing or has no sessions, or the
   preview of the command fails, the draft shows the reason, and Start is off. The
-  [bar of a new terminal](#bar-of-a-new-terminal) has the same rule.
+  [tool options dialog](#bar-of-a-new-terminal) has the same rule.
 - A project can have multiple drafts. Its **＋** button always creates a new one. Each draft
   keeps its own name, tool snapshot, worktree choices, message, and attachments across
   views and server restarts. A sub-session draft has its own workspace choices. See
@@ -2235,8 +2236,8 @@ keys stay in the shown terminal, because an earlier terminal turns off input and
 
 A session can have several terminals, one after another, and each is a run with its own
 PTY, emulator, saved screen, and recording. After the latest terminal of an unarchived
-session ends, the [bar of a new terminal](#bar-of-a-new-terminal) shows above the
-message editor, and the button of the editor becomes **Start new terminal**. The start
+session ends, the [tool button](#bar-of-a-new-terminal) in the message editor becomes
+available, and **Send** becomes **Start new terminal**. The start
 writes a read-only handoff folder with the earlier terminals and messages, then starts
 the tool in the same session and workspace. The [handoff block](#handoff-block) puts the
 handoff prompt at the top of the message, and the user sends it. bbflow sends no prompt
@@ -2244,26 +2245,30 @@ by itself.
 
 #### Bar of a new terminal
 
-The bar shows while the view shows the latest terminal of an unarchived session after
-that terminal ended (`exited`, `stopped`, `failed`, or `interrupted`). A view of an
-earlier terminal hides it.
+The bar of a new terminal is the row of controls at the bottom of the message editor.
+The tool button sits beside **＋**. It shows the permission mode on narrow screens
+and more choices when space allows.
 
-- The bar has one line with the tool, its profile and choices, and **Change**.
-  **Change** shows the tools and the options of a [draft](#preparation) below the line,
-  without the workspace choices, and the button becomes **Done**. The options also show
-  when a [launch input](PLUGIN.md#launch-inputs) has no value or the command has an
-  error.
-- A [chat session](#next-turn) uses the same choices in its message editor.
-- The bar selects the tool of the latest terminal, with its model, effort, permission
-  mode, and input values. When that tool is no longer a choice, the bar selects the tool
-  that the session started with, then the default tool, then Shell.
+- While the terminal runs, the tool button shows the recorded choices and stays
+  read-only. A view of an earlier terminal hides the tool button.
+- After the latest terminal of an unarchived session ends (`exited`, `stopped`,
+  `failed`, or `interrupted`), the tool button opens the tool options dialog.
+  A [chat session](#next-turn) uses the same dialog. For a terminal, the dialog
+  offers the tools and options of a terminal [draft](#preparation) except the
+  workspace choices.
+- **Done** closes the dialog and keeps the choices. Missing inputs and command
+  errors block **Start new terminal**.
+- bbflow selects the tool of the latest terminal with its model, effort, permission
+  mode, and input values. If that tool is unavailable, bbflow tries the original
+  tool of the session, then the default tool, then Shell.
 - Another tool gets the choices of its default profile. So does a latest terminal
   without recorded choices, except a first terminal, which gets the choices of its
   draft. Start events from bbflow 0.0.37 and earlier have no choices.
-- For an `interrupted` run, the bar warns that an agent from a crashed server can still
-  run in the workspace.
-- A managed worktree that is not `ready`, a server restart, or an error of the command
-  shows in the bar, and **Start new terminal** stays off.
+- A managed worktree that is not `ready` or a server restart also blocks
+  **Start new terminal**. For an `interrupted` run, bbflow warns that an agent
+  from a crashed server can still run in the workspace.
+- The tool options dialog shows warnings and errors while it is open. When it
+  closes, they appear above the message editor or inside the open pop-up on a phone.
 - **Start new terminal** passes the message as a
   [message at the start](#message-at-the-start) does. A tool without a first message,
   and Shell, keep the message in the editor, and the user sends it when the agent is
@@ -2497,11 +2502,11 @@ each choice reaches the CLI.
 #### Next turn
 
 After a turn ends, the message editor shows the tool for the next turn beside **＋**.
-It uses the selection rules of the [bar of a new terminal](#bar-of-a-new-terminal).
+It uses the selection rules of the [tool options dialog](#bar-of-a-new-terminal).
 The editor shows the permission mode on narrow screens and more choices when space
 allows. The button of the message editor is **Send**.
 
-The tool name opens a dialog with the tool choices and command preview. The dialog
+The tool button opens the tool options dialog with the command preview. The dialog
 fills the mobile layout. **Done** stays visible while the fields scroll. Closing the
 dialog keeps the choices and message. Missing inputs and preview errors block **Send**.
 The editor shows the problem when the dialog closes.
@@ -2527,8 +2532,8 @@ The editor shows the problem when the dialog closes.
   the view adds the block. The user sees the block and can remove it.
 - The draft is shared by all views, and the tool belongs to one view. Thus only a
   selection by the user changes the draft. The open of a view changes nothing.
-- While the bar selects the `resume` tool, the ＋ menu has no **Handoff prompt**. When
-  the message still has the block then, the bar names the problem, and **Send** is off.
+- While the selected tool matches `resume`, the ＋ menu hides **Handoff prompt**.
+  If the message still has the block, the editor shows the problem and disables **Send**.
 - When no turn can resume, the server offers the block after a turn, also when the user
   already wrote the next message. The block goes above that text. After a draft that
   had the block, the server offers it no more, so a removal stays.
@@ -2889,7 +2894,7 @@ See [Jump to another terminal](#jump-to-another-terminal).
 #### Terminal list
 
 The view reads the list of terminals with `session-terminals`. The
-[bar of a new terminal](#bar-of-a-new-terminal) takes the tool ID, the `choices`, and
+[tool options dialog](#bar-of-a-new-terminal) takes the tool ID, the `choices`, and
 the `inputs` of the latest terminal from it. See
 [PROTOCOL.md](PROTOCOL.md#session-terminals) for its fields, also for the runs of
 earlier bbflow versions. The view reads the list when it opens a session, when the
@@ -4167,8 +4172,9 @@ itself. A server test through a real shell starts a new terminal with a message 
 startup command, and checks a stale revision, the cleared draft, the recorded choices,
 and when the server offers the [handoff block](#handoff-block). Server fixtures check
 that the block saves only for the latest draft revision, not after a removal, and not
-when it does not fit. Web fixtures check the tool and the line of the bar, and the add,
-the removal, the send, and the start of the block, also with a draft from another view.
+when it does not fit. Web fixtures check the tool button and its summary. They also
+check adding, removing, sending, and starting with the block, including with a draft
+from another view.
 Earlier-terminal and web fixtures check the terminal list, the view of an earlier run
 while a later run is live, and the rejection of a run of another session.
 

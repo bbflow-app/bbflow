@@ -11,7 +11,7 @@ import { ToolCards, showToolBadge } from './tool-cards.js';
 import type { ToolCardChoice } from './tool-cards.js';
 import { fillToolMenu, modeTools, toolChoices } from './tool-menu.js';
 import { UsageDialog, usageTools } from './usage.js';
-import { continueAction, continueSummary, defaultContinueTool, showChatChoices } from './continue.js';
+import { continueAction, continueSummary, defaultContinueTool, showToolChoices } from './continue.js';
 import { endReasonText, exitReason, forkShows, hasTerminal, listStatus, live, statusText, stopAsks, stopMembers, stopText, terminalsChanged, workspacePathShows } from './session-status.js';
 import type { EndReason } from './session-status.js';
 import { Watch } from './watch.js';
@@ -169,7 +169,7 @@ const collapsedProjects = new Set<string>();
 // The families that show all of their sub-sessions in this view until reload.
 const shownFamilies = new Set<string>();
 let selected: SessionView | null = null;
-// The tools that are on when the bar of a new terminal loaded.
+// The tools available when the view loaded the tool options.
 let continueTools: Tool[] = [];
 // The handoff prompt of the selected session. It stays available after a new terminal
 // starts, so the user can copy or send it later.
@@ -257,7 +257,7 @@ const chatView = new ChatView($('chat-view'), {
   // The status watch can miss a short turn, so the turns tell the end of a turn too.
   running: running => {
     followChat(running, true);
-    showChatControls();
+    showEditorControls();
     composer.controls();
   },
   agent: (state, latest) => {
@@ -275,7 +275,7 @@ const chatView = new ChatView($('chat-view'), {
       void loadTerminals(selected.id);
     }
   },
-  change: () => { continueOpen = true; controls(); },
+  change: openToolOptions,
   changeable: () => chatChangeable,
   handoff: () => (handoff && handoff.session === selected?.id ? handoff.info.prompt : ''),
   permission: (type, value) => permissionLabel(getPlugin(type), value, true),
@@ -294,7 +294,7 @@ function showChat(): void {
   $('chat-view').hidden = !chat;
   if ($('session-view').classList.contains('chat-mode') !== chat) {
     $('session-view').classList.toggle('chat-mode', chat);
-    $('continue-bar').setAttribute('aria-label', chat ? 'Next turn' : 'New terminal');
+    $('chat-options').setAttribute('aria-label', chat ? 'Next turn' : 'New terminal');
     const tabs = element('view-switch', HTMLElement);
     const toolbar = document.querySelector('.toolbar')!;
     if (chat) toolbar.querySelector('.actions')!.before(tabs);
@@ -308,25 +308,30 @@ function showChat(): void {
   if (chatActive() && terminal) terminal.options.disableStdin = true;
   if (chat && selected?.id) chatView.show(selected.id);
   else chatView.hide();
-  showChatControls();
+  showEditorControls();
 }
 
 // The turn read refreshes once a second, including when the CLI prints nothing.
-function showChatControls(): void {
-  const turn = chatActive() && live(selected?.status) ? chatView.current : undefined;
+function showEditorControls(): void {
+  const chat = chatActive();
+  const turn = chat && live(selected?.status) ? chatView.current : undefined;
+  const terminal = terminalPicker.shown();
+  const button = $('chat-choices');
   $('chat-working').hidden = !turn;
   $('chat-stop').disabled = busy || !turn;
   if (turn) {
     $('chat-elapsed').textContent = workingTime(turn.started, Date.now());
     const tool = settingsTools.find(item => item.id === turn.toolId);
-    const terminal = terminalPicker.shown();
-    if (loadingChatInputs === turn.run && $('chat-choices').disabled && !$('chat-choices').hidden) return;
+    if (loadingChatInputs === turn.run && button.disabled && !button.hidden) return;
     const inputs = terminal?.run === turn.run ? terminal.inputs : undefined;
-    showChatChoices($('chat-choices'), tool, inputs ?? {}, turn);
-  } else if (chatActive() && continueShown() && continueReady && !continueStarting) {
-    showChatChoices($('chat-choices'), continueTool(), continueInputs.values, continueModels.options);
+    showToolChoices(button, tool, inputs ?? {}, turn, true);
+  } else if (!chat && terminal && !terminalPicker.shownRun && hasTerminal(selected)) {
+    const tool = settingsTools.find(item => item.id === terminal.toolId);
+    showToolChoices(button, tool, terminal.inputs, terminal, false);
+  } else if (continueShown() && continueReady && !continueStarting) {
+    showToolChoices(button, continueTool(), continueInputs.values, continueModels.options, chat);
   } else {
-    $('chat-choices').hidden = true;
+    button.hidden = true;
   }
 }
 
@@ -382,6 +387,7 @@ const editorKey = terminalKeys.add('✎', 'Message editor', () => {
   composer.focus();
   if (phone.matches) {
     $('terminal-pane').inert = true;
+    placeToolWarnings();
     return;
   }
   view.classList.remove('editor-open');
@@ -395,6 +401,7 @@ function closeEditor(): void {
   if (active instanceof HTMLElement && $('composer').contains(active)) active.blur();
   composer.expand(false);
   $('session-view').classList.remove('editor-open');
+  placeToolWarnings();
   $('terminal-pane').inert = false;
 }
 $('composer-close').onclick = closeEditor;
@@ -531,8 +538,7 @@ const home = new HomeView({
 home.show(parseRoute(location.pathname).page !== 'session');
 new FileListWidth();
 
-// The Usage button and the profile of a running chat use the newest settings
-// that this view has read, including the settings for the next turn.
+// The Usage button and the active tool use the latest settings of this view.
 const toolRevision = new NewestSettings();
 let settingsTools: Tool[] = [];
 const continuePreviewReq = new PreviewRequester();
@@ -615,8 +621,7 @@ function failed(what: string, session?: { title: string; autoTitle?: string } | 
   return session ? `Could not ${what} “${sessionTitle(session) || 'Untitled session'}”.` : `Could not ${what}.`;
 }
 
-// The launch inputs of the tool of the bar of a new terminal, such as Issue. The new
-// terminal starts only with a value in each field.
+// A new terminal needs a value for each launch input, such as Issue.
 const continueInputs = new InputFields($('continue-inputs'), 'continue', () => { previewContinue(); controls(); });
 
 const dialogs = new SessionDialogs();
@@ -1730,21 +1735,14 @@ async function loadTerminals(id: string, opening = false): Promise<void> {
   controls();
 }
 
-// The bar of a new terminal shows the tool and the choices of the latest terminal of an
-// ended session, on one line. Change opens the tool box of a draft in its place: the
-// tool, the Profile row, the model, effort, and permission fields, and the launch inputs.
-// The button of the message editor then starts the new terminal. The bar shows no notes
-// about the model list, as a draft does.
+// The tool button opens the same options for a new terminal and the next chat turn.
 const continueModels = new ModelPicker('continue', { server: () => server, changed: previewContinue });
-// The tool, the choices, and the input values of the latest terminal of the session. The
-// bar uses them when it selects that tool.
+// Reuse the choices and input values when the user selects the latest tool.
 let continueLast: { tool: string | undefined; choices: ProfileChoices | undefined; inputs: InputValues | undefined } = { tool: undefined, choices: undefined, inputs: undefined };
-// continueKey names the session and the latest run of the bar, or is empty. The bar loads
-// again for another run. continueReady tells that the load ended. continueOpen tells
-// that the user opened the tool box. continueLoadProblem is the error of the last load.
-// continueStarting tells that the bar starts a new terminal. The bar then hides before the
-// first fit, so that the size of the request is the size after the start.
-let continueKey = '', continueReady = false, continueOpen = false, continueLoadProblem = '', continueStarting = false;
+// The view loads the tool options again when the session or latest run changes.
+// During a start, hide the options before the first fit so the request uses the
+// terminal size after the start.
+let continueKey = '', continueReady = false, continueLoadProblem = '', continueStarting = false;
 const continueProfiles = new ProfileRow('continue', {
   apply: profile => {
     continueModels.set(continueTool()?.type ?? '', profile.model, profile.effort, profile.permission);
@@ -1755,7 +1753,7 @@ const continueProfiles = new ProfileRow('continue', {
   },
 });
 
-// The cards of the tools of the bar. The tool menu holds the value.
+// The tool menu holds the value of the selected card.
 const continueCards = new ToolCards(element('continue-tool-cards', HTMLElement), id => {
   $('continue-tool').value = id;
   selectContinueTool();
@@ -1800,7 +1798,7 @@ function chatHandoffProblem(): string {
   return `${continueTool()?.name ?? 'This tool'} resumes its session, so the message needs no handoff prompt. Remove the prompt, or choose another tool.`;
 }
 
-// The tool that the bar selects. Shell has no tool.
+// The selected tool. Shell has no tool.
 function continueTool(): Tool | undefined {
   return continueTools.find(tool => tool.id === $('continue-tool').value);
 }
@@ -1820,7 +1818,7 @@ function selectContinueTool(): void {
   controls();
 }
 
-// After a plugin change, the bar reads the tools again. It keeps the selected tool and
+// After a plugin change, the view reads the tools again. It keeps the selected tool and
 // its pending model, effort, and permission mode, and it shows the current command of
 // the tool. A tool that is no longer a choice gives way to the default tool.
 function refreshContinueTools(settings: Settings): void {
@@ -1839,8 +1837,7 @@ function refreshContinueTools(settings: Settings): void {
   controls();
 }
 
-// Show the command that the new terminal submits, the profile of the choices, and the
-// line of the bar.
+// Update the command preview, the matching profile, and the tool button.
 function previewContinue(): void {
   const tool = continueTool(), type = tool?.type ?? '';
   continueCards.show(continueCardChoices(), $('continue-tool').value, continueModels.options, false, chatActive());
@@ -1850,7 +1847,7 @@ function previewContinue(): void {
   $('continue-badge').hidden = !tool && chatActive();
   $('continue-summary-tool').textContent = name;
   $('continue-summary-choices').textContent = continueSummary(tool, getPlugin(type), continueModels.options, continueInputs.values, chatActive());
-  if (chatActive()) showChatControls();
+  showEditorControls();
   const base = tool?.command ?? '';
   showCommand($('continue-command'), base);
   if (!type) {
@@ -1868,8 +1865,7 @@ function previewContinue(): void {
   );
 }
 
-// continuePreviewProblem is the error of the latest command preview of the bar, such as a
-// model that the plugin no longer accepts. It blocks the start.
+// A command preview error, such as a model the plugin no longer accepts, blocks the start.
 let continuePreviewProblem = '';
 
 function setContinuePreviewProblem(problem: string): void {
@@ -1877,8 +1873,7 @@ function setContinuePreviewProblem(problem: string): void {
   controls();
 }
 
-// The choices of the bar after the last load. A reload would discard a change, so a
-// server restart keeps the page while the bar has one.
+// Compare the current choices with the last load to preserve edits across a restart.
 let continueLoaded = '';
 const continueValues = () => JSON.stringify([$('continue-tool').value, continueModels.options, continueInputs.values, continueModels.config]);
 
@@ -1886,28 +1881,33 @@ function continueChanged(): boolean {
   return continueShown() && continueReady && continueValues() !== continueLoaded;
 }
 
-// The bar shows while the view shows the ended latest terminal of an unarchived session.
+// Only the latest ended terminal of an unarchived session offers a new start.
 function continueShown(): boolean {
   return !!selected?.id && continueAction(selected, !!connection?.peer?.active, terminalPicker.shownRun).visible;
 }
 
-// The reason that the bar cannot start a new terminal now, or empty.
+// The reason a new terminal cannot start now, or empty.
 function continueProblem(): string {
   if (restarted) return restartedMessage;
   return continueAction(selected, !!connection?.peer?.active, terminalPicker.shownRun).problem || continueLoadProblem || continuePreviewProblem || chatToolProblem() || chatHandoffProblem();
 }
 
-// Chat reuses the terminal controls in a dialog. Keep the same fields and the
-// same pending choices when the dialog closes. Problems stay above the editor.
-function showChatOptions(open: boolean): void {
+function openToolOptions(): void {
+  if (!continueReady || !continueShown()) return;
   const dialog = $('chat-options');
-  if (open && !dialog.open) {
-    dialog.append($('continue-bar'));
-    dialog.showModal();
-  } else if (!open && dialog.contains($('continue-bar'))) {
-    dialog.close();
-    dialog.before($('continue-bar'));
-  }
+  dialog.append($('continue-bar'));
+  dialog.showModal();
+  showContinueProblem();
+}
+
+// When the dialog closes, keep its fields and show problems above the editor
+// or inside the pop-up editor on a phone.
+function placeToolWarnings(): void {
+  const dialog = $('chat-options');
+  if (dialog.open) return;
+  const bar = $('continue-bar');
+  if ($('session-view').classList.contains('editor-open')) $('composer-close').after(bar);
+  else dialog.before(bar);
 }
 
 function renderContinueBar(): void {
@@ -1916,26 +1916,19 @@ function renderContinueBar(): void {
     chatChangeable = shown;
     if (chatActive()) chatView.redraw();
   }
-  const chat = chatActive();
   $('continue-bar').hidden = !shown || continueStarting;
   if (!shown || continueStarting) {
-    showChatOptions(false);
+    $('chat-options').close();
     if (!continueStarting) continueKey = '';
     return;
   }
   const key = `${selected?.id}:${selected?.run?.id ?? ''}`;
   if (continueKey !== key) void loadContinue();
-  const open = continueReady && (continueOpen || (!chat && (continueInputs.missing || !!continuePreviewProblem)));
-  $('continue-box').hidden = !open;
-  $('continue-change').textContent = open ? 'Done' : 'Change';
-  $('continue-change').setAttribute('aria-expanded', String(open));
   showContinueProblem();
-  $('continue-change').disabled = !continueReady;
-  showChatOptions(chat && open);
 }
 
 function showContinueProblem(): void {
-  const missing = chatActive() && continueReady && !continueOpen && continueInputs.missing;
+  const missing = continueReady && !$('chat-options').open && continueInputs.missing;
   const problem = continueProblem() || (missing ? 'Open the tool options and fill in the required fields.' : '');
   $('continue-error').textContent = problem;
   $('continue-error').hidden = !problem;
@@ -1947,13 +1940,13 @@ function continueDelivery(): 'argument' | 'manual' {
   return continueTool()?.firstMessage ?? 'manual';
 }
 
-// Read the tools and the latest terminal of the selected session for the bar.
+// Read the tools and the latest terminal of the selected session.
 async function loadContinue(): Promise<void> {
   if (!server || !selected?.id) return;
   const id = selected.id, key = `${id}:${selected.run?.id ?? ''}`;
   continueKey = key;
   continueReady = false;
-  continueOpen = false;
+  $('chat-options').close();
   continueLoadProblem = continuePreviewProblem = '';
   try {
     const [settings, terminals] = await Promise.all([
@@ -1983,7 +1976,7 @@ async function loadContinue(): Promise<void> {
   controls();
 }
 
-// Start the new terminal with the choices of the bar. message names the draft revision
+// Start the new terminal with the selected options. message names the draft revision
 // that the startup command passes to the agent, or zero.
 async function startContinue(message: number): Promise<void> {
   if (!selected?.id || !continueShown() || !continueReady || continueProblem() || continueInputs.missing) return;
@@ -2454,17 +2447,13 @@ async function initialize() {
     if (problem) composer.problem(problem);
     else composer.focus();
   }, failed('add the handoff prompt of', selected));
-  $('chat-choices').onclick = () => { continueOpen = true; controls(); };
+  $('chat-choices').onclick = openToolOptions;
   $('chat-options').onclose = () => {
-    if (!$('chat-options').contains($('continue-bar')) || $('chat-options').open) return;
-    continueOpen = false;
-    controls();
+    placeToolWarnings();
+    showContinueProblem();
   };
   $('continue-tool').onchange = selectContinueTool;
-  $('continue-change').onclick = () => {
-    continueOpen = $('continue-box').hidden === true;
-    controls();
-  };
+  $('continue-change').onclick = () => $('chat-options').close();
   $('fit-terminal').onclick = () => { void fitToView(); };
   $('chat-stop').onclick = () => {
     const run = chatView.current?.run;

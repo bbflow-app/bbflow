@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { showToolChoices } from './continue.js';
 import { setPlugins } from './plugins.js';
 import { ToolCards, showToolBadge, toolDetail } from './tool-cards.js';
 import { mountPage, node } from './test/page.js';
@@ -43,6 +44,28 @@ test('a plugin badge uses its embedded icon', () => {
   showToolBadge(root, 'Agent', 'demo/agent');
   assert.equal(root.querySelector('img.tool-badge')?.getAttribute('src'), icon);
   setPlugins(plugins, 2);
+});
+
+test('the editor locks the running terminal tool and offers Shell for a new terminal', () => {
+  mountPage();
+  const button = node<HTMLButtonElement>('chat-choices');
+  const codex = tool('builtin-codex', 'codex', 'Codex');
+  setPlugins([{ id: 'codex', name: 'Codex', origin: 'builtin', program: 'codex', hasSession: true,
+    inputs: [], permissions: [{ value: 'ask', label: 'Ask' }] }]);
+  const run = { run: 'run-1', tool: 'Codex', choices: { ...none, permission: 'ask' } };
+  showToolChoices(button, codex, {}, run, false);
+  assert.equal(button.hidden, false);
+  assert.equal(button.disabled, true);
+  assert.equal(node('chat-tool').textContent, 'Codex');
+  assert.equal(node('chat-profile').textContent, 'Ask');
+  assert.equal(node('chat-permission').textContent, 'Ask');
+  showToolChoices(button, undefined, {}, none, false);
+  assert.equal(button.disabled, false);
+  assert.equal(node('chat-tool').textContent, 'Shell');
+  assert.equal(node('chat-profile').textContent, '');
+  assert.equal(node('chat-permission').textContent, '');
+  assert.equal(node('chat-badge').querySelector('img')?.getAttribute('src'), '/assets/tool-icons/shell.svg');
+  setPlugins(plugins);
 });
 
 test('a card shows the choices of the selected tool and the default profile of another', () => {
