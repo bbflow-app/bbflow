@@ -42,10 +42,7 @@ main:has(#session-view.chat-mode) .toolbar { min-height: 56px; padding: 8px 16px
   #chat-nav:not([hidden]) { flex-direction: row-reverse; bottom: 0; }
   #chat-nav-steps:not([hidden]) { display: flex; }
 }
-.chat-mode #composer {
-  position: relative; gap: 10px; padding: 14px; border-radius: 19px;
-  background: light-dark(white, #2b2e35); box-shadow: 0 6px 22px #0a183a0c;
-}
+.chat-mode #composer { position: relative; }
 .chat-mode #composer-files { max-height: 25cqh; overflow: auto; }
 .chat-mode #composer-text {
   width: auto; min-height: 1lh; height: var(--draft-text-height, auto); max-height: 10lh;
@@ -57,7 +54,7 @@ main:has(#session-view.chat-mode) .toolbar { min-height: 56px; padding: 8px 16px
 #chat-working {
   flex: none; align-self: center; display: flex; align-items: center; gap: 8px;
   margin: 6px 0 0; padding-left: 14px; font-size: 13px; font-variant-numeric: tabular-nums;
-  color: var(--text-muted); background: light-dark(white, #2b2e35);
+  color: var(--text-muted); background: var(--raised);
   border: 1px solid var(--border); border-radius: 24px; box-shadow: 0 3px 12px var(--shadow-overlay);
 }
 #chat-stop {
@@ -81,14 +78,13 @@ main:has(#session-view.chat-mode) .toolbar { min-height: 56px; padding: 8px 16px
 
 #session-view > #composer { anchor-name: --chat-editor; }
 #session-view:not(.chat-mode) > #composer { container-type: inline-size; }
-#session-view:not(.chat-mode) #chat-choices { min-height: 30px; }
 #session-view:not(.chat-mode) #composer-actions:has(#chat-choices:not([hidden])) {
   flex-wrap: nowrap; gap: 8px;
   #composer-submit { white-space: nowrap; }
   &:has(#composer-status:not(:empty,.saving,.saved), #composer-review:not([hidden])) { flex-wrap: wrap; }
 }
 #chat-choices {
-  display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 42px;
+  display: flex; align-items: center; gap: 7px; min-width: 0; min-height: var(--action-size);
   padding: 4px 8px; border-color: transparent; background: transparent; font-size: 13px;
 }
 #chat-choices:disabled { opacity: 1; }
