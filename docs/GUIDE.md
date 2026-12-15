@@ -397,8 +397,13 @@ the options to see all the fields. The editor keeps your message.
 
 With the same tool, the agent continues its own conversation. When you select
 another tool, the message gets **Handoff prompt** at the top, so that the new agent can
-read the earlier work. To send without it, click its **×**. When you select the same tool
-again, the prompt goes away.
+read the earlier work. To send without it, click its **×**.
+
+**Message saved** applies to the text, attachments, and handoff prompt. The tool
+choice belongs to this tab. After a reload, check the tool beside **＋**. If it can
+resume the chat and the message has a handoff prompt, click **Choose tool** for a
+handoff or **Remove prompt** to resume. Both actions keep your text and files.
+Click **Send** when ready.
 
 A line above the message of a turn names a new tool, for example **Codex · new session
 with the handoff prompt**.

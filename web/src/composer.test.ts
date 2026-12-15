@@ -769,6 +769,25 @@ test('the handoff block goes at the top of the message, and the editor keeps its
   assert.equal(saved.at(-1)!.text, 'Run the tests first.');
 });
 
+test('removing a shared handoff keeps the request and attachment without sending', async t => {
+  const { composer, nodes, saved } = await fixture(t, () => Promise.reject(new Error('sent')), {
+    draft: () => ({ ready: true, delivery: 'argument', label: 'Send', target: 'the next turn', chat: 'continue' }),
+  });
+  composer.handoff('one', handoff);
+  const next = pushed(3, withHandoff(handoff, 'Check the tides.')).composer;
+  next.draft.attachments = [9];
+  next.attachments = [{ id: 9, name: 'tides.txt', mediaType: 'text/plain', path: '/w/tides.txt', size: 5 }];
+  composer.pushed(next);
+  assert.equal(nodes['composer-status'].textContent, 'Message saved');
+  composer.removeHandoff();
+  await composer.flush();
+  assert.equal(composer.hasHandoff, false);
+  assert.equal(nodes['composer-text'].value, 'Check the tides.');
+  assert.equal(saved.at(-1)!.text, 'Check the tides.');
+  assert.deepEqual(saved.at(-1)!.attachments, [9]);
+  assert.ok(saved.every(draft => !draft.pending));
+});
+
 test('a draft that starts with the handoff prompt shows the block, also when the prompt loads later', async t => {
   const { composer, nodes, watch, advance } = await fixture(t, () => Promise.resolve());
   advance(4);

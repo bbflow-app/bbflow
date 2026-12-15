@@ -153,6 +153,10 @@
           </div>
         </div>
         <p id="continue-warning" class="form-warning" role="alert" hidden>The latest terminal was interrupted. If the server stopped unexpectedly, its agent can still run and change files in this workspace. Check this before you continue.</p>
+        <div id="chat-conflict" hidden>
+          <span id="handoff-reason" role="status"></span>
+          <div><button id="handoff-choose" type="button">Choose tool</button><button id="handoff-remove" type="button">Remove prompt</button></div>
+        </div>
         <p id="continue-error" class="form-error" role="alert" hidden></p>
       </section>
       <dialog id="chat-options" aria-label="New terminal" closedby="any"></dialog>

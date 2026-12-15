@@ -2564,13 +2564,17 @@ The editor shows the problem when the dialog closes.
 - A turn that resumes writes no handoff folder, and its start event has no `handoff`.
 - `session-handoff` names in `resume` the tool whose next turn resumes. No tool
   resumes when the tool of the latest turns is off or has no chat now.
-- When the user selects the `resume` tool, the view removes the
-  [handoff block](#handoff-block) from the message. When the user selects another tool,
-  the view adds the block. The user sees the block and can remove it.
+- When the user selects another tool for a handoff, the view adds the
+  [handoff block](#handoff-block). The user can remove the block. Selecting the
+  `resume` tool leaves an existing block in place.
 - The draft is shared by all views, and the tool belongs to one view. Thus only a
   selection by the user changes the draft. The open of a view changes nothing.
 - While the selected tool matches `resume`, the ＋ menu hides **Handoff prompt**.
-  If the message still has the block, the editor shows the problem and disables **Send**.
+  If the message still has the block, the editor disables **Send** and offers
+  **Choose tool** and **Remove prompt**. Both keep the text and attachments.
+  **Message saved** describes the shared message, including the block.
+- A chat handoff describes the previous turn. A terminal handoff describes the
+  earlier terminal. Existing chat drafts keep the wording of any saved prompt.
 - When no turn can resume, the server offers the block after a turn, also when the user
   already wrote the next message. The block goes above that text. After a draft that
   had the block, the server offers it no more, so a removal stays.

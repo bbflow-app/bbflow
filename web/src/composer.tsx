@@ -547,20 +547,16 @@ export class Composer {
     return undefined;
   }
 
-  private removeHandoff(): void {
-    this.dropHandoff();
-    this.text.focus();
-  }
-
   // True when the message has the block of the handoff prompt.
   get hasHandoff(): boolean { return this.block; }
 
   // Remove the block of the handoff prompt. The rest of the draft stays.
-  dropHandoff(): void {
-    if (!this.block || this.state.queued) return;
+  removeHandoff(): void {
+    if (!this.block || this.filesOff) return;
     this.block = this.reading = false;
     this.edited();
     this.renderFiles();
+    this.text.focus();
   }
 
   // Show the draft text: the block of the handoff prompt, if the text starts with it,
@@ -589,14 +585,15 @@ export class Composer {
     clearTimeout(this.notice);
     this.status.textContent = text;
     this.status.classList.toggle('form-error', error);
-    this.status.classList.toggle('saved', text === 'Draft saved');
+    this.status.classList.toggle('saved', text === 'Draft saved' || text === 'Message saved');
     this.status.classList.toggle('saving', text === 'Saving draft…');
   }
 
   private savedMessage(): string {
     if (this.state.queued) return 'Queued';
     if (this.state.draft.pending) return 'Submission may have reached the terminal. Check it before editing and submitting again.';
-    return this.copying ? `Copying ${this.copying}…` : 'Draft saved';
+    if (this.copying) return `Copying ${this.copying}…`;
+    return this.host.draft?.()?.chat === 'continue' ? 'Message saved' : 'Draft saved';
   }
 
   private changed(): void {

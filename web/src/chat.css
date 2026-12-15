@@ -125,7 +125,19 @@
 /* The trigger stays inside the editor. Only warnings and errors occupy
    space above it when the options are closed. */
 #continue-bar:not(dialog > *) .continue-card,
-#continue-bar:not(dialog > *):not(:has(> p:not([hidden]))) { display: none; }
+#continue-bar:not(dialog > *):not(:has(> :is(p, #chat-conflict):not([hidden]))) { display: none; }
+#chat-conflict {
+  display: flex; align-items: center; gap: 8px 16px; padding: 10px 12px; border-radius: 12px;
+  background: var(--warning-surface); color: var(--warning-text); font-size: 13px; line-height: 1.5;
+}
+#handoff-reason { flex: 1; overflow-wrap: anywhere; }
+#chat-conflict > div { display: flex; gap: 8px; }
+#chat-conflict button { min-height: var(--action-size); padding: 5px 10px; color: var(--text); font-weight: 550; }
+#chat-conflict #handoff-choose { color: var(--accent-text); border-color: var(--selected-border); }
+@container chat (width < 660px) {
+  #chat-conflict { flex-direction: column; align-items: stretch; }
+  #chat-conflict button { flex: 1; padding-inline: 4px; white-space: normal; }
+}
 #composer > #continue-bar { margin: 0; max-height: 25%; overflow: auto; }
 #chat-options {
   width: min(760px, 94vw); padding: 0; overflow: hidden; container-type: inline-size;

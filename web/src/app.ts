@@ -108,6 +108,10 @@ const elements = {
   'continue-warning': element('continue-warning', HTMLElement),
   'continue-note': element('continue-note', HTMLElement),
   'continue-error': element('continue-error', HTMLElement),
+  'chat-conflict': element('chat-conflict', HTMLElement),
+  'handoff-reason': element('handoff-reason', HTMLElement),
+  'handoff-choose': element('handoff-choose', HTMLButtonElement),
+  'handoff-remove': element('handoff-remove', HTMLButtonElement),
   'handoff-open': element('handoff-open', HTMLButtonElement),
   'sessions': element('sessions', HTMLElement),
   'filter': element('filter', HTMLInputElement),
@@ -235,7 +239,7 @@ const composer = new Composer({
       return { ready: preparation.canStart, delivery: preparation.delivery, label: preparation.startLabel, target: 'the session', chat: preparation.chatOn ? 'start' : undefined };
     }
     // Each message of a chat starts the next turn, after the turn before it ended.
-    if (chatActive()) return { ready: continueShown() && continueReady && !continueProblem() && !continueInputs.missing, delivery: 'argument', label: 'Send', target: 'the next turn', chat: 'continue' };
+    if (chatActive()) return { ready: continueShown() && continueReady && !continueProblem() && !chatHandoffProblem() && !continueInputs.missing, delivery: 'argument', label: 'Send', target: 'the next turn', chat: 'continue' };
     if (continueShown()) return { ready: continueReady && !continueProblem() && !continueInputs.missing, delivery: continueDelivery(), label: 'Start new terminal', target: 'a new terminal' };
     return null;
   },
@@ -1802,15 +1806,11 @@ function chatResumes(): boolean {
   return chatActive() && continueReady && !!resume && $('continue-tool').value === resume;
 }
 
-// When the user selects the tool of a chat turn that resumes, the view removes the
-// handoff block. When the user selects another tool, the view adds the block. The draft
-// is shared by all views, but the tool belongs to one view, so only a selection by the
-// user changes the draft. Without a turn that can resume, the server offers the block.
+// The tool belongs to this view. Keep the shared handoff until the user removes it.
 function chatToolChanged(): void {
   const id = selected?.id ?? '';
   if (!chatActive() || !continueReady || handoff?.session !== id || !composer.holds(id)) return;
-  if (chatResumes()) composer.dropHandoff();
-  else if (!composer.hasHandoff) {
+  if (!chatResumes() && !composer.hasHandoff) {
     const problem = composer.addHandoff();
     if (problem) composer.problem(problem);
   }
@@ -1824,7 +1824,7 @@ function chatToolProblem(): string {
 
 function chatHandoffProblem(): string {
   if (!chatResumes() || !composer.hasHandoff) return '';
-  return `${continueTool()?.name ?? 'This tool'} resumes its session, so the message needs no handoff prompt. Remove the prompt, or choose another tool.`;
+  return `${continueTool()?.name ?? 'This tool'} can resume this chat. Choose another tool for the handoff or remove the prompt.`;
 }
 
 // The selected tool. Shell has no tool.
@@ -1922,7 +1922,7 @@ function continueShown(): boolean {
 // The reason a new terminal cannot start now, or empty.
 function continueProblem(): string {
   if (restarted) return restartedMessage;
-  return continueAction(selected, !!connection?.peer?.active, terminalPicker.shownRun).problem || continueLoadProblem || continuePreviewProblem || chatToolProblem() || chatHandoffProblem();
+  return continueAction(selected, !!connection?.peer?.active, terminalPicker.shownRun).problem || continueLoadProblem || continuePreviewProblem || chatToolProblem();
 }
 
 function openToolOptions(): void {
@@ -1962,7 +1962,13 @@ function renderContinueBar(): void {
 
 function showContinueProblem(): void {
   const missing = continueReady && !$('chat-options').open && continueInputs.missing;
-  const problem = continueProblem() || (missing ? 'Open the tool options and fill in the required fields.' : '');
+  const conflict = chatHandoffProblem();
+  const show = !!conflict && continueShown() && !$('chat-options').open;
+  $('chat-conflict').hidden = !show;
+  $('handoff-reason').textContent = show ? conflict : '';
+  $('handoff-choose').disabled = busy;
+  $('handoff-remove').disabled = busy || !!composer.insertBlocked();
+  const problem = continueProblem() || (!conflict && missing ? 'Open the tool options and fill in the required fields.' : '');
   $('continue-error').textContent = problem;
   $('continue-error').hidden = !problem;
 }
@@ -2012,7 +2018,7 @@ async function loadContinue(): Promise<void> {
 // Start the new terminal with the selected options. message names the draft revision
 // that the startup command passes to the agent, or zero.
 async function startContinue(message: number): Promise<void> {
-  if (!selected?.id || !continueShown() || !continueReady || continueProblem() || continueInputs.missing) return;
+  if (!selected?.id || !continueShown() || !continueReady || continueProblem() || chatHandoffProblem() || continueInputs.missing) return;
   const tool = $('continue-tool').value;
   const name = continueTool()?.name ?? 'Shell';
   const { model, effort, permission } = continueModels.options;
@@ -2477,6 +2483,10 @@ async function initialize() {
     if (problem) composer.problem(problem);
     else composer.focus();
   }, failed('add the handoff prompt of', selected));
+  $('handoff-choose').onclick = openToolOptions;
+  $('handoff-remove').onclick = () => {
+    if (chatHandoffProblem()) composer.removeHandoff();
+  };
   $('chat-choices').onclick = openToolOptions;
   $('chat-options').onclose = () => {
     placeToolWarnings();

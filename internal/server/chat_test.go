@@ -710,7 +710,7 @@ func TestChatTurnsThroughTheServer(t *testing.T) {
 	// removal of the prompt ends the offer.
 	message("my next request")
 	info, err := s.handoffInfo(draft.ID)
-	if err != nil || !info.Offer {
+	if err != nil || !info.Offer || !strings.Contains(info.Prompt, "previous chat turn") || strings.Contains(info.Prompt, "terminal") {
 		t.Fatalf("the handoff after a written message: %+v, %v", info, err)
 	}
 	if state, err := s.addHandoff(draft.ID, mustDraft(t, s, draft.ID).Revision); err != nil || state.Draft.Text != info.Prompt+"\n\nmy next request" {
@@ -719,6 +719,12 @@ func TestChatTurnsThroughTheServer(t *testing.T) {
 	message("my next request")
 	if info, err := s.handoffInfo(draft.ID); err != nil || info.Offer {
 		t.Fatalf("the handoff after a removal: %+v, %v", info, err)
+	}
+	// Existing drafts keep the original prompt and can still remove it.
+	legacy := handoffPrompt(draft.ID, info.Folder, false)
+	message(legacy + "\n\nolder request")
+	if h, err := s.handoffInfo(draft.ID); err != nil || h.Prompt != legacy || h.Offer {
+		t.Fatalf("the handoff of an older chat draft: %+v, %v", h, err)
 	}
 	// Each turn got its message as its last argument.
 	for file, want := range map[string]string{claudeArgs: "--resume|c-new|--|second|\n", codexArgs: "resume|x-new|--|fourth|\n"} {
