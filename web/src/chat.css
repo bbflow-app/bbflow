@@ -100,6 +100,12 @@ main:has(#session-view.chat-mode) .toolbar { min-height: 56px; padding: 8px 16px
   #chat-choices:has(#chat-permission:empty) #chat-tool { max-width: none; }
   #chat-permission:not(:empty) { display: block; flex-shrink: 0; max-width: 34cqw; }
 }
+@media (max-width: 700px) and (pointer: coarse) and (display-mode: standalone) {
+  /* Follow the screen corners without reducing the height of the transcript.
+     The rectangular Send button needs more room than the round ＋ button. */
+  :root:not(.keyboard) .chat-mode #composer { border-bottom-left-radius: 48px; border-bottom-right-radius: 48px; }
+  :root:not(.keyboard) .chat-mode #composer-actions { padding-inline: 8px 16px; }
+}
 @container (width < 360px) {
   #chat-badge { display: none; }
   #chat-choices { display: grid; grid-template-columns: minmax(0, 1fr) 16px; gap: 2px; text-align: left; }
