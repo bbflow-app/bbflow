@@ -65,6 +65,7 @@ export class WorkspacePane {
   };
 
   private session = '';
+  private lastFocus: HTMLElement | null = null;
   // The shown view of each session with an open pane. A closed pane has no entry. The
   // empty key holds the state of the pages without a session.
   private readonly views = new Map<string, PaneView>();
@@ -72,7 +73,14 @@ export class WorkspacePane {
   constructor(private readonly changes: DiffPane, private readonly terminal: SideTerminal, private readonly messages: MessagesView, private readonly search: SearchView) {
     for (const view of views) this.icons[view].onclick = () => this.open(this.views.get(this.session) === view ? null : view, true);
     for (const view of switchViews) this.switchButtons[view].onclick = () => this.open(view, true);
-    this.sessionButton.onclick = () => this.open(null, false);
+    this.sessionView.addEventListener('focusin', event => {
+      if (event.target instanceof HTMLElement) this.lastFocus = event.target;
+    });
+    this.sessionButton.onclick = event => {
+      this.open(null, false);
+      // Keyboard users can return to the editor without tabbing through the toolbar.
+      if (this.lastFocus?.isConnected && event.detail === 0) this.lastFocus.focus({ preventScroll: true });
+    };
     changes.close = () => this.open(null, false);
     changes.openChanges = () => this.open('changes', true);
     for (const id of ['search-close', 'side-close', 'sent-close']) element(id, HTMLButtonElement).onclick = () => this.open(null, false);
@@ -97,6 +105,7 @@ export class WorkspacePane {
   // a change to such a page closes the pane, so that the selected page shows.
   select(session: string): void {
     if (!session && this.narrow()) this.views.delete(session);
+    if (this.session !== session) this.lastFocus = null;
     this.session = session;
     // Hide the views first. Then they do not load or join anything with the state of
     // the previous session. apply shows the view of the selected session.

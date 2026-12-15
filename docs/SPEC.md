@@ -3065,10 +3065,11 @@ terminal starts with the size of its view. When the main area is narrower than
 #### View switch
 
 In such a narrow main area, a session shows a view switch for the session and for each
-view of the pane except Search. A chat calls its session button **Chat**. Its switch
-shares the title row when the main area is at least 760 pixels wide. Otherwise it
-sits below the title. Below 380 pixels, **Messages** reads **Sent**. The on-screen
-keyboard hides the switch.
+view of the pane except Search. A chat calls its session button **Chat** and omits
+**Messages**. Both switches share the title row from 760 pixels and sit below it at
+smaller widths. Below 380 pixels, **Messages** reads **Sent**. The on-screen keyboard
+hides the switch. Using the keyboard to select **Session** or **Chat** returns focus
+to the last focused control in that session view if it still accepts focus.
 
 A hidden session terminal stays connected and keeps its PTY size.
 When a session opens while a view of its pane shows, its hidden terminal uses

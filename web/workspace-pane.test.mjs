@@ -13,6 +13,7 @@ class Node {
   minWidth = '0px';
   // The CSS gives the pane --narrow when the main area cannot hold the page and the pane.
   narrow = false;
+  addEventListener(name, handler) { this[name] = handler; }
   setAttribute(key, value) { this.attributes.set(key, value); }
   getBoundingClientRect() { return { width: this.width }; }
 }
@@ -336,6 +337,25 @@ test('the arrow keys change the preferred width inside the widths that the row c
   key('ArrowRight');
   assert.equal(pane.style['--pane-width'], '320px');
   assert.equal(key('Enter'), false, 'other keys keep their default action');
+});
+
+test('returning by keyboard restores focus only in the same session', () => {
+  const { pane, nodes } = setup();
+  pane.select('a');
+  const editor = new Node();
+  let focused = 0;
+  editor.focus = () => focused++;
+  editor.isConnected = true;
+  nodes['session-view'].focusin({ target: editor });
+  pane.show('changes');
+  nodes['view-session'].onclick({ detail: 0 });
+  assert.equal(focused, 1);
+  pane.show('files');
+  nodes['view-session'].onclick({ detail: 1 });
+  pane.select('b');
+  pane.show('files');
+  nodes['view-session'].onclick({ detail: 0 });
+  assert.equal(focused, 1);
 });
 
 test('the chat switch names Chat and leaves out Messages only for a chat', () => {

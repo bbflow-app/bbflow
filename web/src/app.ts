@@ -295,10 +295,6 @@ function showChat(): void {
   if ($('session-view').classList.contains('chat-mode') !== chat) {
     $('session-view').classList.toggle('chat-mode', chat);
     $('chat-options').setAttribute('aria-label', chat ? 'Next turn' : 'New terminal');
-    const tabs = element('view-switch', HTMLElement);
-    const toolbar = document.querySelector('.toolbar')!;
-    if (chat) toolbar.querySelector('.actions')!.before(tabs);
-    else toolbar.after(tabs);
   }
   workspacePane.setChat(chat);
   continueModels.chat = chat;

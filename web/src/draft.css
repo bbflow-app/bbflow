@@ -12,7 +12,7 @@
 }
 .toolbar:has(#launch-name:not([hidden])) .toolbar-title { min-width: 0; gap: 6px; }
 .toolbar:has(#launch-name:not([hidden])) :is(#status, #workspace) { display: none; }
-#launch-name { margin: 0; width: 100%; font-size: 13px; text-overflow: ellipsis; }
+#launch-name { margin: 0; width: 100%; font-size: 16px; text-overflow: ellipsis; }
 #draft-entry {
   position: fixed; z-index: 26; top: 68px; left: 50%; translate: -50% 0; width: min(760px, 94vw);
   font: inherit; font-size: 17px; padding: 16px; border-radius: 16px; background: var(--surface); color: var(--text);
@@ -100,7 +100,7 @@
   .toolbar:has(#launch-name:not([hidden])) { padding: 8px 10px; }
   #preparation { padding-block: 6px 12px; }
   .toolbar:has(#launch-name:not([hidden])) .actions { gap: 1px; }
-  #launch-name { min-width: 0; font-size: 16px; }
+  #launch-name { min-width: 0; }
 }
 @container (max-width: 650px) {
   #draft-settings { gap: 8px; }

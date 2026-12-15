@@ -1,21 +1,3 @@
-/* The switch shares the toolbar when the title has enough room. Wide
-   layouts keep the pane icons and show the pane beside the chat. */
-main:has(#session-view.chat-mode) .toolbar { min-height: 56px; padding: 8px 16px; gap: 12px; flex-wrap: nowrap; }
-.toolbar:has(#view-switch) {
-  .toolbar-title { min-width: 0; gap: 8px; }
-  #session-title { font-size: 15px; }
-  #workspace { margin-top: 3px; }
-  #view-switch { padding: 0; gap: 2px; border: none; }
-  #view-switch button { flex: none; border: none; border-radius: 9px; padding: 8px 14px; font-size: 13px; color: var(--text-muted); }
-  #view-switch button[aria-pressed=true] { color: var(--primary); font-weight: 600; }
-}
-@container main (width < 760px) {
-  main:has(#session-view.chat-mode) .toolbar { flex-wrap: wrap; gap: 4px; min-height: 0; padding: 5px 9px; }
-  .toolbar #view-switch { order: 1; flex-basis: 100%; }
-  .toolbar:has(#view-switch) #view-switch button { flex: 1; padding: 8px 4px; }
-  .toolbar:has(#view-switch) .toolbar-icon { padding: 10px; }
-}
-
 #page-row:has(.chat-mode), #session-view.chat-mode, .chat-mode #terminal-pane { min-height: 0; }
 #session-view.chat-mode { --content-width: 800px; container: chat / size; }
 /* Keep the tab out of the transcript so it takes no space and never scrolls with a reply. */

@@ -873,7 +873,6 @@ button:is(.tool-card, .mode-card)[aria-pressed="true"] {
 #page-row > #session-view { min-width: 360px; }
 #page-row > #home { min-width: 740px; }
 #page-row > #home { margin-right: auto; overflow-y: auto; }
-.toolbar-icon[aria-controls="workspace-pane"][aria-pressed="true"] { background: var(--selected); border-color: var(--selected-border); }
 #workspace-divider { flex: 0 0 9px; margin: 20px -4px 18px; position: relative; z-index: 1; cursor: col-resize; touch-action: none; user-select: none; }
 #workspace-divider::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 3px; border-radius: 2px; transition: background-color .1s; }
 #workspace-divider:hover::after, #workspace-divider:focus-visible::after, .resizing-diff #workspace-divider::after { background: var(--accent); }
@@ -1038,8 +1037,22 @@ body.resizing-file-list, body.resizing-file-list * { cursor: col-resize !importa
    the close buttons and the pane icons, except the search icon. It shows the session or
    one view of the pane. A page without a session has no switch, so its Search view keeps
    the close button. WorkspacePane reads --narrow of the pane. */
-#view-switch { display: none; flex: none; justify-content: center; padding: 10px 26px; border-bottom: 1px solid var(--divider); }
-#view-switch button { flex: 0 1 130px; min-width: 0; padding: 6px 4px; overflow: hidden; text-overflow: ellipsis; }
+#view-switch { display: none; flex: none; gap: 2px; }
+#view-switch button {
+  min-width: 0; padding: 8px 12px; font-size: 13px; color: var(--text-muted);
+  border: none; border-radius: 9px; margin: 0;
+}
+#view-switch button[aria-pressed="true"] { color: var(--primary); font-weight: 600; }
+.toolbar-icon[aria-controls="workspace-pane"][aria-pressed="true"] {
+  color: var(--primary); background: var(--selected); border-color: var(--selected-border);
+  box-shadow: inset 0 -2px var(--primary);
+}
+.toolbar:has(#view-switch:not([hidden])) {
+  min-height: 56px; padding: 8px 16px; gap: 12px; flex-wrap: nowrap;
+  .toolbar-title { min-width: 0; gap: 8px; }
+  #session-title { font-size: 16px; }
+  #workspace { margin-top: 3px; }
+}
 @container main (width < 1187px) {
   #view-switch { display: flex; }
   #pane-changes, #pane-files, #pane-terminal, #pane-messages, #diff-close, #side-close, #sent-close { display: none; }
@@ -1049,7 +1062,13 @@ body.resizing-file-list, body.resizing-file-list * { cursor: col-resize !importa
   #workspace-divider { display: none; }
   #workspace-pane { --narrow: 1; flex: 1; min-width: 0; margin: 20px 26px 18px; }
 }
-@media (max-width: 950px) { #view-switch { padding: 10px 16px; } #workspace-pane { margin: 16px; } }
+@media (max-width: 950px) { #workspace-pane { margin: 16px; } }
+@container main (width < 760px) {
+  .toolbar:has(#view-switch:not([hidden])) { flex-wrap: wrap; gap: 4px; min-height: 0; padding: 5px 9px; }
+  #view-switch { order: 1; flex-basis: 100%; }
+  #view-switch button { flex: 1; padding-inline: 4px; }
+  .toolbar:has(#view-switch:not([hidden])) .toolbar-icon { padding: 10px; }
+}
 
 /* The Terminal tab of the workspace pane. */
 .side-toolbar { display: flex; align-items: center; gap: 10px; min-height: 45px; padding: 6px 10px; border-bottom: 1px solid var(--divider); color: var(--text-muted); font-size: 11px; }
@@ -1173,8 +1192,6 @@ button.chat-copy { flex: none; display: flex; margin: 6px; padding: 8px; color: 
   h1 { font-size: 16px; }
   #workspace { margin-top: 3px; font-size: 11px; }
   .actions { flex: none; flex-wrap: nowrap; gap: 4px; }
-  #view-switch { padding: 8px 12px; }
-  #view-switch button { flex: 1 1 0; padding: 7px 4px; }
   /* The session keeps the minimum heights of its terminal and its message editor. In a
      lower window, the main area scrolls. */
   #page-row { min-height: 340px; }
@@ -1226,7 +1243,7 @@ button.chat-copy { flex: none; display: flex; margin: 6px; padding: 8px; color: 
 @container main (width < 380px) {
   #view-messages span:first-child { display: none; }
   #view-messages .compact { display: inline; }
-  #view-switch button { flex: 1 1 auto; padding-inline: 3px; }
+  #view-switch button { flex: 1 1 auto; padding-inline: 3px; font-size: 12px; }
 }
 
 /* The on-screen keyboard of a phone. See keyboard.ts. The page has the position and the

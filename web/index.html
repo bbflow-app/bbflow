@@ -46,6 +46,13 @@
     <header class="toolbar">
       <div class="toolbar-title"><button id="sidebar-toggle" class="toolbar-icon" aria-controls="sidebar" aria-expanded="true" aria-label="Hide sidebar" aria-keyshortcuts="Meta+B" data-tip="Hide sidebar (⌘B)"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="panel" d="M5.25 3.75h2.5v12.5h-2.5a2.5 2.5 0 0 1-2.5-2.5v-7.5a2.5 2.5 0 0 1 2.5-2.5z"/><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2.5"/><path d="M7.75 3.75v12.5"/></svg></button>
         <div class="session-heading"><div class="session-title-row"><h1 id="session-title">Home</h1><input id="launch-name" maxlength="200" placeholder="Untitled draft" aria-label="Session name" autocomplete="off" hidden><span id="status" class="badge" hidden></span></div><p id="workspace" hidden><span id="workspace-path"></span> <span id="workspace-removed" hidden>(worktree removed)</span><button id="workspace-warning" type="button" title="" hidden>⚠ Start warning</button></p></div></div>
+      <div id="view-switch" class="segmented" role="group" aria-label="View" hidden>
+        <button id="view-session" type="button" aria-pressed="true">Session</button>
+        <button id="view-messages" type="button" aria-pressed="false" aria-label="Sent messages"><span>Messages</span><span class="compact">Sent</span></button>
+        <button id="view-changes" type="button" aria-pressed="false">Changes</button>
+        <button id="view-files" type="button" aria-pressed="false">Files</button>
+        <button id="view-terminal" type="button" aria-pressed="false">Terminal</button>
+      </div>
       <div class="actions">
         <button id="pane-search" class="toolbar-icon" aria-controls="workspace-pane" aria-pressed="false" aria-label="Show search history" aria-keyshortcuts="Meta+Shift+F Control+Shift+F" data-tip="Show search history (⌘⇧F or Ctrl+Shift+F)"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.75" cy="8.75" r="5.25"/><path d="M12.75 12.75l4 4"/></svg></button>
         <button id="pane-messages" class="toolbar-icon" aria-controls="workspace-pane" aria-pressed="false" aria-label="Show messages" data-tip="Show messages" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.75 3.75h10.5a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9.75L6.5 16.5v-2.75H4.75a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z"/><path d="M6.5 7.5h7M6.5 10.25h4.5"/></svg></button>
@@ -56,7 +63,6 @@
           <div id="session-menu" class="action-menu" role="menu" aria-label="More actions" hidden><button id="fit-terminal" role="menuitem" hidden>Fit to this view</button><button id="rename-session" role="menuitem" hidden>Rename</button><button id="pin-session" role="menuitem" hidden>Pin</button><button id="new-sub-session" role="menuitem" hidden>New sub-session</button><button id="fork-session" role="menuitem" hidden>Fork session</button><button id="copy-session-id" role="menuitem" hidden>Copy session ID</button><button id="copy-workspace-path" role="menuitem" hidden>Copy workspace path</button><button id="archive-session" role="menuitem" hidden>Archive</button><div role="separator"></div><button id="remove-worktree" role="menuitem" class="danger" hidden>Remove worktree</button><button id="stop-session" role="menuitem" class="danger" hidden>Stop session</button></div></span>
       </div>
     </header>
-    <div id="view-switch" class="segmented" role="group" aria-label="View" hidden><button id="view-session" type="button" aria-pressed="true">Session</button><button id="view-messages" type="button" aria-pressed="false" aria-label="Sent messages"><span>Messages</span><span class="compact">Sent</span></button><button id="view-changes" type="button" aria-pressed="false">Changes</button><button id="view-files" type="button" aria-pressed="false">Files</button><button id="view-terminal" type="button" aria-pressed="false">Terminal</button></div>
     <div id="toasts" aria-label="Errors"></div>
     <div id="page-row">
     <section id="home" class="home" aria-label="Home">
