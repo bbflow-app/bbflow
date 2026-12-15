@@ -990,7 +990,7 @@ body.resizing-file-list, body.resizing-file-list * { cursor: col-resize !importa
 #diff-counts { display: flex; gap: 6px; font-size: 11px; }
 :is(#diff-counts, #diff-total) .added { color: var(--positive); } :is(#diff-counts, #diff-total) .removed { color: var(--danger); }
 .diff-tag { padding: 1px 6px; border-radius: 5px; background: var(--inset); color: var(--text-muted); }
-#diff-note { margin: 0; padding: 10px 12px; font-size: 12px; color: var(--text-muted); border-bottom: 1px solid var(--divider); }
+#diff-layout-hint, #diff-note { margin: 0; padding: 10px 12px; font-size: 12px; color: var(--text-muted); border-bottom: 1px solid var(--divider); }
 #diff-editor { flex: 1; min-height: 0; overflow: hidden; }
 #diff-editor > .cm-editor, #diff-editor > .cm-mergeView { height: 100%; }
 #diff-editor > .cm-mergeView { background: var(--diff-background); }

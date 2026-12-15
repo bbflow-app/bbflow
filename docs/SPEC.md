@@ -3104,6 +3104,11 @@ shows the workspace folder as a tree, with the current content of each file. The
 marks the entries that Git ignores. Both views show images, give a preview of Markdown
 files, and have a [file menu](#file-menu).
 
+Below 520 CSS pixels of editor width, **Changes** uses **Unified**. Selecting **Split**
+at that width shows a hint. When the editor has enough room, it switches to **Split**
+and clears the hint. A layout change keeps the selected file and restores the vertical
+scroll offset of a text diff as far as the new layout allows.
+
 Outside a Git repository, or without a Git executable on the server, only **Files**
 works. The pane reads its lists when it opens, on **Refresh**, on a change of the view,
 and when the window gets focus. It does not watch files.

@@ -257,6 +257,8 @@ option, the message stays in the editor. Click **Send** after the agent is ready
   **✎** shows that the editor holds a draft.
 - To attach files, click **＋** in the message editor, then **Attach files…**. You can
   also paste or drop files in the editor.
+- In **Changes**, select **Split** for a side-by-side diff. If the view stays on
+  **Unified**, widen the pane or narrow its file list. The layout switches automatically.
 - Click **Show terminal** in the toolbar, or **Terminal** in a narrow window, to open a
   shell in the session workspace. bbflow does not record this shell. Search history and
   the handoff folder cannot read it.
