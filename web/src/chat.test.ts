@@ -585,6 +585,10 @@ test('Show in chat reads earlier pages and scrolls to the requested turn', async
   await view.reveal('chat', 'run-1');
   assert.deepEqual(requests.map(request => request.run), [undefined, undefined, 'run-4', 'run-2']);
   assert.deepEqual(reached, ['run-1']);
+  assert.ok(root.querySelector('[data-turn="run-1"].search-target'));
+  await view.reveal('chat', 'run-3');
+  assert.equal(root.querySelectorAll('.search-target').length, 1);
+  assert.ok(root.querySelector('[data-turn="run-3"].search-target'));
   assert.equal(root.querySelectorAll('article').length, 4);
 });
 

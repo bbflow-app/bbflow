@@ -180,11 +180,11 @@
           <span class="pane-title">Search history</span>
           <button id="search-close" type="button" class="icon-button" title="Close the pane" aria-label="Close the pane">×</button>
         </div>
-        <form id="search-form" class="search-form"><label class="sr-only" for="search-query">Search derived terminal output</label><input id="search-query" type="search" maxlength="512" placeholder="Search derived terminal output…" autocomplete="off">
+        <form id="search-form" class="search-form"><input id="search-query" type="search" maxlength="512" aria-label="Search recorded output" aria-describedby="search-help" autocomplete="off">
           <div class="search-filters"><label for="search-scope">Search in <select id="search-scope"><option value="session">This session</option><option value="project">This project</option><option value="all">All sessions</option></select></label><label class="checkbox"><input id="search-case" type="checkbox">Match case</label></div></form>
         <p id="search-status" role="status"></p>
         <div id="search-results" class="search-results"><ol id="search-list" aria-label="Search results"></ol><button id="search-more" type="button" hidden>Show more results</button></div>
-        <p class="search-help">Derived terminal output</p>
+        <p id="search-help" class="search-help">Results use text extracted from session recordings. The side terminal is not recorded.</p>
       </section>
       <section id="diff-pane" aria-label="Changes">
       <div class="diff-toolbar">

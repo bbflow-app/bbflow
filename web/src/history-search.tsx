@@ -8,7 +8,7 @@ import { isLive } from './terminal-picker.js';
 
 // The page of the browser tab. A page without a session, such as Home, has no session. A
 // page outside a project has no project.
-export interface SearchPage { session?: string; project?: string; projectName?: string }
+export interface SearchPage { session?: string; chat?: boolean; project?: string; projectName?: string }
 
 // The parts of the page that the Search view uses. app.ts supplies them.
 export interface SearchHost {
@@ -116,7 +116,7 @@ export class HistorySearch {
   // a removed project changes to All sessions.
   projectsChanged(projects: readonly Pick<Project, 'id' | 'name'>[]): void {
     const current = projects.find(project => project.id === this.page.project);
-    const page: SearchPage = this.page.session ? { session: this.page.session } : {};
+    const { project, projectName, ...page } = this.page;
     this.page = current ? { ...page, project: current.id, projectName: current.name } : page;
     let removed = false;
     if (this.scope.value === 'project' && this.project) {
@@ -195,7 +195,7 @@ export class HistorySearch {
               <button type="button" class="search-go" title={button.title} ref={go => { item.go = go; }}
                 onClick={() => this.show(item)}>{button.text}</button>
             </div>
-            <Snippet text={hit.context} />
+            <Snippet text={snippet(hit, this.items[index - 1]?.hit, this.items[index + 1]?.hit)} />
             {rows && <RecordedRows rows={rows} close={() => {
               rows.read?.abort();
               item.rows = null;
@@ -224,6 +224,9 @@ export class HistorySearch {
   // The project option names the project of the page, except while the scope is the
   // project. A page without a session has no This session.
   private scopeOptions(): void {
+    const label = this.page.chat && this.scope.value === 'session' ? 'Search this chat' : 'Search recorded output';
+    this.query.placeholder = label + '…';
+    this.query.setAttribute('aria-label', label);
     if (this.scope.value !== 'project') this.project = this.page.project ? { id: this.page.project, name: this.page.projectName || 'This project' } : null;
     const own = this.scope.querySelector<HTMLOptionElement>('option[value="session"]');
     const project = this.scope.querySelector<HTMLOptionElement>('option[value="project"]');
@@ -407,6 +410,23 @@ function jumpTarget(hit: HistoryHit): RowTarget {
     before: above.slice(0, -1).slice(-jumpLines), lead: above.at(-1) ?? '', match: text.match, tail: below[0] ?? '', after: below.slice(1, 1 + jumpLines),
     // The context can end inside a long line. That side of the line is then not all of it.
     cutStart: above.length === 1 && text.moreBefore, cutEnd: below.length === 1 && text.moreAfter };
+}
+
+// Each nonempty line of a chat turn has its own row. Show a shared line
+// once, giving a match priority over context. Jumps still use the full hit.
+function snippet(hit: HistoryHit, previous?: HistoryHit, next?: HistoryHit): HistoryContext {
+  const text = hit.context;
+  if (!hit.chat) return text;
+  const { session, run, row } = hit.anchor;
+  let { before, after } = text;
+  if (previous?.anchor.session === session && previous.anchor.run === run) {
+    const end = previous.anchor.row + previous.context.after.split('\n').length - 1;
+    before = before.split('\n').slice(-Math.max(1, row - end)).join('\n');
+  }
+  if (next?.anchor.session === session && next.anchor.run === run) {
+    after = after.split('\n').slice(0, next.anchor.row - row).join('\n');
+  }
+  return { ...text, before, after };
 }
 
 // The text around the match in at most three lines. The match is marked.

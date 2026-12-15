@@ -2082,7 +2082,7 @@ function showSettings(reveal?: () => void): Promise<void> {
 // The page of the Search view: the session, and the project of the session or the draft.
 function searchPage(session: SessionView, preparing: boolean): SearchPage {
   const project = projects.find(item => item.id === session.projectId);
-  return { ...(!preparing && session.id ? { session: session.id } : {}), ...(project ? { project: project.id, projectName: project.name } : {}) };
+  return { ...(!preparing && session.id ? { session: session.id, chat: !!session.preparation?.chat } : {}), ...(project ? { project: project.id, projectName: project.name } : {}) };
 }
 
 // Search this project, from the menu of a project. The drawer of the mobile layout

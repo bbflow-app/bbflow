@@ -3014,8 +3014,10 @@ does not send input, resize a PTY, or change a session or the selected session.
   when a row of a live screen changed. It also happens when a resize moved the row back
   to the screen, where the row gets a new number.
 - The results and the recorded rows render as text with a highlighted match. They never
-  execute terminal escapes or interpret HTML or Markdown. The view labels them as
-  derived terminal output.
+  execute terminal escapes or interpret HTML or Markdown. The view identifies the text
+  as derived from session recordings.
+- For nearby matches in one chat turn, the view omits repeated context lines.
+  Each match keeps its own jump. **Show in chat** highlights the target turn.
 
 #### Show in terminal
 

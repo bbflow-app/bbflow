@@ -237,6 +237,8 @@ export class ChatView {
     const node = [...this.root.querySelectorAll<HTMLElement>('[data-turn]')].find(item => item.dataset.turn === this.target);
     if (!node) return false;
     this.target = '';
+    this.root.querySelector('.search-target')?.classList.remove('search-target');
+    node.classList.add('search-target');
     node.scrollIntoView({ block: 'start' });
     return true;
   }

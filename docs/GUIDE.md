@@ -570,13 +570,14 @@ the earlier work. It does not copy the internal state of the first agent. See
 ## Search the history
 
 Click the search icon in the toolbar to show **Search history** beside the page. As an
-alternative, press Command+Shift+F, or Ctrl+Shift+F on other systems. Search reads the
-rows that each terminal showed. A status line or a progress bar that a tool draws again
-is in the results only once.
+alternative, press Command+Shift+F, or Ctrl+Shift+F on other systems. **Search this chat**
+finds recorded replies and tool activity. **Search recorded output** also covers terminal
+output when the scope includes terminal sessions. The side terminal has no recording.
 
 1. Enter the text, and select where to search: **This session**, the project, or **All
    sessions**.
-2. Click **Show in terminal** on a result. The terminal scrolls to the row, and the list
+2. Click **Show in chat** to highlight the matching turn. For a terminal result, click
+   **Show in terminal**. The terminal scrolls to the row, and the list
    stays. A result of another terminal or session opens that terminal first.
 3. To see the next result, click its **Show in terminal**. In the search field, press
    Down to go to the first result. Press Up and Down to move between the results.
