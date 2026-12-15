@@ -494,15 +494,15 @@ Use this procedure after a terminal session ends, for example when an agent reac
 usage limit. In a chat, see [Work in a chat](#work-in-a-chat). To find an agent with usage left, first [check your usage
 limits](#check-your-usage-limits).
 
-When the latest terminal ends, a line above the message editor shows the tool and the
-choices of that terminal. The message editor shows **Handoff prompt** at the top.
+While the terminal runs, the message editor shows its tool beside **＋**. When the
+latest terminal ends, you can change the tool. The editor shows **Handoff prompt**
+at the top.
 
-1. If that agent reached its usage limit, click **Change** and click another tool. You
-   can also click another profile, or change **Model**, **Thinking effort**, and
-   **Permissions**, as in a new session. Click **Done** to hide the choices.
-2. If the tool has a field such as **Issue**, check its value. bbflow fills in the
-   value of the latest terminal.
-3. On a phone, tap **✎** to open the message editor.
+1. On a phone, tap **✎** to open the message editor.
+2. Click the tool name beside **＋** and choose a tool. You can also choose a profile
+   or change **Model**, **Thinking effort**, and **Permissions**.
+3. Check any required fields, such as **Issue**, then click **Done**. For the same
+   tool, bbflow fills in the values from the latest terminal.
 4. Optional: below **Handoff prompt**, type your next request.
 5. Click **Start new terminal**.
 

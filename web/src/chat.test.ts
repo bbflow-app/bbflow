@@ -1,7 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { callTime, ChatPages, ChatView, workingTime, workText } from './chat.js';
-import { showChatChoices } from './continue.js';
+import { showToolChoices } from './continue.js';
 import type { RequestFor } from './gen/api.js';
 import { ConnectionError, retryLimit, transport, type ChatStep, type ChatTurn, type ChatTurns, type SentMessage, type ServerInfo } from './protocol.js';
 import { mountPage, node } from './test/page.js';
@@ -26,13 +26,13 @@ test('the editor shows the running tool read-only and enables choices for the ne
   const button = node<HTMLButtonElement>('chat-choices');
   const choices = { model: 'example', effort: 'high', permission: 'ask' };
   const running = chatTurn({ status: 'running', ended: '', choices });
-  showChatChoices(button, undefined, {}, running);
+  showToolChoices(button, undefined, {}, running, true);
   assert.equal(button.hidden, false);
   assert.equal(button.disabled, true);
   assert.equal(node('chat-tool').textContent, 'Codex');
   assert.equal(node('chat-profile').textContent, 'example · High · ask');
   assert.equal(node('chat-permission').textContent, 'ask');
-  showChatChoices(button, undefined, {}, { model: '', effort: '', permission: '' });
+  showToolChoices(button, undefined, {}, { model: '', effort: '', permission: '' }, true);
   assert.equal(button.disabled, false);
   assert.equal(node('chat-tool').textContent, 'No tool');
   assert.equal(node('chat-profile').textContent, '');

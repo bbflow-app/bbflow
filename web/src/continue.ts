@@ -22,7 +22,7 @@ export function continueAction(session: ContinueTarget | null, live: boolean, sh
 // inputs. Shell and a tool without these options give no choices.
 export function continueSummary(tool: Tool | undefined, plugin: PluginDescriptor | undefined, choices: ProfileChoices, inputs: InputValues, chat = false): string {
   const parts: string[] = [];
-  if (hasModels(plugin) || hasPermissions(plugin) || (chat && (choices.model || choices.effort || choices.permission))) {
+  if (hasModels(plugin) || hasPermissions(plugin) || choices.model || choices.effort || choices.permission) {
     const profile = tool && matchingProfile(tool.profiles, choices);
     if (profile) parts.push(profile.name);
     parts.push(profileSummary(plugin, choices, chat));
@@ -34,21 +34,23 @@ export function continueSummary(tool: Tool | undefined, plugin: PluginDescriptor
   return parts.join(' · ');
 }
 
-// During a turn, show the recorded tool and choices even if another view
-// started it or the settings no longer include the tool.
-export function showChatChoices(button: HTMLButtonElement, tool: Tool | undefined, inputs: InputValues, source: ChatTurn | ProfileChoices): void {
-  const turn = 'run' in source ? source : undefined;
+type RecordedTool = Pick<ChatTurn, 'run' | 'tool' | 'toolType' | 'choices'>;
+
+// A running terminal or turn keeps its recorded name and choices. Only the
+// next launch can change tools.
+export function showToolChoices(button: HTMLButtonElement, tool: Tool | undefined, inputs: InputValues, source: RecordedTool | ProfileChoices, chat: boolean): void {
+  const run = 'run' in source ? source : undefined;
   const choices = 'run' in source ? source.choices ?? noChoices : source;
-  const name = turn ? turn.tool : tool?.name ?? 'No tool';
-  const type = turn ? turn.toolType || turn.tool : tool?.type ?? '';
+  const name = run?.tool ?? tool?.name ?? (chat ? 'No tool' : 'Shell');
+  const type = run?.toolType || tool?.type || (run && name !== 'Shell' ? name : '');
   const plugin = getPlugin(type);
   button.hidden = false;
-  button.disabled = !!turn;
+  button.disabled = !!run;
   showToolBadge(element('chat-badge', HTMLElement), name, type);
   element('chat-tool', HTMLElement).textContent = name;
-  element('chat-profile', HTMLElement).textContent = continueSummary(tool, plugin, choices, inputs, true);
+  element('chat-profile', HTMLElement).textContent = continueSummary(tool, plugin, choices, inputs, chat);
   element('chat-permission', HTMLElement).textContent = choices.permission
-    ? permissionLabel(plugin, choices.permission, true)
+    ? permissionLabel(plugin, choices.permission, chat)
     : plugin?.permissions?.length ? 'CLI default' : '';
 }
 

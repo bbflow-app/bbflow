@@ -547,9 +547,8 @@ holds text, a file, or a pending draft.
 While the pop-up is open, the terminal pane below it gets no focus and sends no input.
 **✕** closes the pop-up and keeps the draft. The pop-up also closes after a send that
 reached the terminal, and when an action shows a terminal or leaves the session view.
-An ended session shows the [bar of a new terminal](#bar-of-a-new-terminal) below the
-terminal, and **✎** opens the pop-up with **Start new terminal**. The pop-up covers the
-bar.
+In an ended session, **✎** opens the pop-up with the [bar of a new terminal](#bar-of-a-new-terminal)
+and **Start new terminal**.
 
 #### On-screen keyboard
 
@@ -2235,8 +2234,8 @@ keys stay in the shown terminal, because an earlier terminal turns off input and
 
 A session can have several terminals, one after another, and each is a run with its own
 PTY, emulator, saved screen, and recording. After the latest terminal of an unarchived
-session ends, the [bar of a new terminal](#bar-of-a-new-terminal) shows above the
-message editor, and the button of the editor becomes **Start new terminal**. The start
+session ends, the [tool button](#bar-of-a-new-terminal) in the message editor becomes
+available, and **Send** becomes **Start new terminal**. The start
 writes a read-only handoff folder with the earlier terminals and messages, then starts
 the tool in the same session and workspace. The [handoff block](#handoff-block) puts the
 handoff prompt at the top of the message, and the user sends it. bbflow sends no prompt
@@ -2244,16 +2243,16 @@ by itself.
 
 #### Bar of a new terminal
 
-The bar shows while the view shows the latest terminal of an unarchived session after
-that terminal ended (`exited`, `stopped`, `failed`, or `interrupted`). A view of an
-earlier terminal hides it.
+The action bar in the message editor shows the tool beside **＋**. While the terminal
+runs, the tool and its recorded choices are read-only. The button opens the tool
+options after the latest terminal of an unarchived session ends (`exited`, `stopped`,
+`failed`, or `interrupted`). A view of an earlier terminal hides the button.
 
-- The bar has one line with the tool, its profile and choices, and **Change**.
-  **Change** shows the tools and the options of a [draft](#preparation) below the line,
-  without the workspace choices, and the button becomes **Done**. The options also show
-  when a [launch input](PLUGIN.md#launch-inputs) has no value or the command has an
-  error.
-- A [chat session](#next-turn) uses the same choices in its message editor.
+- The button shows the permission mode on narrow screens and more choices when
+  space allows. It opens the same dialog as a [chat session](#next-turn), with the
+  tools and options of a terminal [draft](#preparation) except the workspace choices.
+- **Done** closes the dialog and keeps the choices. Missing inputs and command
+  errors block **Start new terminal**. The editor shows the problem when the dialog closes.
 - The bar selects the tool of the latest terminal, with its model, effort, permission
   mode, and input values. When that tool is no longer a choice, the bar selects the tool
   that the session started with, then the default tool, then Shell.
@@ -2262,8 +2261,8 @@ earlier terminal hides it.
   draft. Start events from bbflow 0.0.37 and earlier have no choices.
 - For an `interrupted` run, the bar warns that an agent from a crashed server can still
   run in the workspace.
-- A managed worktree that is not `ready`, a server restart, or an error of the command
-  shows in the bar, and **Start new terminal** stays off.
+- A managed worktree that is not `ready` or a server restart also blocks
+  **Start new terminal**. The editor shows the reason.
 - **Start new terminal** passes the message as a
   [message at the start](#message-at-the-start) does. A tool without a first message,
   and Shell, keep the message in the editor, and the user sends it when the agent is
