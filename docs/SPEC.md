@@ -551,6 +551,12 @@ reached the terminal, and when an action shows a terminal or leaves the session 
 In an ended session, **✎** opens the pop-up with the
 [tool button](#bar-of-a-new-terminal) and **Start new terminal**.
 
+In a Home Screen web app on a phone, the chat message editor uses a fixed radius of
+48 CSS pixels for both bottom corners. The radius stays the same even on screens
+with square corners. The buttons move inward without reducing the height of the
+transcript. The editor uses its usual corners and button positions while the
+on-screen keyboard shows.
+
 #### On-screen keyboard
 
 While the on-screen keyboard of a phone shows, the page takes the position and the
