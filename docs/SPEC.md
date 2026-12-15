@@ -2278,6 +2278,9 @@ and more choices when space allows.
   A [chat session](#next-turn) uses the same dialog. For a terminal, the dialog
   offers the tools and options of a terminal [draft](#preparation) except the
   workspace choices.
+- The card of a tool without launch options omits the summary. When the selected
+  agent reports a model over ACP, the card can show that model. The label does not
+  change the saved profile or the launch options.
 - **Done** closes the dialog and keeps the choices. Missing inputs and command
   errors block **Start new terminal**.
 - bbflow selects the tool of the latest terminal with its model, effort, permission

@@ -241,6 +241,14 @@ export class ModelPicker {
   get options(): { model: string; effort: string; permission: string } {
     return { model: this.chosen, effort: this.chosenEffort, permission: this.chosenPermission };
   }
+  // A live model label describes the card only. Never save it as a launch choice.
+  get cardChoices() {
+    const model = this.agent?.options.find(o => o.category === 'model' || (!o.category && o.id === 'model'));
+    if (!model || this.chosen) return this.options;
+    const value = this.changes.get(model.id) ?? model.current;
+    return { ...this.options, model: model.values.find(v => v.value === value)?.name || value };
+  }
+
   get effort(): string { return this.chosenEffort; }
   get permission(): string { return this.chosenPermission; }
 
@@ -423,15 +431,15 @@ export class ModelPicker {
           {note}
         </p>}
       </div>}
-      {extra.map(o => <label class="model-field" key={o.id}>
-        <span>{o.name}</span>
-        <select aria-label={o.name} disabled={this.locked} value={this.changes.get(o.id) ?? o.current} onChange={event => {
+      {extra.map((o, index) => <div class="model-field" key={o.id}>
+        <label for={`${prefix}-option-${index}`}>{o.name}</label>
+        <select id={`${prefix}-option-${index}`} disabled={this.locked} value={this.changes.get(o.id) ?? o.current} onChange={event => {
           const value = event.currentTarget.value;
           if (value === o.current) this.changes.delete(o.id);
           else this.changes.set(o.id, value);
           changed();
         }}>{o.values.map(v => <option key={v.value} value={v.value}>{v.name || v.value}</option>)}</select>
-      </label>)}
+      </div>)}
     </>, this.fields);
   }
 }

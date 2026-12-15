@@ -248,7 +248,9 @@ let latestChatTurn: ChatTurns['turns'][number] | undefined;
 let loadingChatInputs = '';
 function syncAgent(): void {
   const agent = chatAgent && chatAgent.tool === $('continue-tool').value && chatAgent.run === selected?.run?.id ? chatAgent : undefined;
+  const previous = continueModels.cardChoices.model;
   continueModels.setAgent(agent);
+  if (continueReady && previous !== continueModels.cardChoices.model) showContinueCards();
   const print = latestChatTurn && latestChatTurn.toolId === $('continue-tool').value && latestChatTurn.run === selected?.run?.id ? latestChatTurn : undefined;
   composer.commands(agent?.commands ?? print?.commands ?? []);
 }
@@ -1848,10 +1850,14 @@ function refreshContinueTools(settings: Settings): void {
   controls();
 }
 
+function showContinueCards(): void {
+  continueCards.show(continueCardChoices(), $('continue-tool').value, continueModels.cardChoices, false, chatActive());
+}
+
 // Update the command preview, the matching profile, and the tool button.
 function previewContinue(): void {
   const tool = continueTool(), type = tool?.type ?? '';
-  continueCards.show(continueCardChoices(), $('continue-tool').value, continueModels.options, false, chatActive());
+  showContinueCards();
   continueProfiles.show(tool, continueModels.options);
   const name = tool?.name ?? (chatActive() ? 'No tool' : 'Shell');
   showToolBadge($('continue-badge'), name, type);

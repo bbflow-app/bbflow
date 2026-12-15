@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { showToolChoices } from './continue.js';
+import { ModelPicker } from './model-choice.js';
 import { setPlugins } from './plugins.js';
 import { ToolCards, showToolBadge, toolDetail } from './tool-cards.js';
 import { mountPage, node } from './test/page.js';
@@ -73,8 +74,37 @@ test('a card shows the choices of the selected tool and the default profile of a
   assert.equal(toolDetail(claude, true, { model: 'sonnet', effort: '', permission: 'auto' }), 'sonnet · Auto');
   assert.equal(toolDetail(claude, false, none), 'Daily');
   assert.equal(toolDetail({ ...claude, defaultProfile: '' }, false, none), 'CLI default');
-  assert.equal(toolDetail(demo, true, none), 'No options');
-  assert.equal(toolDetail(undefined, true, none), 'No options');
+  assert.equal(toolDetail(demo, true, none), '');
+  assert.equal(toolDetail(undefined, true, none), '');
+});
+
+test('a live model labels only its selected card and stays out of launch choices', () => {
+  mountPage();
+  setPlugins(plugins);
+  const picker = new ModelPicker('continue', { server: () => null, changed() {} });
+  picker.set(demo.type, '', '');
+  const cards = new ToolCards(node('continue-tool-cards'), () => {});
+  const show = (id: string) => {
+    cards.show([{ id: demo.id, type: demo.type, name: demo.name, tool: demo }], id, picker.cardChoices);
+    return node('continue-tool-cards').querySelector('small')?.textContent;
+  };
+  assert.equal(show(demo.id), undefined);
+  picker.setAgent({ tool: demo.id, run: '1', requests: [], commands: [], options: [
+    { id: 'id', name: 'Current model', category: 'model', current: 'm1',
+      values: [{ value: 'm1', name: 'First' }, { value: 'm2', name: 'Second' }] },
+  ] });
+  assert.equal(show(demo.id), 'First');
+  const select = node<HTMLSelectElement>('continue-option-0');
+  assert.equal(select.labels?.[0]?.textContent, 'Current model');
+  select.value = 'm2';
+  select.dispatchEvent(new window.Event('change'));
+  assert.equal(show(demo.id), 'Second');
+  assert.deepEqual(picker.options, none);
+  assert.equal(show(claude.id), undefined);
+  picker.setAgent(undefined);
+  assert.equal(show(demo.id), undefined);
+  assert.deepEqual(picker.config, {});
+  assert.equal(document.getElementById('continue-option-0'), null);
 });
 
 test('one click on a card picks its tool, and a refresh with the same content keeps the cards', () => {

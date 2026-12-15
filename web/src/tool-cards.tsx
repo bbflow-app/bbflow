@@ -37,7 +37,8 @@ export function ToolBadge({ name, type }: { name: string; type: string }) {
 // toolDetail is the second line of a card: the choices of the selected tool, or the
 // default profile of another tool. Shell and a plugin without options have none.
 export function toolDetail(tool: Tool | undefined, selected: boolean, choices: ProfileChoices, chat = false): string {
-  if (!tool || !hasProfiles(tool)) return 'No options';
+  if (!tool) return '';
+  if (!hasProfiles(tool)) return selected ? choices.model : '';
   if (selected) return profileSummary(getPlugin(tool.type), choices, chat);
   return tool.profiles.find(profile => profile.id === tool.defaultProfile)?.name ?? 'CLI default';
 }
@@ -53,13 +54,14 @@ export class ToolCards {
   show(cards: readonly ToolCardChoice[], selected: string, choices: ProfileChoices | undefined, disabled = false, chat = false): void {
     render(<>{cards.map(card => {
       const on = card.id === selected;
+      const detail = choices && toolDetail(card.tool, on, choices, chat);
       return (
         <button key={card.id} type="button" class="tool-card" data-tool={card.id} aria-pressed={on}
           disabled={disabled || !!card.disabled} onClick={() => { if (!on) this.pick(card.id); }}>
           <ToolBadge name={card.name} type={card.type} />
           <span class="tool-card-text">
             <strong>{card.name}</strong>
-            {choices && <small>{toolDetail(card.tool, on, choices, chat)}</small>}
+            {detail && <small>{detail}</small>}
           </span>
         </button>
       );
