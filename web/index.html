@@ -138,11 +138,11 @@
         <p id="continue-error" class="form-error" role="alert" hidden></p>
       </section>
       <dialog id="chat-options" aria-labelledby="continue-heading" closedby="any"></dialog>
-      <div id="chat-working" hidden>
-        <span class="chat-spinner" aria-hidden="true"></span><span id="chat-elapsed"></span>
-        <button type="button" id="chat-stop">Stop</button>
-      </div>
       <section id="composer" aria-label="Message editor">
+        <div id="chat-working" hidden>
+          <span class="chat-spinner" aria-hidden="true"></span><span id="chat-elapsed" role="timer" aria-label="Elapsed time"></span>
+          <button type="button" id="chat-stop">Stop</button>
+        </div>
         <button type="button" id="composer-close" class="text-button" aria-label="Close message editor">✕</button>
         <div id="composer-files" aria-label="Attached files"></div>
         <button type="button" id="chat-expand" aria-label="Expand message" title="Expand message" aria-expanded="false" aria-controls="composer-text" hidden>

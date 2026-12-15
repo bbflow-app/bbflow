@@ -1,9 +1,18 @@
-#page-row:has(.chat-mode), #session-view.chat-mode, .chat-mode #terminal-pane { min-height: 0; }
+#page-row:has(.chat-mode), #session-view.chat-mode { min-height: 0; }
 #session-view.chat-mode { --content-width: 800px; container: chat / size; }
+/* The transcript extends into the top padding. Fit the navigation row and Stop. */
+#session-view.chat-mode #terminal-pane { min-height: calc(2 * var(--action-size) + 12px - var(--session-top)); }
+/* Leave room at the end of the scrollable content without resizing the transcript. */
+.chat-mode:has(#chat-working:not([hidden])) {
+  --working-space: calc(var(--action-size) + 10px);
+  --nav-bottom: 0px;
+  #chat-view { scroll-padding-bottom: var(--working-space); }
+  .chat-turns { padding-bottom: calc(var(--action-size) + 2px); }
+}
 /* Keep the tab out of the transcript so it takes no space and never scrolls with a reply. */
 .chat-mode #terminal-stack { position: relative; container: transcript / size; }
 #chat-nav:not([hidden]) {
-  position: absolute; z-index: 2; right: calc(-1 * var(--session-side)); bottom: min(12%, 72px);
+  position: absolute; z-index: 2; right: calc(-1 * var(--session-side)); bottom: var(--nav-bottom, min(12%, 72px));
   display: flex; flex-direction: column-reverse; overflow: hidden;
   background: var(--surface); border: 1px solid var(--border); border-right: 0;
   border-radius: 21px 0 0 21px; box-shadow: 0 2px 10px var(--shadow-overlay);
@@ -22,6 +31,7 @@
 }
 @container transcript (height < 210px) {
   #chat-nav:not([hidden]) { flex-direction: row-reverse; bottom: 0; }
+  #chat-nav:has([aria-expanded=true]) { bottom: var(--working-space, 0px); }
   #chat-nav-steps:not([hidden]) { display: flex; }
 }
 .chat-mode #composer { position: relative; }
@@ -32,23 +42,22 @@
 }
 .chat-mode #composer-actions { flex-wrap: nowrap; gap: 8px; }
 .chat-mode #composer-submit { white-space: nowrap; }
-/* Keep the latest output above the pill as the editor grows. */
+/* The editor has a 1px border. Keep an 8px gap above it as it grows. */
 #chat-working {
-  flex: none; max-width: 100%; align-self: center; display: flex; align-items: center; gap: 8px;
-  margin: 6px 0 0; padding-left: 14px; font-size: 13px; font-variant-numeric: tabular-nums;
-  color: var(--text-muted); background: var(--raised);
+  position: absolute; z-index: 2; bottom: calc(100% + 9px); inset-inline: 0; margin-inline: auto;
+  width: max-content; max-width: calc(100% - 2 * var(--action-size)); display: flex; align-items: center; gap: 8px;
+  padding-left: 14px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text-muted);
+  background: color-mix(in srgb, var(--raised) 86%, transparent); backdrop-filter: blur(10px);
   border: 1px solid var(--border); border-radius: 24px; box-shadow: 0 3px 12px var(--shadow-overlay);
 }
 #chat-stop {
-  flex: none; display: flex; align-items: center; gap: 7px; padding: 0 15px 0 0; min-height: 36px;
+  flex: none; display: flex; align-items: center; gap: 7px; padding: 0 15px 0 0; min-height: var(--action-size);
   border: 0; border-radius: 20px; background: transparent; font-size: inherit; font-weight: 600;
 }
 #chat-stop::before { order: -2; content: ""; width: 1px; height: 16px; background: var(--border); margin-right: 5px; }
 #chat-stop::after { content: ""; width: 9px; height: 9px; border-radius: 2px; background: currentColor; order: -1; }
 #chat-stop:hover:enabled { color: var(--danger); }
-@media (pointer: coarse) { #chat-stop { min-height: 44px; } }
-#session-view.chat-mode #chat-working:not([hidden]) ~ #composer { margin-top: 9px; }
-#chat-elapsed { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chat-elapsed { min-width: 3ch; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-mode #composer.waiting #composer-status:not(.form-error),
 .chat-mode #composer:is(.queued, .waiting) :is(#composer-menu-box, .send-keys) { display: none; }
 .chat-mode #composer.queued #composer-status:not(.form-error) { color: var(--primary); font-weight: 600; }
@@ -85,9 +94,9 @@
 #session-view:not(.chat-mode) #chat-expand { display: none; }
 .chat-mode #chat-expand:not([hidden]) ~ #composer-text { margin-right: 38px; }
 .chat-mode #composer:has(#chat-expand:not([hidden])) #composer-files { margin-right: 38px; }
-.chat-mode #composer.expanded { flex: 1; min-height: 0; margin-top: 0; }
+.chat-mode #composer.expanded { flex: 1; min-height: 0; margin-top: var(--working-space, 0px); }
 .chat-mode #composer.expanded #composer-text { flex: 1; field-sizing: fixed; max-height: none; }
-.chat-mode:has(#composer.expanded) #terminal-pane { flex: none; height: 0; visibility: hidden; }
+.chat-mode:has(#composer.expanded) #terminal-pane { flex: none; min-height: 0; height: 0; visibility: hidden; }
 
 @container chat (width < 620px) {
   .chat-mode #composer { padding: 10px; border-radius: 17px; gap: 6px; margin-top: 6px; }
@@ -123,6 +132,10 @@
 }
 @container chat (height < 280px) {
   .chat-mode #composer-text { max-height: 2lh; }
+}
+@container chat (height < 230px) {
+  .chat-mode #composer { padding-block: 6px; }
+  .chat-mode #composer-text { max-height: 1lh; }
 }
 
 /* The trigger stays inside the editor. Only warnings and errors occupy

@@ -2760,7 +2760,9 @@ previous page in place.
   The editor keeps the outgoing message read-only and disables the send shortcut
   and queue during startup. A failed start before delivery keeps the draft.
   An uncertain write keeps it locked for review. After confirmation, the control
-  shows **Working for** and the time since the recorded start.
+  shows the elapsed time, or **Working** if the start time is unavailable.
+  The control floats over the chat without changing the height of the transcript.
+  At the bottom of the chat, the last line stays above the control.
   **Stop** stays available during startup and the rest of the turn. It sends
   [`session-stop`](PROTOCOL.md#session-stop) with the run ID, without a confirmation.
   A late stop cannot end a later turn. The view reads the [handoff offer](#next-turn)

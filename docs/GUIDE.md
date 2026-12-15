@@ -382,7 +382,8 @@ no terminal. Codex, Claude Code, Antigravity, and Pi have chat.
    **Expand message** to review it. **Collapse message** returns to the conversation.
    Click **Send** when the message is ready.
 2. Read the progress messages as the agent works. They stay visible after the
-   turn ends. A timer above the editor shows how long the turn has run.
+   turn ends. The timer beside **Stop** floats above the editor and shows how
+   long the turn has run.
 3. Click a group such as **3 tool calls · Read, Edit, Bash** to see the calls and
    thoughts between messages. Running calls stay visible when you close the group.
    The time of a call appears in bold after 5 seconds.

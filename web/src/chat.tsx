@@ -632,9 +632,8 @@ export function workingTime(started: string, now: number): string {
   const seconds = Math.max(0, Math.floor((now - Date.parse(started)) / 1000));
   if (!Number.isFinite(seconds)) return 'Working';
   const minutes = Math.floor(seconds / 60);
-  const time = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+  return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m`
     : minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
-  return `Working for ${time}`;
 }
 
 function seconds(ms: number): string {
