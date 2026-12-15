@@ -578,24 +578,17 @@ form input, form textarea, form select { margin-top: 8px; font-weight: 400; }
 .row-menu-box.open > .project-action { background: var(--hover); }
 .project-sessions { margin: 3px 0; }
 .project-empty { font-size: 11px; color: var(--text-muted); line-height: 1.6; margin: 9px 6px; }
-/* The project line ends at the last parent or its first branch. Draw it above
-   the selection background and below the status icons. */
-.session-row::before, .family-children .session-row::after {
-  position: absolute; top: 0; bottom: 0; pointer-events: none;
+/* Connect a parent to its first sub-session, above the selection and below the icons. */
+.family:has(.family-children) > .session-row::before,
+.family-children .session-row:first-child::before,
+.family-children .session-row::after {
+  content: ""; position: absolute; left: var(--axis); pointer-events: none;
   border-right: 1px solid var(--guide);
 }
-.project-sessions .family > .session-row::before,
-.project-sessions .family:has(+ .family) .family-children .session-row::before,
-.family-children .session-row:first-child::before,
-.session-section .family:has(.family-children) > .session-row::before {
-  content: ""; left: var(--axis);
-}
-.session-section .family > .session-row::before { top: var(--center); }
-.family:last-of-type > .session-row:only-child::before,
-.family:last-of-type .family-children .session-row:first-child::before,
-.session-section .family-children .session-row:first-child::before { bottom: auto; height: var(--center); }
+.family > .session-row::before { top: var(--center); bottom: 0; }
+.family-children .session-row:first-child::before { top: 0; height: var(--center); }
 /* One horizontal branch leads to the sub-session line. */
-.family-children .session-row::after { content: ""; left: calc(var(--axis) + var(--indent)); }
+.family-children .session-row::after { top: 0; bottom: 0; left: calc(var(--axis) + var(--indent)); }
 .family-children .session-row:first-child::after {
   top: 50%; left: var(--axis); width: var(--indent); border-top: 1px solid var(--guide);
 }

@@ -1757,9 +1757,8 @@ from silence, and it never sends input because of a status.
 
 #### Status in the sidebar
 
-The sidebar puts each status icon on the vertical line below its project.
-A short branch connects a parent to the status icons of its sub-sessions.
-Pinned families keep their branches without a project line.
+The sidebar connects each parent’s status icon to the icons of its sub-sessions.
+It draws no lines between families.
 A pulsing dot means running, a ring means idle, and a gray dot means ended.
 An amber diamond marks a failed or interrupted run. All drafts use the same
 dashed circle, regardless of the selected mode.
