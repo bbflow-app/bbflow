@@ -886,8 +886,10 @@ message preview. Switching modes keeps the mode buttons in place.
 Each tool card shows the badge and name. The badge shows an icon for a built-in tool.
 An external tool shows its [manifest icon](PLUGIN.md#manifest-reference) if present.
 Otherwise the badge shows the first character of the name on a color from the tool ID.
-The form shows profiles, model options, the command, and the workspace below the cards.
-The start button shows the selected mode in a separate row below the options.
+The form shows profiles, model options, **Command preview**, and the workspace below
+the cards. Expand the preview to see the full command.
+The start button shows the selected mode below the options. If they overflow, the
+button stays at the bottom of the view until the on-screen keyboard opens.
 If the tool requires launch inputs, the fields appear in a box above that row.
 The button stays disabled until each value is valid. In a narrow view the
 button spans the available width.

@@ -221,7 +221,8 @@ See [Project menu](SPEC.md#project-menu) for the rules.
 4. Choose **Terminal** or **Chat**, then select a tool. New drafts use the last mode
    you chose. Chat needs a message and lists only tools that support it.
    See [Work in a chat](#work-in-a-chat).
-5. Check the profile, model, thinking effort, permissions, and command.
+5. Check the profile, model, thinking effort, and permissions. Expand **Command preview**
+   to read the command.
    A tool starts with its default profile. To edit profiles, click **Manage…**.
    Close **Settings** to return to the draft.
 6. To use separate files, select **Use worktree**. You can set the starting branch

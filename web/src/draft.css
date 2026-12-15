@@ -49,6 +49,15 @@
 #draft-footer { display: flex; flex-direction: column; gap: inherit; scroll-margin-bottom: 8px; }
 #draft-settings[hidden] ~ #draft-footer { display: none; }
 #draft-start { display: flex; align-items: center; gap: 8px; }
+#draft-settings summary { cursor: pointer; color: var(--link); font-size: 13px; }
+#draft-settings .launch-command code { display: block; margin-top: 6px; }
+/* Let the launch row stick to the scrolling form. With the keyboard open,
+   keep the fields and the button together for followField. */
+:root:not(.keyboard) #preparation:has(#draft-settings:not([hidden])) {
+  padding-bottom: 0; scroll-padding-bottom: 72px;
+  #draft-footer { display: contents; }
+  #draft-start { position: sticky; bottom: 0; margin-top: -6px; padding-block: 8px; background: var(--workspace); }
+}
 #draft-settings .launch-card { gap: 11px; border-radius: 13px; }
 :is(#draft-settings, #chat-options) .tool-cards { grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr)); }
 :is(#draft-settings, #chat-options) .tool-cards:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
