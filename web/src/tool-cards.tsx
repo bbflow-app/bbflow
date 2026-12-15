@@ -9,7 +9,7 @@ import type { ProfileChoices } from './settings-model.js';
 // Shell. A disabled card is a tool that a draft keeps after the tool was turned off.
 export interface ToolCardChoice { id: string; name: string; type: string; tool?: Tool | undefined; disabled?: boolean }
 
-const builtinIcons = new Set(['agy', 'claude', 'codex', 'pi']);
+const builtinIcons = new Set(['agy', 'apple', 'claude', 'codex', 'pi']);
 const badgeColors = ['#7a6fb0', '#9a5f8f', '#3f8fb0', '#a0524d', '#5c8a3a', '#8a6d3b'];
 
 // Each external plugin keeps the same color across views.

@@ -1133,7 +1133,8 @@ See [Updates card](#updates-card).
 **New sessions** holds the default tool, the [title tool](#title-controls-in-settings),
 and **Use worktree** for new Git sessions. Turning on **Use worktree** shows the
 starting branch or commit. **Tools & profiles** lists the [built-in tools](#built-in-tools) and
-the tools of external [CLI plugins](#cli-plugins). A title-only plugin has no switch,
+the tools of external [CLI plugins](#cli-plugins). The list and the details show an
+icon for each built-in tool, including Shell and Apple. A title-only plugin has no switch,
 because **Automatic titles** selects it. bbflow does not install CLIs. A startup command
 can contain secrets. bbflow stores it locally in the same unencrypted archive as
 terminal input.

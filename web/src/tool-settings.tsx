@@ -20,7 +20,7 @@ interface ToolListProps {
 // Shell has a switch but no command. Title-only plugins have a command but no switch.
 export function toolItems(props: ToolListProps): SettingsItem[] {
   const { saved, installed, locked, defaultTool, titleName } = props;
-  const shell: Tool = { id: '', name: 'Shell', command: '', type: 'shell', origin: 'builtin',
+  const shell: Tool = { id: '', name: 'Shell', command: '', type: '', origin: 'builtin',
     profiles: [], defaultProfile: '', enabled: !saved.shellOff, path: '', firstMessage: 'manual' };
   const titles = allPlugins().filter(plugin => plugin.hasTitle && !plugin.hasSession)
     .sort((a, b) => compareNames(titleName(a), titleName(b)));
