@@ -696,6 +696,15 @@ test('a save of one remote field keeps the error of the other field', async () =
   assert.ok(node('settings-remote-host-error').hidden);
 });
 
+test('Settings shows the Shell and Apple icons in both the tool list and the details', async () => {
+  await setup();
+  for (const [key, icon] of [['shell', 'shell'], ['title-apple', 'apple']]) {
+    const src = `/assets/tool-icons/${icon}.svg`;
+    assert.equal(node('tool-list').querySelector(`[data-choice="${key}"] img.tool-badge`)?.getAttribute('src'), src);
+    assert.equal(node('settings-tools').querySelector(`[data-detail="${key}"] img.tool-badge`)?.getAttribute('src'), src);
+  }
+});
+
 test('each tool has a switch, a built-in tool has no Remove, and turning off the default tool selects Shell', async () => {
   const builtin = { id: 'builtin-codex', name: 'Codex', command: 'codex', type: 'codex', origin: 'builtin' as const, profiles: [], defaultProfile: '', enabled: true, path: '', firstMessage: 'manual' as const };
   const { reply, view, savedTools } = await setup();
