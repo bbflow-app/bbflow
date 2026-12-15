@@ -1,5 +1,5 @@
 import { Fragment, render } from 'preact';
-import { useMemo } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { renderMarkdown } from './markdown.js';
 import { call, ConnectionError, errorMessage, retryLimit } from './protocol.js';
 import type { ChatStep, ChatTurn, ChatTurns, SentMessage, ServerInfo } from './protocol.js';
@@ -341,8 +341,48 @@ function PermissionInput({ input }: { input: string }) {
 function Reply({ text, error }: { text: string; error: boolean }) {
   // Only the Markdown renderer supplies HTML. A poll can repeat a long reply.
   const html = useMemo(() => renderMarkdown(text), [text]);
-  return <div class={error ? 'chat-reply chat-reply-error markdown-body' : 'chat-reply markdown-body'}
+  const reply = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    for (const code of reply.current!.querySelectorAll('pre > code')) {
+      if (code.textContent) code.after(copyButton(code));
+    }
+  }, [html]);
+  return <div ref={reply} class={error ? 'chat-reply chat-reply-error markdown-body' : 'chat-reply markdown-body'}
     dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+function copyButton(code: Element): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'chat-copy';
+  button.setAttribute('aria-label', 'Copy block');
+  button.dataset.tip = 'Copy block';
+  button.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true">
+    <g><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M13 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h1"/></g>
+    <path d="m3 10 5 5 9-10"/>
+  </svg><span class="sr-only" role="status"></span>`;
+  const status = button.querySelector('span')!;
+  let timer: number;
+  button.onclick = async () => {
+    // Omit the final line ending of the Markdown block. Keep other whitespace.
+    try {
+      await window.navigator.clipboard.writeText(code.textContent!.replace(/\n$/, ''));
+      status.textContent = 'Copied';
+      button.classList.add('copied');
+    } catch {
+      status.textContent = 'Cannot copy block';
+      button.classList.remove('copied');
+    }
+    button.dataset.tip = status.textContent;
+    button.classList.add('tip-open');
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      button.classList.remove('tip-open', 'copied');
+      button.dataset.tip = 'Copy block';
+      status.textContent = '';
+    }, 1500);
+  };
+  return button;
 }
 
 function Message({ message, prompt }: { message: SentMessage; prompt: string }) {
