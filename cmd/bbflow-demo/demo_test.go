@@ -160,9 +160,19 @@ func TestDemo(t *testing.T) {
 	// The Desk Agent reply has a shell command, JavaScript, and a plain text block.
 	reply, err := exec.Command("sh", filepath.Join(demo, "demo", "demo-agent.sh"), "--chat", "--issue", "QA-123").Output()
 	_, result, _ := strings.Cut(string(reply), "\n")
-	var review struct{ Result string }
+	var review struct {
+		Result     string
+		DurationMS int `json:"duration_ms"`
+		Usage      struct {
+			Input  int `json:"input_tokens"`
+			Output int `json:"output_tokens"`
+		}
+	}
 	if err != nil || json.Unmarshal([]byte(result), &review) != nil {
 		t.Fatalf("Desk Agent reply: %s, %v", reply, err)
+	}
+	if review.DurationMS != 12000 || review.Usage.Input+review.Usage.Output != 3200 {
+		t.Errorf("unexpected Desk Agent time or token count: %s", result)
 	}
 	for _, block := range []string{"```sh\ngit show", "```js\nexport", "```\nInput:"} {
 		if !strings.Contains(review.Result, block) {

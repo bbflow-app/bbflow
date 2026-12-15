@@ -1,5 +1,6 @@
 import { Fragment, render } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { ChatNav } from './chat-nav.js';
 import { renderMarkdown } from './markdown.js';
 import { call, ConnectionError, errorMessage, retryLimit } from './protocol.js';
 import type { ChatStep, ChatTurn, ChatTurns, SentMessage, ServerInfo } from './protocol.js';
@@ -10,6 +11,7 @@ import { ToolBadge } from './tool-cards.js';
 // the latest turns that fit in one reply, and Earlier turns reads the turns before them.
 // While a turn runs, the view checks for changed turns each second.
 export class ChatView {
+  private readonly nav: ChatNav;
   private session = '';
   private viewed = '';
   private readonly observer = new window.IntersectionObserver(entries => {
@@ -48,6 +50,10 @@ export class ChatView {
     // The handoff prompt of the session, or an empty string.
     handoff(): string;
   }) {
+    this.nav = new ChatNav(root, {
+      more: () => this.pages.more, earlier: () => this.readEarlier(),
+      moved: () => { this.target = ''; },
+    });
     window.addEventListener('focus', () => this.markViewed());
     document.addEventListener('visibilitychange', () => this.markViewed());
     new ResizeObserver(() => this.resize()).observe(root);
@@ -100,6 +106,7 @@ export class ChatView {
   }
 
   hide(): void {
+    this.nav.hide();
     this.observer.disconnect();
     this.viewed = '';
     this.session = '';
@@ -277,7 +284,7 @@ export class ChatView {
   private render(): void {
     const { turns, more } = this.pages;
     const prompt = this.host.handoff();
-    render(<div class="chat-turns">
+    render(<div class="chat-turns" ref={this.nav.watch}>
       {more && <button type="button" class="chat-earlier" onClick={() => void this.readEarlier()}>Earlier turns</button>}
       {this.earlierProblem && <p class="chat-problem">Cannot read earlier turns. {this.earlierProblem}</p>}
       {turns.map((turn, i) => {
@@ -292,7 +299,6 @@ export class ChatView {
           {switched && <ToolSwitch turn={turn} prompt={prompt} />}
           <article class="chat-turn" data-turn={turn.run}>
             {turn.message && <Message message={turn.message} prompt={prompt} />}
-            <Details turn={turn} permission={permission} open={open} toggle={() => this.showDetails(open ? '' : turn.run)} />
             <Timeline turn={turn} />
             {requests.map(req => <div key={req.id} class="chat-permission" role="group" aria-label="Permission request">
               <strong>{req.title || 'Permission request'}</strong>
@@ -313,12 +319,14 @@ export class ChatView {
             {turn.ended && !turn.result && <div class="chat-note chat-stopped">
               {turn.status === 'stopped' ? 'Stopped.' : `Ended without a result (${turn.status}).`}
             </div>}
+            {turn.ended && <Details turn={turn} permission={permission} open={open} toggle={() => this.showDetails(open ? '' : turn.run)} />}
           </article>
         </Fragment>;
       })}
       {this.decisionProblem && <p class="chat-problem" role="alert">{this.decisionProblem}</p>}
       {this.problem && <p class="chat-problem">Cannot read the chat. {this.problem}</p>}
     </div>, this.root);
+    this.nav.update();
     this.positionDetails();
     this.observer.disconnect();
     const latest = turns.at(-1);
@@ -502,19 +510,29 @@ function ToolSwitch({ turn, prompt }: { turn: ChatTurn; prompt: string }) {
 }
 
 const exactTokens = new Intl.NumberFormat('en');
+const compactTokens = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+
+function tokenCount(value: string, scope = '') {
+  const count = compactTokens.format(Number(value)).replace('K', 'k');
+  return { count, description: `${count}${scope} ${value === '1' ? 'token' : 'tokens'}` };
+}
 
 // The server puts ACP counts in the summary and print mode counts in the breakdown.
-function usageDetails(step: ChatStep) {
+function usageDetails(step?: ChatStep) {
   const rows: [string, string][] = [];
   let cost = '';
+  let tokens: ReturnType<typeof tokenCount> | undefined;
+  if (!step) return { rows, tokens };
   const summary = step.text?.replace(/ \((\d+) input, (\d+) output\)/, ' · $1 input · $2 output');
   for (const part of [summary, step.output].filter(Boolean).join(' · ').split(' · ')) {
     const total = /^(\d+)( thread)? tokens$/.exec(part);
     const context = /^(\d+) of (\d+) context tokens$/.exec(part);
     const count = /^(\d+) (input|output|cache read|cache write|reasoning)$/.exec(part);
     if (total) {
+      tokens = tokenCount(total[1]!, total[2]);
       rows.push([total[2] ? 'Thread tokens' : 'Tokens', exactTokens.format(Number(total[1]))]);
     } else if (context) {
+      tokens ??= tokenCount(context[1]!, ' context');
       rows.push(['Context tokens', `${exactTokens.format(Number(context[1]))} of ${exactTokens.format(Number(context[2]))}`]);
     } else if (count) {
       const name = count[2]!;
@@ -526,7 +544,7 @@ function usageDetails(step: ChatStep) {
     }
   }
   if (cost) rows.push(['Cost', cost]);
-  return rows;
+  return { rows, tokens };
 }
 
 function Details({ turn, permission, open, toggle }: { turn: ChatTurn; permission: string; open: boolean; toggle(): void }) {
@@ -535,15 +553,14 @@ function Details({ turn, permission, open, toggle }: { turn: ChatTurn; permissio
     ['Permissions', permission], ['Time', turn.durationMs ? seconds(turn.durationMs) : ''],
   ];
   const rows = all.filter(([, value]) => value);
-  const step = turn.ended && turn.steps.find(step => step.kind === 'text' && step.name === 'Usage');
-  const usage = step ? usageDetails(step) : [];
+  const { rows: usage, tokens } = usageDetails(turn.steps.find(step => step.kind === 'text' && step.name === 'Usage'));
   if (!rows.length && !usage.length) return null;
   return <div class="chat-meta">
-    <button type="button" class="chat-info" aria-label="Details" aria-expanded={open}
-      onClick={toggle}>
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <circle cx="8" cy="8" r="6.25" /><path d="M8 7.6v3.6" /><circle class="dot" cx="8" cy="4.85" r=".85" />
+    <button type="button" class="chat-info" aria-label="Details" aria-description={tokens?.description} aria-expanded={open} onClick={toggle}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 18a10 10 0 1 1 18 0M12 14l5-6M5 13h1M8 8l-1-1M12 6V5M18 13h1" /><circle cx="12" cy="14" r="1" />
       </svg>
+      {tokens?.count}
     </button>
     <dl class="chat-details" hidden={!open}>
       {rows.map(([name, value]) => <Fragment key={name}><dt>{name}</dt><dd>{value}</dd></Fragment>)}

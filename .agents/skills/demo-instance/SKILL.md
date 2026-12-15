@@ -130,7 +130,7 @@ error of the shell.
 | Review test failures | Orbit API | Live, with no new output. It has one sent message and one saved message that is not sent. |
 | Tune the orbit solver | Orbit API | Live, with the Detail agent. It has eight sent messages for the message bar and the Messages view. One message is longer than a terminal row. Two messages have the same text. |
 | Build tide chart | Tide Web | Live and pinned, with continuous output. It comes first in **Pinned**. |
-| Review the tide chart | Tide Web | A Desk Agent chat draft with a saved message and an empty **Issue** field. Enter `QA-123` and start the chat to try **Copy block** on a command, JavaScript, and plain text. |
+| Review the tide chart | Tide Web | A Desk Agent chat draft with a saved message and an empty **Issue** field. Enter `QA-123` and start the chat to try **Copy block** on a command, JavaScript, and plain text. Click **3.2k** below the reply to see the simulated duration of 12 seconds and the exact count of 3,200 tokens. |
 | Explain the period formula | Orbit API | A draft that did not start, with the Answer agent and without **Use worktree**. `scripts/screenshots.mjs` starts it for `docs/images/session.png`. |
 | Plan release notes | Tide Web | A draft with a saved message, **Use worktree**, and the base `feature/tide-chart`. |
 | Old layout spike | Tide Web | Ended and archived. A Shell session. |

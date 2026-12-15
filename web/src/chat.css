@@ -18,6 +18,30 @@ main:has(#session-view.chat-mode) .toolbar { min-height: 56px; padding: 8px 16px
 
 #page-row:has(.chat-mode), #session-view.chat-mode, .chat-mode #terminal-pane { min-height: 0; }
 #session-view.chat-mode { --content-width: 800px; container: chat / size; }
+/* Keep the tab out of the transcript so it takes no space and never scrolls with a reply. */
+.chat-mode #terminal-stack { position: relative; container: transcript / size; }
+#chat-nav:not([hidden]) {
+  position: absolute; z-index: 2; right: calc(-1 * var(--session-side)); bottom: min(12%, 72px);
+  display: flex; flex-direction: column-reverse; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--border); border-right: 0;
+  border-radius: 21px 0 0 21px; box-shadow: 0 2px 10px var(--shadow-overlay);
+}
+#page-row:has(> #workspace-divider:not([hidden])) #chat-nav { right: calc(4px - var(--session-side)); }
+#chat-nav:has([aria-expanded=false]):not(:hover, :focus-within) { opacity: .72; }
+#chat-nav button {
+  width: 38px; height: 38px; align-items: center; justify-content: center; color: var(--primary);
+  border: none; border-radius: 0; outline-offset: -3px;
+}
+#chat-nav button svg { width: 18px; height: 18px; }
+#chat-nav-toggle[aria-expanded=true] { background: var(--inset); color: var(--text-muted); }
+#chat-nav-toggle[aria-expanded=true] svg:first-child, #chat-nav-toggle[aria-expanded=false] svg:last-child { display: none; }
+@media (pointer: coarse) {
+  #chat-nav button { width: 44px; height: 44px; }
+}
+@container transcript (height < 210px) {
+  #chat-nav:not([hidden]) { flex-direction: row-reverse; bottom: 0; }
+  #chat-nav-steps:not([hidden]) { display: flex; }
+}
 .chat-mode #composer {
   position: relative; gap: 10px; padding: 14px; border-radius: 19px;
   background: light-dark(white, #2b2e35); box-shadow: 0 6px 22px #0a183a0c;

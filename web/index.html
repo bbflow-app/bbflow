@@ -79,7 +79,18 @@
         </div>
         <div id="terminal-stack">
           <div id="terminal" aria-label="Session terminal"></div>
-          <section id="chat-view" aria-label="Chat" hidden></section>
+          <section id="chat-view" aria-label="Chat" tabindex="0" hidden></section>
+          <div id="chat-nav" hidden>
+            <button id="chat-nav-toggle" class="message-step" aria-label="Message navigation" title="Message navigation" aria-controls="chat-nav-steps" aria-expanded="false">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4-4 4 4M4 10l4 4 4-4"/></svg>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M4 12l8-8"/></svg>
+            </button>
+            <div id="chat-nav-steps" hidden>
+              <button id="chat-previous" class="message-step" aria-label="Earlier message" aria-keyshortcuts="Meta+ArrowUp Control+Shift+ArrowUp" title="Earlier message (⌘↑ or Ctrl+Shift+↑)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 10l4.5-4.5 4.5 4.5"/></svg></button>
+              <button id="chat-next" class="message-step" aria-label="Later message" aria-keyshortcuts="Meta+ArrowDown Control+Shift+ArrowDown" title="Later message (⌘↓ or Ctrl+Shift+↓)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5 4.5-4.5"/></svg></button>
+              <button id="chat-latest" class="message-step" aria-label="Latest output" title="Latest output"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 4.5l4.5 4.5 4.5-4.5M3.5 12.5h9"/></svg></button>
+            </div>
+          </div>
         </div>
         <div id="terminal-keys" class="key-bar" role="group" aria-label="Terminal keys"></div>
         <span id="terminal-announce" class="sr-only" role="status"></span>
