@@ -85,7 +85,7 @@ export class ChatView {
 
   // A background refresh or a view scrolled to an earlier turn does not count.
   private latestResult(): Element | null {
-    return this.root.querySelector('.chat-turn:last-of-type > :is(.chat-reply, .chat-output, .chat-stopped)');
+    return this.root.querySelector('.chat-turn:last-of-type > :is(.chat-reply, .chat-output, .chat-end)');
   }
 
   private markViewed(): void {
@@ -318,9 +318,7 @@ export class ChatView {
               {i === turns.length - 1 && this.host.changeable() &&
                 <button type="button" class="link-button" onClick={() => this.host.change()}>Change permissions</button>}
             </div>}
-            {turn.ended && !turn.result && <div class="chat-note chat-stopped">
-              {turn.status === 'stopped' ? 'Stopped.' : `Ended without a result (${turn.status}).`}
-            </div>}
+            {turn.ended && <TurnEnd turn={turn} />}
             {turn.ended && <Details turn={turn} permission={permission} open={open} toggle={() => this.showDetails(open ? '' : turn.run)} />}
           </article>
         </Fragment>;
@@ -402,12 +400,22 @@ function copyButton(code: Element): HTMLButtonElement {
   return button;
 }
 
+function TurnEnd({ turn }: { turn: ChatTurn }) {
+  if (turn.status === 'stopped') return <div class="chat-note chat-end chat-stopped">Stopped</div>;
+  if (turn.result) return null;
+  const failed = turn.status === 'failed';
+  const reason = failed ? 'Turn failed.' : turn.status === 'interrupted' ? 'Turn interrupted.' : 'No result recorded.';
+  return <div class={`chat-note chat-end ${failed ? 'chat-failed' : 'chat-incomplete'}`}>
+    {reason} Check the output and file changes before retrying.
+  </div>;
+}
+
 function Message({ message, prompt }: { message: SentMessage; prompt: string }) {
   const handoff = !!prompt && message.text.startsWith(prompt);
   const text = handoff ? message.text.slice(prompt.length).replace(/^\n+/, '') : message.text;
   return <div class="chat-user">
     {!message.confirmed && <span class="badge unconfirmed"
-      title="bbflow did not get a receipt for this message. Check the terminal output.">Not confirmed</span>}
+      title="bbflow did not get a receipt for this message. Check the output and file changes before sending again.">Not confirmed</span>}
     {handoff && <details class="chat-handoff"><summary>Handoff prompt</summary><div>{prompt}</div></details>}
     {text && <div>{text}</div>}
     {message.attachments.map(file => <div key={file.id} class="chat-file">{file.name}</div>)}

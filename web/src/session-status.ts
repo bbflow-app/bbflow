@@ -40,7 +40,6 @@ export function activityHint(status: string): string {
 
 export function sessionStarting(status: string, preparation: string | undefined, run: string | undefined): boolean {
   return status === 'running' && (preparation === 'creating' || run === 'starting');
-
 }
 
 function extras(session: ListedStatus, place: string): string {
@@ -58,6 +57,7 @@ export function listStatusText(status: string, session: ListedStatus, place = ''
 // Return the short status of a session in the list for screen readers.
 export function listStatusLabel(status: string, session: ListedStatus, place = ''): string {
   const label = sessionStarting(status, session.preparation?.state, session.runStatus) ? 'starting' : live(status) ? statusText(status).toLowerCase() :
+    status === 'ended' && session.runStatus === 'stopped' ? 'stopped' :
     statusIcon(status, session.runStatus) === 'failed' ? `ended, ${session.runStatus}` : status;
   return label + extras(session, place).replaceAll(' · ', ', ');
 }
@@ -90,6 +90,7 @@ export function endReasonText(seen: EndReason | null, latest: { id: string; stat
 // Return the status text of the session view. An ended session adds the reason for its
 // end, for example the status of its latest run or an exit code.
 export function statusText(status: string, reason = ''): string {
+  if (status === 'ended' && reason === 'stopped') return 'Stopped';
   if (status === 'ended' && reason) return `Ended · ${reason}`;
   return meanings[status] ?? status.charAt(0).toUpperCase() + status.slice(1);
 }

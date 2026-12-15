@@ -651,6 +651,13 @@ function withDetail(session: SessionView, detail: PreparedSession): SessionView 
   return { ...session, ...detail, status: connection?.peer?.active ? session.status : detail.status };
 }
 
+function statusBadge(text: string, title = '') {
+  const badge = $('status');
+  badge.textContent = text;
+  badge.title = title;
+  badge.classList.toggle('stopped', text === 'Stopped');
+}
+
 // Show the status of the selected session. An ended session adds the reason that this
 // view saw for the latest run, or the stored status of that run.
 function showStatus() {
@@ -659,8 +666,8 @@ function showStatus() {
   const chat = !!selected.preparation?.chat;
   $('status').hidden = chat;
   const starting = sessionStarting(selected.status, selected.preparation?.state, selected.run?.status);
-  $('status').textContent = chat ? '' : starting ? 'Starting' : statusText(selected.status, endReasonText(endReason, selected.run));
-  $('status').title = chat || starting ? '' : activityHint(selected.status);
+  if (chat || starting) statusBadge(chat ? '' : 'Starting');
+  else statusBadge(statusText(selected.status, endReasonText(endReason, selected.run)), activityHint(selected.status));
 }
 
 // Show the view name in the page heading and in the browser tab.
@@ -1460,8 +1467,7 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
     return;
   }
   $('status').hidden = false;
-  $('status').title = '';
-  $('status').textContent = 'Connecting';
+  statusBadge('Connecting');
   await preparation.close();
   current(open);
   if (session.preparation?.chat && session.id) {
@@ -1511,7 +1517,7 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
           // does not change the status of the session.
           if (message.active) { if (!live(selected.status)) selected.status = 'running'; }
           else if (!terminalPicker.shownRun) selected.status = 'ended';
-          $('status').textContent = 'Restoring';
+          statusBadge('Restoring');
           hint(!message.active && terminalPicker.shownRun ? earlierHint(terminalPicker.shown()) : '');
           terminalsLoad = loadTerminals(message.session, true);
           void chatView.refresh();
@@ -1570,8 +1576,7 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
     },
     disconnected(error, retrying) {
       view.options.disableStdin = true;
-      $('status').title = '';
-      $('status').textContent = retrying ? 'Reconnecting' : 'Disconnected';
+      statusBadge(retrying ? 'Reconnecting' : 'Disconnected');
       hint(`Connection lost: ${errorMessage(error).replace(/\.$/, '')}. Showing the last screen. Input is off until this view connects again.`, 'error');
       controls();
       refreshSessions();

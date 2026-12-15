@@ -117,6 +117,7 @@ export class Composer {
   private saved = 0;
   private saving: Promise<void> | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private notice: ReturnType<typeof setTimeout> | undefined;
   private blocked = false;
   // The upload that runs, or undefined. It is not an action of the page.
   private upload: AbortController | undefined;
@@ -585,6 +586,7 @@ export class Composer {
   problem(text: string): void { this.message(text, true); }
 
   private message(text: string, error = false): void {
+    clearTimeout(this.notice);
     this.status.textContent = text;
     this.status.classList.toggle('form-error', error);
     this.status.classList.toggle('saved', text === 'Draft saved');
@@ -728,6 +730,11 @@ export class Composer {
     this.generation++;
     clearTimeout(this.timer);
     this.remote = undefined;
+    // Revisions are event IDs. Check the actual contents of the newer editable draft.
+    const before = this.state.draft, after = next.draft;
+    const returned = !note && this.state.queued && !next.queued && !after.pending && !next.rejected &&
+      after.revision > before.revision && after.text === before.text &&
+      after.attachments.length === before.attachments.length && after.attachments.every((id, i) => id === before.attachments[i]);
     this.state = next;
     if (next.queued) {
       this.upload?.abort();
@@ -736,7 +743,10 @@ export class Composer {
     this.saved = this.edits;
     this.loaded = true;
     this.showText();
-    this.message(note ?? this.savedMessage(), !!note);
+    if (returned) {
+      this.message('Queued message returned to editor');
+      this.notice = setTimeout(() => this.message(this.savedMessage()), 4500);
+    } else this.message(note ?? this.savedMessage(), !!note);
     this.controls();
   }
 

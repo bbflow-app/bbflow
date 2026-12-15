@@ -343,6 +343,20 @@ test('a poll updates the running time and keeps earlier replies and open groups 
   assert.equal(root.querySelector('.chat-time-running'), null);
 });
 
+test('a failed or incomplete turn keeps the output and gives a next step', async t => {
+  const turns = ['failed', 'interrupted', 'exited'].map((status, index) => ({
+    ...turn(index + 1), result: false, status, problem: 'Partial output',
+  }));
+  const { root } = fixture(t, { turns: [...turns, turn(4)], through: 4, more: false });
+  await Promise.resolve();
+  assert.equal(root.querySelectorAll('.chat-output').length, 3);
+  assert.equal(root.querySelectorAll('.chat-end').length, 3);
+  assert.match(root.querySelector('.chat-failed')!.textContent!, /Turn failed.*file changes/);
+  assert.match(root.querySelector('.chat-incomplete')!.textContent!, /interrupted/);
+  assert.match(root.querySelectorAll('.chat-incomplete')[1]!.textContent!, /No result recorded/);
+  assert.equal(root.querySelector('.chat-stopped'), null);
+});
+
 test('a stopped call disappears from the closed group, and only the latest denial offers Change permissions', async t => {
   const live = chatTurn({ ended: '', result: false, steps: [call(1)] });
   const stopped = { ...live, status: 'stopped', ended: at(2), denials: ['Write'] };
@@ -352,7 +366,7 @@ test('a stopped call disappears from the closed group, and only the latest denia
   assert.ok(root.querySelector('.chat-step:not([hidden]) .chat-time-running'));
   await view.refresh();
   assert.equal(root.querySelector('.chat-step:not([hidden]), .chat-time-running'), null);
-  assert.equal(root.querySelector('.chat-stopped')?.textContent, 'Stopped.');
+  assert.equal(root.querySelector('.chat-stopped')?.textContent, 'Stopped');
   assert.ok(root.querySelector('.chat-stopped + .chat-meta:last-child'));
   assert.ok(root.querySelector('.chat-reply-error + .chat-denied + .chat-meta:last-child'));
   const buttons = root.querySelectorAll<HTMLButtonElement>('.chat-denied button');

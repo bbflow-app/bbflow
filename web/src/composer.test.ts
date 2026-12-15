@@ -898,6 +898,18 @@ test('a slow draft save keeps the turn from the click and locks edits', async t 
   assert.equal(queue[0]!.run, 'one');
 });
 
+test('a cleared queue alone does not confirm a return to the editor', async t => {
+  const { composer, nodes } = await fixture(t, () => Promise.resolve(), working);
+  for (const [revision, change] of [[3, { text: '' }], [6, { pending: true }], [9, { attachments: [42] }]] as const) {
+    composer.pushed({ ...pushed(revision, 'Review').composer, queued: true });
+    const next = pushed(revision + 1, 'Review').composer;
+    Object.assign(next.draft, change);
+    composer.pushed(next);
+    assert.doesNotMatch(nodes['composer-status'].textContent!, /returned/);
+    if ('pending' in change) assert.match(nodes['composer-status'].textContent!, /may have reached/);
+  }
+});
+
 test('another view can queue and stop without losing the draft', async t => {
   let run: string | undefined = 'one';
   const { composer, nodes, watch } = await fixture(t, () => Promise.resolve(), { turn: () => run });
@@ -909,8 +921,9 @@ test('another view can queue and stop without losing the draft', async t => {
   run = undefined;
   composer.controls();
   assert.equal(nodes['composer-submit'].disabled, true);
-  watch().reply(pushed(4, 'Review the tests'));
+  watch().reply(pushed(21, 'Review the tests'));
   await settle();
+  assert.equal(nodes['composer-status'].textContent, 'Queued message returned to editor');
   assert.equal(nodes['composer-text'].value, 'Review the tests');
   assert.equal(nodes['composer-text'].readOnly, false);
   assert.equal(nodes['composer-submit-label'].textContent, 'Send');

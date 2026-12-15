@@ -52,11 +52,12 @@ test('the status line of a listed session shows its status, archive state, and v
   assert.equal(listStatusText('running', {}), 'Output in the last 10 seconds or a session starting.');
   assert.equal(listStatusText('draft', { archived: true }), 'Draft · Archived');
   assert.equal(listStatusText('idle', { viewers: 1 }, 'own worktree'), 'No output in the last 10 seconds. The tool may still be working. · 1 view · own worktree');
-  assert.equal(listStatusText('ended', { archived: true, viewers: 2, runStatus: 'stopped' }), 'Ended · stopped · Archived · 2 views');
+  assert.equal(listStatusText('ended', { archived: true, viewers: 2, runStatus: 'stopped' }), 'Stopped · Archived · 2 views');
   assert.equal(listStatusLabel('running', { runStatus: 'starting' }), 'starting');
   assert.equal(listStatusText('running', { preparation: { state: 'creating' } }), 'Starting');
   assert.equal(listStatusText('ended', {}), 'Ended');
   assert.equal(listStatusLabel('idle', { viewers: 1 }, 'parent workspace'), 'no recent output, 1 view, parent workspace');
+  assert.equal(listStatusLabel('ended', { runStatus: 'stopped' }), 'stopped');
   assert.equal(listStatusLabel('ended', { runStatus: 'interrupted' }), 'ended, interrupted');
   assert.equal(listStatusLabel('ended', { runStatus: 'exited', archived: true }), 'ended, Archived');
   // A failed or interrupted end has its own icon. A stop or an exit does not.

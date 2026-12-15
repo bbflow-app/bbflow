@@ -433,9 +433,11 @@ After a successful turn, bbflow sends the queued message with the same tool and
 options, even if you close the page. If the turn fails, the server restarts, or the
 agent cannot resume the conversation, check the draft and click **Send** yourself.
 
-To interrupt the agent, click **Stop** beside the timer. This keeps your draft and
-returns a queued message to the editor. To send it now, click **Send**. Changes the
-agent already made to files stay.
+To interrupt the agent, click **Stop** beside the timer. The turn shows **Stopped**.
+The editor keeps your draft. When the view confirms that a queued message returned,
+it briefly shows **Queued message returned to editor**. Click **Send** to send it.
+Changes the agent already made to files stay. If a turn ends without a result,
+check the output and file changes before you retry.
 
 When the chat is longer than the pane, click **Message navigation** on the
 right edge above the editor.
