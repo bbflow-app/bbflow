@@ -28,11 +28,10 @@ const flyoutWidth = 280;
 const openDelay = 80;
 const switchDelay = 220;
 
-// summary is the text of a prompt on one line, with its spaces and lines joined, and cut
-// to limit characters.
+// Keep line breaks in the preview. The menu inserts the original text.
 export function summary(text: string, limit: number): string {
-  const line = text.replace(/\s+/g, ' ').trim();
-  return line.length > limit ? `${line.slice(0, limit - 1).trimEnd()}…` : line;
+  const preview = text.trim().replace(/\n+/g, '\n');
+  return preview.length > limit ? `${preview.slice(0, limit - 1).trimEnd()}…` : preview;
 }
 
 // The ＋ menu of the message editor attaches files, adds the handoff prompt, and puts a
@@ -69,6 +68,11 @@ export class ComposerMenu {
       this.path = null;
       this.closeFlyout();
       this.render();
+      // Leave the insertion point visible when the menu fits above the text.
+      const top = element('composer-text', HTMLTextAreaElement).getBoundingClientRect().top;
+      const button = element('composer-menu-open', HTMLButtonElement).getBoundingClientRect();
+      const gap = top >= Math.min(440, window.innerHeight * .55) + 12 ? button.top - top : 0;
+      this.menuElement.style.setProperty('--editor-gap', `${Math.max(0, gap)}px`);
       void this.refresh();
     });
     this.manageButton.onclick = () => this.host.manage();

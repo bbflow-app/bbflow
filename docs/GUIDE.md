@@ -343,9 +343,9 @@ To use a prompt of a group, click **＋**, then point to the group. Its prompts 
 the right of the menu. Click a prompt. On a phone, tap the group. Its prompts then
 replace the menu, and **‹** with the name of the group goes back.
 
-When you remove a group, bbflow asks what to do with its prompts. By default, they move
-to **Top level** or to another group that you select. The other choice removes them
-too.
+To keep the prompts, select **Top level** or another group and click **Move prompts
+and remove group**. To delete them with the group, select the removal option and
+click **Remove group and prompts**. An empty group has only **Remove group**.
 
 ### Pin a session
 

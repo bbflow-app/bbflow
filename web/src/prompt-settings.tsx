@@ -357,11 +357,13 @@ export class PromptSettings {
     const show = (drop: boolean) => {
       const keep = () => show(false);
       render(
-        <ConfirmRemoval kind="prompt-group" title={`Remove “${group.name}”?`} danger={drop} close={close} remove={() => {
-          close();
-          const remove = drop ? prompts.map(prompt => prompt.id) : [];
-          void this.change(groupRemoval(group.id, drop ? '' : destination, remove), `The removal of the group “${group.name}” did not save.`);
-        }}>
+        <ConfirmRemoval kind="prompt-group" title={`Remove “${group.name}”?`} danger={drop}
+          action={!prompts.length ? 'Remove group' : drop ? 'Remove group and prompts' : 'Move prompts and remove group'}
+          close={close} remove={() => {
+            close();
+            const remove = drop ? prompts.map(prompt => prompt.id) : [];
+            void this.change(groupRemoval(group.id, drop ? '' : destination, remove), `The removal of the group “${group.name}” did not save.`);
+          }}>
           <fieldset id="prompt-group-remove-choice" class="group-removal" hidden={!prompts.length}>
             <legend class="sr-only">The prompts of the group</legend>
             <div class="group-removal-choice">

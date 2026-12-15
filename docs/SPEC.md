@@ -2021,6 +2021,8 @@ of the ＋ menu, which hides a group without prompts. The **Prompts** category o
 [Settings](#settings-page) manages them. See
 [Use a saved prompt](GUIDE.md#use-a-saved-prompt) for the steps.
 
+- The ＋ menu previews up to two lines. It opens above the message text when space allows.
+  Insertion keeps the original text and line breaks.
 - An edit applies only the changed fields to the latest saved prompt. A name that
   another view saved first, or a group that another view removed, stops the save.
 - The removal of a group moves its prompts, in their order, to the end of the top level

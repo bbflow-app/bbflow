@@ -34,12 +34,13 @@ interface RemovalProps {
   kind: 'profile' | 'prompt' | 'prompt-group';
   title?: string;
   danger?: boolean;
+  action?: string;
   close(): void;
   remove(): void;
   children: ComponentChildren;
 }
 
-export function ConfirmRemoval({ kind, title, danger, close, remove, children }: RemovalProps) {
+export function ConfirmRemoval({ kind, title, danger, action, close, remove, children }: RemovalProps) {
   const name = kind === 'prompt-group' ? 'group' : kind;
   const prefix = `${kind}-remove`;
   return (
@@ -49,7 +50,7 @@ export function ConfirmRemoval({ kind, title, danger, close, remove, children }:
         <button type="button" id={`cancel-${prefix}`} class="text-button" aria-label={`Close remove ${name}`} onClick={close}>✕</button>
       </div>
       {children}
-      <button id={`${prefix}-submit`} type="submit" class={danger ? 'primary danger-action' : 'primary'}>Remove {name}</button>
+      <button id={`${prefix}-submit`} type="submit" class={danger ? 'primary danger-action' : 'primary'}>{action ?? `Remove ${name}`}</button>
     </form>
   );
 }

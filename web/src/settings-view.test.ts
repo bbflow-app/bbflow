@@ -1454,16 +1454,19 @@ test('a group removal keeps the prompts first, and the other choice names and re
   assert.deepEqual(options('prompt-group-destination').map(option => option.text), ['Top level', 'Tests']);
   assert.equal(node('prompt-group-drop-names').textContent, 'Commit, Rebase');
   assert.equal(node('prompt-group-remove-submit').className, 'primary');
+  assert.equal(node('prompt-group-remove-submit').textContent, 'Move prompts and remove group');
   // A choice of a destination selects Keep. The prompts go to the end of Tests.
   node<HTMLInputElement>('prompt-group-drop').checked = true;
   node<HTMLInputElement>('prompt-group-keep').checked = false;
   change('prompt-group-drop');
   assert.match(node('prompt-group-remove-submit').className, /danger-action/);
+  assert.equal(node('prompt-group-remove-submit').textContent, 'Remove group and prompts');
   // A focus on the list selects the move too, because a choice of the selected place
   // has no change event.
   node('prompt-group-destination').dispatchEvent(new window.Event('focus'));
   assert.ok(node<HTMLInputElement>('prompt-group-keep').checked && !node<HTMLInputElement>('prompt-group-drop').checked);
   assert.equal(node('prompt-group-remove-submit').className, 'primary');
+  assert.equal(node('prompt-group-remove-submit').textContent, 'Move prompts and remove group');
   node<HTMLInputElement>('prompt-group-drop').checked = true;
   node<HTMLInputElement>('prompt-group-keep').checked = false;
   change('prompt-group-drop');
@@ -1471,6 +1474,7 @@ test('a group removal keeps the prompts first, and the other choice names and re
   change('prompt-group-destination');
   assert.ok(node<HTMLInputElement>('prompt-group-keep').checked);
   assert.equal(node('prompt-group-remove-submit').className, 'primary');
+  assert.equal(node('prompt-group-remove-submit').textContent, 'Move prompts and remove group');
   submit('prompt-group-remove-form');
   await tick();
   const kept = (await reply('settings-save')).settings;
