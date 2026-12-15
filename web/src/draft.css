@@ -113,6 +113,7 @@
   #required-card { margin-top: 4px; padding: 10px 12px; }
   #required-card::before { height: 14px; }
   #draft-start { flex-direction: column; align-items: stretch; gap: 9px; }
+  #draft-note { text-align: center; }
   #draft-start:has(#draft-fix:not([hidden])) { gap: 2px; }
   #launch-inputs small { display: block; }
   #draft-start #composer-status:empty { display: none; }

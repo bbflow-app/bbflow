@@ -652,7 +652,6 @@ form input, form textarea, form select { margin-top: 8px; font-weight: 400; }
 .place-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .place-text strong { font-size: 13px; font-weight: 550; }
 .place-text small { font-size: 11px; color: var(--text-muted); line-height: 1.5; overflow-wrap: anywhere; }
-.place-help { grid-column: 1 / -1; margin: 0; }
 .archive-members { margin: 0 0 14px; padding-left: 20px; font-size: 13px; line-height: 1.8; }
 .project-more { margin: 2px 0 6px; padding: 6px 9px; background: transparent; border-color: transparent; font-size: 11px; color: var(--text-muted); }
 .project-more:hover { color: inherit; }
@@ -687,6 +686,7 @@ label.checkbox { display: flex; align-items: center; gap: 10px; }
 .model-field > input { margin-top: 8px; }
 .model-help { margin: 6px 0 0; font-size: 11px; line-height: 1.6; color: var(--text-muted); overflow-wrap: anywhere; }
 button.link-button { padding: 0; border: 0; background: none; color: var(--link); font-size: 11px; text-decoration: underline; }
+.start-note { font-size: 13px; color: var(--text-muted); line-height: 1.45; }
 .launch-command { margin: 0; }
 /* The Profile row comes above the menus. Each profile is a chip, and the chip of the
    profile that the menus match is selected. Manage… follows the chips. In a narrow box

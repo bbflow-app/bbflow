@@ -893,6 +893,8 @@ An external tool shows its [manifest icon](PLUGIN.md#manifest-reference) if pres
 Otherwise the badge shows the first character of the name on a color from the tool ID.
 The form shows profiles, model options, **Command preview**, and the workspace below
 the cards. Expand the preview to see the full command.
+The shared workspace option explains that both sessions change the same files.
+The new worktree option explains that it includes only committed files.
 The start button shows the selected mode below the options. If they overflow, the
 button stays at the bottom of the view until the on-screen keyboard opens.
 If the tool requires launch inputs, the fields appear in a box above that row.
@@ -1470,6 +1472,11 @@ The manifest of the plugin decides how the agent gets the message:
 Without such a step, bbflow never sends the message by itself after the start. A start
 with an empty editor sends nothing. **Start new terminal** in an ended session follows
 the same rules. See [Bar of a new terminal](#bar-of-a-new-terminal).
+
+For a nonempty editor, both terminal start controls indicate when the message
+stays in the editor or waits for a CLI prompt. They also indicate the
+[Antigravity trust option](#tool-types-and-models) for a managed worktree.
+The note follows the choices in the form. It does not establish delivery or trust.
 
 A message in the startup command has these rules:
 

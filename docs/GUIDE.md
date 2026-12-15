@@ -241,10 +241,14 @@ to keep your text. Closing the dialog discards it.
 Click **Show more** under a project to see older drafts and sessions.
 Sub-sessions stay under their parent.
 
-In a terminal session, a tool that declares a startup prompt option gets the message
-when it starts. To change this, see **First message of a session** in
-[Add your tools](#add-your-tools). For Shell or a plugin without a startup prompt
-option, the message stays in the editor. Click **Send** after the agent is ready.
+Check the note beside **Start terminal** or **Start new terminal**. If the message
+stays in the editor, click **Send** when the agent is ready. If bbflow waits for a
+CLI prompt, it sends the message when that prompt appears. Other tools get the
+message in the startup command. See **First message of a session** in
+[Add your tools](#add-your-tools).
+
+For an Antigravity terminal in a managed worktree, the note also explains that
+Antigravity trusts that folder for this session. Answer any CLI prompts yourself.
 
 ## Work in a session
 

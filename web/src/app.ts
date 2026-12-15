@@ -11,7 +11,7 @@ import { ToolCards, showToolBadge } from './tool-cards.js';
 import type { ToolCardChoice } from './tool-cards.js';
 import { fillToolMenu, modeTools, toolChoices } from './tool-menu.js';
 import { UsageDialog, usageTools } from './usage.js';
-import { continueAction, continueSummary, defaultContinueTool, showToolChoices } from './continue.js';
+import { continueAction, continueSummary, defaultContinueTool, managedFolder, showToolChoices, terminalNote } from './continue.js';
 import { activityHint, endReasonText, exitReason, forkShows, hasTerminal, listStatus, live, sessionStarting, statusText, stopAsks, stopMembers, stopText, terminalsChanged, workspacePathShows } from './session-status.js';
 import type { EndReason } from './session-status.js';
 import { Watch } from './watch.js';
@@ -106,6 +106,7 @@ const elements = {
   'continue-inputs': element('continue-inputs', HTMLElement),
   'continue-command': element('continue-command', HTMLElement),
   'continue-warning': element('continue-warning', HTMLElement),
+  'continue-note': element('continue-note', HTMLElement),
   'continue-error': element('continue-error', HTMLElement),
   'handoff-open': element('handoff-open', HTMLButtonElement),
   'sessions': element('sessions', HTMLElement),
@@ -219,6 +220,12 @@ const composer = new Composer({
     markEditorKey();
     showContinueProblem();
     preparation.showSummary(text, files);
+    const note = $('continue-note');
+    const terminal = continueReady && continueShown() && !chatActive() && !continueStarting && !continueProblem();
+    const hint = terminal ? terminalNote(continueTool()?.type ?? '', continueDelivery(), !!text.trim() || files > 0,
+      !!selected?.worktree || managedFolder(server?.dataDir ?? '', selected?.workspace ?? '')) : '';
+    note.hidden = !hint;
+    note.textContent = hint;
   },
   // The button of the editor starts the session of an open draft form, or a new terminal
   // in an ended session.

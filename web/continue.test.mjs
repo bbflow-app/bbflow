@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { continueAction, continueSummary, defaultContinueTool, previewDialogError } from './dist/continue.js';
+import { continueAction, continueSummary, defaultContinueTool, managedFolder, previewDialogError, terminalNote } from './dist/continue.js';
 import { setPlugins } from './dist/plugins.js';
 import { insertProblem } from './dist/composer.js';
 
@@ -8,6 +8,26 @@ const tools = [
   { id: 'codex', name: 'Codex', command: 'codex' },
   { id: 'plain', name: 'Plain', command: 'plain --interactive' },
 ];
+
+test('a terminal explains only the selected exceptions to startup delivery and trust', () => {
+  setPlugins([
+    { id: 'agy', name: 'Antigravity', origin: 'builtin' },
+    { id: 'example/agy', name: 'Antigravity', origin: 'external' },
+    { id: 'example/steps', origin: 'external', messageStep: true },
+  ]);
+  assert.equal(terminalNote('', 'manual', false, true), '');
+  assert.equal(terminalNote('', 'manual', true, false), 'Message stays in the editor.');
+  assert.equal(terminalNote('example/steps', 'manual', true, false), 'Message stays in the editor.');
+  assert.match(terminalNote('example/steps', 'argument', true, false), /waits for the CLI prompt/);
+  assert.equal(terminalNote('example/steps', 'argument', false, false), '');
+  assert.equal(terminalNote('example/agy', 'argument', true, true), '');
+  assert.equal(terminalNote('agy', 'argument', true, false), '');
+  assert.match(terminalNote('agy', 'argument', false, true), /trust this folder for this session/);
+  assert.match(terminalNote('agy', 'manual', true, true), /stays.*trust/);
+  assert.ok(managedFolder('/data/', '/data/worktrees/branch/subfolder'));
+  assert.ok(!managedFolder('/data', '/data/worktrees'));
+  assert.ok(!managedFolder('/data', '/data/worktrees-old/branch'));
+});
 
 test('only an ended, unarchived session without a live view shows Continue', () => {
   const run = { id: 'run-1' };

@@ -129,7 +129,10 @@
               <section id="required-card" hidden>
                 <div id="launch-inputs" class="input-fields" hidden></div>
               </section>
-              <div id="draft-start"><button id="draft-fix" class="link-button" type="button" hidden></button></div>
+              <div id="draft-start">
+                <span id="draft-note" class="start-note" hidden></span>
+                <button id="draft-fix" class="link-button" type="button" hidden></button>
+              </div>
             </div>
             <p id="launch-error" class="form-error" role="alert" hidden></p>
           </form>
@@ -165,6 +168,7 @@
         </button>
         <textarea id="composer-text" rows="1" placeholder="Write a message…" spellcheck="true" aria-label="Message" aria-describedby="composer-help" disabled></textarea>
         <p id="composer-help" class="sr-only">Enter adds a line. Command+Enter or Ctrl+Enter sends the message.</p>
+        <span id="continue-note" class="start-note" hidden></span>
         <div class="composer-actions" id="composer-actions"><span id="composer-menu-box" class="action-menu-box"><span id="composer-menu-status" class="sr-only" role="status"></span><button id="composer-menu-open" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="composer-menu" aria-label="Add to message">＋</button>
           <div id="composer-menu" class="action-menu" role="menu" aria-label="Add to message" hidden><div id="composer-menu-actions"><button id="composer-attach" type="button" role="menuitem" disabled>Attach files…</button><button id="handoff-open" type="button" role="menuitem" hidden>Handoff prompt</button><div role="separator"></div></div><p class="menu-label" id="composer-prompts-label">Saved prompts</p><div id="composer-prompts" role="group" aria-labelledby="composer-prompts-label"></div><p id="composer-prompts-note" class="menu-note" hidden></p><div role="separator"></div><button id="composer-prompts-manage" type="button" role="menuitem">Manage prompts…</button><div id="composer-flyout" class="action-menu" role="menu" aria-label="Prompts of the group" hidden></div></div></span><input id="composer-picker" type="file" multiple hidden>
           <button type="button" id="chat-choices" aria-haspopup="dialog" aria-controls="chat-options" hidden>

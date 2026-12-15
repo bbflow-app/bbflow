@@ -17,6 +17,24 @@ export function continueAction(session: ContinueTarget | null, live: boolean, sh
   return { visible: true, problem: '' };
 }
 
+// A shared workspace can be a subfolder of another session's managed worktree.
+export function managedFolder(dataDir: string, workspace: string): boolean {
+  const root = dataDir.replace(/\/$/, '') + '/worktrees/';
+  return !!dataDir && workspace.startsWith(root) && workspace.length > root.length;
+}
+
+// A normal startup argument needs no extra instruction.
+export function terminalNote(type: string, delivery: Tool['firstMessage'], filled: boolean, managed: boolean): string {
+  const plugin = getPlugin(type);
+  const notes = [];
+  if (filled && delivery === 'manual') notes.push('Message stays in the editor.');
+  else if (filled && plugin?.messageStep) notes.push('bbflow waits for the CLI prompt before sending the message.');
+  if (managed && plugin?.origin === 'builtin' && plugin.id === 'agy') {
+    notes.push(`${plugin.name} will trust this folder for this session.`);
+  }
+  return notes.join(' ');
+}
+
 // continueSummary tells the choices of a new terminal on one line: the matching
 // profile, the model, the effort, the permission mode, and the values of the launch
 // inputs. Shell and a tool without these options give no choices.

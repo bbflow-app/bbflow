@@ -1,6 +1,6 @@
 import { render } from 'preact';
 import { type Composer, sendShortcut } from './composer.js';
-import { previewDialogError } from './continue.js';
+import { managedFolder, previewDialogError, terminalNote } from './continue.js';
 import { element, showCommand } from './dom.js';
 import { InputFields } from './launch-inputs.js';
 import { DraftHeading } from './draft-heading.js';
@@ -28,6 +28,7 @@ export class PreparationEditor {
   private readonly editorSlot = element('draft-editor', HTMLElement);
   private readonly message = element('composer-text', HTMLTextAreaElement);
   private readonly startRow = element('draft-start', HTMLElement);
+  private readonly note = element('draft-note', HTMLElement);
   private readonly fix = element('draft-fix', HTMLButtonElement);
   private readonly startIcon = document.createElement('span');
   private readonly status = element('composer-status', HTMLElement);
@@ -48,6 +49,7 @@ export class PreparationEditor {
   private base = '';
   private branch = '';
   private parentPath = '';
+  private managed = false;
   private repository = '';
   private readonly error = element('launch-error', HTMLElement);
   private readonly command = element('launch-command', HTMLElement);
@@ -300,7 +302,11 @@ export class PreparationEditor {
   showSummary(text: string, files: number): void {
     if (!this.visible || this.writing) return;
     const preview = text.trim().slice(0, 256).replace(/\s+/g, ' ');
-    const needsMessage = this.chat && !preview && !files;
+    const filled = !!preview || files > 0;
+    const hint = this.chat ? '' : terminalNote(this.toolType(), this.delivery, filled, this.worktree || this.managed);
+    this.note.hidden = !hint;
+    this.note.textContent = hint;
+    const needsMessage = this.chat && !filled;
     const missing = this.inputs.firstMissing;
     this.fix.hidden = !needsMessage && !missing;
     this.fix.disabled = this.blocked;
@@ -393,6 +399,7 @@ export class PreparationEditor {
     this.worktree = p.worktree;
     this.base = p.base;
     this.branch = p.branch;
+    this.managed = !!parent?.worktree || managedFolder(server.dataDir, parent?.workspace ?? session.workspace);
     this.parentReady = !parent || !!parent.run;
     this.parentPath = !parent ? '' : !this.parentReady ? 'Start the parent session first. Its workspace is not set yet.'
       : parent.worktree ? `⑂ ${parent.worktree.branch} · ${parent.workspace}` : parent.workspace;
@@ -441,15 +448,18 @@ export class PreparationEditor {
             disabled={this.blocked || !this.parentReady} onChange={() => choose(false)} />
           <span class="place-text">
             <strong id="launch-place-parent-label">{sub ? 'Parent workspace' : 'Source workspace'}</strong>
+            <small id="launch-place-help">Both sessions change the same files.</small>
             <small id="launch-parent-path">{this.parentPath}</small>
           </span>
         </label>
         <label class="place">
           <input id="launch-place-worktree" type="radio" name="launch-place" checked={this.worktree}
             disabled={disabled} onChange={() => choose(true)} />
-          <span class="place-text"><strong>New worktree</strong></span>
+          <span class="place-text">
+            <strong>New worktree</strong>
+            <small>Only committed files go into the new worktree.</small>
+          </span>
         </label>
-        <p id="launch-place-help" class="form-help place-help">In the {sub ? 'parent' : 'source'} workspace, both sessions change the same files.</p>
       </div>
       <div id="worktree-options" class="worktree-fields" hidden={!this.worktree}>
         <label>from<input id="launch-base" placeholder="HEAD" maxLength={250} disabled={this.blocked}
@@ -457,7 +467,9 @@ export class PreparationEditor {
         <label>branch<input id="launch-branch" placeholder="automatic" maxLength={250} disabled={this.blocked}
           value={this.branch} onInput={event => { this.branch = event.currentTarget.value; }} /></label>
       </div>
-      <p id="launch-repository" class="form-help">{this.repository}</p>
+      <p id="launch-repository" class="form-help">
+        {this.repository}{!shared && this.available && this.worktree && '. A worktree gets only committed files.'}
+      </p>
     </>, this.workspace);
   }
 
@@ -470,7 +482,7 @@ export class PreparationEditor {
       if (token !== this.inspecting) return;
       this.available = info.available;
       this.repository = info.available ?
-        `${info.branch || 'Detached HEAD'} · ${info.head.slice(0, 8)}. A worktree gets only committed files.` : info.reason;
+        `${info.branch || 'Detached HEAD'} · ${info.head.slice(0, 8)}` : info.reason;
     } catch (error) { if (token === this.inspecting) this.repository = errorMessage(error); }
     if (token === this.inspecting) {
       this.checking = false;

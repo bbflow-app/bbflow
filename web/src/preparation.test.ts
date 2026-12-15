@@ -328,7 +328,10 @@ test('the draft of a fork has the workspace choices, with the workspace of its s
   parents.shift()!.reply();
   await opened;
   assert.deepEqual([name.value, placeTitle.hidden, worktreeOption.hidden, parentPath.textContent], ['Fork of a session', false, true, '/parent']);
-  assert.deepEqual([placeLabel.textContent, placeHelp.textContent], ['Source workspace', 'In the source workspace, both sessions change the same files.']);
+  assert.deepEqual([placeLabel.textContent, placeHelp.textContent], ['Source workspace', 'Both sessions change the same files.']);
+  assert.ok(placeHelp.closest('label')!.contains(placeLabel));
+  assert.match(node('launch-place-worktree').closest('label')!.textContent!, /Only committed files/);
+  assert.doesNotMatch(node('launch-repository').textContent!, /committed files/);
   // The source has a terminal, so the draft can start in its workspace after the check.
   await settle();
   assert.equal(editor.canStart, true);
@@ -338,7 +341,7 @@ test('the draft of a fork has the workspace choices, with the workspace of its s
   reads.shift()!();
   parents.shift()!.reply();
   await sub;
-  assert.deepEqual([placeLabel.textContent, placeHelp.textContent], ['Parent workspace', 'In the parent workspace, both sessions change the same files.']);
+  assert.deepEqual([placeLabel.textContent, placeHelp.textContent], ['Parent workspace', 'Both sessions change the same files.']);
   // A draft that is neither has the worktree checkbox.
   const plain = editor.open(draft('a', 'First draft'));
   await settle();
@@ -609,7 +612,9 @@ test('the command preview of a chat draft asks for the command of a chat turn', 
     assert.equal(editor.chatOn, chat);
     assert.equal(node('composer-submit').querySelector('svg'), null);
     editor.next();
+    assert.equal(node('draft-note').hidden, chat);
     editor.showSummary('  ', 0);
+    assert.ok(node('draft-note').hidden);
     const fix = node<HTMLButtonElement>('draft-fix');
     assert.equal(fix.hidden, !chat);
     if (chat) {
