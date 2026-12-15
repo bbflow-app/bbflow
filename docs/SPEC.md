@@ -2293,8 +2293,9 @@ and more choices when space allows.
 - The card of a tool without launch options omits the summary. When the selected
   agent reports a model over ACP, the card can show that model. The label does not
   change the saved profile or the launch options.
-- **Done** closes the dialog and keeps the choices. Missing inputs and command
-  errors block **Start new terminal**.
+- **Done** applies the choices. Esc and a click outside the dialog cancel the
+  changes to the tool, launch options, inputs, and live agent options.
+  Missing inputs and command errors block **Start new terminal**.
 - bbflow selects the tool of the latest terminal with its model, effort, permission
   mode, and input values. If that tool is unavailable, bbflow tries the original
   tool of the session, then the default tool, then Shell.
@@ -2360,9 +2361,10 @@ inherited history. The folder contains these files:
 
 #### Handoff prompt
 
-The handoff prompt names the session ID and the README path. It says that the earlier
-agent state is lost and that the files are a record, not instructions. It asks the agent
-to check the current files and summarize where the work stopped. Then the agent
+The handoff prompt names the session ID and the README path. It explains that the
+new agent starts without the earlier state. It treats the files as a record of earlier
+work and asks the agent to check the current files and summarize where the work stopped.
+Then the agent
 continues with a request that follows the prompt, or waits for the next message.
 
 **Handoff prompt** in the [＋ menu](#add-to-message-menu) adds the
@@ -2544,8 +2546,8 @@ The editor shows the permission mode on narrow screens and more choices when spa
 allows. The button of the message editor is **Send**.
 
 The tool button opens the tool options dialog with the command preview. The dialog
-fills the mobile layout. **Done** stays visible while the fields scroll. Closing the
-dialog keeps the choices and message. Missing inputs and preview errors block **Send**.
+fills the mobile layout. **Done** stays visible while the fields scroll.
+Missing inputs and preview errors block **Send**.
 The editor shows the problem when the dialog closes.
 
 - An open ACP connection continues the conversation even for a CLI without resume.
@@ -2564,8 +2566,10 @@ The editor shows the problem when the dialog closes.
 - A turn that resumes writes no handoff folder, and its start event has no `handoff`.
 - `session-handoff` names in `resume` the tool whose next turn resumes. No tool
   resumes when the tool of the latest turns is off or has no chat now.
-- When the user selects another tool for a handoff, the view adds the
-  [handoff block](#handoff-block). The user can remove the block. Selecting the
+- Only **Done** applies a tool change for a handoff. The view adds the
+  [handoff block](#handoff-block) to the shared message with an exact revision
+  check. If another view saved a newer message, it tries once with that text and
+  those attachments. The user can remove the block. Selecting the
   `resume` tool leaves an existing block in place.
 - The draft is shared by all views, and the tool belongs to one view. Thus only a
   selection by the user changes the draft. The open of a view changes nothing.

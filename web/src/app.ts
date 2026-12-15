@@ -340,7 +340,7 @@ function showEditorControls(): void {
     const tool = settingsTools.find(item => item.id === terminal.toolId);
     showToolChoices(button, tool, terminal.inputs, terminal, false);
   } else if (continueShown() && continueReady && !continueStarting) {
-    showToolChoices(button, continueTool(), continueInputs.values, continueModels.options, chat);
+    if (!editingOptions) showToolChoices(button, continueTool(), continueInputs.values, continueModels.options, chat);
   } else {
     button.hidden = true;
   }
@@ -1804,7 +1804,7 @@ function continueCardChoices(): ToolCardChoice[] {
 // tool that the server names. Such a turn writes no handoff folder.
 function chatResumes(): boolean {
   const resume = handoff?.session === selected?.id ? handoff?.info.resume : undefined;
-  return chatActive() && continueReady && !!resume && $('continue-tool').value === resume;
+  return chatActive() && continueReady && !!resume && (editingOptions?.tool ?? $('continue-tool').value) === resume;
 }
 
 // The tool belongs to this view. Keep the shared handoff until the user removes it.
@@ -1812,8 +1812,7 @@ function chatToolChanged(): void {
   const id = selected?.id ?? '';
   if (!chatActive() || !continueReady || handoff?.session !== id || !composer.holds(id)) return;
   if (!chatResumes() && !composer.hasHandoff) {
-    const problem = composer.addHandoff();
-    if (problem) composer.problem(problem);
+    void action(() => composer.saveChatHandoff(), 'Could not add the handoff prompt.');
   }
 }
 
@@ -1840,7 +1839,6 @@ function selectContinueTool(): void {
   const tool = continueTool();
   syncAgent();
   const latest = $('continue-tool').value === continueLast.tool;
-  chatToolChanged();
   const choices = latest && continueLast.choices ? continueLast.choices : defaultProfileChoices(tool);
   continueModels.set(tool?.type ?? '', choices.model, choices.effort, choices.permission);
   continueInputs.set(getPlugin(tool?.type ?? '')?.inputs, latest ? continueLast.inputs : undefined);
@@ -1926,16 +1924,54 @@ function continueProblem(): string {
   return continueAction(selected, !!connection?.peer?.active, terminalPicker.shownRun).problem || continueLoadProblem || continuePreviewProblem || chatToolProblem();
 }
 
+// The dialog owns provisional choices. Keep the editor and shared message
+// on the applied tool until Done, even when a preview refreshes.
+let editingOptions: { tool: string; inputs: InputValues; restore: () => void; problem: string } | undefined;
+
 function openToolOptions(): void {
-  if (!continueReady || !continueShown()) return;
+  if (busy || !continueReady || !continueShown() || editingOptions) return;
   const dialog = $('chat-options');
+  editingOptions = {
+    tool: $('continue-tool').value, inputs: continueInputs.values,
+    restore: continueModels.restorePoint(), problem: continuePreviewProblem,
+  };
   dialog.append($('continue-bar'));
   dialog.showModal();
   showContinueProblem();
 }
 
-// When the dialog closes, keep its fields and show problems above the editor
-// or inside the pop-up editor on a phone.
+function applyToolOptions(): void {
+  const before = editingOptions;
+  if (!before || busy) return;
+  editingOptions = undefined;
+  $('chat-options').close();
+  if (before.tool !== $('continue-tool').value) chatToolChanged();
+  controls();
+}
+
+function closeToolOptions(): void {
+  if ($('chat-options').open) return;
+  placeToolWarnings();
+  const before = editingOptions;
+  editingOptions = undefined;
+  if (before) {
+    const menu = $('continue-tool');
+    if ([...menu.options].some(option => option.value === before.tool && !option.disabled)) {
+      menu.value = before.tool;
+      syncAgent();
+      before.restore();
+      continueInputs.set(getPlugin(continueTool()?.type ?? '')?.inputs, before.inputs);
+      continuePreviewProblem = before.problem;
+      previewContinue();
+    } else {
+      // Settings removed the applied tool while the dialog was open.
+      void loadContinue();
+    }
+  }
+  controls();
+}
+
+// Show problems above the editor or inside the pop-up editor on a phone.
 function placeToolWarnings(): void {
   const dialog = $('chat-options');
   if (dialog.open) return;
@@ -1952,6 +1988,7 @@ function renderContinueBar(): void {
   }
   $('continue-bar').hidden = !shown || continueStarting;
   if (!shown || continueStarting) {
+    editingOptions = undefined;
     $('chat-options').close();
     if (!continueStarting) continueKey = '';
     return;
@@ -1986,6 +2023,7 @@ async function loadContinue(): Promise<void> {
   const id = selected.id, key = `${id}:${selected.run?.id ?? ''}`;
   continueKey = key;
   continueReady = false;
+  editingOptions = undefined;
   $('chat-options').close();
   continueLoadProblem = continuePreviewProblem = '';
   try {
@@ -2019,7 +2057,7 @@ async function loadContinue(): Promise<void> {
 // Start the new terminal with the selected options. message names the draft revision
 // that the startup command passes to the agent, or zero.
 async function startContinue(message: number): Promise<void> {
-  if (!selected?.id || !continueShown() || !continueReady || continueProblem() || chatHandoffProblem() || continueInputs.missing) return;
+  if (editingOptions || !selected?.id || !continueShown() || !continueReady || continueProblem() || chatHandoffProblem() || continueInputs.missing) return;
   const tool = $('continue-tool').value;
   const name = continueTool()?.name ?? 'Shell';
   const { model, effort, permission } = continueModels.options;
@@ -2489,12 +2527,9 @@ async function initialize() {
     if (chatHandoffProblem()) composer.removeHandoff();
   };
   $('chat-choices').onclick = openToolOptions;
-  $('chat-options').onclose = () => {
-    placeToolWarnings();
-    showContinueProblem();
-  };
+  $('chat-options').onclose = closeToolOptions;
   $('continue-tool').onchange = selectContinueTool;
-  $('continue-change').onclick = () => $('chat-options').close();
+  $('continue-change').onclick = applyToolOptions;
   $('fit-terminal').onclick = () => { void fitToView(); };
   $('chat-stop').onclick = () => {
     const run = chatView.current?.run;

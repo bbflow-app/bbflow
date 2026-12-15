@@ -41,6 +41,8 @@ async function fixture(t: TestContext, writeInput: () => Promise<void>, host: Ho
   let revision = 0;
   const saved: Draft[] = [], sockets: Socket[] = [];
   const queue: RequestFor<'chat-queue'>[] = [];
+  let newer: ComposerState | undefined;
+  let files: Attachment[] = [];
   let rejection: ComposerState | null = null; // The reply to the next save, when the server rejects it.
   let failure = ''; // The error of the next save, when it fails.
   let gate: (() => void)[] | null = null; // The saves that wait for release, when the test delays them.
@@ -91,9 +93,22 @@ async function fixture(t: TestContext, writeInput: () => Promise<void>, host: Ho
           resolve({ draft, attachments: [], queued: request.queued });
           return;
         }
+        if (newer) {
+          if (!request.draft) {
+            resolve(newer);
+            revision = newer.draft.revision;
+            files = newer.attachments;
+            newer = undefined;
+            return;
+          }
+          if (request.latest) {
+            reject(new ConnectionError('the draft has a later revision', false, true));
+            return;
+          }
+        }
         const draft = { ...request.draft!, revision: ++revision };
         saved.push(draft);
-        resolve({ draft, attachments: [] });
+        resolve({ draft, attachments: files });
       };
       if (gate) gate.push(save);
       else save();
@@ -118,6 +133,7 @@ async function fixture(t: TestContext, writeInput: () => Promise<void>, host: Ho
   const watch = () => [...sockets].reverse().find(socket => socket.operation === 'composer-watch')!;
   // advance adds draft revisions that another view saved.
   return { composer, nodes, saved, writes, send, watch, queue, reports: () => reports, advance: (count: number) => { revision += count; },
+    changeBeforeSave: (state: ComposerState) => { newer = state; },
     reject: (state: ComposerState) => { rejection = state; }, fail: (text: string) => { failure = text; },
     uploads, holdUploads: () => { uploadsHeld = true; },
     // delay holds each save until release. release sends the replies of the held saves.
@@ -786,6 +802,31 @@ test('removing a shared handoff keeps the request and attachment without sending
   assert.equal(saved.at(-1)!.text, 'Check the tides.');
   assert.deepEqual(saved.at(-1)!.attachments, [9]);
   assert.ok(saved.every(draft => !draft.pending));
+});
+
+test('a tool change adds only the prompt to a newer message before the watch catches up', async t => {
+  const { composer, nodes, saved, changeBeforeSave } = await fixture(t, () => Promise.resolve());
+  composer.handoff('one', handoff);
+  composer.pushed(pushed(1, 'Old text').composer);
+  const newer = pushed(2, 'New text').composer;
+  newer.draft.attachments = [17];
+  newer.attachments = [{ id: 17, name: 'tides.txt', path: '/fixture/tides.txt', size: 9, mediaType: 'text/plain' }];
+  changeBeforeSave(newer);
+  await composer.saveChatHandoff();
+  await composer.saveChatHandoff();
+  assert.deepEqual(saved, [{ ...newer.draft, revision: 3, text: withHandoff(handoff, 'New text') }]);
+  assert.equal(nodes['composer-text'].value, 'New text');
+  assert.match(nodes['composer-files'].textContent!, /tides.txt/);
+});
+
+test('a tool change cannot replace a pending message in another view', async t => {
+  const { composer, saved, changeBeforeSave } = await fixture(t, () => Promise.resolve());
+  composer.handoff('one', handoff);
+  const pending = pushed(2, 'Sending').composer;
+  pending.draft.pending = true;
+  changeBeforeSave(pending);
+  await assert.rejects(composer.saveChatHandoff(), /Check the terminal/);
+  assert.deepEqual(saved, []);
 });
 
 test('a draft that starts with the handoff prompt shows the block, also when the prompt loads later', async t => {

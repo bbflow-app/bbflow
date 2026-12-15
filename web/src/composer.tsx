@@ -544,14 +544,45 @@ export class Composer {
   // Apply a draft from a reply of the server, as a draft of the watch.
   pushed(state: ComposerState): void { this.receive(state); }
 
-  // Put the handoff prompt at the top of the message as a block. The rest of the draft
-  // stays. The user still decides when to send the message.
-  addHandoff(): string | undefined {
+  // A tool change affects only the prefix. The watch can lag behind a change
+  // in another view, so save against an exact revision and keep newer text and files.
+  async saveChatHandoff(): Promise<void> {
+    const server = this.host.server(), session = this.session;
+    if (!server || !session) return;
+    await this.flush();
+    for (let attempt = 0; ; attempt++) {
+      if (this.session !== session || this.block || this.turn !== undefined) return;
+      const problem = this.handoffProblem();
+      if (problem) throw new Error(problem);
+      const base = this.shownRevision;
+      if (base === undefined) throw new Error('The message changed. Check it before adding the handoff prompt.');
+      const draft = { ...this.state.draft, text: withHandoff(this.prompt, this.text.value) };
+      try {
+        const result = await call(server, { operation: 'composer-draft', session, draft, latest: true });
+        if (this.session === session) this.receive(result);
+        return;
+      } catch (error) {
+        if (attempt > 0 || this.session !== session) throw error;
+        const fresh = await call(server, { operation: 'composer-draft', session });
+        if (fresh.draft.revision <= base || this.session !== session) throw error;
+        this.receive(fresh);
+      }
+    }
+  }
+
+  private handoffProblem(): string | undefined {
     const problem = this.insertBlocked();
     if (problem) return problem;
     if (!this.prompt) return 'The handoff prompt of this session is not available.';
     if (this.block) return undefined;
     if (encoder.encode(withHandoff(this.prompt, this.text.value)).length > 64 * 1024) return 'The handoff prompt does not fit in this message. The message limit is 64 KiB.';
+    return undefined;
+  }
+
+  // Put the prompt above the message. The user still decides when to send it.
+  addHandoff(): string | undefined {
+    const problem = this.handoffProblem();
+    if (problem || this.block) return problem;
     this.block = true;
     this.edited();
     this.renderFiles();

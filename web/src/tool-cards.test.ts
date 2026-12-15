@@ -107,6 +107,32 @@ test('a live model labels only its selected card and stays out of launch choices
   assert.equal(document.getElementById('continue-option-0'), null);
 });
 
+test('cancel restores launch choices and applies live changes only to the same ACP run', () => {
+  mountPage();
+  setPlugins(plugins);
+  const picker = new ModelPicker('continue', { server: () => null, changed() {} });
+  picker.set(demo.type, '', '', '');
+  const agent = { tool: demo.id, run: '1', requests: [], commands: [], options: [
+    { id: 'tone', name: 'Tone', category: '', current: 'a', values: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] },
+  ] };
+  picker.setAgent(agent);
+  const option = node<HTMLSelectElement>('continue-option-0');
+  option.value = 'b';
+  option.dispatchEvent(new window.Event('change'));
+  const restore = picker.restorePoint();
+  picker.setAgent(undefined);
+  picker.set('claude', 'opus', 'high', 'auto');
+  picker.setAgent(agent);
+  restore();
+  assert.deepEqual(picker.options, none);
+  assert.deepEqual(picker.config, { tone: 'b' });
+  assert.equal(node<HTMLSelectElement>('continue-option-0').value, 'b');
+  const old = picker.restorePoint();
+  picker.setAgent({ ...agent, run: '2' });
+  old();
+  assert.deepEqual(picker.config, {});
+});
+
 test('one click on a card picks its tool, and a refresh with the same content keeps the cards', () => {
   setPlugins(plugins, 2);
   mountPage();
