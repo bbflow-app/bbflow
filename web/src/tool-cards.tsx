@@ -42,13 +42,13 @@ export function toolDetail(tool: Tool | undefined, selected: boolean, choices: P
   return tool.profiles.find(profile => profile.id === tool.defaultProfile)?.name ?? 'CLI defaults';
 }
 
-// ToolCards shows the tools of a draft or of the bar of a new terminal as cards. One
+// ToolCards shows the tools of a draft or of the tool options dialog as cards. One
 // click selects a tool. The view keeps its tool menu as the value, and a click selects
 // the tool in that menu.
 export class ToolCards {
   constructor(private readonly root: HTMLElement, private readonly pick: (id: string) => void) {}
 
-  // Only the new terminal bar passes choices for a second line. The draft
+  // Only the tool options dialog passes choices for a second line. The draft
   // shows the choices below the cards. A refresh keeps focus on the same tool.
   show(cards: readonly ToolCardChoice[], selected: string, choices: ProfileChoices | undefined, disabled = false, chat = false): void {
     render(<>{cards.map(card => {

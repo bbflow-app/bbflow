@@ -2,7 +2,7 @@ import { render } from 'preact';
 import type { InputDescriptor, InputValues } from './protocol.js';
 
 // InputFields shows a text field for each launch input of a plugin, in a draft or in the
-// bar of a new terminal. Each input needs a value before a start, and the server checks this
+// tool options dialog. Each input needs a value before a start, and the server checks this
 // again. A value has the rules of a model name, so the fields keep the length limit.
 export class InputFields {
   private inputs: InputDescriptor[] = [];

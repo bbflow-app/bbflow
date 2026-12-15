@@ -74,7 +74,7 @@ Each tool has sessions, automatic titles, or both.
 | Model and thinking effort | `models`, with `model` and `effort` in each mode | The **Model** and **Thinking effort** menus, and the model of the title tool. |
 | Permission modes | `permissions`, with `permissions` in `terminal` and `chat` | The **Permissions** menu. |
 | First message | `terminal.message` | The start passes the message of the draft in the startup command. |
-| Launch inputs | `inputs`, with `inputs` in `terminal` and `chat` | A required field in the draft and in the bar of a new terminal. |
+| Launch inputs | `inputs`, with `inputs` in `terminal` and `chat` | A required field in the draft and in the tool options dialog. |
 | Startup steps | `terminal.startup` | bbflow types a launch input, the model, or the first message at a prompt of the CLI. |
 | Environment variables | `env` in each mode | The command of the mode sets fixed variables for the CLI. |
 | Chat sessions | `chat` | The tool is a choice of the **Chat** mode of a draft. |
@@ -280,7 +280,7 @@ manifests use these formats, and an external manifest can use them too:
 
 A plugin can declare launch inputs in `inputs`, such as the issue that its CLI works
 on. A launch input is a text value that each start of the plugin tool needs. The draft
-and the bar of a new terminal show a field for each input of the selected tool. See
+and the tool options dialog show a field for each input of the selected tool. See
 [Manifest reference](#manifest-reference) for the manifest rules.
 
 - Each input is required. **Start terminal**, **Start chat**, and **Start new terminal** stay off until
@@ -300,7 +300,7 @@ and the bar of a new terminal show a field for each input of the selected tool. 
   another field keeps the values, and a later install shows them again.
 - A plugin update can remove an input. The draft keeps the value until its next save,
   and a start before that save fails.
-- The start event records the values in `inputs`. The bar of a new terminal fills
+- The start event records the values in `inputs`. The tool options dialog fills
   them in. See [Continue in a new terminal](SPEC.md#continue-in-a-new-terminal). A new
   draft, a sub-session, and a fork start with empty fields.
 - Shell has no inputs. A profile holds no input values. The title,

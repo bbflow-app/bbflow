@@ -169,7 +169,7 @@ const collapsedProjects = new Set<string>();
 // The families that show all of their sub-sessions in this view until reload.
 const shownFamilies = new Set<string>();
 let selected: SessionView | null = null;
-// The tools that are on when the bar of a new terminal loaded.
+// The tools available when the view loaded the tool options.
 let continueTools: Tool[] = [];
 // The handoff prompt of the selected session. It stays available after a new terminal
 // starts, so the user can copy or send it later.
@@ -621,8 +621,7 @@ function failed(what: string, session?: { title: string; autoTitle?: string } | 
   return session ? `Could not ${what} “${sessionTitle(session) || 'Untitled session'}”.` : `Could not ${what}.`;
 }
 
-// The launch inputs of the tool of the bar of a new terminal, such as Issue. The new
-// terminal starts only with a value in each field.
+// A new terminal needs a value for each launch input, such as Issue.
 const continueInputs = new InputFields($('continue-inputs'), 'continue', () => { previewContinue(); controls(); });
 
 const dialogs = new SessionDialogs();
@@ -1738,14 +1737,11 @@ async function loadTerminals(id: string, opening = false): Promise<void> {
 
 // The tool button opens the same options for a new terminal and the next chat turn.
 const continueModels = new ModelPicker('continue', { server: () => server, changed: previewContinue });
-// The tool, the choices, and the input values of the latest terminal of the session. The
-// bar uses them when it selects that tool.
+// Reuse the choices and input values when the user selects the latest tool.
 let continueLast: { tool: string | undefined; choices: ProfileChoices | undefined; inputs: InputValues | undefined } = { tool: undefined, choices: undefined, inputs: undefined };
-// continueKey names the session and the latest run of the bar, or is empty. The bar loads
-// again for another run. continueReady tells that the load ended.
-// continueLoadProblem is the error of the last load.
-// continueStarting tells that the bar starts a new terminal. The bar then hides before the
-// first fit, so that the size of the request is the size after the start.
+// The view loads the tool options again when the session or latest run changes.
+// During a start, hide the options before the first fit so the request uses the
+// terminal size after the start.
 let continueKey = '', continueReady = false, continueLoadProblem = '', continueStarting = false;
 const continueProfiles = new ProfileRow('continue', {
   apply: profile => {
@@ -1757,7 +1753,7 @@ const continueProfiles = new ProfileRow('continue', {
   },
 });
 
-// The cards of the tools of the bar. The tool menu holds the value.
+// The tool menu holds the value of the selected card.
 const continueCards = new ToolCards(element('continue-tool-cards', HTMLElement), id => {
   $('continue-tool').value = id;
   selectContinueTool();
@@ -1802,7 +1798,7 @@ function chatHandoffProblem(): string {
   return `${continueTool()?.name ?? 'This tool'} resumes its session, so the message needs no handoff prompt. Remove the prompt, or choose another tool.`;
 }
 
-// The tool that the bar selects. Shell has no tool.
+// The selected tool. Shell has no tool.
 function continueTool(): Tool | undefined {
   return continueTools.find(tool => tool.id === $('continue-tool').value);
 }
@@ -1822,7 +1818,7 @@ function selectContinueTool(): void {
   controls();
 }
 
-// After a plugin change, the bar reads the tools again. It keeps the selected tool and
+// After a plugin change, the view reads the tools again. It keeps the selected tool and
 // its pending model, effort, and permission mode, and it shows the current command of
 // the tool. A tool that is no longer a choice gives way to the default tool.
 function refreshContinueTools(settings: Settings): void {
@@ -1841,8 +1837,7 @@ function refreshContinueTools(settings: Settings): void {
   controls();
 }
 
-// Show the command that the new terminal submits, the profile of the choices, and the
-// line of the bar.
+// Update the command preview, the matching profile, and the tool button.
 function previewContinue(): void {
   const tool = continueTool(), type = tool?.type ?? '';
   continueCards.show(continueCardChoices(), $('continue-tool').value, continueModels.options, false, chatActive());
@@ -1870,8 +1865,7 @@ function previewContinue(): void {
   );
 }
 
-// continuePreviewProblem is the error of the latest command preview of the bar, such as a
-// model that the plugin no longer accepts. It blocks the start.
+// A command preview error, such as a model the plugin no longer accepts, blocks the start.
 let continuePreviewProblem = '';
 
 function setContinuePreviewProblem(problem: string): void {
@@ -1879,8 +1873,7 @@ function setContinuePreviewProblem(problem: string): void {
   controls();
 }
 
-// The choices of the bar after the last load. A reload would discard a change, so a
-// server restart keeps the page while the bar has one.
+// Compare the current choices with the last load to preserve edits across a restart.
 let continueLoaded = '';
 const continueValues = () => JSON.stringify([$('continue-tool').value, continueModels.options, continueInputs.values, continueModels.config]);
 
@@ -1888,12 +1881,12 @@ function continueChanged(): boolean {
   return continueShown() && continueReady && continueValues() !== continueLoaded;
 }
 
-// The bar shows while the view shows the ended latest terminal of an unarchived session.
+// Only the latest ended terminal of an unarchived session offers a new start.
 function continueShown(): boolean {
   return !!selected?.id && continueAction(selected, !!connection?.peer?.active, terminalPicker.shownRun).visible;
 }
 
-// The reason that the bar cannot start a new terminal now, or empty.
+// The reason a new terminal cannot start now, or empty.
 function continueProblem(): string {
   if (restarted) return restartedMessage;
   return continueAction(selected, !!connection?.peer?.active, terminalPicker.shownRun).problem || continueLoadProblem || continuePreviewProblem || chatToolProblem() || chatHandoffProblem();
@@ -1947,7 +1940,7 @@ function continueDelivery(): 'argument' | 'manual' {
   return continueTool()?.firstMessage ?? 'manual';
 }
 
-// Read the tools and the latest terminal of the selected session for the bar.
+// Read the tools and the latest terminal of the selected session.
 async function loadContinue(): Promise<void> {
   if (!server || !selected?.id) return;
   const id = selected.id, key = `${id}:${selected.run?.id ?? ''}`;
@@ -1983,7 +1976,7 @@ async function loadContinue(): Promise<void> {
   controls();
 }
 
-// Start the new terminal with the choices of the bar. message names the draft revision
+// Start the new terminal with the selected options. message names the draft revision
 // that the startup command passes to the agent, or zero.
 async function startContinue(message: number): Promise<void> {
   if (!selected?.id || !continueShown() || !continueReady || continueProblem() || continueInputs.missing) return;
