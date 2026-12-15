@@ -261,6 +261,28 @@ test('progress stays visible between independent groups and uses the reply Markd
   assert.equal(info.getAttribute('aria-expanded'), 'true');
 });
 
+test('the last agent message appears once when a result repeats it after other steps', async t => {
+  const text = 'I will run the tests now.';
+  const steps: ChatStep[] = [{ kind: 'text', text }, call(1, 2), { kind: 'thinking', text: 'Check.' },
+    { kind: 'text', name: 'Plan', text: 'Run tests' }, { kind: 'text', name: 'Usage', text: '20 tokens' }];
+  const live = chatTurn({ ended: '', result: false, reply: '', steps });
+  const done = chatTurn({ reply: text, steps });
+  const { root, view } = fixture(t, ...[live, done].map(entry => ({ turns: [entry], through: 1, more: false })));
+  await Promise.resolve();
+  assert.equal(root.querySelector('.chat-progress p')?.textContent, text);
+  assert.equal(root.querySelector('.chat-reply'), null);
+  await view.refresh();
+  assert.equal(root.querySelectorAll('.chat-progress').length, 0);
+  assert.equal(root.querySelector('.chat-work + .chat-plan + .chat-reply p')?.textContent, text);
+});
+
+test('an earlier progress message can match the reply when the latest message differs', async t => {
+  const entry = chatTurn({ steps: [{ kind: 'text', text: 'Done.' }, call(1, 2), { kind: 'text', text: 'Checking.' }] });
+  const { root } = fixture(t, { turns: [entry], through: 1, more: false });
+  await Promise.resolve();
+  assert.deepEqual([...root.querySelectorAll('.chat-progress p')].map(el => el.textContent), ['Done.', 'Checking.']);
+});
+
 test('thinking alone starts closed and Details includes the duration even without calls', async t => {
   const turns = [chatTurn({ steps: [{ kind: 'thinking', text: 'Check.' }] }),
     { ...turn(2), durationMs: 240 }, { ...turn(3), durationMs: 500 }, { ...turn(4), durationMs: 59600 }];

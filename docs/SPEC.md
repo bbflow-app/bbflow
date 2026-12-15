@@ -2657,7 +2657,8 @@ previous page in place.
   tool and **new session**, or **new session with the handoff prompt** when the message
   starts with that prompt.
 - Progress messages use the Markdown renderer of the reply. They stay visible
-  after the turn ends. Plans and media keep their own views.
+  after the turn ends. If the result repeats the last agent message, the view
+  shows that message once as the reply. Plans and media keep their own views.
 - The view groups consecutive tool calls and thoughts between messages. Each group
   starts closed. Running calls stay visible below the group label until they end
   or the turn stops. A group with only thoughts has the label **Thinking**.

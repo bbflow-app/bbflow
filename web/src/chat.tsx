@@ -404,18 +404,28 @@ function Message({ message, prompt }: { message: SentMessage; prompt: string }) 
   </div>;
 }
 
+// A result can repeat the last agent message even when other steps follow it.
+function repeatedReply(turn: ChatTurn): ChatStep | undefined {
+  if (!turn.result) return;
+  for (let i = turn.steps.length - 1; i >= 0; i--) {
+    const step = turn.steps[i]!;
+    if (step.kind === 'text' && !step.name) return step.text === turn.reply.trim() ? step : undefined;
+  }
+}
+
 function Timeline({ turn }: { turn: ChatTurn }) {
   // A large turn can lose its first steps between reads. Keep the key of a
   // group if any of its steps remain, even when its first step is gone.
   const previous = useRef(new Map<number, number>());
   const keys = new Map<number, number>();
   const offset = turn.omitted ?? 0;
+  const repeated = repeatedReply(turn);
   const items = [];
   for (let i = 0; i < turn.steps.length;) {
     const step = turn.steps[i]!;
     const index = offset + i;
     if (step.kind === 'text') {
-      if (step.name !== 'Usage' && step.name !== 'Partial') items.push(<Progress key={index} step={step} />);
+      if (step !== repeated && step.name !== 'Usage' && step.name !== 'Partial') items.push(<Progress key={index} step={step} />);
       i++;
       continue;
     }
