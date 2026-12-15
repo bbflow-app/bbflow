@@ -154,7 +154,10 @@
   display: flex; align-items: center; flex: none; gap: 10px; padding: 8px 12px 8px 20px;
   font-size: 16px; border-bottom: 1px solid var(--divider);
 }
-#continue-close { flex: none; margin-left: auto; width: var(--action-size); height: var(--action-size); }
+#continue-close {
+  flex: none; margin-left: auto; min-height: var(--action-size);
+  color: var(--primary); font-size: inherit; font-weight: 600;
+}
 #continue-panel { flex: 1; }
 #chat-options p:is(.form-error, .form-warning) { margin: 0 12px 12px; max-height: 20cqh; overflow: auto; }
 @container launch (max-width: 700px) {

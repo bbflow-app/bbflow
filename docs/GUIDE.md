@@ -394,7 +394,7 @@ no terminal. Codex, Claude Code, Antigravity, and Pi have chat.
 While the agent works, the editor shows the current tool and its choices.
 After the turn ends, click the tool name beside **＋** to change the next turn.
 The **Next turn** dialog uses the same tool panel as a draft.
-The editor shows your choices as you make them. Click **✕**, press Esc, or click
+The editor shows your choices as you make them. Click **Done**, press Esc, or click
 outside the dialog to return to your message. All three keep your choices.
 
 With the same tool, the agent continues its own conversation. If you close the
@@ -540,7 +540,7 @@ at the top.
    You can also choose a profile or change **Model**, **Thinking effort**,
    and **Permissions**.
 3. Check any required fields, such as **Issue**. For the same tool, bbflow fills in
-   the values from the latest terminal. Click **✕**, press Esc, or click outside the
+   the values from the latest terminal. Click **Done**, press Esc, or click outside the
    dialog. The editor keeps your choices.
 4. Optional: below **Handoff prompt**, type your next request.
 5. Click **Start new terminal**.

@@ -867,7 +867,7 @@ In a wide panel, the tool list sits to the left of the options. The two areas
 scroll separately. A tool change keeps the panel size and scrolls the options
 to the top.
 In a narrow panel, the tools form a grid above the options. Both scroll with
-the draft or the dialog. The dialog keeps its heading and close button in view.
+the draft or the dialog. The dialog keeps its heading and **Done** button in view.
 
 The **＋** button beside a project name creates a draft in that project without
 starting a process. It expands the project and clears the sidebar filter.
@@ -2298,8 +2298,8 @@ and more choices when space allows.
 - A card tooltip shows the current choices or the default profile of another tool.
   When the selected agent reports a model over ACP, the tooltip can show that
   model. The label does not change the saved profile or the launch options.
-- The editor shows the selected tool and options immediately. The close button,
-  Esc, and a click outside the dialog all keep the choices in this view.
+- The editor shows the selected tool and options immediately. Clicking **Done**,
+  pressing Esc, and clicking outside the dialog all keep the choices in this view.
   Missing inputs and command errors block **Start new terminal**.
 - bbflow selects the tool of the latest terminal with its model, effort, permission
   mode, and input values. If that tool is unavailable, bbflow tries the original

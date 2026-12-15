@@ -108,7 +108,7 @@ test('a live model appears only in the selected card tooltip and stays out of la
   assert.equal(document.getElementById('continue-option-0'), null);
 });
 
-test('the close button and browser dismissal keep the tool and report only the final change', () => {
+test('Done and browser dismissal keep the tool and report only the final change', () => {
   mountPage();
   const menu = node<HTMLSelectElement>('continue-tool');
   menu.append(new Option('Codex', 'codex'), new Option('Claude Code', 'claude'));
@@ -127,7 +127,9 @@ test('the close button and browser dismissal keep the tool and report only the f
 
   options.show();
   menu.value = 'codex';
-  node('continue-close').click();
+  const done = node('continue-close');
+  assert.equal(done.textContent, 'Done');
+  done.click();
   assert.equal(menu.value, 'codex');
   assert.equal(dialog.open, false);
 
