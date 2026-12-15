@@ -120,7 +120,7 @@ click **Next** and choose a profile under the tool cards to apply all three choi
 To edit a profile, click its name. Click **⋯** beside a profile to choose **Move up**,
 **Move down**, or **Remove**. Confirm a removal with **Remove profile**. Drafts and
 sessions keep their own choices. A tool without a default profile starts with
-**CLI defaults**, the configuration of its CLI. See [Profiles](SPEC.md#profiles) for
+**CLI default**, the configuration of its CLI. See [Profiles](SPEC.md#profiles) for
 the rules and limits.
 
 ### Add a CLI plugin

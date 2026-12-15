@@ -1846,7 +1846,7 @@ test('a tool keeps its profiles in the card after an update of its plugin remove
   const local = { id: 'plugin-acme/local', name: 'Acme Local', command: '/opt/acme/local', type: 'acme/local', origin: 'external' as const, profiles: [ask], defaultProfile: 'ask', enabled: true, path: '', firstMessage: 'manual' as const };
   const { view, reply } = await setup();
   updateSettings(view, { ...current(view), revision: 9, tools: [local, agent] });
-  assert.deepEqual(profileGroups(), [['Acme Local', 'ask', 'Ask first: CLI defaults']]);
+  assert.deepEqual(profileGroups(), [['Acme Local', 'ask', 'Ask first: CLI default']]);
   // The group has no Add profile, because the plugin has no options.
   assert.ok(!document.getElementById('profile-add-plugin-acme/local'));
   const select = node<HTMLSelectElement>('profile-default-plugin-acme/local');

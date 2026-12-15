@@ -80,7 +80,7 @@ test('the line of a new terminal tells the profile, the choices, and the input v
   assert.equal(continueSummary(tool, plugin, daily, { issue: 'ORB-142' }), 'Daily · opus · High · Auto · Issue ORB-142');
   // Choices that match no profile show without a profile name. An empty input shows nothing.
   assert.equal(continueSummary(tool, plugin, { ...daily, permission: '' }, {}), 'opus · High');
-  assert.equal(continueSummary(tool, plugin, { model: '', effort: '', permission: '' }, {}), 'CLI defaults');
+  assert.equal(continueSummary(tool, plugin, { model: '', effort: '', permission: '' }, {}), 'CLI default');
   // Shell and a tool without options have no choices.
   assert.equal(continueSummary(undefined, undefined, { model: '', effort: '', permission: '' }, {}), '');
   setPlugins([], 2);

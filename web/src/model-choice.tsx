@@ -40,7 +40,7 @@ export function permissionChoices(plugin: PluginDescriptor | undefined, permissi
 // "opus · High · Auto". A profile without choices uses the defaults of the CLI.
 export function profileSummary(plugin: PluginDescriptor | undefined, choices: { model: string; effort: string; permission: string }, chat = false): string {
   const permission = permissionLabel(plugin, choices.permission, chat);
-  return [choices.model, effortName(choices.effort), permission].filter(Boolean).join(' · ') || 'CLI defaults';
+  return [choices.model, effortName(choices.effort), permission].filter(Boolean).join(' · ') || 'CLI default';
 }
 
 // The value of the Other choice. A model name starts with a letter or a digit.

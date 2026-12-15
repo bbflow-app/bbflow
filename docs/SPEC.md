@@ -1153,7 +1153,8 @@ of one plugin tool. Only Settings changes profiles, in a group for each plugin t
 whose plugin has models or permission modes, also when the tool is off. A tool whose
 plugin lost these options keeps its group while it has profiles, so that the user can
 remove them. A draft and the [tool options dialog](#bar-of-a-new-terminal) select a
-profile in their **Profile** row.
+profile in their **Profile** row. A check marks the first exact match. If a model,
+effort, or permission mode is set and no profile matches, the row reads **Profile · Custom**.
 
 - Each tool with profiles has its own **Default profile** menu. New drafts and a
   newly selected tool get the choices of that profile. Without one, bbflow adds no option.

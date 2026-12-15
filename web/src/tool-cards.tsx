@@ -39,7 +39,7 @@ export function ToolBadge({ name, type }: { name: string; type: string }) {
 export function toolDetail(tool: Tool | undefined, selected: boolean, choices: ProfileChoices, chat = false): string {
   if (!tool || !hasProfiles(tool)) return 'No options';
   if (selected) return profileSummary(getPlugin(tool.type), choices, chat);
-  return tool.profiles.find(profile => profile.id === tool.defaultProfile)?.name ?? 'CLI defaults';
+  return tool.profiles.find(profile => profile.id === tool.defaultProfile)?.name ?? 'CLI default';
 }
 
 // ToolCards shows the tools of a draft or of the tool options dialog as cards. One

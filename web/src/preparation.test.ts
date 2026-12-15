@@ -538,6 +538,8 @@ test('the Profile row shows the profiles of the tool, applies one, and follows t
   await settle();
   reads.shift()!();
   await opened;
+  const label = node('launch-profiles-label');
+  assert.equal(label.textContent, 'Profile');
   // The draft has the choices of Daily, so Daily is selected.
   assert.deepEqual(profileRow(nodes), ['*Daily', 'Quick fix', 'Manage…']);
   // A profile applies its choices to the menus, and the draft saves them.
@@ -555,6 +557,7 @@ test('the Profile row shows the profiles of the tool, applies one, and follows t
   nodes['launch-effort'].value = 'medium';
   nodes['launch-effort'].dispatchEvent(new window.Event('change'));
   assert.deepEqual(profileRow(nodes), ['Daily', 'Quick fix', 'Manage…']);
+  assert.equal(label.textContent, 'Profile · Custom');
   assert.ok(profileChips(nodes)[1] === chips[1]);
   assert.ok(document.activeElement === chips[1]);
   // Manage… opens the profiles of the tool in Settings.
@@ -570,6 +573,7 @@ test('the Profile row shows the profiles of the tool, applies one, and follows t
   nodes['launch-tool'].value = 'builtin-codex';
   nodes['launch-tool'].dispatchEvent(new window.Event('change'));
   assert.deepEqual(profileRow(nodes), ['Manage…']);
+  assert.equal(label.textContent, 'Profile');
   await editor.flush();
   assert.deepEqual([prepared.at(-1)!.toolId, prepared.at(-1)!.model, prepared.at(-1)!.effort, prepared.at(-1)!.permission], ['builtin-codex', '', '', '']);
   nodes['launch-tool'].value = 'builtin-claude';

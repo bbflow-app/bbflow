@@ -21,10 +21,12 @@ export function hasProfiles(tool: Pick<Tool, 'type'> | undefined): boolean {
 // always there.
 export class ProfileRow {
   private readonly row: HTMLElement;
+  private readonly label: HTMLElement;
   private readonly chips: HTMLElement;
 
   constructor(prefix: string, private readonly host: { apply(profile: Profile): void; manage(tool: Tool): void }) {
     this.row = element(`${prefix}-profiles`, HTMLElement);
+    this.label = element(`${prefix}-profiles-label`, HTMLElement);
     this.chips = element(`${prefix}-profile-chips`, HTMLElement);
   }
 
@@ -40,6 +42,8 @@ export class ProfileRow {
     }
     const plugin = getPlugin(tool.type);
     const selected = matchingProfile(tool.profiles, choices);
+    const custom = !selected && (choices.model || choices.effort || choices.permission);
+    this.label.textContent = custom ? 'Profile · Custom' : 'Profile';
     render(<>
       {tool.profiles.map(profile =>
         <button key={profile.id} type="button" class="profile-chip" data-profile={profile.id} disabled={disabled}

@@ -72,7 +72,7 @@ test('a card shows the choices of the selected tool and the default profile of a
   setPlugins(plugins, 1);
   assert.equal(toolDetail(claude, true, { model: 'sonnet', effort: '', permission: 'auto' }), 'sonnet · Auto');
   assert.equal(toolDetail(claude, false, none), 'Daily');
-  assert.equal(toolDetail({ ...claude, defaultProfile: '' }, false, none), 'CLI defaults');
+  assert.equal(toolDetail({ ...claude, defaultProfile: '' }, false, none), 'CLI default');
   assert.equal(toolDetail(demo, true, none), 'No options');
   assert.equal(toolDetail(undefined, true, none), 'No options');
 });
