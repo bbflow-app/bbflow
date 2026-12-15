@@ -34,13 +34,13 @@
 .chat-mode #composer-submit { white-space: nowrap; }
 /* Keep the latest output above the pill as the editor grows. */
 #chat-working {
-  flex: none; align-self: center; display: flex; align-items: center; gap: 8px;
+  flex: none; max-width: 100%; align-self: center; display: flex; align-items: center; gap: 8px;
   margin: 6px 0 0; padding-left: 14px; font-size: 13px; font-variant-numeric: tabular-nums;
   color: var(--text-muted); background: var(--raised);
   border: 1px solid var(--border); border-radius: 24px; box-shadow: 0 3px 12px var(--shadow-overlay);
 }
 #chat-stop {
-  display: flex; align-items: center; gap: 7px; padding: 0 15px 0 0; min-height: 36px;
+  flex: none; display: flex; align-items: center; gap: 7px; padding: 0 15px 0 0; min-height: 36px;
   border: 0; border-radius: 20px; background: transparent; font-size: inherit; font-weight: 600;
 }
 #chat-stop::before { order: -2; content: ""; width: 1px; height: 16px; background: var(--border); margin-right: 5px; }
@@ -48,7 +48,9 @@
 #chat-stop:hover:enabled { color: var(--danger); }
 @media (pointer: coarse) { #chat-stop { min-height: 44px; } }
 #session-view.chat-mode #chat-working:not([hidden]) ~ #composer { margin-top: 9px; }
-.chat-mode #composer.queued :is(#composer-menu-box, .send-keys) { display: none; }
+#chat-elapsed { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-mode #composer.waiting #composer-status:not(.form-error),
+.chat-mode #composer:is(.queued, .waiting) :is(#composer-menu-box, .send-keys) { display: none; }
 .chat-mode #composer.queued #composer-status:not(.form-error) { color: var(--primary); font-weight: 600; }
 .chat-mode #composer.queued #composer-submit { color: var(--text); border-color: var(--border); background: var(--raised); }
 .chat-mode #composer.queued #composer-submit:hover:enabled { background: var(--hover); }
@@ -109,6 +111,8 @@
   :root:not(.keyboard) .chat-mode #composer-actions { padding-inline: 8px 16px; }
 }
 @container (width < 360px) {
+  .chat-mode #composer.queued #composer-actions { flex-wrap: wrap; }
+  .chat-mode #composer.queued #composer-submit { flex-basis: 100%; }
   #chat-badge { display: none; }
   #chat-choices { display: grid; grid-template-columns: minmax(0, 1fr) 16px; gap: 2px; text-align: left; }
   #chat-choices:disabled { grid-template-columns: minmax(0, 1fr); }

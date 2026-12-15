@@ -135,7 +135,8 @@ export class ChatView {
   private async readLatest(server: ServerInfo, signal: AbortSignal): Promise<void> {
     clearTimeout(this.timer);
     this.changedDuringRead = false;
-    const since = this.pages.through;
+    // A receipt can arrive after the last recorded CLI event.
+    const since = this.current?.message?.confirmed === false ? Math.max(0, this.pages.through - 1) : this.pages.through;
     let page: ChatTurns;
     try {
       page = await call(server, { operation: 'chat-turns', session: this.session, ...(since && { since }) }, signal);
@@ -619,6 +620,12 @@ export class ChatPages {
     this.turns = [...page.turns, ...this.turns];
     this.more = page.more;
   }
+}
+
+// The draft watch and the chat read can arrive in either order. Both must
+// have moved past the outgoing message before the editor can queue a follow-up.
+export function queueRun(turn: ChatTurn | undefined, revision: number): string {
+  return turn?.message?.confirmed && revision > turn.message.revision ? turn.run : '';
 }
 
 export function workingTime(started: string, now: number): string {

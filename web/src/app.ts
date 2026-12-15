@@ -1,6 +1,6 @@
 import { clientConfig, call, errorMessage, sessionTitle, VERSION } from './protocol.js';
 import type { ChatTurns, Handoff, HistoryHit, InputValues, PreparedSession, Project, StartedChat, Preparation, Run, Settings, TerminalInfo, Tool, Worktree, ServerInfo, SessionInfo, Size, StreamRequest } from './protocol.js';
-import { ChatView, workingTime } from './chat.js';
+import { ChatView, queueRun, workingTime } from './chat.js';
 import { ComposerMenu } from './composer-menu.js';
 import { HistorySearch } from './history-search.js';
 import type { SearchPage } from './history-search.js';
@@ -219,7 +219,9 @@ const composer = new Composer({
   bracketed: () => !!terminal?.modes.bracketedPasteMode,
   action,
   sent: () => messageNav.reload(),
-  controls: (text, files) => {
+  controls: (text, files, waiting) => {
+    const turn = chatView.current;
+    if (turn) $('chat-elapsed').textContent = waiting ? `Starting ${turn.tool}…` : workingTime(turn.started, Date.now());
     composerMenu.update();
     markEditorKey();
     showContinueProblem();
@@ -252,7 +254,7 @@ const composer = new Composer({
   // A send of this view reached the terminal, so a note about a message that the
   // startup steps did not send is over.
   delivered: () => { closeEditor(); startupHint(); },
-  turn: () => chatActive() && live(selected?.status) ? chatView.current?.run ?? '' : undefined,
+  turn: revision => chatActive() && live(selected?.status) ? queueRun(chatView.current, revision) : undefined,
 });
 let chatAgent: ChatTurns['acp'];
 let latestChatTurn: ChatTurns['turns'][number] | undefined;
@@ -330,7 +332,6 @@ function showEditorControls(): void {
   $('chat-working').hidden = !turn;
   $('chat-stop').disabled = busy || !turn;
   if (turn) {
-    $('chat-elapsed').textContent = workingTime(turn.started, Date.now());
     const tool = settingsTools.find(item => item.id === turn.toolId);
     if (loadingChatInputs === turn.run && button.disabled && !button.hidden) return;
     const inputs = terminal?.run === turn.run ? terminal.inputs : undefined;

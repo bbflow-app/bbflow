@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { callTime, ChatPages, ChatView, workingTime, workText } from './chat.js';
+import { callTime, ChatPages, ChatView, queueRun, workingTime, workText } from './chat.js';
 import { showToolChoices } from './continue.js';
 import type { RequestFor } from './gen/api.js';
 import { ConnectionError, retryLimit, transport, type ChatStep, type ChatTurn, type ChatTurns, type SentMessage, type ServerInfo } from './protocol.js';
@@ -98,6 +98,25 @@ const message: SentMessage = {
   revision: 1, created: at(0), text: `${prompt}\n\nRun the tests`, confirmed: false,
   attachments: [{ id: 1, name: 'log.txt', mediaType: 'text/plain', path: '/log.txt', size: 1 }],
 };
+
+test('only a receipt and a newer draft enable the queue', () => {
+  const sent = chatTurn({ message: { ...message, confirmed: true } });
+  assert.equal(queueRun(undefined, 2), '');
+  assert.equal(queueRun(chatTurn(), 2), '');
+  assert.equal(queueRun(chatTurn({ message }), 2), '');
+  assert.equal(queueRun(sent, 1), '');
+  assert.equal(queueRun(sent, 2), sent.run);
+});
+
+test('a receipt can follow the last CLI event without advancing the poll sequence', async t => {
+  const live = chatTurn({ ended: '', message });
+  const { requests, view } = fixture(t, { turns: [live], through: 7, more: false },
+    { turns: [{ ...live, message: { ...message, confirmed: true } }], through: 7, more: false });
+  await view.refresh();
+  await view.refresh();
+  assert.deepEqual(requests.map(r => r.since), [undefined, 6]);
+  assert.equal(view.current?.message?.confirmed, true);
+});
 
 function fixture(t: TestContext, ...pages: (ChatTurns | Error)[]) {
   mountPage();

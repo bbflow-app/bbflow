@@ -436,9 +436,12 @@ to inspect the input. Codex can report changed paths without a patch.
 To copy a command or a block of text from an agent reply, click **Copy block** in
 the top right corner of the block. A check mark confirms the copy.
 
-While the agent works, write a follow-up or attach a file. Click **Queue** or press
-Command+Enter or Ctrl+Enter. You can queue one message. To edit it, click **Unqueue**
-and queue it again when ready.
+While **Starting** appears, the editor keeps your message. You can click **Stop**.
+If bbflow cannot confirm delivery, check the chat and file changes before sending again.
+
+Once the message appears in the chat and the editor unlocks, write a follow-up or
+attach a file. Click **Queue** or press Command+Enter or Ctrl+Enter. You can queue
+one message. To change it, click **Edit queued message** and queue it again when ready.
 
 After a successful turn, bbflow sends the queued message with the same tool and
 options, even if you close the page. If the turn fails, the server restarts, or the

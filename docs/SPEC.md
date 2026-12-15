@@ -2745,8 +2745,13 @@ previous page in place.
   turn. It shows only when the view can start the next turn.
 - The details of a turn give the label of its permission mode from the plugin of its
   tool. A tool that the settings no longer have shows the recorded value.
-- During a turn, a floating control above the editor shows **Working for** and the
-  time since the recorded start. Only **Stop** is a button. It sends
+- A floating control above the editor shows **Starting** and the tool name
+  until the turn has a confirmed message and the editor has a later draft revision.
+  The editor keeps the outgoing message read-only and disables the send shortcut
+  and queue during startup. A failed start before delivery keeps the draft.
+  An uncertain write keeps it locked for review. After confirmation, the control
+  shows **Working for** and the time since the recorded start.
+  **Stop** stays available during startup and the rest of the turn. It sends
   [`session-stop`](PROTOCOL.md#session-stop) with the run ID, without a confirmation.
   A late stop cannot end a later turn. The view reads the [handoff offer](#next-turn)
   after a stop. A stopped turn and a stopped terminal show a neutral **Stopped**
@@ -2754,7 +2759,7 @@ previous page in place.
   to check that output and any file changes before retrying.
 - **Queue** and the send shortcut save and queue one draft with text or files for the
   running turn. The editor shows the queued message in place of an editable draft.
-  The shortcut does nothing with an empty editor or a queued message. **Unqueue**
+  The shortcut does nothing with an empty editor or a queued message. **Edit queued message**
   restores the draft for editing. Each transition saves a revision for all views.
   The editor confirms a return only when a newer draft has the same
   text and attachment IDs and has neither a queue nor a pending send.
@@ -4322,7 +4327,7 @@ They check that rounding a jump to a physical pixel does not repeat a message.
 The buttons stay open as the pane shrinks or the chat follows output.
 They check the compact token count and the exact usage in **Details**.
 A fixture of the draft checks that the command preview of a chat draft
-asks for the command of a chat turn. Composer fixtures check **Queue** and **Unqueue**,
+asks for the command of a chat turn. Composer fixtures check **Queue** and **Edit queued message**,
 the send shortcut, the lock during a save, updates from other views, and a rejected save.
 The [queue tests](../internal/server/chat_queue_test.go) check a resumed turn, files,
 stale requests, stops, shutdown, and turns without a successful result or a resume ID.

@@ -861,9 +861,56 @@ test('a chat starts only with a message', async t => {
   await composer.flush();
 });
 
+test('startup keeps the first message read-only and blocks clicks, shortcuts, inserts and uploads', async t => {
+  let confirmed = false;
+  const { composer, nodes, queue, uploads, saved } = await fixture(t, () => Promise.resolve(), {
+    turn: revision => confirmed && revision > 2 ? 'turn-1' : '',
+  });
+  composer.pushed(pushed(1, 'First message').composer);
+  const editor = nodes['composer-text'];
+  assert.equal(editor.readOnly, true);
+  assert.equal(nodes['composer-submit'].disabled, true);
+  assert.equal(nodes['composer-attach'].disabled, true);
+  assert.match(composer.insert('extra')!, /Wait/);
+  paste(nodes, [new window.File(['note'], 'note.txt')]);
+  await submit(nodes);
+  for (const key of ['metaKey', 'ctrlKey']) {
+    editor.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', [key]: true }));
+  }
+  confirmed = true;
+  composer.controls();
+  assert.equal(editor.readOnly, true);
+  assert.equal(editor.value, 'First message');
+  assert.deepEqual([queue, uploads, saved], [[], [], []]);
+  composer.pushed(pushed(3).composer);
+  assert.equal(editor.readOnly, false);
+  assert.equal(nodes['composer-submit-label'].textContent, 'Queue');
+  assert.equal(nodes['composer-submit'].disabled, true);
+});
+
+test('an uncertain chat write stays locked for review after startup', async t => {
+  let run: string | undefined = '';
+  const { composer, nodes, queue, saved } = await fixture(t, () => Promise.resolve(), {
+    turn: () => run,
+    draft: () => ({ ready: true, delivery: 'argument', label: 'Send', target: 'the next turn', chat: 'continue' }),
+  });
+  const pending = pushed(2, 'First message').composer;
+  pending.draft.pending = true;
+  composer.pushed(pending);
+  assert.equal(nodes['composer-review'].hidden, true);
+  run = undefined;
+  composer.controls();
+  assert.equal(nodes['composer-review'].hidden, false);
+  assert.match(nodes['composer-status'].textContent!, /Check the chat/);
+  assert.equal(nodes['composer-submit'].disabled, true);
+  assert.equal(nodes['composer-text'].disabled, true);
+  await submit(nodes);
+  assert.deepEqual([queue, saved], [[], []]);
+});
+
 const working = { turn: () => 'turn-1' };
 
-test('Queue saves and locks one message. Unqueue restores the draft for editing', async t => {
+test('Queue saves and locks one message. Edit queued message restores the draft for editing', async t => {
   const { composer, nodes, saved, queue } = await fixture(t, () => Promise.resolve(), working);
   const button = nodes['composer-submit'];
   const label = nodes['composer-submit-label'];
@@ -876,10 +923,10 @@ test('Queue saves and locks one message. Unqueue restores the draft for editing'
   assert.deepEqual(queue, [{ operation: 'chat-queue', session: 'one', run: 'turn-1', revision: saved[0]!.revision, queued: true }]);
   assert.equal(nodes.composer.classList.contains('expanded'), false);
   assert.equal(nodes['composer-status'].textContent, 'Queued');
-  assert.equal(label.textContent, 'Unqueue');
+  assert.equal(label.textContent, 'Edit queued message');
   assert.equal(nodes['composer-text'].readOnly, true);
   assert.equal(nodes['composer-attach'].disabled, true);
-  assert.equal(composer.insert('other'), 'Unqueue the message before editing it.');
+  assert.equal(composer.insert('other'), 'Choose Edit queued message first.');
   await submit(nodes);
   assert.equal(queue[1]!.queued, false);
   assert.equal(queue[1]!.revision, saved[0]!.revision + 1);
