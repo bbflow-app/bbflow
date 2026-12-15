@@ -896,6 +896,9 @@ the cards. Expand the preview to see the full command.
 The start button shows the selected mode below the options. If they overflow, the
 button stays at the bottom of the view until the on-screen keyboard opens.
 If the tool requires launch inputs, the fields appear in a box above that row.
+Each label marks the field as required. A link next to the start button and the
+start shortcut return to the editor for an empty chat or focus the first empty
+launch input. A file counts as a message. A terminal can start with neither.
 The button stays disabled until each value is valid. In a narrow view the
 button spans the available width.
 **Start terminal** replaces the preparation with the terminal. It

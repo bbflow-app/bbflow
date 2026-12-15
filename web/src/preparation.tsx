@@ -28,6 +28,7 @@ export class PreparationEditor {
   private readonly editorSlot = element('draft-editor', HTMLElement);
   private readonly message = element('composer-text', HTMLTextAreaElement);
   private readonly startRow = element('draft-start', HTMLElement);
+  private readonly fix = element('draft-fix', HTMLButtonElement);
   private readonly startIcon = document.createElement('span');
   private readonly status = element('composer-status', HTMLElement);
   private readonly review = element('composer-review', HTMLButtonElement);
@@ -147,15 +148,14 @@ export class PreparationEditor {
     // Enter in the name completes the edit. It does not start the session.
     this.name.onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) this.name.blur(); };
     this.renderWorkspace();
-    // Enter in a field goes to the first empty launch input or starts the session.
+    // The shortcut and the link beside Start take the same path to the missing value.
     this.form.onsubmit = event => event.preventDefault();
     this.form.onkeydown = event => {
       if (event.defaultPrevented || this.writing || event.key !== 'Enter' || event.isComposing) return;
       if (!sendShortcut(event) && !(event.target instanceof HTMLInputElement && event.target.type === 'text')) return;
       event.preventDefault();
       if (event.repeat) return;
-      const missing = this.inputs.firstMissing;
-      if (missing) missing.focus();
+      if (!this.fix.hidden) this.fix.click();
       else this.host.start();
     };
     window.addEventListener('beforeunload', event => { if (this.unsaved) event.preventDefault(); });
@@ -300,9 +300,15 @@ export class PreparationEditor {
   showSummary(text: string, files: number): void {
     if (!this.visible || this.writing) return;
     const preview = text.trim().slice(0, 256).replace(/\s+/g, ' ');
+    const needsMessage = this.chat && !preview && !files;
+    const missing = this.inputs.firstMissing;
+    this.fix.hidden = !needsMessage && !missing;
+    this.fix.disabled = this.blocked;
+    this.fix.textContent = needsMessage ? 'Add a message' : missing ? `Enter ${missing.label}` : '';
+    this.fix.onclick = () => needsMessage ? this.setStep(false) : missing?.field.focus();
     render(<button type="button" class="text-button" onClick={() => this.setStep(false)}>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>Message
-      <span dir="auto">{preview || (!files && 'Add a message…')}</span>
+      <span dir="auto">{preview || (!files && (this.chat ? 'Add a message to start chat' : 'Add a message…'))}</span>
       {files > 0 && <small>{files} {files === 1 ? 'file' : 'files'}</small>}
     </button>, this.back);
   }

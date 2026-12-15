@@ -49,6 +49,7 @@
 #draft-footer { display: flex; flex-direction: column; gap: inherit; scroll-margin-bottom: 8px; }
 #draft-settings[hidden] ~ #draft-footer { display: none; }
 #draft-start { display: flex; align-items: center; gap: 8px; }
+#draft-fix { min-height: var(--action-size); font-size: 14px; overflow-wrap: anywhere; }
 #draft-settings summary { cursor: pointer; color: var(--link); font-size: 13px; }
 #draft-settings .launch-command code { display: block; margin-top: 6px; }
 /* Let the launch row stick to the scrolling form. With the keyboard open,
@@ -112,6 +113,8 @@
   #required-card { margin-top: 4px; padding: 10px 12px; }
   #required-card::before { height: 14px; }
   #draft-start { flex-direction: column; align-items: stretch; gap: 9px; }
+  #draft-start:has(#draft-fix:not([hidden])) { gap: 2px; }
+  #launch-inputs small { display: block; }
   #draft-start #composer-status:empty { display: none; }
   #draft-start #composer-submit {
     width: 100%; min-height: 48px; font-size: 16px; border-radius: 10px;

@@ -219,7 +219,8 @@ See [Project menu](SPEC.md#project-menu) for the rules.
    Click the one-line **Message** preview to edit the message or change attachments.
    Your session options stay in place.
 4. Choose **Terminal** or **Chat**, then select a tool. New drafts use the last mode
-   you chose. Chat needs a message and lists only tools that support it.
+   you chose. Chat lists only tools that support it. If you skipped the message,
+   click **Add a message** beside **Start chat** to enter text or attach a file.
    See [Work in a chat](#work-in-a-chat).
 5. Check the profile, model, thinking effort, and permissions. Expand **Command preview**
    to read the command.
@@ -230,7 +231,8 @@ See [Project menu](SPEC.md#project-menu) for the rules.
    edit its name in the toolbar.
 7. Fill in any required fields below the options. For example, enter `QA-123` in
    **Issue**. bbflow records these values. Do not enter secrets. Changing tools
-   replaces the fields and clears their values.
+   replaces the fields and clears their values. Click **Enter Issue** to focus an
+   empty **Issue** field. The start shortcut takes you to the first missing item.
 8. Click **Start terminal** or **Start chat**, or press Command+Enter or Ctrl+Enter.
 
 If bbflow cannot open a new draft after you start typing, click **Copy message**

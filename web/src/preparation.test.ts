@@ -609,6 +609,17 @@ test('the command preview of a chat draft asks for the command of a chat turn', 
     assert.equal(editor.chatOn, chat);
     assert.equal(node('composer-submit').querySelector('svg'), null);
     editor.next();
+    editor.showSummary('  ', 0);
+    const fix = node<HTMLButtonElement>('draft-fix');
+    assert.equal(fix.hidden, !chat);
+    if (chat) {
+      assert.match(node('draft-back').textContent!, /Add a message to start chat/);
+      node('launch-form').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));
+      assert.ok(editor.writing);
+      editor.next();
+      editor.showSummary('', 1);
+      assert.ok(fix.hidden);
+    }
     const selectedIcon = node('launch-mode').querySelector('[aria-pressed="true"] svg');
     assert.ok(selectedIcon);
     assert.equal(node('composer-submit').querySelector('svg')?.outerHTML, selectedIcon.outerHTML);
@@ -652,14 +663,20 @@ test('a draft of a plugin with inputs starts only with a value in each field, an
   field().dispatchEvent(new window.Event('input', { bubbles: true }));
   assert.equal(editor.canStart, false);
   field().value = '';
-  assert.equal(box.querySelector('label')!.textContent, 'Issue');
-  assert.deepEqual([field().value, field().required, field().placeholder], ['', true, 'Required']);
+  assert.equal(box.querySelector('label')!.textContent, 'Issue Required');
+  assert.deepEqual([field().value, field().required, field().placeholder], ['', true, '']);
+  field().dispatchEvent(new window.Event('input', { bubbles: true }));
+  const fix = node<HTMLButtonElement>('draft-fix');
+  assert.equal(fix.textContent, 'Enter Issue');
+  fix.click();
+  assert.equal(document.activeElement, field());
   assert.equal(editor.canStart, false);
   // The save and the preview send the value without the spaces at its ends.
   field().value = ' XYZABCD-123 ';
   field().dispatchEvent(new window.Event('input', { bubbles: true }));
   assert.equal(editor.canStart, true);
   await editor.flush();
+  assert.ok(fix.hidden);
   assert.deepEqual(prepared.at(-1)!.inputs, { issue: 'XYZABCD-123' });
   assert.deepEqual(previews.at(-1)!.inputs, { issue: 'XYZABCD-123' });
   node('draft-back').querySelector('button')!.click();

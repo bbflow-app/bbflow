@@ -677,6 +677,7 @@ form input, form textarea, form select { margin-top: 8px; font-weight: 400; }
 /* Each input field is about one menu column wide. More fields share the row. */
 .input-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: 10px 14px; }
 .input-fields > label { display: block; }
+.input-fields small { color: var(--text-muted); font-size: 11px; font-weight: 400; }
 .input-fields input { min-height: 33px; }
 label.checkbox { display: flex; align-items: center; gap: 10px; }
 /* The model and effort controls of a draft or a tool. */
