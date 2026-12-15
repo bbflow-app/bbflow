@@ -2656,20 +2656,25 @@ previous page in place.
 - When the tool of a turn differs from the tool of the turn before, a rule names the
   tool and **new session**, or **new session with the handoff prompt** when the message
   starts with that prompt.
-- A line summarizes the steps of a turn, for example **Worked for 12 s · 3 tool calls:
-  Read, Edit, Bash**. A turn without steps shows only its time. If the time rounds to
-  zero seconds, the view omits that line and keeps **Details** beside the reply.
-  By default, the view opens the steps while a turn runs and closes them when it ends.
-  If the reader opens or closes the steps, the view keeps that choice. When the steps
-  of a running turn are closed, the view shows the latest step.
+- Progress messages use the Markdown renderer of the reply. They stay visible
+  after the turn ends. If the result repeats the last agent message, the view
+  shows that message once as the reply. Plans and media keep their own views.
+- The view groups consecutive tool calls and thoughts between messages. Each group
+  starts closed. Running calls stay visible below the group label until they end
+  or the turn stops. A group with only thoughts has the label **Thinking**.
+- The group label shows the call count and each tool name once. When all calls
+  have times, it also shows the time from the first start to the last end.
 - A tool call shows the duration that the CLI reported, or else the time between its
   two lines. A call of 5 s or more stands out. A running call counts whole seconds with
   the clock of the device. A click on a call opens its output. A refresh keeps the
-  steps and the outputs that the user opened.
-- After a turn ends, **Details** (ⓘ) includes a short token count when available.
-  It labels thread totals and uses a context label when ACP reports only context usage.
-  A click opens a panel with the tool, model, thinking effort, permissions, and time.
-  The panel also shows exact token counts, a breakdown, and cost when available.
+  groups and outputs that the user opened.
+- In a chat narrower than 540 CSS pixels, the input appears below the tool name.
+  On touch screens, group and call buttons are at least 44 CSS pixels high.
+- **Details** (ⓘ) appears on the right below the user message. Its panel shows
+  the tool, model, thinking effort, permissions, and time. After the turn ends,
+  it also shows exact token counts, a breakdown, and cost when available.
+  The panel distinguishes thread totals from context usage. It opens above or
+  below the button without scrolling the chat. A tall panel scrolls separately.
   A click outside the panel or Escape closes it.
 - The view reads the latest turns that fit in one reply of
   [`chat-turns`](PROTOCOL.md#chat-turns). **Earlier turns** at the top reads the turns
@@ -4244,11 +4249,11 @@ stand-in agent. It checks the handoff folder, the model, and the resume. Another
 server test runs two turns of an external ACP plugin whose terminal types its launch
 input with a startup step, and whose chat passes it as an option. Web fixtures check
 the tool cards, the **Not confirmed** badge of a message in a chat, the time of a tool
-call, the line of the steps, the rule at a change of tool, the details of a turn,
+call, progress messages, groups of calls, the rule at a change of tool, turn details,
 **Show in chat**, and the join of the pages of a chat after a refresh and after a
 repeated read. The [chat view tests](../web/src/chat.test.ts) check the read-only
 tool display during a turn and the editable choices between turns. They also check
-scroll position, open steps and outputs, and **Change permissions** after a refresh.
+scroll position, open groups and outputs, and **Change permissions** after a refresh.
 A fixture of the draft checks that the command preview of a chat draft
 asks for the command of a chat turn. Composer fixtures check **Queue** and **Unqueue**,
 the send shortcut, the lock during a save, updates from other views, and a rejected save.

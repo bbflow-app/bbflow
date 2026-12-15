@@ -1,5 +1,5 @@
 import { Fragment, render } from 'preact';
-import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { renderMarkdown } from './markdown.js';
 import { call, ConnectionError, errorMessage, retryLimit } from './protocol.js';
 import type { ChatStep, ChatTurn, ChatTurns, SentMessage, ServerInfo } from './protocol.js';
@@ -26,8 +26,6 @@ export class ChatView {
   private reading: Promise<boolean> | undefined;
   // The run of a turn to scroll to after the next render.
   private target = '';
-  // Keep the user's choices across reads, including a retry after an error.
-  private expanded = new Map<string, boolean>();
   // The run whose details show, or an empty string.
   private details = '';
   // The keyboard and the editor resize the transcript without a new turn.
@@ -74,7 +72,6 @@ export class ChatView {
     this.target = '';
     this.pages = new ChatPages();
     this.reading = undefined;
-    this.expanded = new Map();
     this.details = '';
     render(null, this.root);
     void this.refresh();
@@ -164,6 +161,7 @@ export class ChatView {
       this.root.scrollTop = this.root.scrollHeight;
     }
     this.height = height;
+    this.positionDetails();
   }
 
   private renderLatest(): void {
@@ -244,7 +242,20 @@ export class ChatView {
   private showDetails(run: string): void {
     this.details = run;
     this.render();
-    if (run) this.root.querySelector('.chat-details:not([hidden])')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  // Keep the transcript in place, even when neither side fits the whole panel.
+  private positionDetails(): void {
+    if (!this.details) return;
+    const panel = this.root.querySelector<HTMLElement>('.chat-details:not([hidden])');
+    if (!panel) return;
+    const pane = this.root.getBoundingClientRect();
+    const button = panel.previousElementSibling!.getBoundingClientRect();
+    const above = button.top - pane.top - 8;
+    const below = pane.bottom - button.bottom - 8;
+    const up = below < panel.scrollHeight + 2 && above > below;
+    panel.classList.toggle('above', up);
+    panel.style.maxHeight = Math.max(0, up ? above : below) + 'px';
   }
 
   private async decide(run: string, request: string, allow: boolean): Promise<void> {
@@ -275,21 +286,14 @@ export class ChatView {
         const value = turn.choices?.permission ?? '';
         const permission = value && (this.host.permission(turn.toolType ?? '', value) ?? value);
         const open = this.details === turn.run;
-        const last = turn.steps.filter(workStep).at(-1);
         const partial = turn.steps.find(step => step.kind === 'text' && step.name === 'Partial');
         const requests = !turn.ended && this.agent?.run === turn.run ? this.agent.requests : [];
         return <Fragment key={turn.run}>
           {switched && <ToolSwitch turn={turn} prompt={prompt} />}
           <article class="chat-turn" data-turn={turn.run}>
             {turn.message && <Message message={turn.message} prompt={prompt} />}
-            <div class="chat-agent">
-              <Details turn={turn} permission={permission} open={open} toggle={() => this.showDetails(open ? '' : turn.run)} />
-              <Work turn={turn} expanded={this.expanded} />
-            </div>
-            {!turn.ended && !partial && last && <div class="chat-now">
-              <span class="chat-spinner" />
-              <span>{last.kind === 'tool' ? `${last.name} ${last.input ?? ''}` : last.text}</span>
-            </div>}
+            <Details turn={turn} permission={permission} open={open} toggle={() => this.showDetails(open ? '' : turn.run)} />
+            <Timeline turn={turn} />
             {requests.map(req => <div key={req.id} class="chat-permission" role="group" aria-label="Permission request">
               <strong>{req.title || 'Permission request'}</strong>
               <PermissionInput input={req.input} />
@@ -298,8 +302,8 @@ export class ChatView {
                 {req.allow && <button class="primary" disabled={this.deciding.has(req.id)} onClick={() => void this.decide(turn.run, req.id, true)}>Allow once</button>}
               </div>
             </div>)}
-            {partial?.text && !turn.result && <Reply text={partial.text} error={false} />}
-            {turn.result && <Reply text={turn.reply} error={!!turn.replyError} />}
+            {partial?.text && !turn.result && <AgentText text={partial.text} />}
+            {turn.result && <AgentText text={turn.reply} error={!!turn.replyError} />}
             {turn.problem && <pre class="chat-output">{turn.problem}</pre>}
             {turn.denials.length > 0 && <div class="chat-note chat-denied">
               <strong>Denied actions </strong><span>{turn.denials.join(', ')}</span>
@@ -315,6 +319,7 @@ export class ChatView {
       {this.decisionProblem && <p class="chat-problem" role="alert">{this.decisionProblem}</p>}
       {this.problem && <p class="chat-problem">Cannot read the chat. {this.problem}</p>}
     </div>, this.root);
+    this.positionDetails();
     this.observer.disconnect();
     const latest = turns.at(-1);
     if (latest?.ended && latest.run !== this.viewed) {
@@ -338,16 +343,18 @@ function PermissionInput({ input }: { input: string }) {
   </>;
 }
 
-function Reply({ text, error }: { text: string; error: boolean }) {
+function AgentText({ text, progress, error }: { text: string; progress?: boolean; error?: boolean }) {
   // Only the Markdown renderer supplies HTML. A poll can repeat a long reply.
   const html = useMemo(() => renderMarkdown(text), [text]);
   const reply = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
+    if (progress) return;
     for (const code of reply.current!.querySelectorAll('pre > code')) {
       if (code.textContent) code.after(copyButton(code));
     }
-  }, [html]);
-  return <div ref={reply} class={error ? 'chat-reply chat-reply-error markdown-body' : 'chat-reply markdown-body'}
+  }, [html, progress]);
+  const style = progress ? 'chat-progress' : error ? 'chat-reply chat-reply-error' : 'chat-reply';
+  return <div ref={reply} class={`${style} markdown-body`}
     dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
@@ -397,44 +404,74 @@ function Message({ message, prompt }: { message: SentMessage; prompt: string }) 
   </div>;
 }
 
-function workStep(step: ChatStep): boolean {
-  return step.kind !== 'text' || (step.name !== 'Usage' && step.name !== 'Partial');
+// A result can repeat the last agent message even when other steps follow it.
+function repeatedReply(turn: ChatTurn): ChatStep | undefined {
+  if (!turn.result) return;
+  for (let i = turn.steps.length - 1; i >= 0; i--) {
+    const step = turn.steps[i]!;
+    if (step.kind === 'text' && !step.name) return step.text === turn.reply.trim() ? step : undefined;
+  }
 }
 
-function Work({ turn, expanded }: { turn: ChatTurn; expanded: Map<string, boolean> }) {
-  const live = !turn.ended;
-  const text = workText(turn);
-  if (!text) return null;
-  const label = <>{live ? <span class="chat-spinner" /> : <Chevron />}<span>{text}</span></>;
-  if (!live && !turn.steps.some(workStep)) return <div class="chat-work">{label}</div>;
-  const open = expanded.get(turn.run) ?? live;
-  return <details class="chat-work" open={open} onToggle={event => {
-    // The browser also sends a toggle when a render changes the default.
-    const chosen = event.currentTarget.open;
-    if (chosen !== (expanded.get(turn.run) ?? live)) expanded.set(turn.run, chosen);
-  }}>
-    <summary>{label}</summary>
-    <div class="chat-steps">
-      {!!turn.omitted && <div class="chat-note">{turn.omitted} earlier {turn.omitted === 1 ? 'step is' : 'steps are'} not shown.</div>}
-      {turn.steps.map((step, i) => {
-        // The first steps of a large turn can fall off the page between reads.
-        const index = (turn.omitted ?? 0) + i;
-        return <Step key={index} step={step} live={live} id={`${turn.run}:${index}`} expanded={expanded} />;
-      })}
-    </div>
-  </details>;
+function Timeline({ turn }: { turn: ChatTurn }) {
+  // A large turn can lose its first steps between reads. Keep the key of a
+  // group if any of its steps remain, even when its first step is gone.
+  const previous = useRef(new Map<number, number>());
+  const keys = new Map<number, number>();
+  const offset = turn.omitted ?? 0;
+  const repeated = repeatedReply(turn);
+  const items = [];
+  for (let i = 0; i < turn.steps.length;) {
+    const step = turn.steps[i]!;
+    const index = offset + i;
+    if (step.kind === 'text') {
+      if (step !== repeated && step.name !== 'Usage' && step.name !== 'Partial') items.push(<Progress key={index} step={step} />);
+      i++;
+      continue;
+    }
+    const key = previous.current.get(index) ?? index;
+    const start = i;
+    while (i < turn.steps.length && turn.steps[i]!.kind !== 'text') {
+      keys.set(offset + i, key);
+      i++;
+    }
+    items.push(<Work key={key} steps={turn.steps.slice(start, i)} index={index} live={!turn.ended} />);
+  }
+  previous.current = keys;
+  return <>
+    {offset > 0 && <div class="chat-note chat-omitted">{offset} earlier {offset === 1 ? 'step is' : 'steps are'} not shown.</div>}
+    {items}
+  </>;
 }
 
-function Step({ step, live, id, expanded }: { step: ChatStep; live: boolean; id: string; expanded: Map<string, boolean> }) {
-  if (!workStep(step)) return null;
-  if (step.kind === 'text' && step.name === 'Plan') return <div class="chat-plan"><strong>Plan</strong>{step.text}</div>;
-  if (step.kind === 'text' && step.input && step.output) {
+function Progress({ step }: { step: ChatStep }) {
+  if (step.name === 'Plan') return <div class="chat-plan"><strong>Plan</strong>{step.text}</div>;
+  if (step.input && step.output) {
     const url = `data:${step.input};base64,${step.output}`;
     if (step.name === 'image' && /^image\/(png|jpeg|webp|gif)$/.test(step.input)) return <img class="chat-media" src={url} alt="Agent output" />;
     if (step.name === 'audio' && /^audio\/(wav|mpeg|ogg|mp4|webm)$/.test(step.input)) return <audio class="chat-media" controls preload="none" src={url} />;
   }
-  if (step.kind !== 'tool') return <div class={`chat-step chat-step-${step.kind}`}>
-    <span class="chat-step-mark">{step.kind === 'thinking' ? '✻' : '›'}</span>
+  return step.text ? <AgentText text={step.text} progress /> : null;
+}
+
+function Work({ steps, index, live }: { steps: ChatStep[]; index: number; live: boolean }) {
+  const [open, setOpen] = useState(false);
+  const tools = steps.filter(step => step.kind === 'tool');
+  const running = live && tools.some(step => !step.done);
+  return <div class="chat-work">
+    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Chevron /><span>{workText(tools)}</span>
+    </button>
+    <div class="chat-steps" hidden={!open && !running}>
+      {steps.map((step, i) => <Step key={index + i} step={step} live={live}
+        hidden={!open && !(live && step.kind === 'tool' && !step.done)} />)}
+    </div>
+  </div>;
+}
+
+function Step({ step, live, hidden }: { step: ChatStep; live: boolean; hidden: boolean }) {
+  if (step.kind === 'thinking') return <div class="chat-step chat-step-thinking" hidden={hidden}>
+    <span class="chat-step-mark">✻</span>
     <span class="chat-step-text">{step.text}</span>
   </div>;
   const time = live || step.done ? callTime(step, Date.now()) : null;
@@ -447,11 +484,8 @@ function Step({ step, live, id, expanded }: { step: ChatStep; live: boolean; id:
     <span class={`chat-time${time?.long ? ' chat-time-long' : ''}${time && !step.done ? ' chat-time-running' : ''}`}>{time?.text}</span>
     {step.done || step.output || step.text ? <Chevron /> : <span />}
   </>;
-  if (!step.done && !step.output && !step.text) return <div class="chat-step chat-step-tool"><div class="chat-step-row">{row}</div></div>;
-  return <details class="chat-step chat-step-tool" open={expanded.has(id)} onToggle={event => {
-    if (event.currentTarget.open) expanded.set(id, true);
-    else expanded.delete(id);
-  }}>
+  if (!step.done && !step.output && !step.text) return <div class="chat-step chat-step-tool" hidden={hidden}><div class="chat-step-row">{row}</div></div>;
+  return <details class="chat-step chat-step-tool" hidden={hidden}>
     <summary class="chat-step-row">{row}</summary>
     {step.text && <details class="chat-args"><summary>Arguments</summary><pre class="chat-step-output">{step.text}</pre></details>}
     <pre class="chat-step-output">{step.output?.includes('[diff ') ? step.output.split('\n').map((line, n) =>
@@ -467,13 +501,11 @@ function ToolSwitch({ turn, prompt }: { turn: ChatTurn; prompt: string }) {
   </span></div>;
 }
 
-const compactTokens = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 const exactTokens = new Intl.NumberFormat('en');
 
 // The server puts ACP counts in the summary and print mode counts in the breakdown.
 function usageDetails(step: ChatStep) {
   const rows: [string, string][] = [];
-  let label = '';
   let cost = '';
   const summary = step.text?.replace(/ \((\d+) input, (\d+) output\)/, ' · $1 input · $2 output');
   for (const part of [summary, step.output].filter(Boolean).join(' · ').split(' · ')) {
@@ -481,10 +513,8 @@ function usageDetails(step: ChatStep) {
     const context = /^(\d+) of (\d+) context tokens$/.exec(part);
     const count = /^(\d+) (input|output|cache read|cache write|reasoning)$/.exec(part);
     if (total) {
-      label = compactTokens.format(Number(total[1])) + (total[2] ? ' thread tokens' : ' tokens');
       rows.push([total[2] ? 'Thread tokens' : 'Tokens', exactTokens.format(Number(total[1]))]);
     } else if (context) {
-      label ||= compactTokens.format(Number(context[1])) + ' context tokens';
       rows.push(['Context tokens', `${exactTokens.format(Number(context[1]))} of ${exactTokens.format(Number(context[2]))}`]);
     } else if (count) {
       const name = count[2]!;
@@ -496,7 +526,7 @@ function usageDetails(step: ChatStep) {
     }
   }
   if (cost) rows.push(['Cost', cost]);
-  return { label: label.replace('K', 'k'), rows };
+  return rows;
 }
 
 function Details({ turn, permission, open, toggle }: { turn: ChatTurn; permission: string; open: boolean; toggle(): void }) {
@@ -506,23 +536,22 @@ function Details({ turn, permission, open, toggle }: { turn: ChatTurn; permissio
   ];
   const rows = all.filter(([, value]) => value);
   const step = turn.ended && turn.steps.find(step => step.kind === 'text' && step.name === 'Usage');
-  const usage = step ? usageDetails(step) : null;
-  if (!rows.length && !usage?.rows.length) return null;
-  return <>
-    <button type="button" class="chat-info" aria-label={usage?.label ? `Details, ${usage.label}` : 'Details'} aria-expanded={open}
+  const usage = step ? usageDetails(step) : [];
+  if (!rows.length && !usage.length) return null;
+  return <div class="chat-meta">
+    <button type="button" class="chat-info" aria-label="Details" aria-expanded={open}
       onClick={toggle}>
-      {usage?.label && <span class="chat-tokens">{usage.label}</span>}
       <svg viewBox="0 0 16 16" aria-hidden="true">
         <circle cx="8" cy="8" r="6.25" /><path d="M8 7.6v3.6" /><circle class="dot" cx="8" cy="4.85" r=".85" />
       </svg>
     </button>
     <dl class="chat-details" hidden={!open}>
       {rows.map(([name, value]) => <Fragment key={name}><dt>{name}</dt><dd>{value}</dd></Fragment>)}
-      {usage?.rows.map(([name, value], i) => <Fragment key={name}>
+      {usage.map(([name, value], i) => <Fragment key={name}>
         <dt class={i === 0 ? 'chat-total' : ''}>{name}</dt><dd>{value}</dd>
       </Fragment>)}
     </dl>
-  </>;
+  </div>;
 }
 
 function Chevron() {
@@ -579,13 +608,15 @@ function seconds(ms: number): string {
   return total < 60 ? `${total} s` : `${Math.floor(total / 60)} min ${total % 60} s`;
 }
 
-// workText summarizes the steps of a turn. A turn without steps has only its time.
-export function workText(turn: ChatTurn): string {
-  const tools = turn.steps.filter(step => step.kind === 'tool');
-  const names = [...new Set(tools.map(step => step.name))].join(', ');
-  if (turn.ended && !turn.steps.some(workStep)) return turn.durationMs && turn.durationMs >= 500 ? `Worked for ${seconds(turn.durationMs)}` : '';
-  const lead = turn.ended ? (turn.durationMs ? `Worked for ${seconds(turn.durationMs)}` : 'Steps') : 'Working';
-  return tools.length ? `${lead} · ${tools.length} tool ${tools.length === 1 ? 'call' : 'calls'}: ${names}` : lead;
+// Measure the span of the calls so parallel calls do not count time twice.
+export function workText(tools: ChatStep[]): string {
+  if (!tools.length) return 'Thinking';
+  const names = [...new Set(tools.map(step => step.name).filter(Boolean))].join(', ');
+  const count = `${tools.length} tool ${tools.length === 1 ? 'call' : 'calls'}`;
+  const label = names ? `${count} · ${names}` : count;
+  const start = Date.parse(tools[0]!.started ?? '');
+  const end = Math.max(...tools.map(step => Date.parse(step.ended ?? '')));
+  return end >= start ? `${label} · ${elapsed(end - start)}` : label;
 }
 
 // A tool call of at least this time is long, and its time stands out.
@@ -599,9 +630,11 @@ export function callTime(step: ChatStep, now: number): { text: string; long: boo
   const start = Date.parse(step.started ?? ''), end = step.ended ? Date.parse(step.ended) : now;
   if (Number.isNaN(start) || Number.isNaN(end)) return null;
   const ms = step.ended && step.durationMs ? step.durationMs : Math.max(0, end - start);
-  let text = `${(ms / 1000).toFixed(1)} s`;
-  if (!step.ended) text = seconds(Math.floor(ms / 1000) * 1000);
-  else if (ms >= 10000) text = seconds(ms);
-  else if (ms < 100) text = '<0.1 s';
+  const text = step.ended ? elapsed(ms) : seconds(Math.floor(ms / 1000) * 1000);
   return { text, long: ms >= longCall };
+}
+
+function elapsed(ms: number): string {
+  if (ms >= 10000) return seconds(ms);
+  return ms < 100 ? '<0.1 s' : `${(ms / 1000).toFixed(1)} s`;
 }

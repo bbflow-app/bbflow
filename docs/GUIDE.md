@@ -368,15 +368,14 @@ no terminal. Codex, Claude Code, Antigravity, and Pi have chat.
 1. Write the next message in the message editor. If the text overflows, click
    **Expand message** to review it. **Collapse message** returns to the conversation.
    Click **Send** when the message is ready.
-2. While the agent works, a timer above the editor shows how long the turn has run.
-   The turn lists each step, such as a thought or a tool call. Each tool call shows
-   its time. A call of 5 s or more is in bold.
-3. After the turn, the steps close into one line, for example **Worked for 12 s · 3 tool
-   calls: Read, Edit, Bash**. To see the steps again, click the line. To see the output
-   of a tool call, click the call.
-4. Click the token count or **Details** (ⓘ) to see the tool, model, thinking effort,
-   permissions, and time of the turn. The same panel shows exact token counts and
-   cost when available. Codex shows the thread total. A cost can differ from your bill.
+2. Read the progress messages as the agent works. They stay visible after the
+   turn ends. A timer above the editor shows how long the turn has run.
+3. Click a group such as **3 tool calls · Read, Edit, Bash** to see the calls and
+   thoughts between messages. Running calls stay visible when you close the group.
+   The time of a call appears in bold after 5 seconds.
+4. Click **Details** (ⓘ) on the right below your message to see the tool, model,
+   thinking effort, and permissions. The panel also shows the time, exact token counts, and cost
+   when available. Codex shows the thread total. A cost can differ from your bill.
 
 While the agent works, the editor shows the current tool and its choices.
 After the turn ends, click the tool name beside **＋** to change the next turn.
@@ -412,7 +411,7 @@ Select a command or use the arrow keys and Tab. Add arguments if needed, then cl
 Use **＋** to attach an image to a message. See [Turn process](SPEC.md#turn-process)
 for supported files and limits.
 
-When the agent reports a plan, expand the work line to see its progress.
+When the agent reports a plan, follow its progress under **Plan**.
 Open a tool call to see its output and any recorded edits. Expand **Arguments**
 to inspect the input. Codex can report changed paths without a patch.
 
