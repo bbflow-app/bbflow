@@ -374,22 +374,26 @@ test('a reply without a token count ends with just the usage icon', async t => {
   assert.equal(root.querySelector<HTMLElement>('.chat-details')!.hidden, false);
 });
 
-// Give the DOM fixture a scrolling viewport with one known height per turn.
-function transcript(t: TestContext, root: HTMLElement, viewport: number, turnHeight = 300): void {
+// Clamp scrollTop as a browser does when the view follows the end.
+function viewport(root: HTMLElement, height: number, contentHeight: () => number): void {
   let top = 0;
   Object.defineProperties(root, {
-    clientHeight: { get: () => viewport },
-    scrollHeight: { get: () => root.querySelectorAll('article').length * turnHeight },
+    clientHeight: { value: height, configurable: true },
+    scrollHeight: { get: contentHeight },
     scrollTop: {
       get: () => top,
-      set: (value: number) => { top = Math.max(0, Math.min(value, root.scrollHeight - viewport)); },
+      set: (value: number) => { top = Math.max(0, Math.min(value, root.scrollHeight - root.clientHeight)); },
     },
   });
+}
+
+function transcript(t: TestContext, root: HTMLElement, height: number, turnHeight = 300): void {
+  viewport(root, height, () => root.querySelectorAll('article').length * turnHeight);
   const rect = window.HTMLElement.prototype.getBoundingClientRect;
   t.mock.method(window.HTMLElement.prototype, 'getBoundingClientRect', function (this: HTMLElement) {
     if (this.tagName !== 'ARTICLE') return rect.call(this);
     const index = [...root.querySelectorAll('article')].indexOf(this);
-    return new window.DOMRect(0, index * turnHeight - top, 400, turnHeight);
+    return new window.DOMRect(0, index * turnHeight - root.scrollTop, 400, turnHeight);
   });
 }
 
@@ -428,6 +432,30 @@ test('chat navigation stays open for jumps and closes on manual scroll, an outsi
   assert.equal(toggle.getAttribute('aria-expanded'), 'false');
   view.hide();
   assert.equal(node('chat-nav').hidden, true);
+});
+
+test('chat navigation stays open when the view follows progress or shrinks', async t => {
+  const live = (through: number): ChatTurns => ({
+    turns: [chatTurn({ ended: '', result: false, steps: Array.from({ length: through },
+      (_, i) => ({ kind: 'text', text: `Step ${i}` })) })],
+    through, more: false,
+  });
+  const { root, view } = fixture(t, live(1), live(2), live(2));
+  viewport(root, 200, () => root.querySelectorAll('.chat-progress').length * 300);
+  await Promise.resolve();
+  assert.equal(root.scrollTop, 100);
+  root.dispatchEvent(new window.Event('scroll'));
+  node('chat-nav-toggle').click();
+  for (const size of [200, 150]) {
+    Object.defineProperty(root, 'clientHeight', { value: size });
+    await view.refresh();
+    assert.equal(root.scrollTop, 600 - size);
+    root.dispatchEvent(new window.Event('scroll'));
+    assert.equal(node('chat-nav-steps').hidden, false);
+    assert.equal(node<HTMLButtonElement>('chat-latest').disabled, true);
+  }
+  node('chat-previous').click();
+  assert.equal(root.scrollTop, 0);
 });
 
 test('chat shortcuts keep the jump target near the end and leave the editor and other panes alone', async t => {

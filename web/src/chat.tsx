@@ -165,7 +165,7 @@ export class ChatView {
     const height = this.root.clientHeight;
     if (!this.session || !height) return;
     if (!this.target && height < this.height && this.root.scrollTop + this.height >= this.root.scrollHeight - 40) {
-      this.root.scrollTop = this.root.scrollHeight;
+      this.nav.scrollTo(this.root.scrollHeight);
     }
     this.height = height;
     this.positionDetails();
@@ -183,7 +183,7 @@ export class ChatView {
     }
     this.height = this.root.clientHeight;
     // A status change can resize the editor during the render.
-    if (follow && this.root.scrollHeight - this.root.clientHeight !== bottom) this.root.scrollTop = this.root.scrollHeight;
+    if (follow && this.root.scrollHeight - this.root.clientHeight !== bottom) this.nav.scrollTo(this.root.scrollHeight);
     this.reach();
   }
 
@@ -226,7 +226,7 @@ export class ChatView {
     const anchor = this.target ? null : this.root.querySelector('[data-turn]');
     const top = anchor?.getBoundingClientRect().top ?? 0;
     this.render();
-    if (anchor?.isConnected) this.root.scrollTop += anchor.getBoundingClientRect().top - top;
+    if (anchor?.isConnected) this.nav.scrollTo(this.root.scrollTop + anchor.getBoundingClientRect().top - top);
     this.reach();
     return true;
   }

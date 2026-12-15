@@ -4265,6 +4265,9 @@ call, progress messages, groups of calls, the rule at a change of tool, turn det
 repeated read. The [chat view tests](../web/src/chat.test.ts) check the read-only
 tool display during a turn and the editable choices between turns. They also check
 scroll position, open groups and outputs, and **Change permissions** after a refresh.
+They check the **Message navigation** buttons and shortcuts, loading older turns
+on a step back, and keeping the buttons open as the view follows output.
+They check the compact token count and the exact usage in **Details**.
 A fixture of the draft checks that the command preview of a chat draft
 asks for the command of a chat turn. Composer fixtures check **Queue** and **Unqueue**,
 the send shortcut, the lock during a save, updates from other views, and a rejected save.

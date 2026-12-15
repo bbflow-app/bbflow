@@ -120,11 +120,17 @@ export class ChatNav {
   private jump(turn?: HTMLElement): void {
     this.request++;
     this.host.moved();
-    if (!turn) this.root.scrollTop = this.root.scrollHeight;
-    else if (!this.host.more() && turn === this.root.querySelector('[data-turn]')) this.root.scrollTop = 0;
-    else this.root.scrollTop += turn.getBoundingClientRect().top - this.root.getBoundingClientRect().top;
-    this.top = this.root.scrollTop;
     this.pinned = turn;
+    if (!turn) this.scrollTo(this.root.scrollHeight);
+    else if (!this.host.more() && turn === this.root.querySelector('[data-turn]')) this.scrollTo(0);
+    else this.scrollTo(this.root.scrollTop + turn.getBoundingClientRect().top - this.root.getBoundingClientRect().top);
+  }
+
+  // Record the position the browser accepted so the scroll event from a jump
+  // or an automatic adjustment does not close the buttons.
+  scrollTo(top: number): void {
+    this.root.scrollTop = top;
+    this.top = this.root.scrollTop;
     this.update();
   }
 }
