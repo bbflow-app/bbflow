@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { showToolChoices } from './continue.js';
+import { ToolOptions, showToolChoices } from './continue.js';
 import { ModelPicker } from './model-choice.js';
 import { setPlugins } from './plugins.js';
 import { ToolCards, showToolBadge, toolDetail } from './tool-cards.js';
@@ -107,30 +107,37 @@ test('a live model labels only its selected card and stays out of launch choices
   assert.equal(document.getElementById('continue-option-0'), null);
 });
 
-test('cancel restores launch choices and applies live changes only to the same ACP run', () => {
+test('the close button and browser dismissal keep the tool and report only the final change', () => {
   mountPage();
-  setPlugins(plugins);
-  const picker = new ModelPicker('continue', { server: () => null, changed() {} });
-  picker.set(demo.type, '', '', '');
-  const agent = { tool: demo.id, run: '1', requests: [], commands: [], options: [
-    { id: 'tone', name: 'Tone', category: '', current: 'a', values: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] },
-  ] };
-  picker.setAgent(agent);
-  const option = node<HTMLSelectElement>('continue-option-0');
-  option.value = 'b';
-  option.dispatchEvent(new window.Event('change'));
-  const restore = picker.restorePoint();
-  picker.setAgent(undefined);
-  picker.set('claude', 'opus', 'high', 'auto');
-  picker.setAgent(agent);
-  restore();
-  assert.deepEqual(picker.options, none);
-  assert.deepEqual(picker.config, { tone: 'b' });
-  assert.equal(node<HTMLSelectElement>('continue-option-0').value, 'b');
-  const old = picker.restorePoint();
-  picker.setAgent({ ...agent, run: '2' });
-  old();
-  assert.deepEqual(picker.config, {});
+  const menu = node<HTMLSelectElement>('continue-tool');
+  menu.append(new Option('Codex', 'codex'), new Option('Claude Code', 'claude'));
+  const dialog = node<HTMLDialogElement>('chat-options');
+  const changes: boolean[] = [];
+  const options = new ToolOptions(changed => changes.push(changed));
+
+  menu.value = 'codex';
+  options.show();
+  menu.value = 'claude';
+  assert.equal(options.active, true);
+  assert.deepEqual(changes, []);
+  dialog.close();
+  assert.equal(menu.value, 'claude');
+  assert.equal(options.active, false);
+
+  options.show();
+  menu.value = 'codex';
+  node('continue-close').click();
+  assert.equal(menu.value, 'codex');
+  assert.equal(dialog.open, false);
+
+  options.show();
+  menu.value = 'claude';
+  menu.value = 'codex';
+  dialog.close();
+  options.show();
+  menu.value = 'claude';
+  options.reset();
+  assert.deepEqual(changes, [true, true, false, false]);
 });
 
 test('one click on a card picks its tool, and a refresh with the same content keeps the cards', () => {

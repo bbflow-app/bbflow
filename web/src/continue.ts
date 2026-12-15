@@ -6,6 +6,40 @@ import { showToolBadge } from './tool-cards.js';
 import { matchingProfile, noChoices } from './settings-model.js';
 import type { ProfileChoices } from './settings-model.js';
 
+// Tool choices take effect in this view as the user makes them. Only the
+// final tool can change the shared message when the user closes the dialog.
+export class ToolOptions {
+  private readonly dialog = element('chat-options', HTMLDialogElement);
+  private readonly menu = element('continue-tool', HTMLSelectElement);
+  private original: string | undefined;
+
+  constructor(closed: (toolChanged: boolean) => void) {
+    element('continue-close', HTMLButtonElement).onclick = () => this.dialog.close();
+    this.dialog.onclose = () => {
+      if (this.dialog.open) return;
+      const before = this.original;
+      this.original = undefined;
+      closed(before !== undefined && this.menu.value !== before);
+    };
+  }
+
+  // Keep the start blocked until the close event handles the handoff.
+  get active(): boolean { return this.original !== undefined; }
+
+  show(): void {
+    if (this.active) return;
+    this.original = this.menu.value;
+    this.dialog.append(element('continue-bar', HTMLElement));
+    this.dialog.showModal();
+  }
+
+  // A session change or an unavailable tool must not trigger a handoff.
+  reset(): void {
+    this.original = undefined;
+    this.dialog.close();
+  }
+}
+
 export interface ContinueTarget { status: string; archived?: boolean; run?: { id: string }; worktree?: { state: string } }
 interface ContinueAction { visible: boolean; problem: string }
 

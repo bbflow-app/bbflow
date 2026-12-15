@@ -827,9 +827,8 @@ button:is(.tool-card, .mode-card)[aria-pressed="true"] {
 .continue-summary { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
 #continue-badge { display: contents; }
 :is(#continue-badge, #chat-badge) .tool-badge { width: 20px; height: 20px; border-radius: 6px; font-size: 10px; }
-#continue-summary-tool { font-weight: 650; white-space: nowrap; }
+#continue-summary-tool { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #continue-summary-choices { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
-#continue-change { flex: none; padding: 4px 12px; font-size: 12px; }
 #continue-box { display: flex; flex-direction: column; gap: 10px; }
 .form-warning { color: var(--warning); background: var(--warning-surface); border-radius: 7px; padding: 10px 12px; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 

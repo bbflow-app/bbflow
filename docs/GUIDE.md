@@ -392,13 +392,12 @@ no terminal. Codex, Claude Code, Antigravity, and Pi have chat.
 
 While the agent works, the editor shows the current tool and its choices.
 After the turn ends, click the tool name beside **＋** to change the next turn.
-Choose a tool, profile, or other options and click **Done** to apply them.
-Press Esc or click outside the dialog to cancel your changes. On phones, scroll
-the options to see all the fields. The editor keeps your message.
+The editor shows your choices as you make them. Click **✕**, press Esc, or click
+outside the dialog to return to your message. All three keep your choices.
 
-With the same tool, the agent continues its own conversation. When you apply
-another tool, the message gets **Handoff prompt** at the top, so that the new agent can
-read the earlier work. To send without it, click its **×**.
+With the same tool, the agent continues its own conversation. If you close the
+dialog with a different tool selected, bbflow adds **Handoff prompt** above your
+message so the new agent can read the earlier work. To send without it, click its **×**.
 
 **Message saved** applies to the text, attachments, and handoff prompt. The tool
 choice belongs to this tab. After a reload, check the tool beside **＋**. If it can
@@ -537,9 +536,9 @@ at the top.
 1. On a phone, tap **✎** to open the message editor.
 2. Click the tool name beside **＋** and choose a tool. You can also choose a profile
    or change **Model**, **Thinking effort**, and **Permissions**.
-3. Check any required fields, such as **Issue**, then click **Done**. For the same
-   tool, bbflow fills in the values from the latest terminal. Press Esc or click
-   outside the dialog to cancel your changes.
+3. Check any required fields, such as **Issue**. For the same tool, bbflow fills in
+   the values from the latest terminal. Click **✕**, press Esc, or click outside the
+   dialog. The editor keeps your choices.
 4. Optional: below **Handoff prompt**, type your next request.
 5. Click **Start new terminal**.
 

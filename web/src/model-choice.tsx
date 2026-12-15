@@ -261,23 +261,6 @@ export class ModelPicker {
     this.show(!sameType);
   }
 
-  // Cancel restores local edits without undoing model list or agent updates.
-  restorePoint(): () => void {
-    const { type, typed, other, chosen, chosenEffort, chosenPermission } = this;
-    const run = this.agent?.run, changes = new Map(this.changes);
-    return () => {
-      const newType = type !== this.type;
-      this.type = type;
-      this.typed = typed;
-      this.other = other;
-      this.chosen = chosen;
-      this.chosenEffort = chosenEffort;
-      this.chosenPermission = chosenPermission;
-      if (run === this.agent?.run) this.changes = changes;
-      this.show(newType);
-    };
-  }
-
   // check shows the newest list of the page, and it keeps the choices.
   check(): void {
     this.show(false);

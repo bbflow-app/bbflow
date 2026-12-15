@@ -2293,8 +2293,8 @@ and more choices when space allows.
 - The card of a tool without launch options omits the summary. When the selected
   agent reports a model over ACP, the card can show that model. The label does not
   change the saved profile or the launch options.
-- **Done** applies the choices. Esc and a click outside the dialog cancel the
-  changes to the tool, launch options, inputs, and live agent options.
+- The editor shows the selected tool and options immediately. The close button,
+  Esc, and a click outside the dialog all keep the choices in this view.
   Missing inputs and command errors block **Start new terminal**.
 - bbflow selects the tool of the latest terminal with its model, effort, permission
   mode, and input values. If that tool is unavailable, bbflow tries the original
@@ -2546,7 +2546,7 @@ The editor shows the permission mode on narrow screens and more choices when spa
 allows. The button of the message editor is **Send**.
 
 The tool button opens the tool options dialog with the command preview. The dialog
-fills the mobile layout. **Done** stays visible while the fields scroll.
+fills the mobile layout. The close button stays visible while the fields scroll.
 Missing inputs and preview errors block **Send**.
 The editor shows the problem when the dialog closes.
 
@@ -2566,11 +2566,12 @@ The editor shows the problem when the dialog closes.
 - A turn that resumes writes no handoff folder, and its start event has no `handoff`.
 - `session-handoff` names in `resume` the tool whose next turn resumes. No tool
   resumes when the tool of the latest turns is off or has no chat now.
-- Only **Done** applies a tool change for a handoff. The view adds the
-  [handoff block](#handoff-block) to the shared message with an exact revision
-  check. If another view saved a newer message, it tries once with that text and
-  those attachments. The user can remove the block. Selecting the
-  `resume` tool leaves an existing block in place.
+- A tool change in the dialog leaves the shared message alone until the dialog
+  closes. If the final tool differs from the opening tool and cannot resume, the
+  view adds the [handoff block](#handoff-block) with an exact revision check.
+  If another view saved a newer message, the view tries once with the newer text
+  and attachments. The user can remove the block. Selecting the `resume` tool
+  leaves an existing block in place.
 - The draft is shared by all views, and the tool belongs to one view. Thus only a
   selection by the user changes the draft. The open of a view changes nothing.
 - While the selected tool matches `resume`, the ＋ menu hides **Handoff prompt**.

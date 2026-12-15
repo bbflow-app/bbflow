@@ -11,7 +11,7 @@ import { ToolCards, showToolBadge } from './tool-cards.js';
 import type { ToolCardChoice } from './tool-cards.js';
 import { fillToolMenu, modeTools, toolChoices } from './tool-menu.js';
 import { UsageDialog, usageTools } from './usage.js';
-import { continueAction, continueSummary, defaultContinueTool, managedFolder, showToolChoices, terminalNote } from './continue.js';
+import { ToolOptions, continueAction, continueSummary, defaultContinueTool, managedFolder, showToolChoices, terminalNote } from './continue.js';
 import { activityHint, endReasonText, exitReason, forkShows, hasTerminal, listStatus, live, sessionStarting, statusText, stopAsks, stopMembers, stopText, terminalsChanged, workspacePathShows } from './session-status.js';
 import type { EndReason } from './session-status.js';
 import { Watch } from './watch.js';
@@ -99,7 +99,6 @@ const elements = {
   'continue-summary': element('continue-summary', HTMLElement),
   'continue-summary-tool': element('continue-summary-tool', HTMLElement),
   'continue-summary-choices': element('continue-summary-choices', HTMLElement),
-  'continue-change': element('continue-change', HTMLButtonElement),
   'continue-badge': element('continue-badge', HTMLElement),
   'continue-box': element('continue-box', HTMLElement),
   'continue-tool': element('continue-tool', HTMLSelectElement),
@@ -340,7 +339,7 @@ function showEditorControls(): void {
     const tool = settingsTools.find(item => item.id === terminal.toolId);
     showToolChoices(button, tool, terminal.inputs, terminal, false);
   } else if (continueShown() && continueReady && !continueStarting) {
-    if (!editingOptions) showToolChoices(button, continueTool(), continueInputs.values, continueModels.options, chat);
+    showToolChoices(button, continueTool(), continueInputs.values, continueModels.options, chat);
   } else {
     button.hidden = true;
   }
@@ -1804,7 +1803,7 @@ function continueCardChoices(): ToolCardChoice[] {
 // tool that the server names. Such a turn writes no handoff folder.
 function chatResumes(): boolean {
   const resume = handoff?.session === selected?.id ? handoff?.info.resume : undefined;
-  return chatActive() && continueReady && !!resume && (editingOptions?.tool ?? $('continue-tool').value) === resume;
+  return chatActive() && continueReady && !!resume && $('continue-tool').value === resume;
 }
 
 // The tool belongs to this view. Keep the shared handoff until the user removes it.
@@ -1859,7 +1858,10 @@ function refreshContinueTools(settings: Settings): void {
   const choices = toolChoices(tools, shellOn).filter(choice => choice.id);
   const kept = defaultContinueTool(choices, [chosen, settings.defaultTool], shellOn);
   menu.value = kept;
-  if (kept !== chosen) return selectContinueTool();
+  if (kept !== chosen) {
+    toolOptions.reset();
+    return selectContinueTool();
+  }
   continueInputs.set(getPlugin(continueTool()?.type ?? '')?.inputs, continueInputs.values);
   previewContinue();
   controls();
@@ -1924,51 +1926,16 @@ function continueProblem(): string {
   return continueAction(selected, !!connection?.peer?.active, terminalPicker.shownRun).problem || continueLoadProblem || continuePreviewProblem || chatToolProblem();
 }
 
-// The dialog owns provisional choices. Keep the editor and shared message
-// on the applied tool until Done, even when a preview refreshes.
-let editingOptions: { tool: string; inputs: InputValues; restore: () => void; problem: string } | undefined;
+const toolOptions = new ToolOptions(changed => {
+  placeToolWarnings();
+  if (changed) chatToolChanged();
+  controls();
+});
 
 function openToolOptions(): void {
-  if (busy || !continueReady || !continueShown() || editingOptions) return;
-  const dialog = $('chat-options');
-  editingOptions = {
-    tool: $('continue-tool').value, inputs: continueInputs.values,
-    restore: continueModels.restorePoint(), problem: continuePreviewProblem,
-  };
-  dialog.append($('continue-bar'));
-  dialog.showModal();
+  if (busy || !continueReady || !continueShown()) return;
+  toolOptions.show();
   showContinueProblem();
-}
-
-function applyToolOptions(): void {
-  const before = editingOptions;
-  if (!before || busy) return;
-  editingOptions = undefined;
-  $('chat-options').close();
-  if (before.tool !== $('continue-tool').value) chatToolChanged();
-  controls();
-}
-
-function closeToolOptions(): void {
-  if ($('chat-options').open) return;
-  placeToolWarnings();
-  const before = editingOptions;
-  editingOptions = undefined;
-  if (before) {
-    const menu = $('continue-tool');
-    if ([...menu.options].some(option => option.value === before.tool && !option.disabled)) {
-      menu.value = before.tool;
-      syncAgent();
-      before.restore();
-      continueInputs.set(getPlugin(continueTool()?.type ?? '')?.inputs, before.inputs);
-      continuePreviewProblem = before.problem;
-      previewContinue();
-    } else {
-      // Settings removed the applied tool while the dialog was open.
-      void loadContinue();
-    }
-  }
-  controls();
 }
 
 // Show problems above the editor or inside the pop-up editor on a phone.
@@ -1988,8 +1955,7 @@ function renderContinueBar(): void {
   }
   $('continue-bar').hidden = !shown || continueStarting;
   if (!shown || continueStarting) {
-    editingOptions = undefined;
-    $('chat-options').close();
+    toolOptions.reset();
     if (!continueStarting) continueKey = '';
     return;
   }
@@ -2023,8 +1989,7 @@ async function loadContinue(): Promise<void> {
   const id = selected.id, key = `${id}:${selected.run?.id ?? ''}`;
   continueKey = key;
   continueReady = false;
-  editingOptions = undefined;
-  $('chat-options').close();
+  toolOptions.reset();
   continueLoadProblem = continuePreviewProblem = '';
   try {
     const [settings, terminals] = await Promise.all([
@@ -2057,7 +2022,7 @@ async function loadContinue(): Promise<void> {
 // Start the new terminal with the selected options. message names the draft revision
 // that the startup command passes to the agent, or zero.
 async function startContinue(message: number): Promise<void> {
-  if (editingOptions || !selected?.id || !continueShown() || !continueReady || continueProblem() || chatHandoffProblem() || continueInputs.missing) return;
+  if (toolOptions.active || !selected?.id || !continueShown() || !continueReady || continueProblem() || chatHandoffProblem() || continueInputs.missing) return;
   const tool = $('continue-tool').value;
   const name = continueTool()?.name ?? 'Shell';
   const { model, effort, permission } = continueModels.options;
@@ -2527,9 +2492,7 @@ async function initialize() {
     if (chatHandoffProblem()) composer.removeHandoff();
   };
   $('chat-choices').onclick = openToolOptions;
-  $('chat-options').onclose = closeToolOptions;
   $('continue-tool').onchange = selectContinueTool;
-  $('continue-change').onclick = applyToolOptions;
   $('fit-terminal').onclick = () => { void fitToView(); };
   $('chat-stop').onclick = () => {
     const run = chatView.current?.run;

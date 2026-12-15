@@ -151,7 +151,7 @@
 #chat-options[open] { display: flex; flex-direction: column; }
 #chat-options #continue-bar { margin: 0; flex: auto; min-height: 0; }
 #chat-options .continue-card { border: none; min-height: 0; gap: 10px; padding: 12px; }
-#chat-options #continue-change { color: var(--primary); font-weight: 600; min-height: 36px; font-size: 14px; }
+#continue-close { flex: none; margin-left: auto; width: var(--action-size); height: var(--action-size); }
 #chat-options #continue-box { overflow: auto; overscroll-behavior: contain; padding: 2px; }
 #chat-options #continue-box > * { flex: none; }
 #chat-options p:is(.form-error, .form-warning) { margin: 0 12px 12px; max-height: 20dvh; overflow: auto; }
@@ -171,5 +171,4 @@
   #chat-options #continue-bar { height: 100%; }
   #chat-options #continue-summary-choices { display: none; }
   #chat-options #continue-inputs input { min-height: 42px; font-size: 16px; }
-  #chat-options #continue-change { margin-left: auto; min-height: 42px; }
 }
