@@ -18,7 +18,7 @@ const none = { model: '', effort: '', permission: '' };
 
 test('built-in badges use decorative icons and external badges keep their initial and color', () => {
   mountPage();
-  const root = node('continue-badge');
+  const root = document.createElement('div');
   for (const type of ['', 'codex', 'claude', 'agy', 'pi']) {
     showToolBadge(root, type, type);
     const icon = root.querySelector('img.tool-badge');
@@ -41,7 +41,7 @@ test('a plugin badge uses its embedded icon', () => {
   const agent = plugins.find(plugin => plugin.id === 'demo/agent');
   assert.ok(agent);
   setPlugins([{ ...agent, icon }], 1);
-  const root = node('continue-badge');
+  const root = document.createElement('div');
   showToolBadge(root, 'Agent', 'demo/agent');
   assert.equal(root.querySelector('img.tool-badge')?.getAttribute('src'), icon);
   setPlugins(plugins, 2);
@@ -69,7 +69,7 @@ test('the editor locks the running terminal tool and offers Shell for a new term
   setPlugins(plugins);
 });
 
-test('a card shows the choices of the selected tool and the default profile of another', () => {
+test('a card tooltip shows the selected choices or the default profile of another tool', () => {
   setPlugins(plugins, 1);
   assert.equal(toolDetail(claude, true, { model: 'sonnet', effort: '', permission: 'auto' }), 'sonnet · Auto');
   assert.equal(toolDetail(claude, false, none), 'Daily');
@@ -78,17 +78,17 @@ test('a card shows the choices of the selected tool and the default profile of a
   assert.equal(toolDetail(undefined, true, none), '');
 });
 
-test('a live model labels only its selected card and stays out of launch choices', () => {
+test('a live model appears only in the selected card tooltip and stays out of launch choices', () => {
   mountPage();
   setPlugins(plugins);
   const picker = new ModelPicker('continue', { server: () => null, changed() {} });
   picker.set(demo.type, '', '');
-  const cards = new ToolCards(node('continue-tool-cards'), () => {});
+  const cards = new ToolCards('continue', () => {});
   const show = (id: string) => {
     cards.show([{ id: demo.id, type: demo.type, name: demo.name, tool: demo }], id, picker.cardChoices);
-    return node('continue-tool-cards').querySelector('small')?.textContent;
+    return node('continue-tool-cards').querySelector('button')?.title;
   };
-  assert.equal(show(demo.id), undefined);
+  assert.equal(show(demo.id), '');
   picker.setAgent({ tool: demo.id, run: '1', requests: [], commands: [], options: [
     { id: 'id', name: 'Current model', category: 'model', current: 'm1',
       values: [{ value: 'm1', name: 'First' }, { value: 'm2', name: 'Second' }] },
@@ -100,9 +100,9 @@ test('a live model labels only its selected card and stays out of launch choices
   select.dispatchEvent(new window.Event('change'));
   assert.equal(show(demo.id), 'Second');
   assert.deepEqual(picker.options, none);
-  assert.equal(show(claude.id), undefined);
+  assert.equal(show(claude.id), '');
   picker.setAgent(undefined);
-  assert.equal(show(demo.id), undefined);
+  assert.equal(show(demo.id), '');
   assert.deepEqual(picker.config, {});
   assert.equal(document.getElementById('continue-option-0'), null);
 });
@@ -144,7 +144,7 @@ test('one click on a card picks its tool, and a refresh with the same content ke
   setPlugins(plugins, 2);
   mountPage();
   const root = node('launch-tool-cards'), picked: string[] = [];
-  const cards = new ToolCards(root, id => picked.push(id));
+  const cards = new ToolCards('launch', id => picked.push(id));
   const choices = [{ id: 'builtin-claude', name: 'Claude Code', type: 'claude', tool: claude }, { id: '', name: 'Shell', type: '' }, { id: 'gone', name: 'Old (saved command)', type: 'old', disabled: true }];
   cards.show(choices, 'builtin-claude', { model: 'opus', effort: 'high', permission: 'auto' });
   const [first, shell, gone] = root.querySelectorAll('button');
@@ -162,4 +162,31 @@ test('one click on a card picks its tool, and a refresh with the same content ke
   // A blocked view turns each card off.
   cards.show(choices, 'builtin-claude', { model: 'opus', effort: 'high', permission: 'auto' }, true);
   assert.ok([...root.querySelectorAll('button')].every(card => card.disabled));
+});
+
+test('both tool panels keep the list in place and return to the first option on a tool change', () => {
+  mountPage();
+  setPlugins(plugins);
+  for (const prefix of ['launch', 'continue'] as const) {
+    const cards = new ToolCards(prefix, () => {});
+    const list = node(`${prefix}-tool-cards`), panel = node(`${prefix}-options`);
+    const items = [claude, demo].map(tool => ({ ...tool, tool }));
+    cards.show(items, claude.id, none);
+    assert.equal(node(`${prefix}-tool-name`).querySelector('strong')?.textContent, claude.name);
+    assert.ok(panel.contains(node(`${prefix}-inputs`)));
+    const preview = panel.querySelector('details')!;
+    assert.equal(preview.open, false);
+    preview.open = true;
+    list.scrollTop = 18;
+    panel.scrollTop = 80;
+    cards.show(items, claude.id, { ...none, model: 'opus' });
+    assert.equal(panel.scrollTop, 80);
+    assert.ok(preview.open);
+    cards.show(items, demo.id, none);
+    assert.equal(list.scrollTop, 18);
+    assert.equal(panel.scrollTop, 0);
+    assert.equal(node(`${prefix}-tool-name`).querySelector('strong')?.textContent, demo.name);
+    assert.equal(list.querySelector('[aria-pressed="true"] strong')?.textContent, demo.name);
+    assert.ok(preview.open);
+  }
 });

@@ -7,17 +7,17 @@ import type { SearchPage } from './history-search.js';
 import { DiffPane } from './diff-pane.js';
 import { SideTerminal } from './side-terminal.js';
 import { WorkspacePane } from './workspace-pane.js';
-import { ToolCards, showToolBadge } from './tool-cards.js';
-import type { ToolCardChoice } from './tool-cards.js';
+import { ToolCards, mountToolPanels, toolCardChoices } from './tool-cards.js';
 import { fillToolMenu, modeTools, toolChoices } from './tool-menu.js';
 import { UsageDialog, usageTools } from './usage.js';
-import { ToolOptions, continueAction, continueSummary, defaultContinueTool, managedFolder, showToolChoices, terminalNote } from './continue.js';
+import { ToolOptions, continueAction, defaultContinueTool, managedFolder, showToolChoices, terminalNote } from './continue.js';
 import { activityHint, endReasonText, exitReason, forkShows, hasTerminal, listStatus, live, sessionStarting, statusText, stopAsks, stopMembers, stopText, terminalsChanged, workspacePathShows } from './session-status.js';
 import type { EndReason } from './session-status.js';
 import { Watch } from './watch.js';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import './style.css';
+import './tool-panel.css';
 import './draft.css';
 import './chat.css';
 import './settings.css';
@@ -26,7 +26,7 @@ import { Composer } from './composer.js';
 import { ActionMenu } from './action-menu.js';
 import { RowMenus } from './row-menu.js';
 import { SessionList } from './session-list.js';
-import { followField, followKeyboard, hideKeyboard, keyboardShown } from './keyboard.js';
+import { followKeyboard, hideKeyboard, keyboardShown } from './keyboard.js';
 import { followCursor, showCursor, showRow, wheelScroll } from './terminal-clip.js';
 import { fitEndedRows } from './ended-fit.js';
 import { touchScroll } from './terminal-touch.js';
@@ -60,6 +60,8 @@ import { SentHistory } from './sent-history.js';
 import { homePath, parseRoute, sessionURL, settingsPath } from './route.js';
 import { SessionDialogs } from './session-dialogs.js';
 import { lastReload, onServerReplaced, recordReload, reloadPlan, restartedMessage } from './restart.js';
+
+mountToolPanels();
 
 const elements = {
   'home-link': element('home-link', HTMLAnchorElement),
@@ -96,11 +98,7 @@ const elements = {
   'chat-options': element('chat-options', HTMLDialogElement),
   'chat-choices': element('chat-choices', HTMLButtonElement),
   'continue-bar': element('continue-bar', HTMLElement),
-  'continue-summary': element('continue-summary', HTMLElement),
-  'continue-summary-tool': element('continue-summary-tool', HTMLElement),
-  'continue-summary-choices': element('continue-summary-choices', HTMLElement),
-  'continue-badge': element('continue-badge', HTMLElement),
-  'continue-box': element('continue-box', HTMLElement),
+  'continue-heading': element('continue-heading', HTMLElement),
   'continue-tool': element('continue-tool', HTMLSelectElement),
   'continue-inputs': element('continue-inputs', HTMLElement),
   'continue-command': element('continue-command', HTMLElement),
@@ -309,7 +307,7 @@ function showChat(): void {
   $('chat-view').hidden = !chat;
   if ($('session-view').classList.contains('chat-mode') !== chat) {
     $('session-view').classList.toggle('chat-mode', chat);
-    $('chat-options').setAttribute('aria-label', chat ? 'Next turn' : 'New terminal');
+    $('continue-heading').textContent = chat ? 'Next turn' : 'New terminal';
   }
   workspacePane.setChat(chat);
   continueModels.chat = chat;
@@ -1787,17 +1785,11 @@ const continueProfiles = new ProfileRow('continue', {
 });
 
 // The tool menu holds the value of the selected card.
-const continueCards = new ToolCards(element('continue-tool-cards', HTMLElement), id => {
+const continueCards = new ToolCards('continue', id => {
   $('continue-tool').value = id;
   selectContinueTool();
 });
 let continueShellOn = false;
-function continueCardChoices(): ToolCardChoice[] {
-  return toolChoices(continueTools, continueShellOn).map(choice => {
-    const tool = continueTools.find(item => item.id === choice.id);
-    return { ...choice, type: tool?.type ?? '', tool };
-  });
-}
 
 // True when the next turn of the chat resumes the native session, which is only with the
 // tool that the server names. Such a turn writes no handoff folder.
@@ -1868,7 +1860,8 @@ function refreshContinueTools(settings: Settings): void {
 }
 
 function showContinueCards(): void {
-  continueCards.show(continueCardChoices(), $('continue-tool').value, continueModels.cardChoices, false, chatActive());
+  const cards = toolCardChoices(continueTools, continueShellOn);
+  continueCards.show(cards, $('continue-tool').value, continueModels.cardChoices, false, chatActive());
 }
 
 // Update the command preview, the matching profile, and the tool button.
@@ -1876,11 +1869,6 @@ function previewContinue(): void {
   const tool = continueTool(), type = tool?.type ?? '';
   showContinueCards();
   continueProfiles.show(tool, continueModels.options);
-  const name = tool?.name ?? (chatActive() ? 'No tool' : 'Shell');
-  showToolBadge($('continue-badge'), name, type);
-  $('continue-badge').hidden = !tool && chatActive();
-  $('continue-summary-tool').textContent = name;
-  $('continue-summary-choices').textContent = continueSummary(tool, getPlugin(type), continueModels.options, continueInputs.values, chatActive());
   showEditorControls();
   const base = tool?.command ?? '';
   showCommand($('continue-command'), base);
@@ -2505,7 +2493,6 @@ async function initialize() {
   new ResizeObserver(() => requestFit(true)).observe($('terminal'));
   stopGlide = touchScroll($('terminal'), () => terminal);
   wheelScroll($('terminal'));
-  followField($('continue-box'), $('continue-command'));
   followKeyboard();
   window.addEventListener('pagehide', () => connection?.close());
   try {

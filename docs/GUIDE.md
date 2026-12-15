@@ -106,7 +106,7 @@ you do not want it in the menus of new sessions.
 
 A profile is a named choice of a model, a thinking effort, and permissions for one tool,
 for example **Daily** for Claude Code with opus, **High**, and **Auto**. In a draft,
-click **Next** and choose a profile under the tool cards to apply all three choices.
+click **Next** and choose a profile in the tool panel to apply all three choices.
 
 1. Click **Settings**, then **Tools & profiles**. Select the tool.
 2. Click **＋ Add profile**.
@@ -222,14 +222,15 @@ See [Project menu](SPEC.md#project-menu) for the rules.
    you chose. Chat lists only tools that support it. If you skipped the message,
    click **Add a message** beside **Start chat** to enter text or attach a file.
    See [Work in a chat](#work-in-a-chat).
-5. Check the profile, model, thinking effort, and permissions. Expand **Command preview**
-   to read the command.
+5. Check the profile, model, thinking effort, and permissions. The options appear
+   beside the tools or below them on a narrow screen. Scroll the options to see
+   more fields. Expand **Command preview** to read the command.
    A tool starts with its default profile. To edit profiles, click **Manage…**.
    Close **Settings** to return to the draft.
 6. To use separate files, select **Use worktree**. You can set the starting branch
    or commit in **from** and a new branch name in **branch**. To name the session,
    edit its name in the toolbar.
-7. Fill in any required fields below the options. For example, enter `QA-123` in
+7. Fill in any required fields in the tool panel. For example, enter `QA-123` in
    **Issue**. bbflow records these values. Do not enter secrets. Changing tools
    replaces the fields and clears their values. Click **Enter Issue** to focus an
    empty **Issue** field. The start shortcut takes you to the first missing item.
@@ -392,6 +393,7 @@ no terminal. Codex, Claude Code, Antigravity, and Pi have chat.
 
 While the agent works, the editor shows the current tool and its choices.
 After the turn ends, click the tool name beside **＋** to change the next turn.
+The **Next turn** dialog uses the same tool panel as a draft.
 The editor shows your choices as you make them. Click **✕**, press Esc, or click
 outside the dialog to return to your message. All three keep your choices.
 
@@ -534,8 +536,9 @@ latest terminal ends, you can change the tool. The editor shows **Handoff prompt
 at the top.
 
 1. On a phone, tap **✎** to open the message editor.
-2. Click the tool name beside **＋** and choose a tool. You can also choose a profile
-   or change **Model**, **Thinking effort**, and **Permissions**.
+2. Click the tool name beside **＋** and choose a tool in **New terminal**.
+   You can also choose a profile or change **Model**, **Thinking effort**,
+   and **Permissions**.
 3. Check any required fields, such as **Issue**. For the same tool, bbflow fills in
    the values from the latest terminal. Click **✕**, press Esc, or click outside the
    dialog. The editor keeps your choices.

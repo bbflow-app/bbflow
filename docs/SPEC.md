@@ -862,8 +862,10 @@ Removal preserves recorded workspace paths, runs, recordings, drafts, and files.
 #### Drafts and launch options
 
 Preact renders the [draft mode and workspace controls](../web/src/preparation.tsx).
-Drafts and the tool options dialog share the tool cards, profile buttons,
-and plugin input fields.
+Drafts and the tool options dialog share a [tool panel](../web/src/tool-cards.tsx).
+The tool list sits to the left of the options. In a narrow panel, the list
+forms a grid above the options. The two areas scroll separately.
+The panel keeps its size when the tool changes. The options return to the top.
 
 The **＋** button beside a project name creates a draft in that project without
 starting a process. It expands the project and clears the sidebar filter.
@@ -891,16 +893,17 @@ message preview. Switching modes keeps the mode buttons in place.
 Each tool card shows the badge and name. The badge shows an icon for a built-in tool.
 An external tool shows its [manifest icon](PLUGIN.md#manifest-reference) if present.
 Otherwise the badge shows the first character of the name on a color from the tool ID.
-The form shows profiles, model options, **Command preview**, and the workspace below
-the cards. Expand the preview to see the full command.
+The options include profiles, model settings, any required launch inputs, and
+**Command preview**. The preview opens by default if the tool has no model,
+permission, or launch input settings. The workspace controls follow the panel.
 The shared workspace option explains that both sessions change the same files.
 The new worktree option explains that it includes only committed files.
 The start button shows the selected mode below the options. If they overflow, the
 button stays at the bottom of the view until the on-screen keyboard opens.
-If the tool requires launch inputs, the fields appear in a box above that row.
-Each label marks the field as required. A link next to the start button and the
-start shortcut return to the editor for an empty chat or focus the first empty
-launch input. A file counts as a message. A terminal can start with neither.
+Each launch input label marks the field as required. The link beside the start
+button and the start shortcut return to the editor for an empty chat or focus
+the first empty launch input. A file counts as a message. A terminal can start
+with neither.
 The button stays disabled until each value is valid. In a narrow view the
 button spans the available width.
 **Start terminal** replaces the preparation with the terminal. It
@@ -2290,9 +2293,9 @@ and more choices when space allows.
   A [chat session](#next-turn) uses the same dialog. For a terminal, the dialog
   offers the tools and options of a terminal [draft](#preparation) except the
   workspace choices.
-- The card of a tool without launch options omits the summary. When the selected
-  agent reports a model over ACP, the card can show that model. The label does not
-  change the saved profile or the launch options.
+- A card tooltip shows the current choices or the default profile of another tool.
+  When the selected agent reports a model over ACP, the tooltip can show that
+  model. The label does not change the saved profile or the launch options.
 - The editor shows the selected tool and options immediately. The close button,
   Esc, and a click outside the dialog all keep the choices in this view.
   Missing inputs and command errors block **Start new terminal**.
@@ -2545,8 +2548,9 @@ It uses the selection rules of the [tool options dialog](#bar-of-a-new-terminal)
 The editor shows the permission mode on narrow screens and more choices when space
 allows. The button of the message editor is **Send**.
 
-The tool button opens the tool options dialog with the command preview. The dialog
-fills the mobile layout. The close button stays visible while the fields scroll.
+The tool button opens the [tool panel](#drafts-and-launch-options) in a centered
+dialog. The dialog fills the mobile layout. The close button stays visible while
+the fields scroll.
 Missing inputs and preview errors block **Send**.
 The editor shows the problem when the dialog closes.
 

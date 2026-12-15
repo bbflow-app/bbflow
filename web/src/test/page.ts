@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
+import { mountToolPanels } from '../tool-cards.js';
 
 const page = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 let mounted: Window | undefined;
@@ -23,6 +24,7 @@ export function mountPage() {
   for (const name of ['Node', 'Element', 'HTMLElement', 'HTMLOListElement', 'HTMLFormElement', 'HTMLInputElement', 'HTMLSelectElement', 'HTMLOptionElement', 'HTMLButtonElement', 'HTMLDialogElement', 'HTMLTextAreaElement'] as const) {
     Object.assign(globalThis, { [name]: browser[name] });
   }
+  mountToolPanels();
 }
 
 afterEach(async () => {

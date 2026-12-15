@@ -110,47 +110,25 @@
             <div id="draft-settings" tabindex="-1" hidden>
               <div id="draft-back"></div>
               <div id="launch-mode" class="mode-cards" role="group" aria-label="Mode"></div>
-              <div class="launch-card">
-                <select id="launch-tool" aria-label="Tool" hidden></select>
-                <div id="launch-tool-cards" class="tool-cards" role="group" aria-label="Tool"></div>
-                <div class="options-panel">
-                  <div id="launch-profiles" class="profile-row" hidden><span id="launch-profiles-label" class="profile-label">Profile</span><div id="launch-profile-chips" class="profile-chips" role="group" aria-labelledby="launch-profiles-label"></div></div>
-                  <div id="launch-models" class="model-fields" hidden></div>
-                  <details class="form-help launch-command">
-                    <summary>Command preview</summary>
-                    <code id="launch-command"></code>
-                  </details>
-                </div>
-                <div id="launch-workspace" class="launch-workspace"></div>
-              </div>
+              <div id="launch-panel" class="tool-panel"></div>
+              <div id="launch-workspace" class="launch-workspace"></div>
             </div>
             <div id="draft-editor"></div>
-            <div id="draft-footer">
-              <section id="required-card" hidden>
-                <div id="launch-inputs" class="input-fields" hidden></div>
-              </section>
-              <div id="draft-start">
-                <span id="draft-note" class="start-note" hidden></span>
-                <button id="draft-fix" class="link-button" type="button" hidden></button>
-              </div>
+            <div id="draft-start">
+              <span id="draft-note" class="start-note" hidden></span>
+              <button id="draft-fix" class="link-button" type="button" hidden></button>
             </div>
             <p id="launch-error" class="form-error" role="alert" hidden></p>
           </form>
         </div>
       </section>
       <section id="continue-bar" hidden>
-        <div class="launch-card continue-card">
-          <div id="continue-summary" class="continue-summary"><span id="continue-badge"></span><strong id="continue-summary-tool"></strong><span id="continue-summary-choices"></span><button type="button" id="continue-close" class="text-button" aria-label="Close tool options">✕</button></div>
-          <div id="continue-box">
-            <select id="continue-tool" aria-label="Tool" hidden></select>
-            <div id="continue-tool-cards" class="tool-cards" role="group" aria-label="Tool"></div>
-            <div class="options-panel">
-              <div id="continue-profiles" class="profile-row" hidden><span id="continue-profiles-label" class="profile-label">Profile</span><div id="continue-profile-chips" class="profile-chips" role="group" aria-labelledby="continue-profiles-label"></div></div>
-              <div id="continue-models" class="model-fields" hidden></div>
-              <div id="continue-inputs" class="input-fields" hidden></div>
-              <p class="form-help launch-command"><code id="continue-command"></code></p>
-            </div>
+        <div class="continue-card">
+          <div class="continue-header">
+            <strong id="continue-heading">New terminal</strong>
+            <button type="button" id="continue-close" class="text-button" aria-label="Close tool options">✕</button>
           </div>
+          <div id="continue-panel" class="tool-panel"></div>
         </div>
         <p id="continue-warning" class="form-warning" role="alert" hidden>The latest terminal was interrupted. If the server stopped unexpectedly, its agent can still run and change files in this workspace. Check this before you continue.</p>
         <div id="chat-conflict" hidden>
@@ -159,7 +137,7 @@
         </div>
         <p id="continue-error" class="form-error" role="alert" hidden></p>
       </section>
-      <dialog id="chat-options" aria-label="New terminal" closedby="any"></dialog>
+      <dialog id="chat-options" aria-labelledby="continue-heading" closedby="any"></dialog>
       <div id="chat-working" hidden>
         <span class="chat-spinner" aria-hidden="true"></span><span id="chat-elapsed"></span>
         <button type="button" id="chat-stop">Stop</button>

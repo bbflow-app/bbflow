@@ -10,9 +10,9 @@ import { getPlugin, loadPlugins, onPluginsChanged, PreviewRequester } from './pl
 import { ProfileRow } from './profile-row.js';
 import { call, errorMessage } from './protocol.js';
 import { defaultProfileChoices } from './settings-model.js';
-import { ToolCards } from './tool-cards.js';
+import { ToolCards, toolCardChoices } from './tool-cards.js';
 import type { ToolCardChoice } from './tool-cards.js';
-import { modeTools, toolChoices } from './tool-menu.js';
+import { modeTools } from './tool-menu.js';
 import type { InputValues, PreparedSession, ServerInfo, Settings, Tool } from './protocol.js';
 
 function ModeIcon({ chat }: { chat: boolean }) {
@@ -135,7 +135,7 @@ export class PreparationEditor {
       },
       manage: tool => this.host.manage(tool.id),
     });
-    this.toolCards = new ToolCards(element('launch-tool-cards', HTMLElement), id => {
+    this.toolCards = new ToolCards('launch', id => {
       if (this.tool.value === id) return;
       this.tool.value = id;
       this.tool.onchange?.(new Event('change'));
@@ -241,10 +241,7 @@ export class PreparationEditor {
   private fillTools(chosen = this.tool.value): void {
     const p = this.session?.preparation;
     const tools = modeTools(this.tools, this.chat), shellOn = !this.shellOff && !this.chat;
-    this.cardChoices = toolChoices(tools, shellOn).map(choice => {
-      const tool = this.tools.find(item => item.id === choice.id);
-      return { ...choice, type: tool?.type ?? '' };
-    });
+    this.cardChoices = toolCardChoices(tools, shellOn);
     if (p?.toolId && p.toolId === chosen && !this.tools.some(tool => tool.id === p.toolId)) {
       this.cardChoices.push({ id: p.toolId, name: `${p.toolName} (saved command)`, type: p.toolType || p.toolId, disabled: true });
     } else if (p && !p.toolId && chosen === '' && this.shellOff) {
@@ -333,7 +330,7 @@ export class PreparationEditor {
     this.configuring = settings ? this.session.id : '';
     this.settings.hidden = !settings;
     this.showEditor();
-    this.showRequired();
+    this.placeSubmit();
     this.panel.scrollTop = 0;
     this.host.controls();
     if (settings) {
@@ -574,10 +571,10 @@ export class PreparationEditor {
   // showProfiles shows the tool cards and the Profile row of the selected tool with the
   // choices of the menus.
   private showProfiles(): void {
-    this.toolCards.show(this.cardChoices, this.tool.value, undefined, this.blocked);
+    this.toolCards.show(this.cardChoices, this.tool.value, this.models.options, this.blocked, this.chat);
     this.profiles.show(this.profileTool(), this.models.options, this.blocked);
     if (!this.visible || !this.session) return;
-    this.showRequired();
+    this.placeSubmit();
   }
 
   // Keep a single submit action for mouse, keyboard and touch in every session.
@@ -589,12 +586,6 @@ export class PreparationEditor {
       else this.submit.prepend(this.startIcon);
       row.append(this.submit);
     }
-  }
-
-  private showRequired(): void {
-    const required = !this.settings.hidden && !element('launch-inputs', HTMLElement).hidden;
-    element('required-card', HTMLElement).hidden = !required;
-    this.placeSubmit();
   }
 
   private changed(): void {

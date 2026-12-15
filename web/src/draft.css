@@ -46,35 +46,22 @@
   color: var(--text-muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 #draft-back small { margin-left: auto; white-space: nowrap; color: var(--text-muted); }
-#draft-footer { display: flex; flex-direction: column; gap: inherit; scroll-margin-bottom: 8px; }
-#draft-settings[hidden] ~ #draft-footer { display: none; }
+#draft-settings[hidden] ~ #draft-start { display: none; }
 #draft-start { display: flex; align-items: center; gap: 8px; }
 #draft-fix { min-height: var(--action-size); font-size: 14px; overflow-wrap: anywhere; }
-#draft-settings summary { cursor: pointer; color: var(--link); font-size: 13px; }
-#draft-settings .launch-command code { display: block; margin-top: 6px; }
-/* Let the launch row stick to the scrolling form. With the keyboard open,
-   keep the fields and the button together for followField. */
+/* Let the form scroll past the button while the keyboard is open. */
 :root:not(.keyboard) #preparation:has(#draft-settings:not([hidden])) {
   padding-bottom: 0; scroll-padding-bottom: 72px;
-  #draft-footer { display: contents; }
   #draft-start { position: sticky; bottom: 0; margin-top: -6px; padding-block: 8px; background: var(--workspace); }
 }
-#draft-settings .launch-card { gap: 11px; border-radius: 13px; }
-:is(#draft-settings, #chat-options) .tool-cards { grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr)); }
-:is(#draft-settings, #chat-options) .tool-cards:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-:is(#draft-settings, #chat-options) .tool-cards .tool-card { padding: 9px 11px; }
-:is(#draft-settings, #chat-options) .options-panel { padding-inline: 13px; }
-:is(#draft-settings, #chat-options) :is(.profile-row, .model-field) { grid-template-columns: 114px minmax(0, 1fr); }
-:is(#draft-settings, #chat-options) .model-field label { grid-row: 1; }
 #draft-settings:focus { outline: none; }
-:is(#draft-settings, #chat-options) .model-field :is(input, select) { max-width: 312px; min-height: 34px; }
-#draft-settings :is(.model-field, .worktree-fields) :is(input, select) { background: light-dark(white, #2e3139); }
-:is(#draft-settings, #chat-options) .model-field label, :is(#draft-settings, #chat-options) .profile-label { font-size: 12.5px; }
-:is(#draft-settings, #chat-options) .chat-help { color: var(--warning); }
-:is(#draft-settings, #chat-options) .launch-command { padding-block: 10px; }
-:is(#draft-settings, #chat-options) .launch-command code { font-size: 12px; line-height: 1.55; }
+#launch-panel {
+  height: clamp(318px, 100cqh - 268px, 464px);
+  border: 1px solid var(--border); border-radius: 14px;
+}
+#launch-workspace { padding: 12px 16px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface); }
 #draft-settings .launch-workspace > #launch-repository { padding-left: 24px; }
-#draft-editor #composer, #required-card {
+#draft-editor #composer {
   margin: 0; padding: 12px 14px 9px; border-radius: 13px; background: var(--raised);
   border: 1px solid var(--selected-border); box-shadow: 0 3px 12px #00000009;
 }
@@ -91,12 +78,6 @@
   #composer-submit-label::after { content: " →"; margin-left: 6px; }
   .send-keys { display: none; }
 }
-#required-card { display: flex; flex-direction: column; position: relative; margin-top: 12px; }
-#required-card::before { content: ""; position: absolute; bottom: 100%; height: 22px; left: 50%; border-left: 2px dashed var(--border); }
-#launch-inputs { grid-template-columns: 1fr; }
-#launch-inputs label { display: flex; align-items: center; gap: 14px; font-size: 13px; color: inherit; overflow-wrap: anywhere; }
-#launch-inputs input { flex: 1; width: auto; min-width: 50%; margin: 0; background: var(--inset); min-height: 42px; font-size: 14px; font-weight: 400; }
-
 @media (max-width: 700px) {
   .toolbar:has(#launch-name:not([hidden])) { padding: 8px 10px; }
   #preparation { padding-block: 6px 12px; }
@@ -105,36 +86,26 @@
 }
 @container (max-width: 650px) {
   #draft-settings { gap: 8px; }
-  #draft-settings .launch-card { padding: 10px; gap: 9px; }
-  #draft-settings :is(.model-field, .profile-row) { padding-block: 6px; }
-  :is(#draft-settings, #chat-options) .launch-command { padding-block: 7px; }
-  :is(#draft-settings, #chat-options) .launch-command code { font-size: 11.5px; line-height: 1.45; }
+  #launch-panel { height: clamp(304px, 100cqh - 330px, 580px); }
+  #launch-workspace { padding: 10px 12px; }
   #draft-back button { min-height: 42px; }
-  #required-card { margin-top: 4px; padding: 10px 12px; }
-  #required-card::before { height: 14px; }
-  #draft-start { flex-direction: column; align-items: stretch; gap: 9px; }
-  #draft-note { text-align: center; }
-  #draft-start:has(#draft-fix:not([hidden])) { gap: 2px; }
-  #launch-inputs small { display: block; }
+  /* Keep the button below one row of hints, even when the tool has none. */
+  #draft-start {
+    flex-wrap: wrap; justify-content: center; align-content: end;
+    gap: 2px 10px; min-height: calc(66px + var(--action-size));
+  }
+  #draft-note { flex: 1 1 110px; text-align: center; }
+  #draft-fix { max-width: 100%; white-space: normal; }
   #draft-start #composer-status:empty { display: none; }
   #draft-start #composer-submit {
-    width: 100%; min-height: 48px; font-size: 16px; border-radius: 10px;
+    flex: 0 0 100%; min-height: 48px; font-size: 16px; border-radius: 10px;
   }
   #draft-start .send-keys { display: none; }
-  :is(#draft-settings, #chat-options) .options-panel { padding-inline: 10px; }
-  :is(#draft-settings, #chat-options) :is(.profile-row, .model-field) { grid-template-columns: 84px minmax(0, 1fr); gap: 4px 10px; }
-  :is(#draft-settings, #chat-options) .model-field :is(input, select) { max-width: none; font-size: 16px; }
-  :is(#draft-settings, #chat-options) .chat-help { grid-column: 1 / -1; }
-  :is(#draft-settings, #chat-options) .tool-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  :is(#draft-settings, #chat-options) .tool-cards .tool-card { flex-direction: column; padding: 8px 3px; gap: 5px; text-align: center; }
-  :is(#draft-settings, #chat-options) .tool-cards .tool-badge { width: 24px; height: 24px; }
-  :is(#draft-settings, #chat-options) .tool-cards .tool-card-text { width: 100%; }
-  :is(#draft-settings, #chat-options) .tool-cards .tool-card-text strong { font-size: 12.5px; overflow-wrap: anywhere; }
   #draft-settings .launch-workspace > #launch-repository { padding-left: 0; }
   #draft-settings .worktree-fields { flex-basis: 100%; flex-wrap: nowrap; gap: 9px; }
   #draft-settings .worktree-fields label { flex: 1; min-width: 0; }
   #draft-settings .worktree-fields input { flex: 1; width: 100%; min-width: 0; min-height: 35px; font-size: 16px; }
-  #draft-editor #composer-text, #launch-inputs input { font-size: 16px; }
+  #draft-editor #composer-text { font-size: 16px; }
   #draft-editor .composer-actions { gap: 6px; }
   #draft-settings[hidden] + #draft-editor {
     #composer { padding: 16px 15px 13px; border-radius: 17px; gap: 12px; }
@@ -143,16 +114,9 @@
 }
 @container (max-width: 650px) and (height < 720px) {
   #draft-settings, #launch-form:has(#draft-settings:not([hidden])) { gap: 6px; }
-  #draft-settings .launch-card { padding-block: 8px; gap: 7px; }
-  :is(#draft-settings, #chat-options) :is(.profile-row, .model-field) { padding-block: 4px; }
-  :is(#draft-settings, #chat-options) .launch-command { padding-block: 5px; }
-  #required-card { margin-top: 2px; padding-block: 8px; }
-  #required-card::before { height: 8px; }
 }
 @container (max-width: 360px) {
   #draft-settings .worktree-fields label { flex-direction: column; align-items: stretch; }
-  :is(#draft-settings, #chat-options) :is(.profile-row, .model-field) { grid-template-columns: minmax(0, 1fr); }
-  :is(#draft-settings, #chat-options) .model-field > :not(label) { grid-column: 1; }
 }
 @media (max-height: 550px) { #draft-heading { display: none; } }
 

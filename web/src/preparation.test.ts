@@ -648,7 +648,6 @@ test('a draft of a plugin with inputs starts only with a value in each field, an
   await settle();
   assert.equal(editor.writing, true);
   assert.equal(node('draft-settings').hidden, true);
-  assert.equal(node('required-card').hidden, true);
   assert.ok(node('composer').contains(node('composer-submit')));
   editor.next();
   assert.equal(editor.writing, false);
@@ -657,11 +656,11 @@ test('a draft of a plugin with inputs starts only with a value in each field, an
   assert.equal(node('draft-back').querySelector('span')!.textContent, 'Review the tide chart. Check the labels.');
   assert.equal(node('draft-back').querySelector('small')!.textContent, '1 file');
   assert.equal(node('composer-status').parentElement, node('draft-start'));
-  assert.equal(node('required-card').nextElementSibling, node('draft-start'));
+  assert.ok(node('launch-options').contains(nodes['launch-inputs']));
+  assert.equal(node('launch-panel').nextElementSibling, node('launch-workspace'));
   const box = nodes['launch-inputs'];
   const field = () => box.querySelector('input')!;
   assert.equal(box.hidden, false);
-  assert.equal(node('required-card').hidden, false);
   assert.equal(node('composer-submit').parentElement, node('draft-start'));
   assert.ok(node('composer-submit').querySelector('.mode-icon'));
   field().value = 'not valid';
@@ -703,7 +702,6 @@ test('a draft of a plugin with inputs starts only with a value in each field, an
   nodes['launch-tool'].value = '';
   nodes['launch-tool'].dispatchEvent(new window.Event('change'));
   assert.equal(box.hidden, true);
-  assert.equal(node('required-card').hidden, true);
   assert.equal(node('composer-submit').parentElement, node('draft-start'));
   assert.equal(node('draft-editor').hidden, true);
   // The placeholder of Shell is marked, so that the style puts no $ before it.

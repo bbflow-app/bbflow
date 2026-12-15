@@ -45,11 +45,11 @@ export class ProfileRow {
     const custom = !selected && (choices.model || choices.effort || choices.permission);
     this.label.textContent = custom ? 'Profile · Custom' : 'Profile';
     render(<>
-      {tool.profiles.map(profile =>
+      <div class="profile-choices">{tool.profiles.map(profile =>
         <button key={profile.id} type="button" class="profile-chip" data-profile={profile.id} disabled={disabled}
           title={profileSummary(plugin, profile)} aria-pressed={profile === selected}
           onClick={() => this.host.apply(profile)}>{profile.name}</button>
-      )}
+      )}</div>
       <button type="button" class="link-button profile-manage" data-profile="" disabled={disabled}
         aria-label={`Manage the profiles of ${tool.name}`} onClick={() => this.host.manage(tool)}>Manage…</button>
     </>, this.chips);
