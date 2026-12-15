@@ -260,8 +260,10 @@ same executable keep the earlier version until they restart.
 bbflow [--dir DIR] project list [--json]
 ```
 
-The list follows the sidebar order. Each line gives the project name and folder,
-separated by a tab. Use `--json` for an
+The list follows the sidebar order. The CLI cannot change that order.
+To move a project, use the [project menu in the sidebar](GUIDE.md#change-or-remove-a-project).
+
+Each line gives the project name and folder, separated by a tab. Use `--json` for an
 array of project records. A path with control characters appears as a quoted string.
 Project commands take the unique name of a saved project.
 They ignore case for ASCII letters.
