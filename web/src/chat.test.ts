@@ -382,6 +382,7 @@ function transcript(t: TestContext, root: HTMLElement, height: number, turnHeigh
     clientHeight: { value: height, configurable: true },
     scrollHeight: { get: contentHeight },
     scrollTop: {
+      configurable: true,
       get: () => top,
       set: (value: number) => { top = Math.max(0, Math.min(value, root.scrollHeight - root.clientHeight)); },
     },
@@ -429,6 +430,27 @@ test('chat navigation stays open for jumps and closes on manual scroll, an outsi
   assert.equal(toggle.getAttribute('aria-expanded'), 'false');
   view.hide();
   assert.equal(node('chat-nav').hidden, true);
+});
+
+test('a jump rounded to a physical pixel still lets the next step reach the previous message', async t => {
+  const { root } = fixture(t, page([1, 2, 3], false));
+  transcript(t, root, 200, 300.625);
+  await Promise.resolve();
+  // One physical pixel is two CSS pixels at half scale.
+  let top = 700;
+  Object.defineProperty(root, 'scrollTop', {
+    get: () => top,
+    set: (value: number) => { top = Math.round(value / 2) * 2; },
+  });
+  node('chat-nav-toggle').click();
+  const previous = node<HTMLButtonElement>('chat-previous');
+  previous.click();
+  assert.equal(root.querySelector('article:last-of-type')!.getBoundingClientRect().top, -0.75);
+  previous.click();
+  assert.equal(root.scrollTop, 300);
+  previous.click();
+  assert.equal(root.scrollTop, 0);
+  assert.equal(previous.disabled, true);
 });
 
 test('following a growing reply keeps navigation open and steps back to its own message', async t => {

@@ -12,7 +12,7 @@ export class ChatNav {
   private readonly observer = new ResizeObserver(() => this.update());
   // Several turns near the end can have the same scroll position. Keep the
   // chosen turn until the reader moves, even when a jump cannot put it at the top.
-  private pinned: HTMLElement | undefined;
+  private pinned: { turn: HTMLElement; minRow: number } | undefined;
   private top = 0;
   private request = 0;
 
@@ -84,8 +84,11 @@ export class ChatNav {
     if (rows.length && !this.host.more()) rows[0] = -Math.round(this.root.scrollTop);
     // Following new output can move the selected message above the pane.
     // From inside its reply, the first step back must reach that message.
-    const selected = this.pinned && this.top === this.root.scrollTop ? turns.indexOf(this.pinned) : -1;
-    const pinned = (rows[selected] ?? -1) >= 0 ? selected : -1;
+    let pinned = -1;
+    if (this.pinned && this.top === this.root.scrollTop) {
+      const index = turns.indexOf(this.pinned.turn);
+      if (index >= 0 && rows[index]! >= this.pinned.minRow) pinned = index;
+    }
     return { turns, rows, pinned };
   }
 
@@ -123,17 +126,26 @@ export class ChatNav {
   private jump(turn?: HTMLElement): void {
     this.request++;
     this.host.moved();
-    this.pinned = turn;
-    if (!turn) this.scrollTo(this.root.scrollHeight);
-    else if (!this.host.more() && turn === this.root.querySelector('[data-turn]')) this.scrollTo(0);
-    else this.scrollTo(this.root.scrollTop + turn.getBoundingClientRect().top - this.root.getBoundingClientRect().top);
+    if (!turn) {
+      this.pinned = undefined;
+      this.scrollTo(this.root.scrollHeight);
+      return;
+    }
+    const first = !this.host.more() && turn === this.root.querySelector('[data-turn]');
+    const top = this.root.scrollTop + turn.getBoundingClientRect().top - this.root.getBoundingClientRect().top;
+    this.scrollTo(first ? 0 : top, turn);
   }
 
   // Record the position the browser accepted so the scroll event from a jump
   // or an automatic adjustment does not close the buttons.
-  scrollTo(top: number): void {
+  scrollTo(top: number, turn?: HTMLElement): void {
     this.root.scrollTop = top;
     this.top = this.root.scrollTop;
+    if (turn) {
+      // At reduced zoom the nearest physical pixel can put the message just above the pane.
+      const row = Math.round(turn.getBoundingClientRect().top - this.root.getBoundingClientRect().top);
+      this.pinned = { turn, minRow: Math.min(0, row) };
+    }
     this.update();
   }
 }
