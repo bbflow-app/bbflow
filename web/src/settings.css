@@ -15,7 +15,7 @@
 .settings-bar h2 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -.6px; outline: none; }
 .settings-tabs { display: flex; align-items: center; gap: 3px; border-radius: 12px; padding: 4px; background: var(--inset); }
 .settings-tabs button { padding: 0 17px; height: 34px; border: 0; border-radius: 9px; font-size: 13px; color: var(--text-muted); background: none; font-weight: 550; }
-.settings-tabs [aria-current] { color: var(--link); background: var(--surface); box-shadow: 0 1px 4px var(--shadow-overlay); font-weight: 620; }
+.settings-tabs button[aria-current] { color: var(--primary); background: var(--selected); box-shadow: var(--tab-marker); font-weight: 620; }
 #settings-close { grid-column: 3; grid-row: 1; justify-self: end; display: grid; place-items: center; height: 34px; width: 34px; border: 0; border-radius: 50%; padding: 0; background: var(--hover); }
 #settings-close:hover { background: var(--selected); }
 #settings-status { grid-column: 3; grid-row: 1; margin-right: 42px; max-height: 3lh; overflow: auto; font-size: 11px; color: var(--text-muted); overflow-wrap: anywhere; line-height: 1.4; text-align: right; }
@@ -85,7 +85,7 @@
   margin: 2px 0; text-align: left; font-size: 13.5px; font-weight: 530; white-space: normal; overflow-wrap: anywhere;
 }
 .settings-index nav .off { color: var(--text-muted); }
-.settings-index nav button[aria-current] { background: var(--selected); border-color: var(--selected-border); font-weight: 620; }
+.settings-index nav button[aria-current] { background: var(--selected); color: var(--primary); box-shadow: var(--row-marker); font-weight: 620; }
 .settings-index nav small { flex: none; color: var(--text-muted); margin-left: auto; font-size: 11px; font-weight: 450; }
 .settings-index nav [aria-current] small { color: var(--accent-text); }
 .settings-index .tool-badge { width: 25px; height: 25px; border-radius: 7px; }
@@ -161,8 +161,7 @@
   .settings-bar h2 { font-size: 19px; padding-left: 4px; }
   #settings-status { grid-column: 2; margin-right: 8px; }
   .settings-tabs { grid-column: 1 / -1; grid-row: 2; background: none; justify-content: space-between; padding: 3px 0 0; }
-  .settings-tabs button, .settings-tabs button[aria-current] { font-size: 13px; padding: 0 6px; height: 44px; background: none; border-radius: 0; box-shadow: none; }
-  .settings-tabs button[aria-current] { border-bottom: 2px solid var(--accent); padding-top: 2px; }
+  .settings-tabs button { padding: 0 6px; height: 44px; }
   .settings-split { display: flex; flex-direction: column; }
   .settings-index { flex: none; padding: 4px var(--gutter); border: 0; background: transparent; }
   .settings-index .settings-heading { margin: 0; min-height: 40px; }
@@ -202,7 +201,7 @@
   .tool-editor-dialog { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 379px) {
-  .settings-tabs button, .settings-tabs button[aria-current] { font-size: 12px; padding-inline: 3px; }
+  .settings-tabs button { font-size: 12px; padding-inline: 3px; }
   #settings-theme button { padding-inline: 6px; }
   .setting-row { gap: 6px; padding-inline: 9px; }
   .setting-row:has(#settings-theme) { flex-wrap: wrap; }

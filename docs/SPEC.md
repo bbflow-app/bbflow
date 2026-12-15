@@ -1100,6 +1100,7 @@ Without readable settings, the page uses System. Light also uses a dark terminal
 browser without CSS `light-dark()` uses Light.
 
 The sidebar, drafts, sessions, and Settings share the action and selection colors.
+A line marks the left edge of a selected row or card and the bottom of a selected tab.
 The message editor uses the same buttons for adding and sending in both session
 types. Their minimum height is 40 CSS pixels, or 44 with a coarse pointer.
 Terminal content and code changes keep their own colors.
