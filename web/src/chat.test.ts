@@ -151,6 +151,39 @@ test('Chat shows the receipt, handoff, attachments and tool changes, and only re
   ]);
 });
 
+test('Copy block copies only the chosen block and reports clipboard failures', async t => {
+  const reply = [
+    'Run `example`.', '', '```sh', 'echo "<ok>" && pwd', '```', '',
+    '```', '  first  ', '', '\tsecond', '', '```', '', '    indented',
+  ].join('\n');
+  const entry = chatTurn({ reply, steps: [{ ...call(1, 2), output: 'tool output' }] });
+  const page = { turns: [entry], through: 1, more: false };
+  const { root, view } = fixture(t, page, page);
+  await Promise.resolve();
+  const buttons = () => [...root.querySelectorAll<HTMLButtonElement>('button[aria-label="Copy block"]')];
+  const blocks = buttons();
+  assert.equal(blocks.length, 3);
+  assert.ok(root.querySelector('.chat-reply pre code span'));
+  const copied: string[] = [];
+  t.mock.method(window.navigator.clipboard, 'writeText', async (text: string) => {
+    if (copied.length === 3) throw new Error('blocked');
+    copied.push(text);
+  });
+  for (const button of blocks) {
+    button.click();
+    await Promise.resolve();
+    assert.equal(button.dataset.tip, 'Copied');
+  }
+  assert.deepEqual(copied, ['echo "<ok>" && pwd', '  first  \n\n\tsecond\n', 'indented']);
+  await view.refresh();
+  assert.equal(buttons().length, 3);
+  assert.ok(buttons()[0] === blocks[0]);
+  blocks[0]!.click();
+  await Promise.resolve();
+  assert.equal(blocks[0]!.dataset.tip, 'Cannot copy block');
+  assert.ok(!blocks[0]!.classList.contains('copied'));
+});
+
 test('Details shows known choices and closes on Escape or a click outside', async t => {
   const entry = chatTurn({ choices: { model: 'gpt-5.3-codex', effort: '', permission: 'read-only' } });
   const { root, view } = fixture(t, { turns: [entry], through: 1, more: false }, { turns: [entry, turn(2)], through: 1, more: false });

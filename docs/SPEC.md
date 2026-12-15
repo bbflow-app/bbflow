@@ -2649,6 +2649,9 @@ previous page in place.
   keeps the same scroll position while the content fits.
 - A message without a receipt of its delivery has the **Not confirmed** badge of the
   **Messages** view. See [Sent messages](#sent-messages).
+- **Copy block** copies the text of a fenced or indented code block in an agent reply.
+  It omits the Markdown fences and one final newline. It preserves indentation,
+  other line breaks, and trailing spaces. The button reports clipboard errors.
 - When the tool of a turn differs from the tool of the turn before, a rule names the
   tool and **new session**, or **new session with the handoff prompt** when the message
   starts with that prompt.

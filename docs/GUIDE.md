@@ -416,6 +416,9 @@ When the agent reports a plan, expand the work line to see its progress.
 Open a tool call to see its output and any recorded edits. Expand **Arguments**
 to inspect the input. Codex can report changed paths without a patch.
 
+To copy a command or a block of text from an agent reply, click **Copy block** in
+the top right corner of the block. A check mark confirms the copy.
+
 While the agent works, write a follow-up or attach a file. Click **Queue** or press
 Command+Enter or Ctrl+Enter. You can queue one message. To edit it, click **Unqueue**
 and queue it again when ready.

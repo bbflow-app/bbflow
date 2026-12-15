@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -156,6 +157,18 @@ func TestDemo(t *testing.T) {
 		t.Fatalf("docs/large.png must be above 1 MiB and at most 5 MiB: %v, %v", info, err)
 	}
 	expect("SELECT name FROM projects ORDER BY name", "[[Orbit API] [Tide Web]]")
+	// The Desk Agent reply has a shell command, JavaScript, and a plain text block.
+	reply, err := exec.Command("sh", filepath.Join(demo, "demo", "demo-agent.sh"), "--chat", "--issue", "QA-123").Output()
+	_, result, _ := strings.Cut(string(reply), "\n")
+	var review struct{ Result string }
+	if err != nil || json.Unmarshal([]byte(result), &review) != nil {
+		t.Fatalf("Desk Agent reply: %s, %v", reply, err)
+	}
+	for _, block := range []string{"```sh\ngit show", "```js\nexport", "```\nInput:"} {
+		if !strings.Contains(review.Result, block) {
+			t.Errorf("Desk Agent reply lacks %q: %s", block, review.Result)
+		}
+	}
 	expect("SELECT archived, count(*) FROM sessions GROUP BY archived ORDER BY archived", "[[0 10] [1 1]]")
 	// Pinned shows two sessions of different projects, the newest pin first.
 	expect("SELECT title FROM sessions WHERE pinned_at IS NOT NULL ORDER BY pinned_at DESC", "[[Build tide chart] [Refactor orbit in a worktree]]")

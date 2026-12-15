@@ -1074,6 +1074,14 @@ body.resizing-file-list, body.resizing-file-list * { cursor: col-resize !importa
 .markdown-body code { padding: 2px 6px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 13%, transparent); font-family: ui-monospace, Menlo, Monaco, monospace; font-size: .86em; }
 .markdown-body pre { padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--inset); overflow-x: auto; overflow-wrap: normal; font-size: 13px; line-height: 1.55; tab-size: 4; }
 .markdown-body pre code { padding: 0; background: none; font-size: inherit; }
+/* Scroll long lines without moving the copy button or covering the text. */
+.chat-reply pre { display: flex; align-items: flex-start; padding: 0; overflow: visible; }
+.chat-reply pre code { flex: 1; overflow-x: auto; padding: 14px 16px; }
+button.chat-copy { flex: none; display: flex; margin: 6px; padding: 8px; color: var(--text-muted); background: transparent; border-color: transparent; }
+.chat-copy svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.chat-copy:not(.copied) svg > path, .chat-copy.copied g { display: none; }
+.chat-copy.copied { color: var(--positive); }
+@media (pointer: coarse) { button.chat-copy { margin: 2px; padding: 12px; outline-offset: -2px; } }
 .markdown-body blockquote { padding: 10px 16px; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .markdown-body blockquote > :last-child { margin-bottom: 0; }
 .markdown-body hr { border: 0; border-top: 1px solid var(--border); margin: 26px 0; }
