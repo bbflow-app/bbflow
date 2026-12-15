@@ -179,10 +179,11 @@ test('a draft or the home page shows only Search and keeps the state of each ses
 test('the search icon shows Search with its shortcut, and only a click moves the focus to the search field', () => {
   const { nodes, pane, search, shown, click } = setup();
   pane.select('a');
-  assert.equal(nodes['pane-search'].dataset.tip, 'Show search history (⌘⇧F or Ctrl+Shift+F)');
+  assert.equal(nodes['pane-search'].dataset.tip, 'Search history (⌘⇧F or Ctrl+Shift+F)');
   click('search');
   assert.equal(shown(), 'search');
-  assert.equal(nodes['pane-search'].attributes.get('aria-label'), 'Hide search history');
+  assert.equal(nodes['pane-search'].attributes.get('aria-label'), 'Search history');
+  assert.equal(nodes['pane-search'].attributes.get('aria-pressed'), 'true');
   assert.equal(search.click, true);
   // The view switch has no Search button. Its Session button is not pressed.
   assert.equal(nodes['view-session'].attributes.get('aria-pressed'), 'false');

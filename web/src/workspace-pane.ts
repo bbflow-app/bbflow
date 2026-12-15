@@ -9,7 +9,7 @@ type SwitchView = Exclude<PaneView, 'search'>;
 const views: PaneView[] = ['search', 'messages', 'changes', 'files', 'terminal'];
 const switchViews: SwitchView[] = ['messages', 'changes', 'files', 'terminal'];
 // The names of the views in the labels of their icons.
-const names: Record<PaneView, string> = { search: 'search history', messages: 'messages', changes: 'changes', files: 'files', terminal: 'terminal' };
+const names: Record<PaneView, string> = { search: 'Search history', messages: 'messages', changes: 'changes', files: 'files', terminal: 'terminal' };
 
 // The Search view finds rows that the terminals showed. A click on its icon can move the
 // focus to its search field.
@@ -166,11 +166,11 @@ export class WorkspacePane {
     for (const name of views) {
       const icon = this.icons[name];
       const current = view === name;
-      const label = `${current ? 'Hide' : 'Show'} ${names[name]}`;
+      const label = name === 'search' ? names.search : `${current ? 'Hide' : 'Show'} ${names[name]}`;
       icon.hidden = (!this.session && name !== 'search') || (name === 'messages' && this.chat);
       icon.setAttribute('aria-pressed', String(current));
       icon.setAttribute('aria-label', label);
-      icon.dataset.tip = name === 'search' && !current ? `${label} (⌘⇧F or Ctrl+Shift+F)` : label;
+      icon.dataset.tip = name === 'search' ? `${label} (⌘⇧F or Ctrl+Shift+F)` : label;
     }
     for (const name of switchViews) this.switchButtons[name].setAttribute('aria-pressed', String(view === name));
     this.switchButtons.messages.hidden = this.chat;

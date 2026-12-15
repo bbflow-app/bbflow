@@ -895,8 +895,19 @@ function rowStatus(session: SessionInfo): string {
   return connection?.peer?.active && selected?.id === session.id ? selected.status : listStatus(session, liveStatuses);
 }
 
+function showSessionList(archived: boolean): Promise<void> {
+  return action(async () => {
+    archivedList = archived;
+    await refreshSessions();
+  }, 'Could not change the session list.');
+}
+
 const sessionList = new SessionList($('sessions'), {
   menus: rowMenus, step: sessionStep, status: rowStatus,
+  async otherList(keyboard) {
+    await showSessionList(!archivedList);
+    if (keyboard && document.activeElement === document.body) $('filter').focus();
+  },
   open: session => action(() => openSession(session), failed('open', session), true),
   pin: pinFromList, copyID: copySessionID, copyPath: copyWorkspacePath, archive: archiveFromList, stop: stopFromList,
   addChild: session => action(() => showSubLaunch(session.id), failed('add a sub-session to', session)),
@@ -934,7 +945,7 @@ function renderSessions() {
   $('archives-open').setAttribute('aria-pressed', String(archivedList));
   $('archived-heading').hidden = !archivedList;
   $('sessions').setAttribute('aria-label', archivedList ? 'Archived sessions' : 'Projects and sessions');
-  $('filter').placeholder = archivedList ? 'Search archived sessions…' : 'Search names and folders…';
+  $('filter').placeholder = archivedList ? 'Filter archived sessions…' : 'Filter names and folders…';
   sessionList.update({
     projects, sessions, archived: archivedList, query: $('filter').value, selected: selected?.id,
     collapsed: collapsedProjects, expanded: shownFamilies, more: moreGroups,
@@ -2329,13 +2340,16 @@ async function setArchived(id: string, archived: boolean, family = false, member
     if (archived) current.pinned = false;
     if (archived) await showHome();
     else {
-      archivedList = false; $('filter').value = '';
+      archivedList = false;
       await openSession(current);
     }
   }
   await refreshSessions();
   // A restored session opens in the normal list. Its family can be in Pinned.
-  if (current?.id && !archived) revealFamily(current.id);
+  if (current?.id && !archived) {
+    revealFamily(current.id);
+    $('sessions').querySelector('.session-item.selected')?.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 async function initialize() {
@@ -2360,14 +2374,8 @@ async function initialize() {
   $('fork-session').onclick = () => action(async () => {
     if (selected?.id) await showFork(selected.id);
   }, failed('fork', selected));
-  $('archives-open').onclick = () => action(async () => {
-    archivedList = !archivedList;
-    await refreshSessions();
-  }, 'Could not change the session list.');
-  $('sessions-open').onclick = () => action(async () => {
-    archivedList = false;
-    await refreshSessions();
-  }, 'Could not change the session list.');
+  $('archives-open').onclick = () => showSessionList(!archivedList);
+  $('sessions-open').onclick = () => showSessionList(false);
   $('home-link').onclick = event => {
     // Keep a plain click in this page so drafts save. Let modified clicks open a new tab.
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

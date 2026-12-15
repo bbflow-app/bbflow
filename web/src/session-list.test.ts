@@ -21,6 +21,7 @@ function fixture() {
   const menus = new RowMenus(() => list.update(state), node('row-menu-status'));
   const actions: string[] = [];
   const list = new SessionList(root, {
+    otherList: () => actions.push('switch'),
     menus, step: 5, status: session => statuses.get(session.id) ?? session.status,
     open: session => actions.push(session.id), pin: (_, keyboard) => actions.push(keyboard ? 'key' : 'pointer'),
     copyID() {}, copyPath() {}, addChild() {}, fork() {}, archive() {}, stop() {}, toggle() {}, expand() {}, loadMore(id) { actions.push(id); },
@@ -50,7 +51,28 @@ test('the sidebar keeps the open menu and updates stop actions until the menu cl
   assert.equal(document.activeElement?.textContent, 'Unpin');
   menu.querySelector('button')!.click();
   assert.deepEqual(actions, ['key']);
-  assert.equal(root.textContent, 'No matching projects or sessions.');
+  assert.equal(root.querySelector('p')?.textContent, 'No matching projects or sessions.');
+});
+
+test('an empty filter result offers the other list with the same query', () => {
+  const { root, state, render, actions } = fixture();
+  const other = () => root.querySelector<HTMLButtonElement>('.other-list');
+  state.query = 'child';
+  render();
+  assert.equal(other(), null);
+  state.query = 'missing';
+  render();
+  assert.equal(other()?.textContent, 'Filter archived sessions');
+  other()!.click();
+  assert.deepEqual(actions, ['switch']);
+  state.archived = true;
+  render();
+  assert.equal(state.query, 'missing');
+  assert.equal(other()?.textContent, 'Filter unarchived sessions');
+  state.sessions = [];
+  state.query = ' ';
+  render();
+  assert.equal(other(), null);
 });
 
 test('a child match keeps the parent as context and opens the selected child', () => {

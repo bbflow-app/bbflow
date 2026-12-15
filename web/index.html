@@ -13,7 +13,7 @@
 <body>
   <aside id="sidebar" class="sidebar">
     <a id="home-link" class="brand" href="/" aria-label="bbflow home"><img src="/assets/favicon.svg" width="24" height="24" alt="">bbflow</a>
-    <label class="search-label"><span class="sr-only">Search projects and sessions</span><input id="filter" type="search" maxlength="200" placeholder="Search names and folders…"></label>
+    <label class="search-label"><span class="sr-only">Filter names and folders</span><input id="filter" type="search" maxlength="200" placeholder="Filter names and folders…"></label>
     <div id="archived-heading" class="section-heading" hidden><span>ARCHIVED SESSIONS</span><button id="sessions-open" aria-label="Back to sessions">← Back</button></div>
     <p id="list-problem" role="status" hidden></p>
     <nav id="sessions" aria-label="Projects and sessions"></nav>
@@ -54,7 +54,7 @@
         <button id="view-terminal" type="button" aria-pressed="false">Terminal</button>
       </div>
       <div class="actions">
-        <button id="pane-search" class="toolbar-icon" aria-controls="workspace-pane" aria-pressed="false" aria-label="Show search history" aria-keyshortcuts="Meta+Shift+F Control+Shift+F" data-tip="Show search history (⌘⇧F or Ctrl+Shift+F)"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.75" cy="8.75" r="5.25"/><path d="M12.75 12.75l4 4"/></svg></button>
+        <button id="pane-search" class="toolbar-icon" aria-controls="workspace-pane" aria-pressed="false" aria-label="Search history" aria-keyshortcuts="Meta+Shift+F Control+Shift+F" data-tip="Search history (⌘⇧F or Ctrl+Shift+F)"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.75" cy="8.75" r="5.25"/><path d="M12.75 12.75l4 4"/></svg></button>
         <button id="pane-messages" class="toolbar-icon" aria-controls="workspace-pane" aria-pressed="false" aria-label="Show messages" data-tip="Show messages" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.75 3.75h10.5a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9.75L6.5 16.5v-2.75H4.75a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z"/><path d="M6.5 7.5h7M6.5 10.25h4.5"/></svg></button>
         <button id="pane-changes" class="toolbar-icon" aria-controls="workspace-pane" aria-pressed="false" aria-label="Show changes" data-tip="Show changes" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 6.5h7M10 3v7M6.5 14.5h7"/><rect x="2.75" y="2.75" width="14.5" height="14.5" rx="2.5"/></svg></button>
         <button id="pane-files" class="toolbar-icon" aria-controls="workspace-pane" aria-pressed="false" aria-label="Show files" data-tip="Show files" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.75 6a2 2 0 0 1 2-2h3.2l1.8 2h5.5a2 2 0 0 1 2 2v6.25a2 2 0 0 1-2 2H4.75a2 2 0 0 1-2-2z"/></svg></button>

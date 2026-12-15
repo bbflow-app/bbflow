@@ -571,7 +571,11 @@ the earlier work. It does not copy the internal state of the first agent. See
 
 ## Search the history
 
-Click the search icon in the toolbar to show **Search history** beside the page. As an
+To find a session by name or folder, use **Filter names and folders** in the sidebar.
+If no sessions match, click **Filter archived sessions** to try the same filter in
+**Archived**. Click **Filter unarchived sessions** to go back if that list has no matches.
+
+To search the contents, click **Search history** in the toolbar. As an
 alternative, press Command+Shift+F, or Ctrl+Shift+F on other systems. **Search this chat**
 finds recorded replies and tool activity. **Search recorded output** also covers terminal
 output when the scope includes terminal sessions. The side terminal has no recording.

@@ -656,8 +656,10 @@ buttons share the width equally, even when **Usage** is hidden. See the
   the family of the selected session. Thus one request reads 5 families of 20 groups.
   The later families of a group come in windows of at most 100 families. The family of
   the selected session stays in its group, even when it is older than the shown ones.
-- The search box filters the list on the server, before the group limits. It does not
-  search message or terminal contents.
+- The sidebar filters names and folders on the server before the group limits. It does
+  not search message or terminal contents. When no sessions match, a button applies the
+  same filter to the other list. The filter stays when the selected session returns
+  from **Archived**.
 - The list refreshes every 5 seconds while it is visible. It also refreshes when the
   status watch reports the start or the end of a terminal, or a title change. Each
   refresh reads the most recent sessions again. A change of [recency](#recency) can thus
@@ -791,7 +793,7 @@ pins after its next list refresh.
 ### Archive
 
 **Archive** hides a draft or an ended session from the normal list. **Archived** shows
-the archived sessions with the same search and groups. **Restore** returns a session to
+the archived sessions with the same filter and groups. **Restore** returns a session to
 its project, or to Standalone after the removal of that project, and launches nothing.
 Archive keeps all recorded data. There is no permanent delete action.
 

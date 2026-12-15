@@ -18,6 +18,7 @@ interface ListState {
 interface Host {
   menus: RowMenus;
   step: number;
+  otherList(keyboard: boolean): void;
   status(session: SessionInfo): string;
   open(session: SessionInfo): void;
   pin(session: SessionInfo, keyboard: boolean): void;
@@ -55,6 +56,10 @@ export class SessionList {
     render(<>
       {groups.map(group => group.pinned ? this.pinned(group.families, state) : this.group(group, state))}
       {!groups.length && <p class="muted">{archived ? 'No archived sessions found.' : query.trim() ? 'No matching projects or sessions.' : 'No projects yet.'}</p>}
+      {!!query.trim() && !groups.some(group => group.families.length) &&
+        <button class="other-list" onClick={event => this.host.otherList(event.detail === 0)}>
+          {archived ? 'Filter unarchived sessions' : 'Filter archived sessions'}
+        </button>}
     </>, this.root);
   }
 
