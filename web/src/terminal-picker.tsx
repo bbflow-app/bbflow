@@ -36,6 +36,7 @@ export function isLive(terminal: TerminalInfo): boolean {
 }
 
 export function terminalLabel(terminal: TerminalInfo, count: number): string {
+  if (terminal.status === 'running') return `Terminal ${terminal.number} of ${count} · Live · ${terminal.tool || 'Unknown tool'}`;
   const history = terminal.number < count;
   const name = history ? 'History' : 'Terminal';
   const mode = history ? ' · Read-only' : '';
@@ -188,7 +189,7 @@ export class TerminalPicker {
         <span class={isLive(terminal) ? 'dot running' : 'dot'} />
         <span class="terminal-number">{terminal.number}</span>
         <span class="terminal-tool">{terminal.tool || 'Unknown tool'}</span>
-        <span class={warning ? 'terminal-status warning' : 'terminal-status'}>{terminal.status}</span>
+        <span class={warning ? 'terminal-status warning' : 'terminal-status'}>{terminal.status === 'running' ? 'Live' : terminal.status}</span>
         <span class="terminal-times">{times}</span>
       </button>;
     })}</>, this.list);

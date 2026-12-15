@@ -12,7 +12,7 @@ import type { ToolCardChoice } from './tool-cards.js';
 import { fillToolMenu, modeTools, toolChoices } from './tool-menu.js';
 import { UsageDialog, usageTools } from './usage.js';
 import { continueAction, continueSummary, defaultContinueTool, showToolChoices } from './continue.js';
-import { endReasonText, exitReason, forkShows, hasTerminal, listStatus, live, statusText, stopAsks, stopMembers, stopText, terminalsChanged, workspacePathShows } from './session-status.js';
+import { activityHint, endReasonText, exitReason, forkShows, hasTerminal, listStatus, live, sessionStarting, statusText, stopAsks, stopMembers, stopText, terminalsChanged, workspacePathShows } from './session-status.js';
 import type { EndReason } from './session-status.js';
 import { Watch } from './watch.js';
 import { Terminal } from '@xterm/xterm';
@@ -658,7 +658,9 @@ function showStatus() {
   // A chat session runs a process only during a turn, so an ended run is not news.
   const chat = !!selected.preparation?.chat;
   $('status').hidden = chat;
-  $('status').textContent = chat ? '' : statusText(selected.status, endReasonText(endReason, selected.run));
+  const starting = sessionStarting(selected.status, selected.preparation?.state, selected.run?.status);
+  $('status').textContent = chat ? '' : starting ? 'Starting' : statusText(selected.status, endReasonText(endReason, selected.run));
+  $('status').title = chat || starting ? '' : activityHint(selected.status);
 }
 
 // Show the view name in the page heading and in the browser tab.
@@ -1458,6 +1460,7 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
     return;
   }
   $('status').hidden = false;
+  $('status').title = '';
   $('status').textContent = 'Connecting';
   await preparation.close();
   current(open);
@@ -1567,6 +1570,7 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
     },
     disconnected(error, retrying) {
       view.options.disableStdin = true;
+      $('status').title = '';
       $('status').textContent = retrying ? 'Reconnecting' : 'Disconnected';
       hint(`Connection lost: ${errorMessage(error).replace(/\.$/, '')}. Showing the last screen. Input is off until this view connects again.`, 'error');
       controls();

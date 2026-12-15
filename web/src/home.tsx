@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { element } from './dom.js';
 import { call, sessionTitle } from './protocol.js';
 import type { ComposerState, Draft, PreparedSession, Project, SentPage, ServerInfo, SessionInfo, TerminalInfo } from './protocol.js';
-import { listStatus, listStatusText } from './session-status.js';
+import { activityHint, listStatus, listStatusText, statusText } from './session-status.js';
 
 // Home lists the sessions that have a live terminal, in two groups.
 export interface HomeGroups { running: SessionInfo[]; idle: SessionInfo[] }
@@ -15,7 +15,7 @@ const byTitle = (a: SessionInfo, b: SessionInfo) =>
 // live terminals. An extra session counts only while it has a pushed status, because its
 // own status can be old.
 // The order of a group does not follow the output of the sessions. Running sorts by
-// title. Idle shows the session with the latest recency first.
+// title. The idle group shows the session with the latest recency first.
 export function homeGroups(listed: SessionInfo[], extra: SessionInfo[], statuses: Record<string, string>): HomeGroups {
   const groups: HomeGroups = { running: [], idle: [] };
   const seen = new Set<string>();
@@ -289,7 +289,7 @@ function HomeRow({ item }: { item: RowModel }) {
     <span class="home-row-body">
       <span class="home-row-top">
         <strong>{item.title}</strong>
-        <span class="home-time" hidden={!item.time} title={updated ? `Last used: ${updated}` : ''}>{item.time}</span>
+        <span class="home-time" hidden={!item.time} title={updated ? `Last used: ${updated}` : ''}>{item.time && `Last used ${item.time} ago`}</span>
       </span>
       <span class="home-place">{item.place}</span>
       <span class="home-message" hidden={!item.last}>
@@ -311,7 +311,7 @@ interface Host {
 }
 
 // HomeView shows the live sessions of all projects in
-// the groups Running and Idle. The session list and the status watch supply the rows.
+// the groups Recent output and No recent output. The session list and the status watch supply the rows.
 // Home reads the tool, the latest sent message, and the saved draft of each row.
 export class HomeView {
   private readonly view = element('home', HTMLElement);
@@ -326,7 +326,7 @@ export class HomeView {
   private trouble = '';
   private rowsOff = false;
   private rendered = '';
-  // Keep the same button when a session moves between Running and Idle.
+  // Keep the same button when a session moves between the two groups.
   private readonly buttons = new Map<string, HTMLButtonElement>();
 
   constructor(private readonly host: Host) {
@@ -423,10 +423,10 @@ export class HomeView {
     }
     const focused = document.activeElement instanceof HTMLElement && this.groups.contains(document.activeElement) ? document.activeElement.dataset.session : undefined;
     const byId = new Map([...running, ...idle].map(session => [session.id, session]));
-    const groups = [['Running', 'running'], ['Idle', 'idle']] as const;
-    render(<>{groups.map(([name, key]) =>
+    const groups = ['running', 'idle'] as const;
+    render(<>{groups.map(key =>
       <section key={key} class="home-group" aria-labelledby={`home-${key}`}>
-        <h2 id={`home-${key}`}><span class="home-group-name">{name}</span>{' '}<span class="home-count">{model[key].length}</span></h2>
+        <h2 id={`home-${key}`} title={activityHint(key)}><span class="home-group-name">{statusText(key)}</span>{' '}<span class="home-count">{model[key].length}</span></h2>
         <div class="home-rows" hidden={!model[key].length} />
       </section>
     )}</>, this.groups);
@@ -437,7 +437,7 @@ export class HomeView {
       button.remove();
       this.buttons.delete(id);
     }
-    for (const [, key] of groups) {
+    for (const key of groups) {
       const list = element(`home-${key}`, HTMLElement).nextElementSibling!;
       const buttons = model[key].map(item => {
         let button = this.buttons.get(item.id);

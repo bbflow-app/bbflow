@@ -8,12 +8,12 @@ test('only running and idle sessions are live', () => {
 });
 
 test('an ended session shows the reason for its end', () => {
-  assert.equal(statusText('running'), 'Running');
-  assert.equal(statusText('idle'), 'Idle');
+  assert.equal(statusText('running'), 'Recent output');
+  assert.equal(statusText('idle'), 'No recent output');
   assert.equal(statusText('ended'), 'Ended');
   assert.equal(statusText('ended', 'exit 3'), 'Ended · exit 3');
   assert.equal(statusText('ended', 'interrupted'), 'Ended · interrupted');
-  assert.equal(statusText('idle', 'exited'), 'Idle', 'a live session has no end reason');
+  assert.equal(statusText('idle', 'exited'), 'No recent output', 'a live session has no end reason');
 });
 
 test('a session that creates its worktree has no terminal to stop', () => {
@@ -49,12 +49,14 @@ test('an exit shows its code, and other ends show the recorded run status', () =
 });
 
 test('the status line of a listed session shows its status, archive state, and views', () => {
-  assert.equal(listStatusText('running', {}), 'Running');
+  assert.equal(listStatusText('running', {}), 'Output in the last 10 seconds or a session starting.');
   assert.equal(listStatusText('draft', { archived: true }), 'Draft · Archived');
-  assert.equal(listStatusText('idle', { viewers: 1 }, 'own worktree'), 'Idle · 1 view · own worktree');
+  assert.equal(listStatusText('idle', { viewers: 1 }, 'own worktree'), 'No output in the last 10 seconds. The tool may still be working. · 1 view · own worktree');
   assert.equal(listStatusText('ended', { archived: true, viewers: 2, runStatus: 'stopped' }), 'Ended · stopped · Archived · 2 views');
+  assert.equal(listStatusLabel('running', { runStatus: 'starting' }), 'starting');
+  assert.equal(listStatusText('running', { preparation: { state: 'creating' } }), 'Starting');
   assert.equal(listStatusText('ended', {}), 'Ended');
-  assert.equal(listStatusLabel('idle', { viewers: 1 }, 'parent workspace'), 'idle, 1 view, parent workspace');
+  assert.equal(listStatusLabel('idle', { viewers: 1 }, 'parent workspace'), 'no recent output, 1 view, parent workspace');
   assert.equal(listStatusLabel('ended', { runStatus: 'interrupted' }), 'ended, interrupted');
   assert.equal(listStatusLabel('ended', { runStatus: 'exited', archived: true }), 'ended, Archived');
   // A failed or interrupted end has its own icon. A stop or an exit does not.

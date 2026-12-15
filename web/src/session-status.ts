@@ -24,12 +24,24 @@ export function statusIcon(status: string, runStatus = ''): string {
 }
 
 const meanings: Record<string, string> = {
-  running: 'Running',
-  idle: 'Idle',
+  running: 'Recent output',
+  idle: 'No recent output',
   draft: 'Draft',
 };
 
-type ListedStatus = { archived?: boolean; viewers?: number; runStatus?: string };
+type ListedStatus = { archived?: boolean; viewers?: number; runStatus?: string; preparation?: { state: string } };
+
+// The watch reports a start as running even before the first output.
+export function activityHint(status: string): string {
+  if (status === 'running') return 'Output in the last 10 seconds or a session starting.';
+  if (status === 'idle') return 'No output in the last 10 seconds. The tool may still be working.';
+  return '';
+}
+
+export function sessionStarting(status: string, preparation: string | undefined, run: string | undefined): boolean {
+  return status === 'running' && (preparation === 'creating' || run === 'starting');
+
+}
 
 function extras(session: ListedStatus, place: string): string {
   const views = session.viewers ? ` · ${session.viewers} view${session.viewers === 1 ? '' : 's'}` : '';
@@ -39,13 +51,15 @@ function extras(session: ListedStatus, place: string): string {
 // Return the status text of a session in the list. The list shows it when the pointer is
 // on the status icon. place tells where a sub-session works.
 export function listStatusText(status: string, session: ListedStatus, place = ''): string {
-  const text = meanings[status] ?? (status === 'ended' ? `Ended${session.runStatus ? ` · ${session.runStatus}` : ''}` : status);
+  const text = sessionStarting(status, session.preparation?.state, session.runStatus) ? 'Starting' : activityHint(status) || statusText(status, session.runStatus);
   return text + extras(session, place);
 }
 
 // Return the short status of a session in the list for screen readers.
 export function listStatusLabel(status: string, session: ListedStatus, place = ''): string {
-  return (statusIcon(status, session.runStatus) === 'failed' ? `ended, ${session.runStatus}` : status) + extras(session, place).replaceAll(' · ', ', ');
+  const label = sessionStarting(status, session.preparation?.state, session.runStatus) ? 'starting' : live(status) ? statusText(status).toLowerCase() :
+    statusIcon(status, session.runStatus) === 'failed' ? `ended, ${session.runStatus}` : status;
+  return label + extras(session, place).replaceAll(' · ', ', ');
 }
 
 // Report whether a pushed set of statuses has a different set of live terminals.
@@ -77,7 +91,7 @@ export function endReasonText(seen: EndReason | null, latest: { id: string; stat
 // end, for example the status of its latest run or an exit code.
 export function statusText(status: string, reason = ''): string {
   if (status === 'ended' && reason) return `Ended · ${reason}`;
-  return status.charAt(0).toUpperCase() + status.slice(1);
+  return meanings[status] ?? status.charAt(0).toUpperCase() + status.slice(1);
 }
 
 type Member = { title: string; autoTitle?: string; status: string; preparation?: { state: string } };
@@ -150,7 +164,7 @@ export function stopText(session: Member, stop: Member[], starting: Member[], fa
   return {
     title: 'Stop this family?',
     summary: `This stops ${count} of the family ${quoted(session)}:`,
-    lines: stop.map(member => member.status === 'running' ? `${title(member)} · ${statusText(member.status)}` : title(member)),
+    lines: stop.map(member => member.status === 'running' ? `${title(member)} · Running` : title(member)),
     note,
     submit: 'Stop family',
   };

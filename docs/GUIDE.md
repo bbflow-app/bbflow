@@ -477,16 +477,16 @@ See [Chat notifications](SPEC.md#chat-notifications) for the delay and delivery 
 
 Click the bbflow name in the sidebar to open Home.
 
-- **Running** and **Idle** list the sessions of all projects that have a live terminal.
+- **Recent output** and **No recent output** list the sessions of all projects that have a live terminal.
   Click a row to open its session.
 - A row shows the project, the tool, and the latest message that you sent.
 - **Unsent message** marks a session whose message editor holds a message that you did
   not send.
-- **Running** means that the screen of the terminal changed in the last 10 seconds.
-- **Idle** means only that the screen did not change in that time. The agent can still
-  work, or it can wait for your answer.
-- An idle row shows the time since you last used its session: the start of a terminal,
-  or your latest input.
+- **Recent output** includes sessions that are starting or showed output in the last 10 seconds.
+- **No recent output** means the terminal had no output in that time. The tool can
+  still work. **Live** in the selector means the terminal still runs.
+- **Last used** measures time since the terminal started or last received your input.
+  It does not measure time since the last output.
 
 See [Home](SPEC.md#home) for the rules.
 

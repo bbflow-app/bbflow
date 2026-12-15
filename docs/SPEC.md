@@ -47,7 +47,7 @@ The Web client section has these features:
 | [Page messages](#page-messages) | The place of each warning and error. |
 | [Mobile layout](#mobile-layout) | The layout of a very narrow window: the sidebar drawer, the short toolbar, the message editor, the file list, the on-screen keyboard, and the terminal keys. |
 | [Sidebar](#sidebar) | Projects, session groups, width, search, refresh, the open of a session, and stops from the row menu. |
-| [Home](#home) | The page at `/` lists the live sessions of all projects in the groups Running and Idle. |
+| [Home](#home) | The page at `/` lists the live sessions of all projects in the groups Recent output and No recent output. |
 | [Session families](#session-families) | Sub-sessions and their parent. |
 | [Pinned sessions](#pinned-sessions) | The Pinned section of the sidebar and the pin rules. |
 | [Archive](#archive) | Archive and restore of drafts and ended sessions. |
@@ -708,13 +708,15 @@ when a row moves between groups. It keeps the previous list height during the mo
 so that Safari keeps the scroll position.
 
 Home is the page at `/`. It lists the sessions of all projects that have a live
-terminal, in the groups **Running** and **Idle**. When no projects exist, Home
+terminal, in the groups **Recent output** and **No recent output**. When no projects exist, Home
 offers **＋ Project**.
 
 - The groups follow the [session status](#session-status) from the status watch. A
   status change moves a row to the other group at once.
-- **Running** sorts its rows by title. **Idle** sorts them by [recency](#recency),
-  newest first, and shows the time since that recency.
+- **Recent output** includes starts and sorts rows by title. **No recent output**
+  sorts rows by [recency](#recency), newest first. **Last used** shows the time
+  since that recency. **Live** in the terminal selector names a running process.
+  The session badge and the sidebar report output separately from that process state.
 - A row shows the latest sent message as plain text. It also marks a saved draft that
   has text or attachments and is not pending.
 - Home reads the session list. It reads `session-config` for a live session outside
@@ -4065,7 +4067,7 @@ the buttons during an action, and a row that keeps its place across a list chang
 To check scrolling in iPhone Safari, open Home with 12 live sessions in a demo
 instance. Scroll to the bottom. From another view, send `/work` to four idle Demo
 agent terminals. Check that Home keeps its scroll position as the rows move to
-**Running** and return to **Idle**. Repeat with `overflow-anchor: none` on `#home`.
+**Recent output** and return to **No recent output**. Repeat with `overflow-anchor: none` on `#home`.
 
 ### Checks of session families
 
