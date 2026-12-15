@@ -607,8 +607,9 @@ has Esc, Tab, Shift+Tab, Ctrl, the arrow keys, and Enter. A held arrow key repea
 - A tap does not move the focus. **Ctrl** gives the focus to the terminal and applies to
   the next typed character: `a` to `z`, `@`, `[`, `\`, `]`, `^`, `_`, `?`, or a space.
 - The keys are off while the terminal takes no input.
-- The row of the session terminal ends with **✎**. It gives the focus to the
-  [message editor](#message-editor) and sends no input.
+- The row of the session terminal ends with a separate round **✎** button. It focuses the
+  [message editor](#message-editor) and sends no input. On touch devices the keys,
+  terminal selector, and return button are at least 44 CSS pixels tall.
 
 #### Limits
 
@@ -3066,7 +3067,8 @@ terminal starts with the size of its view. When the main area is narrower than
 In such a narrow main area, a session shows a view switch for the session and for each
 view of the pane except Search. A chat calls its session button **Chat**. Its switch
 shares the title row when the main area is at least 760 pixels wide. Otherwise it
-sits below the title. The on-screen keyboard hides the switch.
+sits below the title. Below 380 pixels, **Messages** reads **Sent**. The on-screen
+keyboard hides the switch.
 
 A hidden session terminal stays connected and keeps its PTY size.
 When a session opens while a view of its pane shows, its hidden terminal uses

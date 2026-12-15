@@ -307,7 +307,7 @@ heading of the terminal that you see has the label **Shown**.
 - To return, click **Back to live terminal** below the terminal. When the latest
   terminal has ended, the button is **Back to latest terminal**.
 
-Text that you type directly in the terminal is not in the list. See
+On a small screen, **Sent** opens **Messages**. Text typed directly in the terminal is not in the list. See
 [Sent messages in the terminal](SPEC.md#sent-messages-in-the-terminal) for the rules
 and limits.
 
