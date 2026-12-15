@@ -2532,7 +2532,7 @@ The editor shows the problem when the dialog closes.
   the view adds the block. The user sees the block and can remove it.
 - The draft is shared by all views, and the tool belongs to one view. Thus only a
   selection by the user changes the draft. The open of a view changes nothing.
-- When the user selects the `resume` tool, the ＋ menu hides **Handoff prompt**.
+- While the selected tool matches `resume`, the ＋ menu hides **Handoff prompt**.
   If the message still has the block, the editor shows the problem and disables **Send**.
 - When no turn can resume, the server offers the block after a turn, also when the user
   already wrote the next message. The block goes above that text. After a draft that
