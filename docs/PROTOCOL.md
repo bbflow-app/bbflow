@@ -29,7 +29,7 @@ The CLI reads `GET /client-config` on the TCP connection that will carry the RPC
 The reported `dataDir` must match the canonical selected directory. The `protocol`,
 `instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
 
-Each unary request carries `Bbflow-Protocol: bbflow/76` and `Bbflow-Instance` with
+Each unary request carries `Bbflow-Protocol: bbflow/77` and `Bbflow-Instance` with
 the verified instance ID. A missing or mismatched header returns HTTP 409 with
 Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -57,7 +57,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/76' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/77' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -94,9 +94,10 @@ nulls, and 64-bit integers.
 
 | Operation | Purpose |
 | --- | --- |
-| `project-list` | List the projects. |
+| `project-list` | List the projects in the saved sidebar order. |
 | `project-add` | Add a project for a `workspace`, with an optional `name`. See [Projects](#projects). |
 | `project-edit` | Update the `name` or `workspace` of a `project`, or both. See [Projects](#projects). |
+| `project-move` | Move a `project` by one `step`. Use -1 for up or 1 for down. The reply has `edited`. |
 | `project-remove` | Remove a project. Its sessions become standalone. |
 | `workspace-inspect` | Read the Git availability, root, `HEAD`, and branch of a `workspace`, or the reason. |
 
@@ -203,6 +204,9 @@ an existing folder.
 `project-edit` saves the supplied fields together and keeps omitted fields. It checks
 the folder only when the request includes `workspace`. Existing sessions and drafts
 keep their `projectId` and `workspace`.
+
+`project-move` swaps the project with its neighbor in the current server order.
+The server rejects an invalid step, a missing project, or a move past either end.
 
 Removing a project keeps its sessions, drafts, running processes, and saved `workspace`
 paths. Only their `projectId` becomes empty.
@@ -1147,7 +1151,7 @@ the transfer. Send the file bytes as the body of this request:
 
 ```text
 POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/76
+Bbflow-Protocol: bbflow/77
 Bbflow-Instance: INSTANCE
 Content-Type: MEDIA-TYPE
 ```
@@ -1365,6 +1369,7 @@ starts at protocol 15.
 - 75: Adds the `acp` plugin flag, `chat-permission`, live ACP state and print mode commands in `chat-turns`, and `config` in `chat-send`.
 - 76: Adds executable plugins, tool icons, plugin release checks, compatibility warnings
   and `pluginId` in `update-start`. Settings returns version 3 manifests. Uses SQLite format 41.
+- 77: Adds `project-move`. The project list follows the saved order. Uses SQLite format 42.
 
 ## Source files
 

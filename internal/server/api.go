@@ -82,6 +82,11 @@ func (s *workspaceAPI) ProjectEdit(ctx context.Context, request *pb.ProjectEditR
 	return &pb.Edited{Edited: err == nil}, err
 }
 
+func (s *workspaceAPI) ProjectMove(ctx context.Context, request *pb.ProjectMoveRequest) (*pb.Edited, error) {
+	err := s.store.MoveProject(history.ProjectID(request.Project), request.Step)
+	return &pb.Edited{Edited: err == nil}, err
+}
+
 func (s *workspaceAPI) ProjectRemove(ctx context.Context, request *pb.ProjectRemoveRequest) (*pb.Removed, error) {
 	err := s.store.RemoveProject(history.ProjectID(request.Project))
 	return &pb.Removed{Removed: err == nil}, err

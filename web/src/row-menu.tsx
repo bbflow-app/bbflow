@@ -5,7 +5,7 @@
 
 // run gets true when the user chose the item with the keyboard. danger marks an item that
 // removes something. divider puts a line above the item.
-export interface RowAction { label: string; run: (keyboard: boolean) => void; danger?: boolean; divider?: boolean; hidden?: boolean }
+export interface RowAction { label: string; run: (keyboard: boolean) => void; danger?: boolean; divider?: boolean; hidden?: boolean; disabled?: boolean }
 
 // The class and the text of a ⋯ button that does not use the button of a session row.
 export interface RowButton { className: string; text: string }
@@ -48,7 +48,7 @@ export class RowMenus {
           button.focus();
         } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
           event.preventDefault();
-          const shown = [...menu.querySelectorAll<HTMLButtonElement>('button:not([hidden])')];
+          const shown = [...menu.querySelectorAll<HTMLButtonElement>('button:not([hidden]):not(:disabled)')];
           const index = shown.indexOf(document.activeElement as HTMLButtonElement);
           const step = event.key === 'ArrowDown' ? 1 : -1;
           shown[(index + step + shown.length) % shown.length]?.focus();
@@ -75,7 +75,8 @@ export class RowMenus {
         <div class="row-menu" role="menu" aria-label={title} hidden>
           {actions.map(item => <>
             {item.divider && <div role="separator" />}
-            <button role="menuitem" class={item.danger ? 'danger' : ''} hidden={!!item.hidden} onClick={event => {
+            <button role="menuitem" class={item.danger ? 'danger' : ''} hidden={!!item.hidden}
+              disabled={!!item.disabled} data-disabled={item.disabled || undefined} onClick={event => {
               // Return focus before the action opens a dialog.
               this.current?.button.focus();
               this.close();
@@ -136,6 +137,6 @@ export class RowMenus {
     const list = next.box.closest('#sessions')?.getBoundingClientRect();
     const menu = next.menu.getBoundingClientRect();
     if (list && menu.bottom > list.bottom && menu.height < next.button.getBoundingClientRect().top - list.top) next.box.classList.add('up');
-    next.menu.querySelector<HTMLButtonElement>('button:not([hidden])')?.focus();
+    next.menu.querySelector<HTMLButtonElement>('button:not([hidden]):not(:disabled)')?.focus();
   }
 }

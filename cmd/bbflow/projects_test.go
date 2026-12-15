@@ -26,6 +26,11 @@ func TestProjectsLaunchAndRemovalThroughServer(t *testing.T) {
 	var kept, custom history.Project
 	kept = bridge.FromProject(testRPC(t, target, rpc.WorkspaceServiceClient.ProjectAdd, &pb.ProjectAddRequest{Name: "Kept", Workspace: t.TempDir()}))
 	custom = bridge.FromProject(testRPC(t, target, rpc.WorkspaceServiceClient.ProjectAdd, &pb.ProjectAddRequest{Name: "Custom", Workspace: t.TempDir()}))
+	testRPC(t, target, rpc.WorkspaceServiceClient.ProjectMove, &pb.ProjectMoveRequest{Project: string(custom.ID), Step: -1})
+	projects = projectRows(testRPC(t, target, rpc.WorkspaceServiceClient.ProjectList, &pb.ProjectListRequest{}))
+	if len(projects) != 2 || projects[0].ID != custom.ID || projects[1].ID != kept.ID {
+		t.Fatalf("projects after move: %+v", projects)
+	}
 	var views []*sessionView
 	var customID history.SessionID
 	for _, project := range []history.Project{kept, custom} {

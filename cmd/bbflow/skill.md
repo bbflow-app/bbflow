@@ -310,6 +310,7 @@ the output before it, so a query with `text` reads the terminal from its start.
 | `name` | Unique project name. Use `COLLATE NOCASE` for a lookup that ignores ASCII case. |
 | `workspace` | Project directory. |
 | `created` | Creation time. |
+| `position` | Sidebar order, lowest first. Positions can have gaps. |
 
 ### `worktrees`
 

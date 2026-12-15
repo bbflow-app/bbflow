@@ -199,6 +199,8 @@ Click the ⋯ button beside a project. Then click one of these items:
   and drafts keep their paths. If you moved the folder, those paths may no longer work.
 - **Copy folder path** copies the folder of the project.
 - **Search this project** searches the recorded output of all sessions of the project.
+- **Move up** and **Move down** move the project one place. Clear the sidebar search
+  before you move a project.
 - **Remove project** asks first. The sessions of the project move to **Standalone**.
   bbflow keeps their history, running processes, and files. It does not delete the
   folder.
