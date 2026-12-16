@@ -4,7 +4,7 @@ import { call, sessionTitle } from './protocol.js';
 import type { ComposerState, Draft, PreparedSession, Project, SentPage, ServerInfo, SessionInfo, TerminalInfo } from './protocol.js';
 import { activityHint, listStatus, listStatusText, statusText } from './session-status.js';
 
-// Home lists the sessions that have a live terminal, in two groups.
+// Home groups live sessions by the status from the server.
 export interface HomeGroups { running: SessionInfo[]; idle: SessionInfo[] }
 
 const byTitle = (a: SessionInfo, b: SessionInfo) =>
@@ -310,8 +310,7 @@ interface Host {
   addProject(): void;
 }
 
-// HomeView shows the live sessions of all projects in
-// the groups Recent output and No recent output. The session list and the status watch supply the rows.
+// HomeView shows the live sessions of all projects. The session list and the status watch supply the rows.
 // Home reads the tool, the latest sent message, and the saved draft of each row.
 export class HomeView {
   private readonly view = element('home', HTMLElement);
@@ -423,10 +422,14 @@ export class HomeView {
     }
     const focused = document.activeElement instanceof HTMLElement && this.groups.contains(document.activeElement) ? document.activeElement.dataset.session : undefined;
     const byId = new Map([...running, ...idle].map(session => [session.id, session]));
-    const groups = ['running', 'idle'] as const;
-    render(<>{groups.map(key =>
+    const groups = [
+      { key: 'running', name: 'Active chats and recent output',
+        hint: 'Chat turns in progress, sessions starting, and terminals with output in the last 10 seconds.' },
+      { key: 'idle', name: statusText('idle'), hint: activityHint('idle') },
+    ] as const;
+    render(<>{groups.map(({ key, name, hint }) =>
       <section key={key} class="home-group" aria-labelledby={`home-${key}`}>
-        <h2 id={`home-${key}`} title={activityHint(key)}><span class="home-group-name">{statusText(key)}</span>{' '}<span class="home-count">{model[key].length}</span></h2>
+        <h2 id={`home-${key}`} title={hint}><span class="home-group-name">{name}</span>{' '}<span class="home-count">{model[key].length}</span></h2>
         <div class="home-rows" hidden={!model[key].length} />
       </section>
     )}</>, this.groups);
@@ -437,7 +440,7 @@ export class HomeView {
       button.remove();
       this.buttons.delete(id);
     }
-    for (const key of groups) {
+    for (const { key } of groups) {
       const list = element(`home-${key}`, HTMLElement).nextElementSibling!;
       const buttons = model[key].map(item => {
         let button = this.buttons.get(item.id);

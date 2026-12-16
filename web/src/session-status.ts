@@ -1,7 +1,6 @@
 // The server derives one status for each session: draft, running, idle, or ended.
-// A running or idle session is live: it starts or it has a live terminal. Idle means
-// only that the screen of the terminal had no recent change. It does not mean that the
-// application is ready for input.
+// A live session is starting, running a chat turn, or has a live terminal.
+// Only a terminal can become idle. It can still be working.
 export function live(status: string | undefined): boolean {
   return status === 'running' || status === 'idle';
 }
@@ -29,7 +28,7 @@ const meanings: Record<string, string> = {
   draft: 'Draft',
 };
 
-type ListedStatus = { archived?: boolean; viewers?: number; runStatus?: string; preparation?: { state: string } };
+type ListedStatus = { archived?: boolean; viewers?: number; runStatus?: string; preparation?: { state: string; chat?: boolean } };
 
 // The watch reports a start as running even before the first output.
 export function activityHint(status: string): string {
@@ -42,6 +41,13 @@ export function sessionStarting(status: string, preparation: string | undefined,
   return status === 'running' && (preparation === 'creating' || run === 'starting');
 }
 
+// A chat stays running for the entire turn, even while the tool has no output.
+function liveText(status: string, session: ListedStatus, hint = false): string {
+  if (sessionStarting(status, session.preparation?.state, session.runStatus)) return 'Starting';
+  if (session.preparation?.chat) return 'Chat turn in progress';
+  return hint ? activityHint(status) : statusText(status);
+}
+
 function extras(session: ListedStatus, place: string): string {
   const views = session.viewers ? ` · ${session.viewers} view${session.viewers === 1 ? '' : 's'}` : '';
   return (session.archived ? ' · Archived' : '') + views + (place ? ` · ${place}` : '');
@@ -50,13 +56,13 @@ function extras(session: ListedStatus, place: string): string {
 // Return the status text of a session in the list. The list shows it when the pointer is
 // on the status icon. place tells where a sub-session works.
 export function listStatusText(status: string, session: ListedStatus, place = ''): string {
-  const text = sessionStarting(status, session.preparation?.state, session.runStatus) ? 'Starting' : activityHint(status) || statusText(status, session.runStatus);
+  const text = live(status) ? liveText(status, session, true) : statusText(status, session.runStatus);
   return text + extras(session, place);
 }
 
 // Return the short status of a session in the list for screen readers.
 export function listStatusLabel(status: string, session: ListedStatus, place = ''): string {
-  const label = sessionStarting(status, session.preparation?.state, session.runStatus) ? 'starting' : live(status) ? statusText(status).toLowerCase() :
+  const label = live(status) ? liveText(status, session).toLowerCase() :
     status === 'ended' && session.runStatus === 'stopped' ? 'stopped' :
     statusIcon(status, session.runStatus) === 'failed' ? `ended, ${session.runStatus}` : status;
   return label + extras(session, place).replaceAll(' · ', ', ');

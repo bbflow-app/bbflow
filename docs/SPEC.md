@@ -47,7 +47,7 @@ The Web client section has these features:
 | [Page messages](#page-messages) | The place of each warning and error. |
 | [Mobile layout](#mobile-layout) | The layout of a very narrow window: the sidebar drawer, the short toolbar, the message editor, the file list, the on-screen keyboard, and the terminal keys. |
 | [Sidebar](#sidebar) | Projects, session groups, width, search, refresh, the open of a session, and stops from the row menu. |
-| [Home](#home) | The page at `/` lists the live sessions of all projects in the groups Recent output and No recent output. |
+| [Home](#home) | The page at `/` groups the live sessions of all projects by status. |
 | [Session families](#session-families) | Sub-sessions and their parent. |
 | [Pinned sessions](#pinned-sessions) | The Pinned section of the sidebar and the pin rules. |
 | [Archive](#archive) | Archive and restore of drafts and ended sessions. |
@@ -707,14 +707,15 @@ Preact renders the group headings and row contents in
 when a row moves between groups. It keeps the previous list height during the move
 so that Safari keeps the scroll position.
 
-Home is the page at `/`. It lists the sessions of all projects that have a live
-terminal, in the groups **Recent output** and **No recent output**. When no projects exist, Home
-offers **＋ Project**.
+Home is the page at `/`. It lists live sessions across all projects. When no projects
+exist, Home offers **＋ Project**.
 
 - The groups follow the [session status](#session-status) from the status watch. A
   status change moves a row to the other group at once.
-- **Recent output** includes starts and sorts rows by title. **No recent output**
-  sorts rows by [recency](#recency), newest first. **Last used** shows the time
+- **Active chats and recent output** lists sessions that are starting, chat turns in
+  progress, and terminals with recent output. It sorts rows by title.
+- **No recent output** lists the other live terminals by [recency](#recency),
+  newest first. **Last used** shows the time
   since that recency. **Live** in the terminal selector names a running process.
   The session badge and the sidebar report output separately from that process state.
 - A row shows the latest sent message as plain text. It also marks a saved draft that
@@ -732,7 +733,7 @@ offers **＋ Project**.
   limits.
 - A message or a draft from another view shows on Home at the next status change of its
   session, or when Home opens again.
-- A live session outside the sidebar list shows no idle time. Without the status watch,
+- A live session outside the sidebar list shows no **Last used** time. Without the status watch,
   Home lists only the live sessions of the sidebar list.
 - When a read of row data fails, the row keeps its earlier data without an error.
 
@@ -1758,7 +1759,7 @@ the preparation state without change, so `bbflow query` results do not change. S
 | Status | Meaning |
 | --- | --- |
 | `draft` | The session did not start. |
-| `running` | The live terminal had application output in the last 10 seconds. Worktree creation and process start also show as `running`. |
+| `running` | A chat turn is in progress or a live terminal had application output in the last 10 seconds. Worktree creation and process start also show as `running`. |
 | `idle` | The live terminal had no application output in the last 10 seconds. |
 | `ended` | No terminal is live. The latest run `exited`, `stopped`, `failed`, or was `interrupted`. |
 
@@ -1800,10 +1801,12 @@ It draws no lines between families.
 A pulsing dot means running, a ring means idle, and a gray dot means ended.
 An amber diamond marks a failed or interrupted run. All drafts use the same
 dashed circle, regardless of the selected mode.
+The sidebar and Home label a start **Starting** and a live chat **Chat turn in progress**.
+A chat keeps this status even when it has no output.
 
 Each page keeps one
 [`status-watch`](PROTOCOL.md#status-watch) stream open. On it, the server pushes the
-statuses of all live terminals, at most 200 milliseconds after a change. Thus the
+statuses of all live sessions, at most 200 milliseconds after a change. Thus the
 sidebar shows brief activity also for a session without a view. The `session-list`
 refresh every five seconds supplies the other session data, and the statuses while the
 watch reconnects. When a terminal starts or ends, the page reads the list at once.
@@ -4104,7 +4107,8 @@ the buttons during an action, and a row that keeps its place across a list chang
 To check scrolling in iPhone Safari, open Home with 12 live sessions in a demo
 instance. Scroll to the bottom. From another view, send `/work` to four idle Demo
 agent terminals. Check that Home keeps its scroll position as the rows move to
-**Recent output** and return to **No recent output**. Repeat with `overflow-anchor: none` on `#home`.
+**Active chats and recent output** and return to **No recent output**. Repeat with
+`overflow-anchor: none` on `#home`.
 
 ### Checks of session families
 

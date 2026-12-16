@@ -65,6 +65,14 @@ test('the status line of a listed session shows its status, archive state, and v
   assert.equal(statusIcon('running', 'failed'), 'running');
 });
 
+test('a chat turn stays in progress without claiming recent output', () => {
+  const chat = { preparation: { state: 'started', chat: true }, runStatus: 'running' };
+  assert.equal(listStatusLabel('running', chat), 'chat turn in progress');
+  assert.equal(listStatusText('running', chat), 'Chat turn in progress');
+  assert.equal(listStatusText('running', { ...chat, runStatus: 'starting' }), 'Starting');
+  assert.equal(listStatusLabel('ended', { ...chat, runStatus: 'stopped' }), 'stopped');
+});
+
 test('an end reason applies only to the run that it is about', () => {
   const seen = { run: 'run-1', text: 'exit 3' };
   assert.equal(endReasonText(seen, { id: 'run-1', status: 'exited' }), 'exit 3');
