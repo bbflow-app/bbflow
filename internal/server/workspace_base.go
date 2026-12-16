@@ -141,9 +141,10 @@ func defaultBranch(ctx context.Context, dir string) (string, error) {
 // revision expression again as a moving branch in the new checkout.
 func resolveBase(ctx context.Context, dir, head string, w *history.Worktree, selected string) (*protocol.Base, string, error) {
 	ref := selected
+	fromHead := w != nil && (w.Base == "HEAD" || w.Base == "@")
 	if ref == "" {
 		switch {
-		case w == nil || w.Base == "HEAD":
+		case w == nil || fromHead:
 			var err error
 			ref, err = defaultBranch(ctx, dir)
 			if err != nil {
@@ -174,7 +175,7 @@ func resolveBase(ctx context.Context, dir, head string, w *history.Worktree, sel
 		if base != nil {
 			// HEAD can be a feature branch. Do not widen its diff to include
 			// commits that already existed at worktree creation.
-			if selected == "" && w != nil && w.Base == "HEAD" && base.Commit != w.Commit {
+			if selected == "" && w != nil && fromHead && base.Commit != w.Commit {
 				_, _, err = gitRead(ctx, dir, 4096, "merge-base", "--is-ancestor", w.Commit, base.Commit)
 				if isQuietMiss(err) {
 					base = nil

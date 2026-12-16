@@ -3176,13 +3176,13 @@ All views of the session read that choice on refresh. Changing the base returns
 the view to the default scope. It never changes the worktree creation record.
 
 - A branch uses the merge base of `HEAD` and the local or remote-tracking branch.
-  The server reads local refs on each refresh. It does not fetch. A rebase or merge
+  The server reads local refs on each refresh. It does not update them. A rebase or merge
   can move the base even when the saved branch name stays the same.
 - A commit ID fixes the base at that commit. **Worktree base** selects the commit
   that bbflow recorded at creation.
 - **Default** clears the saved choice. A ready managed worktree follows its launch
   branch. A tag, a commit ID, or a revision expression keeps the creation commit.
-  For a launch from `HEAD`, bbflow uses the default branch only if the merge base
+  For a launch from `HEAD` or `@`, bbflow uses the default branch only if the merge base
   is the creation commit or a descendant of it. This keeps earlier work on a
   feature branch out of the diff.
 - The default branch is the target of `origin/HEAD`, or else `main`. Other sessions
@@ -3274,6 +3274,8 @@ The server runs Git with these rules:
 - Git runs with `GIT_OPTIONAL_LOCKS=0`, so it does not take `index.lock` from a live
   agent. It also runs with literal pathspecs, `core.fsmonitor=false`, `--no-ext-diff`,
   `--no-textconv`, and a 10-second timeout.
+- The server sets `GIT_NO_LAZY_FETCH=1` when Git resolves revisions or checks object
+  types. In a partial clone, Git can still fetch missing blobs to show changes.
 - A client disconnect cancels the Git work. The scan of untracked files stops at the
   file limit. Clean filters from the repository configuration, such as Git LFS, still
   run when Git compares work files.

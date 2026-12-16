@@ -1250,15 +1250,43 @@ func TestWorkspaceBaseAfterRebase(t *testing.T) {
 		t.Fatal("no warning for deleted branch")
 	}
 	set("", "")
-	for _, launch := range []string{"HEAD", "main", "main~1", start} {
+	for _, launch := range []string{"HEAD", "@", "main", "main~1", start} {
 		w.Base = launch
 		if err := s.store.SaveWorktree(id, w); err != nil {
 			t.Fatal(err)
 		}
-		if launch == "HEAD" || launch == "main" {
+		if launch == "HEAD" || launch == "@" || launch == "main" {
 			check(tip, 1, "a", "loose")
 		} else {
 			check(start, 2, "a", "loose", "upstream")
 		}
+	}
+}
+
+func TestWorkspaceBaseInPartialClone(t *testing.T) {
+	ctx := context.Background()
+	s := diffServer(t)
+	repo := diffRepository(t, map[string]string{"a": "before\n"})
+	start := fixtureGit(t, repo, "rev-parse", "HEAD")
+	old := fixtureGit(t, repo, "rev-parse", "HEAD:a")
+	writeFiles(t, repo, map[string]string{"a": "after\n"})
+	fixtureGit(t, repo, "commit", "-qam", "Change a")
+	fixtureGit(t, repo, "config", "uploadpack.allowFilter", "true")
+	clone := filepath.Join(t.TempDir(), "clone")
+	fixtureGit(t, repo, "clone", "-q", "--filter=blob:none", "file://"+repo, clone)
+	id := diffSession(t, s, clone)
+	if _, err := s.setWorkspaceBase(ctx, id, start); err != nil {
+		t.Fatal(err)
+	}
+	if missing := fixtureGit(t, clone, "rev-list", "--objects", "--all", "--missing=print"); !strings.Contains(missing, "?"+old) {
+		t.Fatalf("expected a missing blob before reading changes: %s", missing)
+	}
+	changes, err := s.workspaceChanges(ctx, id, nil)
+	if err != nil || !slices.Equal(changedPaths(changes), []string{"a"}) {
+		t.Fatalf("changes in partial clone: %+v, %v", changes, err)
+	}
+	file, err := s.workspaceFile(ctx, id, &protocol.DiffRequest{Baseline: "base", Path: "a"})
+	if err != nil || file.Old.Text != "before\n" || file.New.Text != "after\n" {
+		t.Fatalf("file in partial clone: %+v, %v", file, err)
 	}
 }

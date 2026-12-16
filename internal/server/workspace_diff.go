@@ -64,7 +64,12 @@ func gitEnv() []string {
 func gitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	base := []string{"-C", dir, "-c", "core.fsmonitor=false", "-c", "core.quotePath=false"}
 	cmd := exec.CommandContext(ctx, "git", append(base, args...)...)
-	cmd.Env = append(gitEnv(), "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1", "LC_ALL=C")
+	cmd.Env = append(gitEnv(), "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C")
+	// Resolve revisions and check object types locally. A partial clone can
+	// still fetch missing blobs when Git reads the actual changes.
+	if len(args) > 0 && (args[0] == "rev-parse" || (args[0] == "cat-file" && len(args) > 1 && args[1] == "-t")) {
+		cmd.Env = append(cmd.Env, "GIT_NO_LAZY_FETCH=1")
+	}
 	return cmd
 }
 
