@@ -264,6 +264,11 @@ Antigravity trusts that folder for this session. Answer any CLI prompts yourself
   **✎** shows that the editor holds a draft.
 - To attach files, click **＋** in the message editor, then **Attach files…**. You can
   also paste or drop files in the editor.
+- To change the diff base, open the scope menu in **Changes** and click **Base**.
+  Search for a branch and select it, or enter a unique commit ID and press Enter.
+  The session keeps this choice. Click **Refresh** after a rebase to update a
+  branch comparison. **Worktree base** selects the original commit of a managed
+  worktree. **Default** restores the [automatic choice](SPEC.md#scopes).
 - In **Changes**, select **Split** for a side-by-side diff. If the view stays on
   **Unified**, widen the pane or narrow its file list. The layout switches automatically.
 - Click **Show shell** in the toolbar, or **Shell** in a narrow window, to open a

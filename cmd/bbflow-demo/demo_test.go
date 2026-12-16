@@ -188,13 +188,15 @@ func TestDemo(t *testing.T) {
 		"[[Review the refactor Refactor orbit in a worktree demo/refactor-orbit]]")
 	expect("SELECT status, count(*) FROM runs GROUP BY status ORDER BY status", "[[exited 3] [running 4] [stopped 1]]")
 	expect("SELECT branch, state FROM worktrees", "[[demo/refactor-orbit ready]]")
-	// The worktree has three commits after its base and an uncommitted file, for each
-	// kind of row in the scope menu.
+	// The worktree includes one upstream commit after creation and three local commits.
 	worktrees, err := filepath.Glob(filepath.Join(demo, "worktrees", "*"))
 	if err != nil || len(worktrees) != 1 {
 		t.Fatalf("worktrees: %v, %v", worktrees, err)
 	}
-	if log := git(worktrees[0], "log", "--format=%s", "main..HEAD"); log != "Explain kepler.go in the design note\nAdd a Minutes helper\nMove the period math to kepler.go" {
+	if log := git(worktrees[0], "log", "--format=%s", "main..origin/main"); log != "Document the API units" {
+		t.Fatalf("upstream commits: %s", log)
+	}
+	if log := git(worktrees[0], "log", "--format=%s", "origin/main..HEAD"); log != "Explain kepler.go in the design note\nAdd a Minutes helper\nMove the period math to kepler.go" {
 		t.Fatalf("worktree commits:\n%s", log)
 	}
 	if status := git(worktrees[0], "status", "--porcelain"); status != "?? demo-agent-notes.md" {

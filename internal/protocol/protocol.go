@@ -6,7 +6,7 @@ import (
 	"bbflow/internal/plugin"
 )
 
-const Version = "bbflow/78"
+const Version = "bbflow/79"
 const MaxMessage = 16 << 20
 
 // UploadPath is the HTTP path of an upload. In an upload, ProtocolHeader carries Version,
@@ -146,11 +146,26 @@ type Baseline struct {
 	To     string `json:"to,omitempty"`
 }
 
-// Base is the start of the "base" baseline. Branch names the default branch for a
-// merge base. It is empty for the recorded commit of a managed worktree.
+// Base is the start of the "base" baseline. Branch names the branch of a merge
+// base. Fixed marks a commit chosen by ID. Otherwise the worktree supplies the commit.
 type Base struct {
 	Commit string `json:"commit"`
 	Branch string `json:"branch,omitempty"`
+	Fixed  bool   `json:"fixed,omitempty"`
+}
+
+// WorkspaceBases lists the choices for the session diff. Selected is a full branch
+// ref or a commit ID. An empty value uses the session default.
+type WorkspaceBases struct {
+	Selected       string       `json:"selected"`
+	WorktreeCommit string       `json:"worktreeCommit"`
+	Branches       []DiffBranch `json:"branches"`
+	Truncated      bool         `json:"truncated"`
+}
+
+type DiffBranch struct {
+	Ref    string `json:"ref"`
+	Commit string `json:"commit"`
 }
 
 // Commit is one commit of the list. Files counts the files that the commit changes in
@@ -169,6 +184,7 @@ type Commit struct {
 type WorkspaceChanges struct {
 	Repository  bool          `json:"repository"`
 	Reason      string        `json:"reason,omitempty"`
+	BaseWarning string        `json:"baseWarning,omitempty"`
 	Base        *Base         `json:"base,omitempty"`
 	Baseline    Baseline      `json:"baseline"`
 	Commits     []Commit      `json:"commits"`

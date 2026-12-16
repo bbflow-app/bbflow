@@ -645,7 +645,7 @@ func TestWorkspaceChangesUseManagedWorktreeBase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if *changes.Base != (protocol.Base{Commit: base}) || changes.Baseline != (protocol.Baseline{Kind: "base", Label: "Since worktree base", Commit: base}) || len(changes.Files) != 2 {
+	if *changes.Base != (protocol.Base{Commit: base, Branch: "main"}) || changes.Baseline != (protocol.Baseline{Kind: "base", Label: "Since the merge base with main", Commit: base}) || len(changes.Files) != 2 {
 		t.Fatalf("base changes: %+v", changes)
 	}
 	changes, err = s.workspaceChanges(context.Background(), id, &protocol.DiffRequest{Baseline: "head"})
@@ -1173,5 +1173,92 @@ func TestRevisionSeparatesMissingCommitFromFailure(t *testing.T) {
 	}
 	if _, err = revision(context.Background(), filepath.Join(repo, "missing"), "HEAD"); err == nil {
 		t.Fatal("a failed Git command was reported as a missing commit")
+	}
+}
+
+func TestWorkspaceBaseAfterRebase(t *testing.T) {
+	ctx := context.Background()
+	s := diffServer(t)
+	repo := diffRepository(t, map[string]string{"a": "start\n"})
+	start := fixtureGit(t, repo, "rev-parse", "HEAD")
+	checkout := filepath.Join(t.TempDir(), "checkout")
+	fixtureGit(t, repo, "worktree", "add", "-q", "-b", "topic", checkout, start)
+	checkout, _ = filepath.EvalSymlinks(checkout)
+	id := diffSession(t, s, checkout)
+	w := history.Worktree{Path: checkout, Repository: repo, Base: "origin/main", Commit: start, Branch: "topic", State: history.WorktreeReady}
+	if err := s.store.SaveWorktree(id, w); err != nil {
+		t.Fatal(err)
+	}
+	writeFiles(t, checkout, map[string]string{"a": "topic\n"})
+	fixtureGit(t, checkout, "commit", "-qam", "topic")
+	writeFiles(t, repo, map[string]string{"upstream": "main\n"})
+	fixtureGit(t, repo, "add", "upstream")
+	fixtureGit(t, repo, "commit", "-qm", "upstream")
+	tip := fixtureGit(t, repo, "rev-parse", "HEAD")
+	const remote = "refs/remotes/origin/main"
+	fixtureGit(t, repo, "update-ref", remote, tip)
+	fixtureGit(t, repo, "symbolic-ref", "refs/remotes/origin/HEAD", remote)
+	check := func(commit string, count int, paths ...string) protocol.WorkspaceChanges {
+		t.Helper()
+		c, err := s.workspaceChanges(ctx, id, nil)
+		if err != nil || c.Base == nil || c.Base.Commit != commit || c.Baseline.Commit != commit || len(c.Commits) != count || !slices.Equal(changedPaths(c), paths) {
+			t.Fatalf("want %s and %d commits, got %+v, %v", commit, count, c, err)
+		}
+		return c
+	}
+	set := func(base, want string) {
+		t.Helper()
+		if got, err := s.setWorkspaceBase(ctx, id, base); err != nil || got != want {
+			t.Fatalf("set %q: %q, %v", base, got, err)
+		}
+	}
+	check(start, 1, "a")
+	fixtureGit(t, checkout, "rebase", "-q", "origin/main")
+	writeFiles(t, checkout, map[string]string{"loose": "new\n"})
+	if c := check(tip, 1, "a", "loose"); c.Base.Branch != "origin/main" {
+		t.Fatal(c.Base)
+	}
+	set(start, start)
+	check(start, 2, "a", "loose", "upstream")
+	set(tip[:8], tip)
+	if c := check(tip, 1, "a", "loose"); !c.Base.Fixed {
+		t.Fatal(c.Base)
+	}
+	for _, bad := range []string{"HEAD", "main~1", "refs/heads/topic~1", "refs/heads/gone", "--help", "abc", fixtureGit(t, repo, "rev-parse", "HEAD:a")} {
+		if _, err := s.setWorkspaceBase(ctx, id, bad); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	bases, err := s.workspaceBases(ctx, id)
+	if err != nil || bases.Selected != tip || bases.WorktreeCommit != start || len(bases.Branches) != 3 || !slices.Contains(bases.Branches, protocol.DiffBranch{Ref: remote, Commit: tip}) {
+		t.Fatalf("bases: %+v, %v", bases, err)
+	}
+	other := diffSession(t, s, checkout)
+	if b, err := s.workspaceBases(ctx, other); err != nil || b.Selected != "" || b.WorktreeCommit != "" {
+		t.Fatalf("other session: %+v, %v", b, err)
+	}
+	set("refs/heads/topic", "refs/heads/topic")
+	check(fixtureGit(t, checkout, "rev-parse", "HEAD"), 0, "loose")
+	set(remote, remote)
+	check(tip, 1, "a", "loose")
+	file, err := s.workspaceFile(ctx, id, &protocol.DiffRequest{Baseline: "base", Path: "upstream"})
+	if err != nil || file.Old.Text != "main\n" || file.Baseline.Commit != tip {
+		t.Fatalf("file: %+v, %v", file, err)
+	}
+	fixtureGit(t, repo, "update-ref", "-d", remote)
+	if c := check(start, 2, "a", "loose", "upstream"); c.BaseWarning == "" {
+		t.Fatal("no warning for deleted branch")
+	}
+	set("", "")
+	for _, launch := range []string{"HEAD", "main", "main~1", start} {
+		w.Base = launch
+		if err := s.store.SaveWorktree(id, w); err != nil {
+			t.Fatal(err)
+		}
+		if launch == "HEAD" || launch == "main" {
+			check(tip, 1, "a", "loose")
+		} else {
+			check(start, 2, "a", "loose", "upstream")
+		}
 	}
 }

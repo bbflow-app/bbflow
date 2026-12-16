@@ -75,13 +75,8 @@ export function shortId(id: string): string { return id.slice(0, 7); }
 
 // The text that names the base.
 export function baseText(base: Base): string {
+  if (base.fixed) return `Since commit ${shortId(base.commit)}`;
   return base.branch ? `Since the merge base with ${base.branch} (${shortId(base.commit)})` : `Since the worktree base (${shortId(base.commit)})`;
-}
-
-// The heading of the timeline in the scope menu.
-export function timelineHeading(base: Base | undefined): string {
-  if (!base) return 'Uncommitted changes and latest commits';
-  return base.branch ? `Uncommitted changes and commits since ${base.branch}` : 'Uncommitted changes and commits since the worktree base';
 }
 
 // Below this width of the editor area, the split layout is too narrow to read.

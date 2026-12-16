@@ -207,6 +207,7 @@ func checkSchema(ctx context.Context, conn *sql.Conn) error {
 		"SELECT id,private_key,public_key FROM push_keys LIMIT 0",
 		"SELECT endpoint,auth,p256dh,host,login FROM push_subscriptions LIMIT 0",
 		"SELECT session_id,revision,state,data FROM preparations LIMIT 0",
+		"SELECT session_id,base FROM diff_bases LIMIT 0",
 		"SELECT session_id,path,repository,base,commit_id,branch,state FROM worktrees LIMIT 0",
 		"SELECT seq FROM event_log INDEXED BY events_run WHERE run_id='' LIMIT 0",
 		"SELECT row FROM search_rows WHERE run_id='' AND row=0 LIMIT 0",

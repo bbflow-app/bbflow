@@ -44,6 +44,8 @@ service WorkspaceService {
   rpc ChatTurns(ChatTurnsRequest) returns (.bbflow.v1.ChatTurns);
   rpc HistorySearch(HistorySearchRequest) returns (.bbflow.v1.SearchPage);
   rpc HistoryContext(HistoryContextRequest) returns (.bbflow.v1.SearchContext);
+  rpc WorkspaceBases(WorkspaceBasesRequest) returns (.bbflow.v1.WorkspaceBases);
+  rpc WorkspaceBaseSet(WorkspaceBaseSetRequest) returns (WorkspaceBaseSetResult);
   rpc WorkspaceChanges(WorkspaceChangesRequest) returns (.bbflow.v1.WorkspaceChanges);
   rpc WorkspaceFiles(WorkspaceFilesRequest) returns (.bbflow.v1.WorkspaceFiles);
   rpc WorkspaceFolders(WorkspaceFoldersRequest) returns (.bbflow.v1.WorkspaceFolders);
@@ -251,6 +253,19 @@ message HistorySearchRequest {
 
 message HistoryContextRequest {
   RowContext context = 1;
+}
+
+message WorkspaceBasesRequest {
+  string session = 1;
+}
+
+message WorkspaceBaseSetRequest {
+  string session = 1;
+  string base = 2;
+}
+
+message WorkspaceBaseSetResult {
+  string base = 1;
 }
 
 message WorkspaceChangesRequest {

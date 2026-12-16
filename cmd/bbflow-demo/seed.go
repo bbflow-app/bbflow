@@ -555,10 +555,15 @@ var kepler = lines(
 	"}",
 )
 
-// refactorCommits adds three commits to the worktree of the refactor session, as an
-// agent can do. The file from /edit stays uncommitted. Thus the scope menu offers all
-// changes since the worktree base, the uncommitted changes, and each commit.
+// Simulate the history after a rebase onto a newer origin/main. The remote
+// refs exist only in the demo repository. The file from /edit stays uncommitted.
 func refactorCommits(worktree string) {
+	commit(worktree, "Document the API units", map[string]string{
+		"docs/units.md": lines("# Units", "", "Distances use meters. Periods use seconds."),
+	})
+	git(worktree, "update-ref", "refs/remotes/origin/main", "HEAD")
+	git(worktree, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+
 	periodCall := lines(
 		"package orbit",
 		"",

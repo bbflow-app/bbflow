@@ -637,3 +637,23 @@ func RunToolID(start []byte, first bool, preparation *Preparation) *string {
 	}
 	return event.ToolID
 }
+
+// DiffBase returns the saved branch ref or commit ID, or an empty string for the default.
+func (s *Store) DiffBase(id SessionID) (string, error) {
+	var base string
+	err := s.db.QueryRow("SELECT base FROM diff_bases WHERE session_id=?", id).Scan(&base)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return base, err
+}
+
+func (s *Store) SaveDiffBase(id SessionID, base string) error {
+	if base == "" {
+		_, err := s.db.Exec("DELETE FROM diff_bases WHERE session_id=?", id)
+		return err
+	}
+	_, err := s.db.Exec(`INSERT INTO diff_bases(session_id,base) VALUES(?,?)
+ ON CONFLICT(session_id) DO UPDATE SET base=excluded.base`, id, base)
+	return err
+}
