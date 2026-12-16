@@ -14,6 +14,8 @@ function setup() {
     { label: 'Edit', run() {} },
     { label: 'Copy folder path', run() {} },
     { label: 'Search this project', run() {} },
+    { label: 'Move up', disabled: true, run() {} },
+    { label: 'Move down', run() {} },
     { label: 'Remove project', danger: true, divider: true, run() {} },
   ];
   const render = () => {
@@ -36,8 +38,8 @@ test('a project menu keeps the order of its items and puts the divider above Rem
   assert.equal(menu.button.title, 'Actions for Orbit API');
   const list = menu.box.children[1]!;
   assert.deepEqual([...list.children].map(child => child.getAttribute('role') === 'separator' ? '---' : child.textContent),
-    ['Edit', 'Copy folder path', 'Search this project', '---', 'Remove project']);
-  assert.deepEqual(menu.items.map(item => item.className), ['', '', '', 'danger']);
+    ['Edit', 'Copy folder path', 'Search this project', 'Move up', 'Move down', '---', 'Remove project']);
+  assert.deepEqual(menu.items.map(item => item.className), ['', '', '', '', '', 'danger']);
 });
 
 test('a confirmation shows on the button of its key and stays after a list refresh', () => {

@@ -25,7 +25,7 @@ func validName(name string) (string, error) {
 
 func (s *Store) Projects() ([]Project, error) {
 	rows, err := s.db.Query(`SELECT id,name,workspace,created FROM projects
- ORDER BY name COLLATE NOCASE,id`)
+ ORDER BY position`)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +56,8 @@ func (s *Store) CreateProject(name, workspace string) (Project, error) {
 		return Project{}, err
 	}
 	p := Project{ID: ProjectID(ID()), Name: name, Workspace: workspace, Created: Now()}
-	_, err = s.db.Exec("INSERT INTO projects(id,name,workspace,created) VALUES(?,?,?,?)", p.ID, p.Name, p.Workspace, p.Created)
+	_, err = s.db.Exec(`INSERT INTO projects(id,name,workspace,created,position)
+ SELECT ?,?,?,?,coalesce(max(position)+1,0) FROM projects`, p.ID, p.Name, p.Workspace, p.Created)
 	return p, projectWriteError(err)
 }
 
@@ -89,6 +90,28 @@ func (s *Store) EditProject(id ProjectID, name, workspace *string) error {
 	}
 	return projectWriteError(changedRow(s.db.Exec(`UPDATE projects SET name=coalesce(?,name),
  workspace=coalesce(?,workspace) WHERE id=?`, name, workspace, id)))
+}
+
+// MoveProject swaps two positions in one statement. A removal can leave a gap,
+// so find the neighbor by row number in the current order.
+func (s *Store) MoveProject(id ProjectID, step int32) error {
+	if step != -1 && step != 1 {
+		return errors.New("project step must be -1 or 1")
+	}
+	result, err := s.db.Exec(`WITH ordered AS MATERIALIZED (
+   SELECT id, position, row_number() OVER (ORDER BY position) AS n FROM projects
+ )
+ UPDATE projects SET position = CASE WHEN projects.id = a.id THEN b.position ELSE a.position END
+ FROM ordered a JOIN ordered b ON b.n = a.n + ?
+ WHERE a.id = ? AND projects.id IN (a.id, b.id)`, step, id)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err == nil && count == 0 {
+		return errors.New("project or adjacent project not found")
+	}
+	return err
 }
 
 // Foreign keys detach sessions without deleting their history or workspace paths.

@@ -28,7 +28,11 @@ interface Host {
   archive(session: SessionInfo, keyboard: boolean): void;
   stop(session: SessionInfo, family: boolean, keyboard: boolean): void;
   add(project: Project): void;
-  projectActions(project: Project): RowAction[];
+  editProject(project: Project): void;
+  copyFolder(project: Project): void;
+  searchProject(project: Project): void;
+  moveProject(project: Project, step: -1 | 1): void;
+  removeProject(project: Project, keyboard: boolean): void;
   toggle(id: string): void;
   expand(id: string, focus: string | undefined): void;
   loadMore(id: string, name: string, keyboard: boolean): void;
@@ -87,7 +91,7 @@ export class SessionList {
           {project && !state.archived && <>
             <button class="project-action project-add" title={`New draft in ${name}`} aria-label={`New draft in ${name}`}
               data-focus={`add:${id}`} onClick={() => host.add(project)}>＋</button>
-            {host.menus.render(name, `project-menu:${id}`, host.projectActions(project), { className: 'project-action', text: '⋯' })}
+            {host.menus.render(name, `project-menu:${id}`, this.projectActions(project, state), { className: 'project-action', text: '⋯' })}
           </>}
         </div>
         <div class="project-sessions" id={list} hidden={collapsed}>
@@ -97,6 +101,19 @@ export class SessionList {
         </div>
       </section>
     );
+  }
+
+  private projectActions(project: Project, state: ListState): RowAction[] {
+    const { host } = this;
+    const filtered = !!state.query.trim();
+    return [
+      { label: 'Edit', run: () => host.editProject(project) },
+      { label: 'Copy folder path', run: () => host.copyFolder(project) },
+      { label: 'Search this project', run: () => host.searchProject(project) },
+      { label: 'Move up', disabled: filtered || state.projects[0] === project, run: () => host.moveProject(project, -1) },
+      { label: 'Move down', disabled: filtered || state.projects.at(-1) === project, run: () => host.moveProject(project, 1) },
+      { label: 'Remove project', danger: true, divider: true, run: keyboard => host.removeProject(project, keyboard) },
+    ];
   }
 
   private more(id: string, name: string) {

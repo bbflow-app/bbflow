@@ -631,8 +631,9 @@ An open menu keeps its row while the status watch updates the available actions.
 Preact also renders the [project and session forms](../web/src/session-dialogs.tsx)
 inside native dialogs. An error leaves the edits in place for a retry.
 
-The sidebar lists the saved projects in name order, which ignores the case of ASCII
-letters only. [Pinned](#pinned-sessions) appears above the projects when at least
+The sidebar lists projects in the order that the server saves for all clients.
+New projects come last. A rename keeps the position of the project.
+[Pinned](#pinned-sessions) appears above the projects when at least
 one pinned family matches. The heading shows the count. Each pinned row shows its
 project or workspace. Each project lists drafts and started sessions together in
 [session list order](#session-list-order). Sub-sessions stay with their parent.
@@ -843,10 +844,11 @@ SQLite holds the authoritative project metadata. The files stay outside the data
 
 #### Project menu
 
-The project menu has **Edit**, **Copy folder path**, **Search this project**, and
-**Remove project**. **Edit** changes the name or folder. **Search this project** opens
-[Search history](#history-search) with the scope of the project. **Remove project** asks
-first. Pinned, Standalone, and Archived have no project menu.
+**Edit** changes the name or folder. **Copy folder path** copies the project path.
+**Search this project** opens [Search history](#history-search) with the scope of the project.
+**Move up** and **Move down** swap the project with its neighbor. The menu disables
+a move when the project has no neighbor in that direction or the sidebar has a search filter.
+**Remove project** asks first. Pinned, Standalone, and Archived have no project menu.
 
 A removal keeps the current view. It sets the `project_id` of the sessions of the
 project to NULL, so they show under Standalone, and a pinned family stays in Pinned.
@@ -3806,8 +3808,8 @@ reader reads the blocks and the rows of a run together.
 ### Database upgrades
 
 The server upgrades the database by itself at start, in one transaction. A failed
-upgrade changes nothing and stops the start. The current format is 41, and formats 3
-through 41 are supported. See [Database migrations](DEVELOPMENT.md#database-migrations)
+upgrade changes nothing and stops the start. The current format is 42, and formats 3
+through 42 are supported. See [Database migrations](DEVELOPMENT.md#database-migrations)
 for the procedure of a new migration.
 
 - The server opens the archive after it takes the exclusive instance lock, before
@@ -3831,7 +3833,7 @@ for the procedure of a new migration.
 
 #### Formats
 
-An empty database runs the format 3 baseline and migrations 4 through 41. A new database
+An empty database runs the format 3 baseline and migrations 4 through 42. A new database
 also sets `use_worktree` to 1, so new installations select **Use worktree**. In the
 table, a format is the format before its migration. Unless the table says otherwise, an
 upgrade keeps existing records, IDs, order, and revisions, and each launch submits the
@@ -3878,6 +3880,7 @@ changes.
 | 38 | 39 | Adds the VAPID key pair and browser subscriptions for [chat notifications](#chat-notifications). Existing data stays unchanged. |
 | 39 | 40 | Makes project names unique. The first project in creation order keeps its name. Later duplicates get the first free suffix starting at ` (2)`. The upgrade shortens a name if needed to fit the suffix within 200 characters. |
 | 40 | 41 | Converts installed version 1 manifests to version 2 and allows version 3 fields. The upgrade preserves command bindings, tool IDs and settings. |
+| 41 | 42 | Saves each project position in the previous name order, which ignores case for ASCII letters. |
 
 Format 33 can also hold `session.inputs` in a saved manifest and `inputs` in a
 preparation, for [launch inputs](PLUGIN.md#launch-inputs), without a new format. bbflow
@@ -4059,7 +4062,7 @@ list and in search, and `TestDemo` checks the pins of the demo.
 
 ### Checks of projects and launches
 
-Project fixtures check a new instance without projects, name order, unique names and
+Project fixtures check a new instance without projects, project moves, unique names and
 canonical folders, removal while a session runs, and persistence after a restart. They check
 edits to the project name and folder. The server rejects a missing folder or a folder
 that another project uses. After a folder edit, an existing draft keeps its workspace

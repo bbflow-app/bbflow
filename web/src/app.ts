@@ -792,7 +792,9 @@ function controls() {
   $('remove-worktree').disabled = $('rename-session').disabled = $('copy-session-id').disabled = $('copy-workspace-path').disabled = busy;
   sessionMenu.controls();
   showChat();
-  for (const button of $('sessions').querySelectorAll('button')) button.disabled = button.classList.contains('session-item') ? rowsOff : busy;
+  for (const button of $('sessions').querySelectorAll('button')) {
+    button.disabled = button.classList.contains('session-item') ? rowsOff : busy || button.hasAttribute('data-disabled');
+  }
 }
 
 // failure is the title of the error toast when the work fails. It names the action.
@@ -904,12 +906,13 @@ const sessionList = new SessionList($('sessions'), {
   addChild: session => action(() => showSubLaunch(session.id), failed('add a sub-session to', session)),
   fork: session => action(() => showFork(session.id), failed('fork', session)),
   add: project => action(() => newDraft(project), `Could not add a draft to ${project.name}.`),
-  projectActions: project => [
-    { label: 'Edit', run: () => showProject(project) },
-    { label: 'Copy folder path', run: () => void copyFolder(project) },
-    { label: 'Search this project', run: () => searchProject(project.id, project.name) },
-    { label: 'Remove project', danger: true, divider: true, run: keyboard => showRemoveProject(project, keyboard) },
-  ],
+  editProject: showProject, copyFolder, removeProject: showRemoveProject,
+  searchProject: project => searchProject(project.id, project.name),
+  moveProject: (project, step) => action(async () => {
+    if (!server) return;
+    await call(server, { operation: 'project-move', project: project.id, step });
+    await refreshSessions();
+  }, `Could not move ${project.name}.`).then(() => refocusSidebar(`project-menu:${project.id}`)),
   toggle(id) {
     if (collapsedProjects.has(id)) collapsedProjects.delete(id); else collapsedProjects.add(id);
     renderSessions();
@@ -2155,7 +2158,7 @@ function showRemoveProject(project: Project, keyboard: boolean): void {
 
 // A busy action disables the sidebar buttons, so a closed dialog cannot return the focus
 // to the button that opened it. Give the focus to the sidebar button with this key, or to
-// the search box when that button is gone. A rename can move the button out of the
+// the search box when that button is gone. A move can put the button out of the
 // visible part of the list, so the list scrolls to it.
 function refocusSidebar(key: string): void {
   if (document.activeElement && document.activeElement !== document.body) return;

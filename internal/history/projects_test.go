@@ -82,8 +82,8 @@ func TestProjectOrderAndValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	projects, err = s.Projects()
-	if err != nil || len(projects) != 2 || projects[0].ID != alpha.ID || projects[1].ID != beta.ID {
-		t.Fatalf("projects not in name order: %+v %v", projects, err)
+	if err != nil || len(projects) != 2 || projects[0].ID != beta.ID || projects[1].ID != alpha.ID {
+		t.Fatalf("new project did not come last: %+v %v", projects, err)
 	}
 	for _, name := range []string{"", " \t ", "two\nlines"} {
 		if _, err = s.CreateProject(name, "/work"); err == nil {
@@ -99,6 +99,76 @@ func TestProjectOrderAndValidation(t *testing.T) {
 	if err = s.RemoveProject("missing"); err == nil {
 		t.Fatal("removed nonexistent project")
 	}
+}
+
+func TestProjectMoves(t *testing.T) {
+	path, db := oldDatabase(t, 41)
+	execSQL(t, db, `INSERT INTO projects VALUES
+	 ('z','Zulu','/z','2026-10-02'), ('a','alpha','/a','2026-10-03'),
+	 ('b','Beta','/b','2026-10-04');`)
+	db.Close()
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	check := func(store *Store, want ...ProjectID) {
+		t.Helper()
+		list, err := store.Projects()
+		if err != nil || len(list) != len(want) {
+			t.Fatal(list, err)
+		}
+		for i, id := range want {
+			if list[i].ID != id {
+				t.Fatalf("projects = %+v, want %v", list, want)
+			}
+		}
+	}
+	check(s, "a", "b", "project", "z")
+	if s.MoveProject("a", -1) == nil || s.MoveProject("z", 1) == nil ||
+		s.MoveProject("missing", 1) == nil || s.MoveProject("b", 2) == nil || s.MoveProject("b", 0) == nil {
+		t.Fatal("accepted an invalid move")
+	}
+	check(s, "a", "b", "project", "z")
+	if err := s.MoveProject("project", -1); err != nil {
+		t.Fatal(err)
+	}
+	check(s, "a", "project", "b", "z")
+	if err := s.RemoveProject("b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MoveProject("project", 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EditProject("project", new("A"), nil); err != nil {
+		t.Fatal(err)
+	}
+	added, err := s.CreateProject("B", "/new")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(s, "a", "z", "project", added.ID)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	check(reopened, "a", "z", "project", added.ID)
+}
+
+func TestProjectPositionUpgradeRollback(t *testing.T) {
+	path, db := oldDatabase(t, 41)
+	execSQL(t, db, `CREATE TRIGGER fail_update BEFORE UPDATE ON projects BEGIN SELECT RAISE(ABORT,'stop'); END;`)
+	before := snapshotDatabase(t, db)
+	db.Close()
+	if s, err := Open(path); err == nil {
+		s.Close()
+		t.Fatal("expected the position update to fail")
+	}
+	assertSnapshot(t, rawDatabase(t, path), before, true)
 }
 
 func TestUniqueProjectNames(t *testing.T) {

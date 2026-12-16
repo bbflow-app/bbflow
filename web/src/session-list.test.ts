@@ -24,7 +24,8 @@ function fixture() {
     menus, step: 5, status: session => statuses.get(session.id) ?? session.status,
     open: session => actions.push(session.id), pin: (_, keyboard) => actions.push(keyboard ? 'key' : 'pointer'),
     copyID() {}, copyPath() {}, addChild() {}, fork() {}, archive() {}, stop() {}, toggle() {}, expand() {}, loadMore(id) { actions.push(id); },
-    add: project => actions.push(project.id), projectActions: () => [],
+    add: project => actions.push(project.id), editProject() {}, copyFolder() {}, searchProject() {}, removeProject() {},
+    moveProject: (project, step) => actions.push(`${project.id}:${step}`),
   });
   const render = () => list.update(state);
   render();
@@ -128,4 +129,32 @@ test('each project creates drafts from its own heading, even when empty or colla
   state.archived = true;
   render();
   assert.equal(root.querySelector('.project-add'), null);
+});
+
+test('project moves use the saved order and skip disabled menu items', () => {
+  const { state, root, render, button, actions } = fixture();
+  const moves = (id: string) => {
+    button('project-menu:' + id).click();
+    return [...root.querySelectorAll<HTMLButtonElement>('.open .row-menu button')].filter(b => b.textContent.startsWith('Move '));
+  };
+  assert.deepEqual(moves('p').map(b => b.disabled), [true, true]);
+  button('project-menu:p').click();
+  state.projects.push({ id: 'q', name: 'Another', workspace: '/other', created: '' });
+  render();
+  const first = moves('p');
+  assert.deepEqual(first.map(b => b.disabled), [true, false]);
+  const search = first[0]!.previousElementSibling as HTMLButtonElement;
+  search.focus();
+  search.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+  assert.ok(document.activeElement === first[1]);
+  first[1]!.click();
+  state.projects.reverse();
+  render();
+  const last = moves('p');
+  assert.deepEqual(last.map(b => b.disabled), [false, true]);
+  last[0]!.click();
+  assert.deepEqual(actions, ['p:1', 'p:-1']);
+  state.query = 'Example';
+  render();
+  assert.deepEqual(moves('p').map(b => b.disabled), [true, true]);
 });
