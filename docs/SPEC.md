@@ -2773,8 +2773,6 @@ previous page in place.
   running turn. The editor shows the queued message in place of an editable draft.
   The shortcut does nothing with an empty editor or a queued message. **Edit queued message**
   restores the draft for editing. Each transition saves a revision for all views.
-  The editor confirms a return only when a newer draft has the same
-  text and attachment IDs and has neither a queue nor a pending send.
 - The live turn holds the queued revision. The server keeps the draft and its files
   in history. Closing a view leaves the queue active. A server restart leaves the
   draft without a queue.

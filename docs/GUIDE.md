@@ -451,8 +451,8 @@ options, even if you close the page. If the turn fails, the server restarts, or 
 agent cannot resume the conversation, check the draft and click **Send** yourself.
 
 To interrupt the agent, click **Stop** beside the timer. The turn shows **Stopped**.
-The editor keeps your draft. When the view confirms that a queued message returned,
-it briefly shows **Queued message returned to editor**. Click **Send** to send it.
+The editor keeps your draft. If you queued a message, you can edit it and click
+**Send** when ready.
 Changes the agent already made to files stay. If a turn ends without a result,
 check the output and file changes before you retry.
 
