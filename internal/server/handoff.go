@@ -86,12 +86,13 @@ func (s *Server) handoffInfo(sid history.SessionID) (protocol.Handoff, error) {
 	}
 	prompts := []string{handoff.Prompt}
 	if isChat(session) && session.ForkSource == "" {
-		// Older chat drafts used the terminal prompt. Keep its exact text and
-		// respect a removal of either version in any view.
+		// Use the exact wording of a saved draft. Both versions can appear
+		// in the same chat, regardless of which prompt the editor uses now.
 		earlier := handoffPrompt(sid, handoff.Folder, false)
 		prompts = append(prompts, earlier)
+		handoff.AlternatePrompt = earlier
 		if draft.Text == earlier || strings.HasPrefix(draft.Text, earlier+"\n\n") {
-			handoff.Prompt = earlier
+			handoff.Prompt, handoff.AlternatePrompt = earlier, handoff.Prompt
 		}
 	}
 	if session.Archived || session.Run == nil || !session.Run.Status.Ended() {

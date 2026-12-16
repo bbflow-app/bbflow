@@ -47,8 +47,8 @@ export class ChatView {
     changeable(): boolean;
     // The label of a permission mode of a plugin, or undefined.
     permission(type: string, value: string): string | undefined;
-    // The handoff prompt of the session, or an empty string.
-    handoff(): string;
+    // Messages in one chat can use different versions of the handoff prompt.
+    handoffPrompts(): string[];
   }) {
     this.nav = new ChatNav(root, {
       more: () => this.pages.more, earlier: () => this.readEarlier(),
@@ -286,13 +286,14 @@ export class ChatView {
 
   private render(): void {
     const { turns, more } = this.pages;
-    const prompt = this.host.handoff();
+    const prompts = this.host.handoffPrompts();
     render(<div class="chat-turns" ref={this.nav.watch}>
       {more && <button type="button" class="chat-earlier" onClick={() => void this.readEarlier()}>Earlier turns</button>}
       {this.earlierProblem && <p class="chat-problem">Cannot read earlier turns. {this.earlierProblem}</p>}
       {turns.map((turn, i) => {
         const previous = turns[i - 1];
         const switched = previous && (previous.toolId || previous.tool) !== (turn.toolId || turn.tool);
+        const prompt = prompts.find(text => turn.message?.text.startsWith(text));
         const value = turn.choices?.permission ?? '';
         const permission = value && (this.host.permission(turn.toolType ?? '', value) ?? value);
         const open = this.details === turn.run;
@@ -411,13 +412,12 @@ function TurnEnd({ turn }: { turn: ChatTurn }) {
   </div>;
 }
 
-function Message({ message, prompt }: { message: SentMessage; prompt: string }) {
-  const handoff = !!prompt && message.text.startsWith(prompt);
-  const text = handoff ? message.text.slice(prompt.length).replace(/^\n+/, '') : message.text;
+function Message({ message, prompt }: { message: SentMessage; prompt: string | undefined }) {
+  const text = prompt ? message.text.slice(prompt.length).replace(/^\n+/, '') : message.text;
   return <div class="chat-user">
     {!message.confirmed && <span class="badge unconfirmed"
       title="bbflow did not get a receipt for this message. Check the output and file changes before sending again.">Not confirmed</span>}
-    {handoff && <details class="chat-handoff"><summary>Handoff prompt</summary><div>{prompt}</div></details>}
+    {prompt && <details class="chat-handoff"><summary>Handoff prompt</summary><div>{prompt}</div></details>}
     {text && <div>{text}</div>}
     {message.attachments.map(file => <div key={file.id} class="chat-file">{file.name}</div>)}
   </div>;
@@ -512,11 +512,11 @@ function Step({ step, live, hidden }: { step: ChatStep; live: boolean; hidden: b
   </details>;
 }
 
-function ToolSwitch({ turn, prompt }: { turn: ChatTurn; prompt: string }) {
+function ToolSwitch({ turn, prompt }: { turn: ChatTurn; prompt: string | undefined }) {
   return <div class="chat-switch"><span>
     <ToolBadge name={turn.tool} type={turn.toolType || turn.tool} />
     <strong>{turn.tool}</strong>
-    <span>{prompt && turn.message?.text.startsWith(prompt) ? '· new session with the handoff prompt' : '· new session'}</span>
+    <span>{prompt ? '· new session with the handoff prompt' : '· new session'}</span>
   </span></div>;
 }
 
