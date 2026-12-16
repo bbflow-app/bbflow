@@ -65,8 +65,8 @@ button.profile-manage { font-size: 12px; min-height: 32px; padding: 0 4px; }
 @container tools (width < 790px) {
   .options-panel .profile-row { min-height: 95px; }
 }
-/* A swipe anywhere on the stacked panel scrolls the draft or dialog. */
-@container launch (max-width: 700px) {
+/* A phone in landscape can be wide enough for columns but too short to scroll them. */
+@container launch (max-width: 700px) or (max-height: 480px) {
   .tool-panel { display: block; overflow: clip; }
   .tool-cards, .options-panel { overflow: visible; scrollbar-gutter: auto; }
   .tool-cards {
@@ -95,9 +95,9 @@ button.profile-manage { font-size: 12px; min-height: 32px; padding: 0 4px; }
   }
   button.profile-chip { min-height: 38px; padding-inline: 4px; }
   button.profile-manage { grid-column: 1; align-self: start; justify-self: start; padding: 0; }
-}
-@container launch (max-width: 700px) and (height < 650px) {
-  .tool-cards { padding-block: 6px; }
-  .tool-card { min-height: 54px; padding-block: 3px; gap: 3px; }
-  .tool-card .tool-badge { width: 22px; height: 22px; }
+  @container launch (height < 650px) {
+    .tool-cards { padding-block: 6px; }
+    .tool-card { min-height: 54px; padding-block: 3px; gap: 3px; }
+    .tool-card .tool-badge { width: 22px; height: 22px; }
+  }
 }

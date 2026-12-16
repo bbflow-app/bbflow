@@ -173,7 +173,7 @@
 }
 #continue-panel { flex: 1; }
 #chat-options p:is(.form-error, .form-warning) { margin: 0 12px 12px; max-height: 20cqh; overflow: auto; }
-@container launch (max-width: 700px) {
+@container launch (max-width: 700px) or (max-height: 480px) {
   #chat-options #continue-bar {
     display: block; overflow-y: auto; overscroll-behavior: contain;
     scroll-padding-top: calc(var(--action-size) + 18px);
@@ -182,7 +182,7 @@
   .continue-header { position: sticky; top: 0; z-index: 1; background: var(--surface); }
   #chat-options p:is(.form-error, .form-warning) { max-height: none; overflow: visible; }
 }
-@media (max-width: 700px) {
+@media (max-width: 700px), (pointer: coarse) and (max-height: 480px) {
   #chat-options {
     inset: var(--viewport-top, 0px) 0 auto; width: 100%; max-width: none; height: var(--viewport-height, 100dvh);
     max-height: none; border: none; margin: 0; border-radius: 0;

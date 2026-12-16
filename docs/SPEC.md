@@ -863,11 +863,11 @@ Removal preserves recorded workspace paths, runs, recordings, drafts, and files.
 
 Preact renders the [draft mode and workspace controls](../web/src/preparation.tsx).
 Drafts and the tool options dialog share a [tool panel](../web/src/tool-cards.tsx).
-In a wide panel, the tool list sits to the left of the options. The two areas
-scroll separately. A tool change keeps the panel size and scrolls the options
-to the top.
-In a narrow panel, the tools form a grid above the options. Both scroll with
-the draft or the dialog. The dialog keeps its heading and **Done** button in view.
+When the draft or dialog is at most 700 CSS pixels wide or 480 CSS pixels high,
+the tools form a grid above the options. Both scroll with the draft or dialog,
+including on phones in landscape. The dialog keeps its heading and **Done** button in view.
+In a larger panel, the tool list sits to the left of the options. The two areas
+scroll separately. A tool change keeps the panel size and scrolls the options to the top.
 
 The **＋** button beside a project name creates a draft in that project without
 starting a process. It expands the project and clears the sidebar filter.
