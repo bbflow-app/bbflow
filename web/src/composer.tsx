@@ -538,7 +538,7 @@ export class Composer {
 
   private searchLabel(id: string): string {
     if (!id) return 'All projects';
-    return this.draftProject ? this.host.projectName?.(id) || id : 'Removed project';
+    return id === this.draftProject ? this.host.projectName?.(id) || id : 'Removed project';
   }
 
   addSearch(project = this.draftProject): string | undefined {
@@ -665,10 +665,13 @@ export class Composer {
     this.text.focus();
   }
 
-  // A terminal can leave the first message unsent. Show it as on a fresh open.
-  leaveDraft(): void {
-    this.draftProject = undefined;
-    if (this.hasContext) this.showText();
+  // A failed start reopens the draft in the same editor. Project changes
+  // update the scope menu without rewriting the user's saved search.
+  setDraftProject(project: string | undefined): void {
+    const wasDraft = this.draftProject !== undefined;
+    this.draftProject = project;
+    if (wasDraft !== (project !== undefined)) this.showText();
+    else if (this.search) this.renderFiles();
   }
 
   // Keep exact prompt blocks outside the editor and preserve the cursor on refresh.
@@ -870,7 +873,7 @@ export class Composer {
             const problem = this.addSearch(event.currentTarget.value);
             if (problem) { this.problem(problem); this.renderFiles(); }
           }}>
-          {project && <option value={project} disabled={!this.draftProject}>{this.searchLabel(project)}</option>}
+          {project && <option value={project} disabled={project !== this.draftProject}>{this.searchLabel(project)}</option>}
           <option value="">All projects</option>
         </select>}
         <button type="button" disabled={this.filesOff} aria-label={`Remove the ${kind.toLowerCase()} prompt`}

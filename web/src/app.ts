@@ -1104,11 +1104,12 @@ async function refreshSessions(selectedId = selected?.id) {
     sessions = merged.sessions;
     moreGroups = new Set(merged.more);
     updatePanel.sessionsChanged();
-    // An open draft editor keeps the other fields of the selected session. Another view can
-    // still archive, restore, pin, or unpin it, and the toolbar shows these changes.
+    // Keep local draft edits while following project and toolbar changes from other views.
     if (detail && selected && selected.id === selectedId) {
       selected.archived = detail.archived;
       selected.pinned = detail.pinned;
+      selected.projectId = detail.projectId;
+      if (preparation.visible && composer.holds(detail.id)) composer.setDraftProject(detail.projectId);
       // A second view can still show setup when the first chat turn starts.
       // Open that chat so the shared editor has Queue and Stop.
       if (!busy && !opening && !settingsView.visible && preparation.visible && detail.preparation?.chat && detail.run && !preparation.unsaved) {
@@ -1486,6 +1487,7 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
   history.replaceState(null, '', sessionURL(session.id ?? ''));
   $('terminal-pane').hidden = preparing;
   if (preparing && session.id) {
+    composer.setDraftProject(session.projectId ?? '');
     renderSessions();
     settleOpen(open);
     return;
@@ -1494,7 +1496,7 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
   statusBadge('Connecting');
   await preparation.close();
   current(open);
-  composer.leaveDraft();
+  composer.setDraftProject(undefined);
   if (session.preparation?.chat && session.id) {
     showChatSession(session.id, open, !!started);
     return;

@@ -825,13 +825,51 @@ test('a removed project stays out of the available scopes without widening the s
   assert.equal(saved.at(-1)?.text, searchPrompt(server, 'one', '') + '\n\nWhy?');
 });
 
+test('an open draft follows project changes without widening a saved search', async t => {
+  let name = 'Orbit';
+  const { composer, nodes, saved } = await fixture(t, async () => {}, { projectName: () => name });
+  await composer.select('one', pushed(1, 'Why?').composer, undefined, 'ab12');
+  composer.addSearch();
+  await composer.flush();
+  const scope = () => nodes['composer-files'].querySelector('select')!;
+  assert.equal(scope().selectedOptions[0]!.textContent, name);
+  name = 'Tide';
+  composer.setDraftProject('ab12');
+  assert.equal(scope().selectedOptions[0]!.textContent, name);
+  composer.setDraftProject('');
+  assert.equal(scope().selectedOptions[0]!.textContent, 'Removed project');
+  assert.ok(scope().selectedOptions[0]!.disabled);
+  await composer.flush();
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0]!.text, searchPrompt(server, 'one', 'ab12') + '\n\nWhy?');
+  composer.removePrompt('Search');
+  assert.equal(composer.addSearch(), undefined);
+  assert.equal(scope().options.length, 1);
+  await composer.flush();
+  assert.equal(saved.at(-1)?.text, searchPrompt(server, 'one', '') + '\n\nWhy?');
+});
+
+test('a failed start restores the prompt and scope in the same editor', async t => {
+  const { composer, nodes, saved } = await fixture(t, async () => {});
+  const text = operationPrompt(server, 'one') + '\n\nReview.';
+  await composer.select('one', pushed(1, text).composer, undefined, 'ab12');
+  composer.setDraftProject(undefined);
+  assert.ok(composer.holds('one'));
+  composer.setDraftProject('ab12');
+  assert.ok(composer.hasOperation);
+  assert.equal(nodes['composer-text'].value, 'Review.');
+  assert.equal(composer.addSearch(), undefined);
+  await composer.flush();
+  assert.equal(saved.at(-1)?.text, searchPrompt(server, 'one', 'ab12') + '\n\n' + text);
+});
+
 test('leaving a draft shows unsent context as text before and after a reload', async t => {
   const { composer, nodes } = await fixture(t, async () => {});
   const text = operationPrompt(server, 'one') + '\n\nReview.';
   const state = pushed(1, text).composer;
   await composer.select('one', state, undefined, 'ab12');
   assert.ok(composer.hasOperation);
-  composer.leaveDraft();
+  composer.setDraftProject(undefined);
   assert.equal(nodes['composer-text'].value, text);
   assert.ok(!composer.hasOperation && composer.addOperation());
   await composer.select('one', state);

@@ -2049,9 +2049,10 @@ first, then the search prompt, then the operation prompt and the user's text.
 The user can expand or remove each block. The draft stores the full text.
 The draft editor and the first chat turn fold exact context prompts for that
 session and instance. Edits and unknown versions stay visible as text. After
-a terminal starts, its editor shows any unsent context prompts as text. Attachments stay
-in place. The 64 KiB limit includes the prompts. A search or operation prompt
-needs a task or attachment to start the session.
+a terminal starts, its editor shows any unsent context prompts as text. If
+the start fails, the draft shows the prompt blocks again. Attachments stay in
+place. The 64 KiB limit includes the prompts. A search or operation prompt needs
+a task or attachment to start the session.
 
 **Operation prompt** preserves the selected mode. It points to the
 [agent guides](COMMANDS.md#agent-guide) for session operations and history search.
@@ -3038,8 +3039,9 @@ The prompt points to [`bbflow skill search`](COMMANDS.md#agent-guide) with the
 server executable and instance directory. It asks the agent to exclude the
 current session ID from evidence and keep SQL in scope. The project scope uses the project ID.
 **All projects** uses all sessions, including standalone sessions. A standalone draft
-offers only this scope. If the project of a saved prompt was removed, the editor
-shows **Removed project** and keeps the saved scope until the user changes it.
+offers only this scope. The scope menu follows project renames. If the project
+of a saved prompt was removed, the editor shows **Removed project** and keeps
+the saved scope until the user changes it.
 The [search command](COMMANDS.md#search-history) uses [history search](#history-search)
 and returns an error for an unknown project ID.
 The scope does not restrict other commands the agent can run. The agent chooses
