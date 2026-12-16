@@ -3181,7 +3181,8 @@ the view to the default scope. It never changes the worktree creation record.
 - A commit ID fixes the base at that commit. **Worktree base** selects the commit
   that bbflow recorded at creation.
 - **Default** clears the saved choice. A ready managed worktree follows its launch
-  branch. A tag, a commit ID, or a revision expression keeps the creation commit.
+  branch. A tag, a commit ID, or a revision expression such as `@{u}` or `@{-1}`
+  keeps the creation commit.
   For a launch from `HEAD` or `@`, bbflow uses the default branch only if the merge base
   is the creation commit or a descendant of it. This keeps earlier work on a
   feature branch out of the diff.
@@ -3191,6 +3192,8 @@ the view to the default scope. It never changes the worktree creation record.
 - If a branch disappears or loses its common history with `HEAD`, a managed
   worktree uses the creation commit when available. Other sessions have no base.
   The view warns when a saved choice is unavailable and keeps it for later refreshes.
+  If the creation commit is also unavailable, the view can still show uncommitted
+  changes and let the user choose another base.
 
 The commit list follows the first parent from `HEAD`, up to 30 commits, and stops at the
 base. Without a base, it lists the latest commits of `HEAD`. It omits the last commit of

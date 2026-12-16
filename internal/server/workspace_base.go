@@ -78,7 +78,11 @@ func (s *Server) setWorkspaceBase(ctx context.Context, id history.SessionID, bas
 		if _, _, err := gitRead(ctx, dir, 4096, "check-ref-format", base); err != nil {
 			return "", errors.New("invalid branch name")
 		}
-		resolved, err := mergeBase(ctx, dir, "HEAD", base)
+		head, err := revision(ctx, dir, "HEAD")
+		if err != nil {
+			return "", err
+		}
+		resolved, err := mergeBase(ctx, dir, head, base)
 		if err != nil {
 			return "", err
 		}
@@ -136,30 +140,40 @@ func defaultBranch(ctx context.Context, dir string) (string, error) {
 	return "refs/heads/main", nil
 }
 
+// Only follow a branch that the launch name identifies directly. Expressions
+// such as @{u} depend on the checkout. On a case-insensitive file system,
+// even "head" can resolve to the branch of the main checkout.
+func launchBranch(ctx context.Context, dir, name string) (string, error) {
+	if name == "" || commitPrefix.MatchString(name) || strings.Contains(name, "@{") || strings.ContainsAny(name, "~^:") {
+		return "", nil
+	}
+	out, _, err := gitRead(ctx, dir, 4096, "rev-parse", "--verify", "--quiet", "--symbolic-full-name", "--end-of-options", name)
+	if err != nil && !isQuietMiss(err) {
+		return "", err
+	}
+	ref := strings.TrimSpace(string(out))
+	if branchRef(ref) && (ref == name || ref == "refs/"+name || ref == "refs/heads/"+name || ref == "refs/remotes/"+name) {
+		return ref, nil
+	}
+	return "", nil
+}
+
 // A worktree keeps its creation commit even when the diff follows a branch.
-// Resolve named launch branches in the repository. Never evaluate HEAD or a
-// revision expression again as a moving branch in the new checkout.
 func resolveBase(ctx context.Context, dir, head string, w *history.Worktree, selected string) (*protocol.Base, string, error) {
 	ref := selected
 	fromHead := w != nil && (w.Base == "HEAD" || w.Base == "@")
 	if ref == "" {
-		switch {
-		case w == nil || fromHead:
-			var err error
+		var err error
+		if w == nil || fromHead {
 			ref, err = defaultBranch(ctx, dir)
-			if err != nil {
-				return nil, "", err
-			}
-		case w.Base != "" && !commitPrefix.MatchString(w.Base):
-			out, _, err := gitRead(ctx, dir, 4096, "rev-parse", "--verify", "--quiet", "--symbolic-full-name", "--end-of-options", w.Base)
-			if err != nil && !isQuietMiss(err) {
-				return nil, "", err
-			}
-			if name := strings.TrimSpace(string(out)); branchRef(name) {
-				ref = name
-			}
+		} else {
+			ref, err = launchBranch(ctx, dir, w.Base)
+		}
+		if err != nil {
+			return nil, "", err
 		}
 	}
+	const unavailable = "The worktree base is unavailable."
 	warning := ""
 	if branchRef(ref) {
 		base, err := mergeBase(ctx, dir, head, ref)
@@ -175,17 +189,18 @@ func resolveBase(ctx context.Context, dir, head string, w *history.Worktree, sel
 		if base != nil {
 			// HEAD can be a feature branch. Do not widen its diff to include
 			// commits that already existed at worktree creation.
-			if selected == "" && w != nil && fromHead && base.Commit != w.Commit {
-				_, _, err = gitRead(ctx, dir, 4096, "merge-base", "--is-ancestor", w.Commit, base.Commit)
-				if isQuietMiss(err) {
-					base = nil
-				} else if err != nil {
-					return nil, "", err
-				}
-			}
-			if base != nil {
+			if selected != "" || w == nil || !fromHead || base.Commit == w.Commit {
 				return base, "", nil
 			}
+			start, err := revision(ctx, dir, w.Commit)
+			if err != nil || start == "" {
+				return nil, unavailable, err
+			}
+			_, _, err = gitRead(ctx, dir, 4096, "merge-base", "--is-ancestor", start, base.Commit)
+			if isQuietMiss(err) {
+				return &protocol.Base{Commit: start}, "", nil
+			}
+			return base, "", err
 		} else if selected != "" {
 			warning = fmt.Sprintf("Cannot find a merge base with %s.", ref)
 		}
@@ -210,7 +225,7 @@ func resolveBase(ctx context.Context, dir, head string, w *history.Worktree, sel
 			}
 			return &protocol.Base{Commit: commit}, warning, nil
 		}
-		warning = "The worktree base is unavailable."
+		warning = unavailable
 	}
 	return nil, warning, nil
 }

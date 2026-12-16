@@ -12,13 +12,14 @@ export function BasePicker({ read, save, back }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [bases, setBases] = useState<WorkspaceBases>();
   const [query, setQuery] = useState('');
+  const [readError, setReadError] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   useLayoutEffect(() => {
     input.current?.focus();
     const abort = new AbortController();
     void read(abort.signal).then(setBases, reason => {
-      if (!abort.signal.aborted) setError(errorMessage(reason));
+      if (!abort.signal.aborted) setReadError(errorMessage(reason));
     });
     return () => abort.abort();
   }, []);
@@ -63,8 +64,8 @@ export function BasePicker({ read, save, back }: Props) {
           else if (text && branches.length === 1) void choose(branches[0]!.ref);
         }} />
     </div>
-    {error && <span class="scope-note base-error" role="alert">{error}</span>}
-    {!bases && !error && <span class="scope-note">Reading branches…</span>}
+    {(error || readError) && <span class="scope-note base-error" role="alert">{error || readError}</span>}
+    {!bases && !readError && <span class="scope-note">Reading branches…</span>}
     {commit && option(text, 'Use commit ' + text)}
     {bases && !text && <>
       {option('', 'Default')}

@@ -843,3 +843,22 @@ test('a changed base commit between list and file reads reloads the list', async
   assert.equal(shown.length, 0);
   assert.equal(pending[2]!.request.operation, 'workspace-changes');
 });
+
+test('typing after a branch read failure keeps the error and allows a commit ID', async () => {
+  const { pending } = setup();
+  pending[0]!.resolve(changes(baselines.head, { files: [] }));
+  await settle();
+  const menu = get('diff-scope-menu');
+  get('diff-scope').click();
+  menu.querySelector<HTMLButtonElement>('.scope-base')!.click();
+  pending[1]!.reject(new Error('Cannot list branches'));
+  await settle();
+  const input = menu.querySelector('input')!;
+  input.value = 'abcd';
+  input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await settle();
+  assert.doesNotMatch(menu.textContent, /Reading branches/);
+  assert.match(menu.textContent, /Cannot list branches/);
+  menu.querySelector<HTMLButtonElement>('.base-option')!.click();
+  assert.deepEqual(pending[2]!.request, { operation: 'workspace-base-set', session: 'session', base: 'abcd' });
+});
