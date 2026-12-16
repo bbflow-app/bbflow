@@ -125,6 +125,12 @@ make skill-check
 
 ### Connect RPC
 
+Follow the [client protocol rules](../AGENTS.md#client-protocol). For every protocol
+change, increase `Version` in `internal/protocol/protocol.go` and `VERSION` in
+`web/src/protocol.ts` together. This includes adding an RPC or a field.
+Record the change in [Protocol versions](PROTOCOL.md#protocol-versions) and update
+the request examples.
+
 Edit the [Protobuf files](PROTOCOL.md#source-files) and run
 `npm --prefix web run generate` from the repository root. The web build, type check,
 and tests also run this step. Buf uses local plugins from the Go module and the

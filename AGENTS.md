@@ -80,6 +80,17 @@ Keep the structure of each document:
   its usage, its behavior, and an **Impact** paragraph.
 - Keep the name of a heading that another document links to, or update those links.
 
+## Client protocol
+
+You may make breaking changes to the bbflow client/server protocol at any time.
+Choose the simplest design for the current server, CLI, and web UI. Do not keep
+obsolete fields, aliases, or fallback paths solely to support older versions.
+
+Update the server and both clients together. Users can update the CLI and reload
+the browser. Follow the [Connect RPC procedure](docs/DEVELOPMENT.md#connect-rpc)
+and preserve [server shutdown during upgrades](docs/PROTOCOL.md#health-check-and-shutdown).
+The [durable data rules](#code-and-durable-data) still apply.
+
 ## Code and durable data
 
 bbflow is in daily use. Commands and APIs may still change. Existing databases must
