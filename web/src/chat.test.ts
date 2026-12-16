@@ -205,6 +205,35 @@ test('Chat previews 8 lines of a sent message when at least 4 more lines wrap be
   assert.equal(button.textContent, 'Expand');
 });
 
+test('Chat keeps the preview while hidden and measures messages first shown after a pane switch', async t => {
+  const { root, view } = fixture(t, { through: 1, more: false, turns: [chatTurn({ message })] });
+  const Observer = globalThis.ResizeObserver;
+  let resize!: () => void;
+  globalThis.ResizeObserver = class extends Observer {
+    constructor(callback: ResizeObserverCallback) {
+      super(callback);
+      resize = () => callback([], this);
+    }
+  };
+  t.after(() => { globalThis.ResizeObserver = Observer; });
+  await view.refresh();
+  const text = root.querySelector<HTMLElement>('.chat-text')!;
+  const button = root.querySelector<HTMLButtonElement>('.chat-fold')!;
+  assert.equal(button.hidden, true);
+  let height = 240;
+  Object.defineProperty(text, 'scrollHeight', { get: () => height });
+  resize();
+  assert.equal(text.style.maxHeight, '8lh');
+  height = 0;
+  resize();
+  assert.equal(text.style.maxHeight, '8lh');
+  assert.equal(button.hidden, false);
+  height = 220;
+  resize();
+  assert.equal(text.style.maxHeight, '');
+  assert.equal(button.hidden, true);
+});
+
 test('each sent message and tool switch recognize the prompt used for that turn', async t => {
   const claude = chatTurn({ tool: 'Claude Code', toolId: 'claude', toolType: 'claude' });
   const earlier = { ...message, text: `${earlierPrompt}\n\nFirst request`, confirmed: true };

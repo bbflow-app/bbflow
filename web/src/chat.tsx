@@ -433,8 +433,11 @@ function MessageText({ text }: { text: string }) {
     // Set the initial height before ChatView positions the transcript. Count
     // wrapped lines again when the pane changes width.
     const measure = () => {
+      // Keep the fold while the pane is hidden so showing it preserves the scroll position.
+      const height = node.scrollHeight;
+      if (!height) return;
       const line = parseFloat(getComputedStyle(node).lineHeight) || 20;
-      button.hidden = Math.round(node.scrollHeight / line) < foldLines + foldMinimum;
+      button.hidden = Math.round(height / line) < foldLines + foldMinimum;
       const folded = !button.hidden && !expanded;
       node.classList.toggle('folded', folded);
       node.style.maxHeight = folded ? `${foldLines}lh` : '';
@@ -452,7 +455,7 @@ function MessageText({ text }: { text: string }) {
   };
   return <>
     <div ref={content} class="chat-text">{text}</div>
-    <button ref={toggle} type="button" class="chat-fold" aria-expanded={expanded} onClick={toggleText}>
+    <button ref={toggle} type="button" class="chat-fold" hidden aria-expanded={expanded} onClick={toggleText}>
       <Chevron />{expanded ? 'Collapse' : 'Expand'}
     </button>
   </>;
