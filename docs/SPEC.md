@@ -2706,6 +2706,9 @@ previous page in place.
 - When the keyboard or the editor changes height, the view keeps the latest reply
   visible if the reader was within 40 CSS pixels of the end. A reader farther up
   keeps the same scroll position while the content fits.
+- When a sent message takes at least 12 lines after wrapping, the chat shows the
+  first 8 lines. **Expand** shows the full text. **Collapse** restores the preview.
+  The handoff prompt and attachments stay outside the preview.
 - A message without a receipt of its delivery has the **Not confirmed** badge of the
   **Messages** view. See [Sent messages](#sent-messages).
 - **Copy block** copies the text of a fenced or indented code block in an agent reply.

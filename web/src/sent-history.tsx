@@ -9,7 +9,8 @@ import { isLive, terminalTimes } from './terminal-picker.js';
 
 // A long message first shows foldLines lines. The first Show more adds foldStep lines.
 // A message is not folded when fewer than foldMinimum lines would stay hidden.
-const foldLines = 8, foldStep = 16, foldMinimum = 4;
+export const foldLines = 8, foldMinimum = 4;
+const foldStep = 16;
 
 // The parts of the page that the Messages view uses.
 export interface SentHost {

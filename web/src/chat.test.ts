@@ -154,7 +154,8 @@ test('Chat shows the receipt, handoff, attachments and tool changes, and keeps u
   assert.ok(first && second);
   assert.equal(first.querySelector('.unconfirmed')?.textContent, 'Not confirmed');
   assert.match(first.querySelector<HTMLElement>('.unconfirmed')!.title, /receipt/);
-  assert.deepEqual([...first.children].map(item => item.textContent), ['Not confirmed', 'Handoff prompt' + prompt, 'Run the tests', 'log.txt']);
+  assert.deepEqual([...first.querySelectorAll(':scope > :not([hidden])')].map(item => item.textContent),
+    ['Not confirmed', 'Handoff prompt' + prompt, 'Run the tests', 'log.txt']);
   assert.equal(second.querySelector('.unconfirmed'), null);
   assert.equal(second.firstElementChild?.textContent, '<b>Next</b>');
   assert.equal(root.querySelector('.chat-reply strong')?.textContent, 'Done');
@@ -166,6 +167,42 @@ test('Chat shows the receipt, handoff, attachments and tool changes, and keeps u
   assert.deepEqual(switches.map(label => [...label.children].map(item => item.textContent)), [
     ['', 'Codex', '· new session with the handoff prompt'], ['', 'Claude Code', '· new session'],
   ]);
+});
+
+test('Chat previews 8 lines of a sent message when at least 4 more lines wrap below them', async t => {
+  const turns = [11, 12].map((lines, i) => ({
+    ...turn(i + 1), message: { ...message, text: `${prompt}\n\n${lines} wrapped lines` },
+  }));
+  const entry = { through: 2, more: false, turns };
+  const { root, view } = fixture(t, entry, entry);
+  // happy-dom has no layout. Give each line the fallback height of 20 pixels.
+  Object.defineProperty(window.HTMLDivElement.prototype, 'scrollHeight', {
+    configurable: true, get() { return this.classList.contains('chat-text') ? parseInt(this.textContent) * 20 : 0; },
+  });
+  t.after(() => { Reflect.deleteProperty(window.HTMLDivElement.prototype, 'scrollHeight'); });
+  await view.refresh();
+  const [short, long] = root.querySelectorAll<HTMLElement>('.chat-user');
+  assert.ok(short && long);
+  assert.equal(short.querySelector<HTMLButtonElement>('button')!.hidden, true);
+  assert.equal(short.querySelector('.folded'), null);
+  const text = long.querySelector<HTMLElement>('.chat-text')!;
+  const button = long.querySelector('button')!;
+  assert.equal(button.hidden, false);
+  assert.equal(button.textContent, 'Expand');
+  assert.equal(button.getAttribute('aria-expanded'), 'false');
+  assert.equal(text.style.maxHeight, '8lh');
+  assert.equal(text.textContent, '12 wrapped lines');
+  assert.equal(long.querySelector('.chat-file')?.textContent, 'log.txt');
+  button.click();
+  await view.refresh();
+  assert.equal(long.querySelector('button'), button);
+  assert.equal(button.textContent, 'Collapse');
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  assert.equal(text.style.maxHeight, '');
+  button.click();
+  await Promise.resolve();
+  assert.equal(text.style.maxHeight, '8lh');
+  assert.equal(button.textContent, 'Expand');
 });
 
 test('each sent message and tool switch recognize the prompt used for that turn', async t => {
