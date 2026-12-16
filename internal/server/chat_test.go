@@ -722,15 +722,12 @@ func TestChatTurnsThroughTheServer(t *testing.T) {
 	}
 	// Existing drafts keep the original prompt and can still remove it.
 	legacy := handoffPrompt(draft.ID, info.Folder, false)
-	if info.AlternatePrompt != legacy {
-		t.Fatalf("missing earlier prompt for sent messages: %+v", info)
-	}
 	message(legacy + "\n\nolder request")
-	if h, err := s.handoffInfo(draft.ID); err != nil || h.Prompt != legacy || h.AlternatePrompt != info.Prompt || h.Offer {
+	if h, err := s.handoffInfo(draft.ID); err != nil || h.Prompt != legacy || h.Offer {
 		t.Fatalf("the handoff of an older chat draft: %+v, %v", h, err)
 	}
 	message("")
-	if h, err := s.handoffInfo(draft.ID); err != nil || h.Prompt != info.Prompt || h.AlternatePrompt != legacy || h.Offer {
+	if h, err := s.handoffInfo(draft.ID); err != nil || h.Prompt != info.Prompt || h.Offer {
 		t.Fatalf("the handoff after clearing the older draft: %+v, %v", h, err)
 	}
 	// Each turn got its message as its last argument.

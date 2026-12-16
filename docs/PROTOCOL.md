@@ -29,7 +29,7 @@ The CLI reads `GET /client-config` on the TCP connection that will carry the RPC
 The reported `dataDir` must match the canonical selected directory. The `protocol`,
 `instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
 
-Each unary request carries `Bbflow-Protocol: bbflow/78` and `Bbflow-Instance` with
+Each unary request carries `Bbflow-Protocol: bbflow/79` and `Bbflow-Instance` with
 the verified instance ID. A missing or mismatched header returns HTTP 409 with
 Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -57,7 +57,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/78' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/79' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -123,7 +123,7 @@ nulls, and 64-bit integers.
 | `chat-viewed` | Report the visible result of `run` in `session`. The server cancels a pending [chat notification](SPEC.md#chat-notifications) for that turn and returns `viewed`. |
 | `chat-queue` | Queue or unqueue the current draft for a running chat turn. See [chat-queue](#chat-queue). |
 | `chat-turns` | List the turns of a chat session in start order, with their derived steps and replies. See [chat-turns](#chat-turns). |
-| `session-handoff` | Read the handoff `folder`, `prompt`, `alternatePrompt`, `available`, `offer`, and `resume` of a session. It writes no files and starts no process. See [Handoff folder](#handoff-folder). |
+| `session-handoff` | Read the handoff `folder`, `prompt`, `available`, `offer`, and `resume` of a session. It writes no files and starts no process. See [Handoff folder](#handoff-folder). |
 | `session-continue` | Write the handoff folder, start one new terminal in an ended terminal session, and stream it. See [session-continue](#session-continue). |
 
 ### History operations
@@ -713,9 +713,8 @@ resume the native session. `session-handoff` returns the folder and its
 prompt without side effects. For the draft of a fork, the prompt names the source and
 the fork.
 
-- For a chat outside a fork, `prompt` uses the wording of the current draft, or the
-  current chat wording if the draft has no prompt. `alternatePrompt` gives the other
-  wording so a view can recognize both in sent messages. Other sessions omit it.
+- For a chat outside a fork, `prompt` uses the wording of the saved draft's handoff
+  prompt. If the draft has none, the server returns the current chat prompt.
 - `available` is true when the folder has its `README.md`, when the latest terminal of
   an unarchived session ended, and for the draft of a fork. The next start writes the
   folder, except a chat turn that resumes.
@@ -1154,7 +1153,7 @@ the transfer. Send the file bytes as the body of this request:
 
 ```text
 POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/78
+Bbflow-Protocol: bbflow/79
 Bbflow-Instance: INSTANCE
 Content-Type: MEDIA-TYPE
 ```
@@ -1374,6 +1373,7 @@ starts at protocol 15.
   and `pluginId` in `update-start`. Settings returns version 3 manifests. Uses SQLite format 41.
 - 77: Adds `project-move`. The project list follows the saved order. Uses SQLite format 42.
 - 78: Adds `alternatePrompt` to `session-handoff` for earlier chat messages.
+- 79: Returns a single `prompt` in `session-handoff`. Uses SQLite format 42.
 
 ## Source files
 

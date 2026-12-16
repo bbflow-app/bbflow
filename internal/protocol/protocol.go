@@ -6,7 +6,7 @@ import (
 	"bbflow/internal/plugin"
 )
 
-const Version = "bbflow/78"
+const Version = "bbflow/79"
 const MaxMessage = 16 << 20
 
 // UploadPath is the HTTP path of an upload. In an upload, ProtocolHeader carries Version,
@@ -313,15 +313,13 @@ type SentPage struct {
 // terminal ended and the draft did not change after that, or the session is the draft of
 // a fork with no saved draft. Resume is the tool ID whose next chat turn resumes the
 // native session of the chat, or empty. A chat turn with another tool starts a new
-// native session, so a view puts the prompt in its message. AlternatePrompt
-// lets the view recognize sent messages that used the other chat wording.
+// native session, so a view puts the prompt in its message.
 type Handoff struct {
-	Folder          string `json:"folder"`
-	Prompt          string `json:"prompt"`
-	Available       bool   `json:"available"`
-	Offer           bool   `json:"offer"`
-	Resume          string `json:"resume,omitempty"`
-	AlternatePrompt string `json:"alternatePrompt,omitempty"`
+	Folder    string `json:"folder"`
+	Prompt    string `json:"prompt"`
+	Available bool   `json:"available"`
+	Offer     bool   `json:"offer"`
+	Resume    string `json:"resume,omitempty"`
 }
 
 // Terminal is one terminal of a session. Each terminal is one run. Number counts from 1

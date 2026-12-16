@@ -290,11 +290,7 @@ const chatView = new ChatView($('chat-view'), {
   },
   change: openToolOptions,
   changeable: () => chatChangeable,
-  handoffPrompts: () => {
-    if (!handoff || handoff.session !== selected?.id) return [];
-    const { prompt, alternatePrompt } = handoff.info;
-    return alternatePrompt ? [prompt, alternatePrompt] : [prompt];
-  },
+  handoff: () => handoff && handoff.session === selected?.id ? handoff.info.prompt : undefined,
   permission: (type, value) => permissionLabel(getPlugin(type), value, true),
 });
 // When the editor shows the tool button, Change permissions opens the same dialog.
