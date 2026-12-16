@@ -56,6 +56,7 @@ export class PreparationEditor {
   // The mode of the session. Only a plugin with chat offers chat mode. A terminal session offers each tool.
   private readonly mode = element('launch-mode', HTMLElement);
   private chat = false;
+  private keepDefaultMode = false;
   private shellOff = false;
   private defaultTool = '';
   private readonly models: ModelPicker;
@@ -207,7 +208,7 @@ export class PreparationEditor {
 
   get chatAvailable(): boolean { return this.chat || modeTools(this.tools, true).length > 0; }
 
-  selectChat(): void { this.setMode(true); }
+  selectChat(): void { this.setMode(true, true); }
 
   // Chat is off while no tool with chat is on.
   private showChat(): void {
@@ -259,10 +260,11 @@ export class PreparationEditor {
 
   // Change the mode. A tool that the mode does not offer gives way to the default tool,
   // or to the first tool of the menu.
-  private setMode(chat: boolean): void {
+  private setMode(chat: boolean, keepDefaultMode = false): void {
     if (chat === this.chat) return;
     const chosen = this.tool.value;
     this.chat = chat;
+    this.keepDefaultMode = keepDefaultMode;
     this.fillTools();
     const option = this.tool.selectedOptions[0];
     if (!option || option.disabled || option.value !== chosen) {
@@ -384,6 +386,7 @@ export class PreparationEditor {
     this.name.value = session.title;
     // A tool that is off is not a choice. A draft that chose it before keeps its copy.
     this.chat = !!p.chat;
+    this.keepDefaultMode = false;
     this.setTools(settings, p.toolId);
     this.models.set(p.toolType, p.model, p.effort, p.permission);
     this.inputs.set(getPlugin(p.toolType)?.inputs, p.inputs);
@@ -625,7 +628,7 @@ export class PreparationEditor {
         const preparation = { revision: session.preparation!.revision, toolId: this.tool.value,
           ...this.models.options, inputs: this.savedInputs(), chat: this.chatOn, worktree: this.worktree, base: this.base, branch: this.branch };
         const updated = await call(server, { operation: 'session-config', session: session.id,
-          preparation, name: this.name.value });
+          preparation, name: this.name.value, keepDefaultMode: this.keepDefaultMode });
         if (!updated.preparation) throw new Error("Session preparation is missing.");
         session.preparation = updated.preparation;
         session.title = updated.title;

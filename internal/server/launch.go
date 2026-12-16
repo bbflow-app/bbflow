@@ -224,7 +224,7 @@ func (s *Server) savePreparation(request *protocol.Configure) (history.Session, 
 	changed := p.Chat != edit.Chat
 	p.Chat = edit.Chat
 	saved, err := s.store.SavePreparation(session.ID, request.Name, p)
-	if err == nil && changed {
+	if err == nil && changed && !request.KeepDefaultMode {
 		err = s.store.SetDraftMode(p.Chat)
 	}
 	return saved, err

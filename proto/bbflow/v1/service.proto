@@ -155,6 +155,7 @@ message SessionConfigRequest {
   string session = 1;
   PreparationConfig preparation = 2;
   string name = 3;
+  bool keepDefaultMode = 4;
 }
 
 message SessionListRequest {

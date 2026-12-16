@@ -811,6 +811,34 @@ test('operation and search keep the task and scope when added, reloaded or remov
   assert.match(composer.addOperation() ?? '', /64 KiB/);
 });
 
+test('a removed project stays out of the available scopes without widening the saved search', async t => {
+  const { composer, nodes, saved } = await fixture(t, async () => {});
+  const text = searchPrompt(server, 'one', 'ab12') + '\n\nWhy?';
+  await composer.select('one', pushed(1, text).composer, undefined, '');
+  const scope = nodes['composer-files'].querySelector('select')!;
+  assert.equal(scope.value, 'ab12');
+  assert.ok(scope.selectedOptions[0]!.disabled);
+  assert.equal(saved.length, 0);
+  scope.value = '';
+  scope.dispatchEvent(new window.Event('change'));
+  await composer.flush();
+  assert.equal(saved.at(-1)?.text, searchPrompt(server, 'one', '') + '\n\nWhy?');
+});
+
+test('leaving a draft shows unsent context as text before and after a reload', async t => {
+  const { composer, nodes } = await fixture(t, async () => {});
+  const text = operationPrompt(server, 'one') + '\n\nReview.';
+  const state = pushed(1, text).composer;
+  await composer.select('one', state, undefined, 'ab12');
+  assert.ok(composer.hasOperation);
+  composer.leaveDraft();
+  assert.equal(nodes['composer-text'].value, text);
+  assert.ok(!composer.hasOperation && composer.addOperation());
+  await composer.select('one', state);
+  assert.equal(nodes['composer-text'].value, text);
+  assert.ok(!composer.hasOperation);
+});
+
 test('an operation prompt alone cannot start a terminal', async t => {
   const { composer, nodes } = await fixture(t, async () => {}, {
     draft: () => ({ ready: true, delivery: 'argument', label: 'Start terminal', target: 'the session' }),

@@ -558,7 +558,8 @@ bbflow [--dir DIR] history search (--project ID | --all) [--cursor JSON] TEXT
 ```
 
 Use the ID from [`bbflow project show NAME`](#show-a-project), or pass `--all` to
-include every project and standalone session. Quote the text as one argument. Use
+include every project and standalone session. An unknown ID returns an error.
+Quote the text as one argument. Use
 `--` before text that starts with a dash.
 
 The command uses [history search](SPEC.md#history-search) with case matching off.

@@ -1494,6 +1494,7 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
   statusBadge('Connecting');
   await preparation.close();
   current(open);
+  composer.leaveDraft();
   if (session.preparation?.chat && session.id) {
     showChatSession(session.id, open, !!started);
     return;

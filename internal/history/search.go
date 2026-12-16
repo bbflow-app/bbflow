@@ -149,6 +149,9 @@ func (s *Store) search(parent context.Context, filter SearchFilter, live LiveRow
 		if filter.Project == "" {
 			return page, errors.New("select a project for history search")
 		}
+		if _, err := s.Project(filter.Project); err != nil {
+			return page, err
+		}
 		condition, scope = " AND s.project_id=?", []any{filter.Project}
 	case "all":
 	default:

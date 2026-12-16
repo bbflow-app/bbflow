@@ -657,6 +657,7 @@ learn these queries. See [COMMANDS.md](COMMANDS.md).
 
 1. Click **⋯** beside a project and choose **Smart search**. If you already have a
    draft, click **＋** in the message editor and choose **Search prompt**.
+   Both actions select **Chat** for this draft only.
 2. Check the project beside **Search prompt**. Choose **All projects** to include
    other projects and standalone sessions. The agent may read private history in that scope.
 3. Click **Search prompt** to read the instructions. Click **×** to remove them

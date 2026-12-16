@@ -514,6 +514,15 @@ func TestNewDraftsTakeTheLastMode(t *testing.T) {
 	if err != nil || first.Preparation.Chat || first.Preparation.ToolID != "" {
 		t.Fatalf("the first draft is not a Shell terminal session: %+v %v", first.Preparation, err)
 	}
+	search, err := s.savePreparation(&protocol.Configure{Session: first.ID, KeepDefaultMode: true,
+		Preparation: &protocol.PreparationConfig{Revision: first.Preparation.Revision, ToolID: "builtin-pi", Chat: true}})
+	if err != nil || !search.Preparation.Chat {
+		t.Fatalf("search draft: %+v %v", search.Preparation, err)
+	}
+	first, err = s.prepareProject(context.Background(), project.ID, "")
+	if err != nil || first.Preparation.Chat {
+		t.Fatalf("search changed the default mode: %+v %v", first.Preparation, err)
+	}
 	if _, err = s.savePreparation(&protocol.Configure{Session: first.ID, Preparation: &protocol.PreparationConfig{
 		Revision: first.Preparation.Revision, ToolID: "builtin-pi", Chat: true}}); err != nil {
 		t.Fatal(err)

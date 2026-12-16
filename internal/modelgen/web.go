@@ -121,7 +121,7 @@ var values = map[string][]string{
 var optionalInputs = map[string]string{
 	"UpdateStart": "pluginId",
 	"ProjectEdit": "name workspace",
-	"SessionList": "limit offset session archived query", "SessionConfig": "preparation name",
+	"SessionList": "limit offset session archived query", "SessionConfig": "preparation name keepDefaultMode",
 	"SessionArchive": "members", "SessionStop": "members run", "SideTerminalStop": "shell",
 	"ChatSend": "inputs config", "ChatTurns": "run since", "ComposerDraft": "draft latest", "ComposerSent": "revision",
 	"PluginAdd": "enable resetInvalidDefaults", "ToolModels": "refresh", "ToolUsage": "refresh",

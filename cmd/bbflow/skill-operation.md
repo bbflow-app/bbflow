@@ -83,3 +83,7 @@ If a command fails or a reply is lost, a draft, run or pending message may
 already exist. Check the ID in the error, list sessions and inspect the result.
 Do not repeat a launch or send when delivery is uncertain. Never stop a session
 or restart the server just to check progress.
+
+`bbflow server stop`, `bbflow server restart` and `bbflow update` end all live
+sessions, including your own, when they stop the server. Run these commands
+only when the user explicitly requests them.

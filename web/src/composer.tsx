@@ -346,7 +346,7 @@ export class Composer {
     this.review.disabled = unavailable;
     for (const button of this.files.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('button,select')) button.disabled = this.filesOff;
     const summary = this.hasContext ? [
-      this.block && 'Handoff prompt', this.search && 'Search prompt', this.search && this.searchLabel,
+      this.block && 'Handoff prompt', this.search && 'Search prompt', this.search && this.searchLabel(this.search.project),
       this.operation && 'Operation prompt', this.text.value,
     ].filter(Boolean).join(' · ') : this.state.draft.text;
     this.host.controls?.(summary, this.state.attachments.length, waiting);
@@ -536,9 +536,9 @@ export class Composer {
   private get hasContext(): boolean { return this.hasSearch || this.hasOperation; }
   get needsTask(): boolean { return this.hasContext && this.empty; }
 
-  private get searchLabel(): string {
-    const id = this.search?.project;
-    return id ? this.host.projectName?.(id) || id : 'All projects';
+  private searchLabel(id: string): string {
+    if (!id) return 'All projects';
+    return this.draftProject ? this.host.projectName?.(id) || id : 'Removed project';
   }
 
   addSearch(project = this.draftProject): string | undefined {
@@ -663,6 +663,12 @@ export class Composer {
     this.edited();
     this.renderFiles();
     this.text.focus();
+  }
+
+  // A terminal can leave the first message unsent. Show it as on a fresh open.
+  leaveDraft(): void {
+    this.draftProject = undefined;
+    if (this.hasContext) this.showText();
   }
 
   // Keep exact prompt blocks outside the editor and preserve the cursor on refresh.
@@ -864,7 +870,7 @@ export class Composer {
             const problem = this.addSearch(event.currentTarget.value);
             if (problem) { this.problem(problem); this.renderFiles(); }
           }}>
-          {project && <option value={project}>{this.host.projectName?.(project) || project}</option>}
+          {project && <option value={project} disabled={!this.draftProject}>{this.searchLabel(project)}</option>}
           <option value="">All projects</option>
         </select>}
         <button type="button" disabled={this.filesOff} aria-label={`Remove the ${kind.toLowerCase()} prompt`}

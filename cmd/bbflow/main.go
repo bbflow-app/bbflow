@@ -29,7 +29,8 @@ const usage = `Usage:
 
 --dir selects a bbflow instance, not the agent's working directory.
 Start the server with bbflow server start, then open bbflow ui.
-Use project names and the session IDs from bbflow session list.
+Use project names except for history search, which takes a project ID.
+Use the session IDs from bbflow session list.
 Use tool, plugin, and settings to prepare tools, plugins, and defaults from a setup script.
 Use title-tool to select and test the tool for automatic session titles.
 Closing a browser view leaves its session running.

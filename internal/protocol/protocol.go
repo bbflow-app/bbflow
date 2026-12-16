@@ -6,7 +6,7 @@ import (
 	"bbflow/internal/plugin"
 )
 
-const Version = "bbflow/79"
+const Version = "bbflow/80"
 const MaxMessage = 16 << 20
 
 // UploadPath is the HTTP path of an upload. In an upload, ProtocolHeader carries Version,
@@ -81,9 +81,10 @@ type RepositoryInfo struct {
 }
 
 type Configure struct {
-	Session     history.SessionID  `json:"session,omitempty"`
-	Name        string             `json:"name,omitempty"`
-	Preparation *PreparationConfig `json:"preparation,omitempty"`
+	KeepDefaultMode bool               `json:"keepDefaultMode,omitempty"`
+	Session         history.SessionID  `json:"session,omitempty"`
+	Name            string             `json:"name,omitempty"`
+	Preparation     *PreparationConfig `json:"preparation,omitempty"`
 }
 
 type Start struct {

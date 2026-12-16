@@ -112,6 +112,12 @@ func TestHistorySearchCommand(t *testing.T) {
 		}
 		return page
 	}
+	for _, id := range []string{"Orbit", "missing"} {
+		output, err := testCommand("history", "search", "--project", id, "findme").CombinedOutput()
+		if err == nil || !strings.Contains(string(output), "project not found") {
+			t.Fatalf("unknown project %q: %s %v", id, output, err)
+		}
+	}
 	if page := read("--project", other.Id, "findme"); page.Matches == nil || len(page.Matches) != 0 {
 		t.Fatal(page)
 	}

@@ -2047,8 +2047,9 @@ The [context prompts](../web/src/context-prompts.ts) appear only in the first
 message editor of a draft. Each can appear once. The editor puts the handoff
 first, then the search prompt, then the operation prompt and the user's text.
 The user can expand or remove each block. The draft stores the full text.
-The editor and the first chat turn fold exact context prompts for that session
-and instance. Edits and unknown versions stay visible as text. Attachments stay
+The draft editor and the first chat turn fold exact context prompts for that
+session and instance. Edits and unknown versions stay visible as text. After
+a terminal starts, its editor shows any unsent context prompts as text. Attachments stay
 in place. The 64 KiB limit includes the prompts. A search or operation prompt
 needs a task or attachment to start the session.
 
@@ -2455,7 +2456,8 @@ The draft chooses the mode. `sessions.mode` stores `terminal` or `chat`. The mod
 
 - A new draft takes the mode that the user chose last in any draft. The settings keep
   this mode in `settings.default_mode`. Only a draft save that
-  changes the mode sets it. `settings-save` keeps the saved value. A new instance
+  changes the mode sets it. When [Smart search](#smart-search) selects Chat,
+  the save keeps the default mode. `settings-save` keeps the saved value. A new instance
   starts with terminal sessions.
 - In chat mode, a default tool without chat gives way to the first enabled tool with
   chat, by name. Without such a tool, the new draft is a terminal session.
@@ -3028,14 +3030,18 @@ the screen.
 ### Smart search
 
 **Smart search** on a project and **Search prompt** in a draft select Chat and add
-the same [prompt block](#add-to-message-menu). The editor asks what to find in
+the same [prompt block](#add-to-message-menu). This choice keeps the default
+mode for new drafts. The editor asks what to find in
 the session history. Without a chat tool it reports the problem and adds no prompt.
 
 The prompt points to [`bbflow skill search`](COMMANDS.md#agent-guide) with the
 server executable and instance directory. It asks the agent to exclude the
 current session ID from evidence and keep SQL in scope. The project scope uses the project ID.
 **All projects** uses all sessions, including standalone sessions. A standalone draft
-offers only this scope. The [search command](COMMANDS.md#search-history) uses [history search](#history-search).
+offers only this scope. If the project of a saved prompt was removed, the editor
+shows **Removed project** and keeps the saved scope until the user changes it.
+The [search command](COMMANDS.md#search-history) uses [history search](#history-search)
+and returns an error for an unknown project ID.
 The scope does not restrict other commands the agent can run. The agent chooses
 search terms and citations. A sandbox can block the command or local server access.
 
