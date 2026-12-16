@@ -58,6 +58,28 @@
 #chat-stop::after { content: ""; width: 9px; height: 9px; border-radius: 2px; background: currentColor; order: -1; }
 #chat-stop:hover:enabled { color: var(--danger); }
 #chat-elapsed { min-width: 3ch; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Keep the same Stop button in the action row while reading earlier output.
+   The end padding stays in place so docking never changes the scroll range. */
+.chat-mode:has(#chat-view.reading-history) #composer:not(.expanded):has(#chat-working:not([hidden])) {
+  #chat-working {
+    position: static; flex: none; margin: 0 0 0 auto; padding: 0; border: none;
+    background: transparent; box-shadow: none; backdrop-filter: none;
+  }
+  #chat-stop { padding-right: 6px; }
+  #composer-submit { margin-left: 0; }
+  @container chat (width < 620px) {
+    .chat-spinner, #chat-elapsed, #chat-stop::before { display: none; }
+    #chat-stop { padding-inline: 7px; }
+  }
+  @container chat (width < 480px) {
+    #chat-choices:disabled {
+      display: grid; grid-template-columns: minmax(0, 1fr); gap: 0;
+      text-align: left; padding-block: 1px;
+    }
+    #chat-badge { display: none; }
+    #chat-permission:not(:empty) { max-width: 100%; }
+  }
+}
 .chat-mode #composer.waiting #composer-status:not(.form-error),
 .chat-mode #composer:is(.queued, .waiting) :is(#composer-menu-box, .send-keys) { display: none; }
 .chat-mode #composer.queued #composer-status:not(.form-error) { color: var(--primary); font-weight: 600; }

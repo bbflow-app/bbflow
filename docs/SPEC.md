@@ -2761,8 +2761,10 @@ previous page in place.
   and queue during startup. A failed start before delivery keeps the draft.
   An uncertain write keeps it locked for review. After confirmation, the control
   shows the elapsed time, or **Working** if the start time is unavailable.
-  The control floats over the chat without changing the height of the transcript.
-  At the bottom of the chat, the last line stays above the control.
+  At the end of the chat, the last line stays above the floating control.
+  When the reader scrolls up, the control moves into the editor action row.
+  A narrow editor shows only **Stop** in this row. Moving the control keeps the
+  transcript height and scroll range stable.
   **Stop** stays available during startup and the rest of the turn. It sends
   [`session-stop`](PROTOCOL.md#session-stop) with the run ID, without a confirmation.
   A late stop cannot end a later turn. The view reads the [handoff offer](#next-turn)

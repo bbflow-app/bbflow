@@ -139,10 +139,6 @@
       </section>
       <dialog id="chat-options" aria-labelledby="continue-heading" closedby="any"></dialog>
       <section id="composer" aria-label="Message editor">
-        <div id="chat-working" hidden>
-          <span class="chat-spinner" aria-hidden="true"></span><span id="chat-elapsed" role="timer" aria-label="Elapsed time"></span>
-          <button type="button" id="chat-stop">Stop</button>
-        </div>
         <button type="button" id="composer-close" class="text-button" aria-label="Close message editor">✕</button>
         <div id="composer-files" aria-label="Attached files"></div>
         <button type="button" id="chat-expand" aria-label="Expand message" title="Expand message" aria-expanded="false" aria-controls="composer-text" hidden>
@@ -157,7 +153,12 @@
             <span id="chat-badge"></span><strong id="chat-tool"></strong><span id="chat-profile"></span><span id="chat-permission"></span>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
           </button>
-          <span id="composer-status" role="status"></span><button id="composer-review" hidden></button><button type="button" id="composer-submit" class="primary" disabled title="Send (⌘Enter or Ctrl+Enter)"><span id="composer-submit-label">Send</span><span class="send-keys"> ⌘↵</span></button></div>
+          <span id="composer-status" role="status"></span><button id="composer-review" hidden></button>
+          <div id="chat-working" hidden>
+            <span class="chat-spinner" aria-hidden="true"></span><span id="chat-elapsed" role="timer" aria-label="Elapsed time"></span>
+            <button type="button" id="chat-stop">Stop</button>
+          </div>
+          <button type="button" id="composer-submit" class="primary" disabled title="Send (⌘Enter or Ctrl+Enter)"><span id="composer-submit-label">Send</span><span class="send-keys"> ⌘↵</span></button></div>
       </section>
     </section>
     <div id="workspace-divider" role="separator" tabindex="0" aria-label="Workspace pane width" aria-orientation="vertical" aria-controls="workspace-pane" hidden></div>

@@ -436,12 +436,14 @@ test('chat navigation stays open for jumps and closes on manual scroll, an outsi
   const previous = node<HTMLButtonElement>('chat-previous');
   await Promise.resolve();
   assert.equal(node('chat-nav').hidden, false);
+  assert.equal(root.classList.contains('reading-history'), false);
   assert.equal(steps.hidden, true);
   toggle.click();
   assert.equal(toggle.getAttribute('aria-expanded'), 'true');
   assert.equal(node<HTMLButtonElement>('chat-latest').disabled, true);
   previous.click();
   assert.equal(root.scrollTop, 600);
+  assert.equal(root.classList.contains('reading-history'), true);
   root.dispatchEvent(new window.Event('scroll'));
   assert.equal(steps.hidden, false);
   previous.click();
@@ -453,8 +455,10 @@ test('chat navigation stays open for jumps and closes on manual scroll, an outsi
   assert.equal(root.scrollTop, 300);
   node('chat-latest').click();
   assert.equal(root.scrollTop, 700);
+  assert.equal(root.classList.contains('reading-history'), false);
   root.scrollTop = 100;
   root.dispatchEvent(new window.Event('scroll'));
+  assert.equal(root.classList.contains('reading-history'), true);
   assert.equal(steps.hidden, true);
   toggle.click();
   root.click();
@@ -463,6 +467,7 @@ test('chat navigation stays open for jumps and closes on manual scroll, an outsi
   document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
   assert.equal(toggle.getAttribute('aria-expanded'), 'false');
   view.hide();
+  assert.equal(root.classList.contains('reading-history'), false);
   assert.equal(node('chat-nav').hidden, true);
 });
 
