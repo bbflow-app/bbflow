@@ -146,7 +146,7 @@ export class SessionDialogs {
           <p id="stop-summary" class="form-help">{text.summary}</p>
           <ul id="stop-members" class="archive-members" hidden={!text.lines.length}>{text.lines.map(line => <li>{line}</li>)}</ul>
           <p id="stop-note" class="form-help" hidden={!text.note}>{text.note}</p>
-          <p id="stop-help" class="form-help">The history stays, and side terminals continue.</p>
+          <p id="stop-help" class="form-help">bbflow keeps the history. Commands in the Shell view keep running.</p>
         </>);
         break;
       }

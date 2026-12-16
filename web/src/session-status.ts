@@ -101,10 +101,10 @@ export function statusText(status: string, reason = ''): string {
   return meanings[status] ?? status.charAt(0).toUpperCase() + status.slice(1);
 }
 
-type Member = { title: string; autoTitle?: string; status: string; preparation?: { state: string } };
+type Member = ListedStatus & { title: string; autoTitle?: string; status: string };
 
-// Split the sessions of a stop from the sidebar. A session with a live terminal stops. A
-// session that creates its worktree has no terminal yet, so it cannot stop.
+// A stop ends a live terminal or chat turn. A session that creates its worktree
+// has no process yet, so it cannot stop.
 export function stopMembers<T extends Member>(members: T[]): { stop: T[]; starting: T[] } {
   return {
     stop: members.filter(member => hasTerminal(member)),
@@ -130,15 +130,13 @@ export function workspacePathShows(session: { status: string; workspace?: string
 
 // Tell whether a stop item of the sidebar shows. members holds the sessions that the item
 // can stop. For Stop family, family is true and members holds the top-level session first.
-// Stop session shows while its session has a live terminal. Stop family shows while a
-// sub-session has a live terminal. Otherwise it stops only what Stop session stops.
+// Stop family shows only when a sub-session can stop too.
 export function stopShows(members: Member[], family: boolean): boolean {
   return (family ? members.slice(1) : members).some(member => hasTerminal(member));
 }
 
-// Tell whether a stop from the sidebar asks first. It asks while a session to stop is
-// running, because its agent can still work. It also asks while a member creates its
-// worktree, because that member does not stop. Otherwise the stop runs at once.
+// Only idle terminals stop without a dialog. A family also asks about any member
+// that cannot stop yet because it is creating its worktree.
 export function stopAsks(stop: Member[], starting: Member[]): boolean {
   return starting.length > 0 || stop.some(member => member.status === 'running');
 }
@@ -162,7 +160,7 @@ export interface StopText { title: string; summary: string; lines: string[]; not
 // so the summary of Stop session names a running session.
 export function stopText(session: Member, stop: Member[], starting: Member[], family: boolean): StopText {
   if (!family) {
-    return { title: 'Stop this session?', summary: `${quoted(session)} is ${session.status}.`, lines: [], note: '', submit: 'Stop session' };
+    return { title: 'Stop this session?', summary: `${quoted(session)} · ${liveText(session.status, session)}`, lines: [], note: '', submit: 'Stop session' };
   }
   const count = stop.length === 1 ? '1 session' : `${stop.length} sessions`;
   let note = '';
@@ -171,7 +169,7 @@ export function stopText(session: Member, stop: Member[], starting: Member[], fa
   return {
     title: 'Stop this family?',
     summary: `This stops ${count} of the family ${quoted(session)}:`,
-    lines: stop.map(member => member.status === 'running' ? `${title(member)} · Running` : title(member)),
+    lines: stop.map(member => member.status === 'running' ? `${title(member)} · ${liveText(member.status, member)}` : title(member)),
     note,
     submit: 'Stop family',
   };

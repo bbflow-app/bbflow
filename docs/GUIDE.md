@@ -286,10 +286,12 @@ Antigravity trusts that folder for this session. Answer any CLI prompts yourself
   to see its status.
 - To end the session, click **Stop session** in the **More actions** (⋯) menu.
 - To end a session or a sub-session from the sidebar, point to it and click its ⋯
-  button. Click **Stop session**. If the session is running, confirm in the dialog.
+  button. Click **Stop session**.
 - To end a top-level session and its sub-sessions together, click **Stop family** in the
-  ⋯ menu of the top-level session. This item shows while a sub-session is live. If a
-  member is running, confirm in the dialog.
+  ⋯ menu of the top-level session. This item shows while a sub-session can stop.
+- Confirm if a session is starting, a chat turn is in progress, or a terminal has
+  recent output. A family stop skips any member still creating its worktree.
+  Terminals with no recent output can stop without a dialog.
 
 ### Go to a sent message
 
@@ -602,7 +604,7 @@ If no sessions match, click **Filter archived sessions** to try the same filter 
 To search the contents, click **Search history** in the toolbar. As an
 alternative, press Command+Shift+F, or Ctrl+Shift+F on other systems. **Search this chat**
 finds recorded replies and tool activity. **Search recorded output** also covers terminal
-output when the scope includes terminal sessions. The side terminal has no recording.
+output when the scope includes terminal sessions. bbflow does not record the **Shell** view.
 
 1. Enter the text, and select where to search: **This session**, the project, or **All
    sessions**.

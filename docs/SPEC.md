@@ -684,17 +684,18 @@ from a session row, the page address, **Reconnect**, or the choice of another te
 
 #### Stop from the sidebar
 
-The row menu of a session has **Stop session** while the session has a live terminal.
-The row menu of a top-level session has **Stop family** while one of its sub-sessions
-has a live terminal. **Stop family** stops each member with a live terminal, also the
-top-level session. Each stop is the same as **Stop session** in the toolbar, so side
-terminals continue and the history stays. See [Session stop](PROTOCOL.md#session-stop).
+The row menu has **Stop session** while a terminal or chat turn is live.
+The row menu of a top-level session has **Stop family** while a sub-session can stop.
+**Stop family** stops each live terminal and chat turn in the family, including the
+top-level session. bbflow keeps the history. Commands in the **Shell** view keep
+running. See [Session stop](PROTOCOL.md#session-stop).
 
 - Each item first reads the session or the family from the server. A family stop
   includes only the members that are live at that time.
 - A dialog asks first when a session to stop is `running`, or when a member of the
   family creates its worktree. That member does not stop. When each session to stop is
-  idle, the stop runs at once.
+  idle, the stop runs at once. The dialog marks **Starting**, **Chat turn in progress**,
+  and **Recent output** with the same labels as the sidebar.
 - The dialog opens with focus on the close button. The button stays disabled while
   the stop request runs.
 - An idle session can still work or wait for an answer. A stop from the sidebar ends it

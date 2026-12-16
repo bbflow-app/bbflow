@@ -110,7 +110,7 @@ test('Stop family stops the members with a live terminal and names the members t
   assert.deepEqual(stopText(family[0], stop, starting, true), {
     title: 'Stop this family?',
     summary: 'This stops 2 sessions of the family “Parent”:',
-    lines: ['Parent', 'Tests · Running'],
+    lines: ['Parent', 'Tests · Recent output'],
     note: '“Docs” creates its worktree and has no terminal yet. It does not stop.',
     submit: 'Stop family',
   });
@@ -147,18 +147,25 @@ test('a stop from the sidebar asks first only while a session to stop is running
   assert.equal(asks([member('Parent', 'idle'), member('Docs', 'running', { preparation: { state: 'creating' } })]), true);
 });
 
-test('Stop session names the running session', () => {
+test('Stop session names the session and identifies recent terminal output', () => {
   const root = { title: '', autoTitle: 'Build tide chart', status: 'running' };
   assert.deepEqual(stopMembers([root]), { stop: [root], starting: [] });
   assert.deepEqual(stopText(root, [root], [], false), {
     title: 'Stop this session?',
-    summary: '“Build tide chart” is running.',
+    summary: '“Build tide chart” · Recent output',
     lines: [],
     note: '',
     submit: 'Stop session',
   });
   // A session that creates its worktree has no terminal yet, so Stop session does not apply.
   assert.deepEqual(stopMembers([{ ...root, preparation: { state: 'creating' } }]).stop, []);
+});
+
+test('Stop session and Stop family use the same labels for chats and starts as the sidebar', () => {
+  const chat = { title: 'Review', status: 'running', preparation: { state: 'started', chat: true } };
+  const start = { title: 'Build', status: 'running', runStatus: 'starting' };
+  assert.equal(stopText(chat, [chat], [], false).summary, '“Review” · Chat turn in progress');
+  assert.deepEqual(stopText(chat, [chat, start], [], true).lines, ['Review · Chat turn in progress', 'Build · Starting']);
 });
 
 test('Stop session shows while its session has a live terminal', () => {
