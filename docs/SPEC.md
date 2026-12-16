@@ -2575,7 +2575,8 @@ The editor shows the problem when the dialog closes.
   closes. If the final tool differs from the opening tool and cannot resume, the
   view adds the [handoff block](#handoff-block) with an exact revision check.
   If another view saved a newer message, the view tries once with the newer text
-  and attachments. The user can remove the block. Selecting the `resume` tool
+  and attachments. Edits during the save keep the prompt.
+  The user can remove the block. Selecting the `resume` tool
   leaves an existing block in place.
 - The draft is shared by all views, and the tool belongs to one view. Thus only a
   selection by the user changes the draft. The open of a view changes nothing.

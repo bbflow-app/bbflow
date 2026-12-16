@@ -819,6 +819,28 @@ test('a tool change adds only the prompt to a newer message before the watch cat
   assert.match(nodes['composer-files'].textContent!, /tides.txt/);
 });
 
+test('edits during a handoff save keep the prompt and the latest text', async t => {
+  const { composer, nodes, saved, delay, release, advance } = await fixture(t, () => Promise.resolve());
+  advance(1);
+  composer.handoff('one', handoff);
+  composer.pushed(pushed(1, 'Old text').composer);
+  delay();
+  const adding = composer.saveChatHandoff();
+  await settle();
+  assert.equal(nodes['composer-status'].textContent, 'Saving draft…');
+  const text = nodes['composer-text'];
+  text.value = 'Old text and more';
+  text.dispatchEvent(new window.Event('input'));
+  release();
+  await adding;
+  await composer.flush();
+  assert.equal(composer.hasHandoff, true);
+  assert.equal(text.value, 'Old text and more');
+  assert.deepEqual(saved.map(draft => draft.text), [
+    withHandoff(handoff, 'Old text'), withHandoff(handoff, 'Old text and more'),
+  ]);
+});
+
 test('a tool change cannot replace a pending message in another view', async t => {
   const { composer, saved, changeBeforeSave } = await fixture(t, () => Promise.resolve());
   composer.handoff('one', handoff);
@@ -827,6 +849,7 @@ test('a tool change cannot replace a pending message in another view', async t =
   changeBeforeSave(pending);
   await assert.rejects(composer.saveChatHandoff(), /Check the terminal/);
   assert.deepEqual(saved, []);
+  assert.equal(composer.hasHandoff, false);
 });
 
 test('a draft that starts with the handoff prompt shows the block, also when the prompt loads later', async t => {

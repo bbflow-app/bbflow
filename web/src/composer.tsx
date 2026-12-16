@@ -553,12 +553,25 @@ export class Composer {
       if (problem) throw new Error(problem);
       const base = this.shownRevision;
       if (base === undefined) throw new Error('The message changed. Check it before adding the handoff prompt.');
-      const draft = { ...this.state.draft, text: withHandoff(this.prompt, this.text.value) };
+      // The editor stays live during the request. Include the prefix in any
+      // edit or attachment save that starts before the reply arrives.
+      const previous = this.state.draft, edits = this.edits;
+      const draft = { ...previous, text: withHandoff(this.prompt, this.text.value) };
+      this.state.draft = draft;
+      this.showText();
+      this.message('Saving draft…');
       try {
-        const result = await call(server, { operation: 'composer-draft', session, draft, latest: true });
+        const result = await call(server, { operation: 'composer-draft', session, latest: true,
+          draft: { ...draft, attachments: [...draft.attachments] } });
         if (this.session === session) this.receive(result);
         return;
       } catch (error) {
+        // Roll back only our own change. A later edit owns its copy of the prompt.
+        if (this.state.draft === draft && this.edits === edits) {
+          this.state.draft = previous;
+          this.showText();
+          this.message(this.savedMessage());
+        }
         if (attempt > 0 || this.session !== session) throw error;
         const fresh = await call(server, { operation: 'composer-draft', session });
         if (fresh.draft.revision <= base || this.session !== session) throw error;
