@@ -9,7 +9,7 @@ type SwitchView = Exclude<PaneView, 'search'>;
 const views: PaneView[] = ['search', 'messages', 'changes', 'files', 'terminal'];
 const switchViews: SwitchView[] = ['messages', 'changes', 'files', 'terminal'];
 // The names of the views in the labels of their icons.
-const names: Record<PaneView, string> = { search: 'search history', messages: 'messages', changes: 'changes', files: 'files', terminal: 'terminal' };
+const names: Record<PaneView, string> = { search: 'Search history', messages: 'messages', changes: 'changes', files: 'files', terminal: 'shell' };
 
 // The Search view finds rows that the terminals showed. A click on its icon can move the
 // focus to its search field.
@@ -20,7 +20,7 @@ interface MessagesView { select(session: string): void; setShown(shown: boolean)
 // WorkspacePane is the pane to the right of the page. It shows one view at a time.
 // Search finds rows that the terminals showed. Messages lists the sent messages. Changes
 // shows the changed files and their diffs. Files shows the folders of the workspace and
-// the current files. Terminal shows the side terminal. Each view has an icon in the
+// the current files. Shell shows the side terminal. Each view has an icon in the
 // toolbar. The icon of the shown view closes the pane.
 //
 // Each session has its own open state and view. A session that this view of the page has
@@ -65,6 +65,7 @@ export class WorkspacePane {
   };
 
   private session = '';
+  private lastFocus: HTMLElement | null = null;
   // The shown view of each session with an open pane. A closed pane has no entry. The
   // empty key holds the state of the pages without a session.
   private readonly views = new Map<string, PaneView>();
@@ -72,7 +73,14 @@ export class WorkspacePane {
   constructor(private readonly changes: DiffPane, private readonly terminal: SideTerminal, private readonly messages: MessagesView, private readonly search: SearchView) {
     for (const view of views) this.icons[view].onclick = () => this.open(this.views.get(this.session) === view ? null : view, true);
     for (const view of switchViews) this.switchButtons[view].onclick = () => this.open(view, true);
-    this.sessionButton.onclick = () => this.open(null, false);
+    this.sessionView.addEventListener('focusin', event => {
+      if (event.target instanceof HTMLElement) this.lastFocus = event.target;
+    });
+    this.sessionButton.onclick = event => {
+      this.open(null, false);
+      // Keyboard users can return to the editor without tabbing through the toolbar.
+      if (this.lastFocus?.isConnected && event.detail === 0) this.lastFocus.focus({ preventScroll: true });
+    };
     changes.close = () => this.open(null, false);
     changes.openChanges = () => this.open('changes', true);
     for (const id of ['search-close', 'side-close', 'sent-close']) element(id, HTMLButtonElement).onclick = () => this.open(null, false);
@@ -97,6 +105,7 @@ export class WorkspacePane {
   // a change to such a page closes the pane, so that the selected page shows.
   select(session: string): void {
     if (!session && this.narrow()) this.views.delete(session);
+    if (this.session !== session) this.lastFocus = null;
     this.session = session;
     // Hide the views first. Then they do not load or join anything with the state of
     // the previous session. apply shows the view of the selected session.
@@ -116,7 +125,7 @@ export class WorkspacePane {
   setChat(chat: boolean): void {
     if (chat === this.chat) return;
     this.chat = chat;
-    this.sessionButton.textContent = chat ? 'Chat' : 'Session';
+    this.sessionButton.textContent = chat ? 'Chat' : 'Terminal';
     if (chat && this.views.get(this.session) === 'messages') this.views.delete(this.session);
     this.apply(false);
   }
@@ -157,11 +166,11 @@ export class WorkspacePane {
     for (const name of views) {
       const icon = this.icons[name];
       const current = view === name;
-      const label = `${current ? 'Hide' : 'Show'} ${names[name]}`;
+      const label = name === 'search' ? names.search : `${current ? 'Hide' : 'Show'} ${names[name]}`;
       icon.hidden = (!this.session && name !== 'search') || (name === 'messages' && this.chat);
       icon.setAttribute('aria-pressed', String(current));
       icon.setAttribute('aria-label', label);
-      icon.dataset.tip = name === 'search' && !current ? `${label} (⌘⇧F or Ctrl+Shift+F)` : label;
+      icon.dataset.tip = name === 'search' ? `${label} (⌘⇧F or Ctrl+Shift+F)` : label;
     }
     for (const name of switchViews) this.switchButtons[name].setAttribute('aria-pressed', String(view === name));
     this.switchButtons.messages.hidden = this.chat;

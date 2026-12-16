@@ -139,7 +139,7 @@ test('a static list offers the efforts of the chosen model when it has them', ()
 
 test('a profile summary names the model, the effort, and the permission mode', () => {
   assert.equal(profileSummary(codexPlugin, { model: 'gpt-6-luna', effort: 'xhigh', permission: codexPlugin.permissions[0].value }), `gpt-6-luna · XHigh · ${codexPlugin.permissions[0].label}`);
-  assert.equal(profileSummary(codexPlugin, { model: '', effort: '', permission: '' }), 'CLI defaults');
+  assert.equal(profileSummary(codexPlugin, { model: '', effort: '', permission: '' }), 'CLI default');
 });
 
 test('ModelPicker hides controls per capability and refreshes open pickers on pluginsRevision update', async t => {

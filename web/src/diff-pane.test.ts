@@ -26,7 +26,7 @@ const htmlFile = (path: string, baseline: Baseline) => ({ path, baseline, old: {
 function setup() {
   mountPage();
   Object.assign(globalThis, { DOMParser: window.DOMParser });
-  Object.defineProperty(get('diff-editor'), 'clientWidth', { value: 1000 });
+  Object.defineProperty(get('diff-editor'), 'clientWidth', { value: 1000, configurable: true });
   type Request = RequestFor<'workspace-changes' | 'workspace-file' | 'workspace-folders' | 'workspace-open' | 'workspace-reveal'>;
   const pending: { request: Request; signal: AbortSignal | undefined; resolve(reply: unknown): void; reject(error: Error): void }[] = [];
   const send = (_server: ServerInfo, request: Request, signal?: AbortSignal) =>
@@ -49,6 +49,26 @@ const row = (item: number) => get('diff-scope-menu').querySelector<HTMLButtonEle
 const rows = () => [...get('diff-scope-menu').querySelectorAll('.scope-row')];
 const key = (name: string) => get('diff-pane').dispatchEvent(new window.KeyboardEvent('keydown', { key: name }));
 const clickFile = (path: string) => get('diff-list').querySelector<HTMLButtonElement>(`[data-file="${path}"]`)!.click();
+
+test('only a request for Split below the width limit explains the fallback', () => {
+  const { pane } = setup();
+  const split = get('diff-split'), hint = get('diff-layout-hint');
+  const width = (value: number) => Object.defineProperty(get('diff-editor'), 'clientWidth', { value });
+  width(519);
+  pane.setShown(false);
+  pane.setShown(true);
+  assert.ok(hint.hidden);
+  split.click();
+  assert.equal(split.getAttribute('aria-pressed'), 'false');
+  assert.equal(hint.hidden, false);
+  get('diff-unified').click();
+  assert.ok(hint.hidden);
+  split.click();
+  width(520);
+  split.click();
+  assert.equal(split.getAttribute('aria-pressed'), 'true');
+  assert.ok(hint.hidden);
+});
 
 test('a file reply without the selected commit reads the list again, and a failed read stops there', async () => {
   const { pending, shown, diffLines } = setup();

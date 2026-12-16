@@ -37,6 +37,7 @@ export class DiffPane {
   private readonly scopeText = element('diff-scope-label', HTMLElement);
   private readonly scopeMenu = element('diff-scope-menu', HTMLElement);
   private readonly splitButton = element('diff-split', HTMLButtonElement);
+  private readonly layoutHint = element('diff-layout-hint', HTMLElement);
   private readonly unifiedButton = element('diff-unified', HTMLButtonElement);
   private readonly total = element('diff-total', HTMLElement);
   private readonly status = element('diff-status', HTMLElement);
@@ -379,11 +380,12 @@ export class DiffPane {
     this.filter.setAttribute('aria-label', this.filter.placeholder);
     // The pressed button is the shown layout. A narrow pane shows Unified, and Split
     // waits for a wider pane.
-    const shown = effectiveLayout(this.layout, this.editorParent.clientWidth || Infinity);
+    const shown = effectiveLayout(this.layout, this.editorParent.clientWidth || this.pane.clientWidth || Infinity);
     const waiting = this.layout === 'split' && shown === 'unified';
     this.splitButton.setAttribute('aria-pressed', String(shown === 'split'));
     this.unifiedButton.setAttribute('aria-pressed', String(shown === 'unified'));
     this.splitButton.classList.toggle('waiting', waiting);
+    if (!waiting || !changes || !this.isOpen) this.layoutHint.hidden = true;
     this.splitButton.title = waiting ? 'The pane is too narrow for Split. Widen the pane, or make the file list narrower.' : '';
     this.filter.disabled = this.outsideGit;
     this.filter.title = this.outsideGit ? 'The filter needs a Git repository.' : '';
@@ -408,14 +410,24 @@ export class DiffPane {
 
   private setLayout(layout: DiffLayout): void {
     this.layout = layout;
-    this.show();
+    // Explain only an explicit request, not the default layout on a phone.
+    this.layoutHint.hidden = layout !== 'split';
     this.relayout();
   }
 
   // Use Unified when the pane is too narrow for Split. Keep the preferred layout.
   private relayout(): void {
     this.show();
-    if (this.shownLayout && this.shownLayout !== effectiveLayout(this.layout, this.editorParent.clientWidth)) this.renderFile();
+    const width = this.editorParent.clientWidth;
+    if (!width || !this.shownLayout || this.shownLayout === effectiveLayout(this.layout, width)) return;
+    // CodeMirror scrolls the whole merge view in Split and the editor in Unified.
+    const scroller = () => this.editorParent.querySelector<HTMLElement>('.cm-mergeView, .cm-scroller');
+    const top = scroller()?.scrollTop;
+    this.renderFile();
+    const next = scroller();
+    // CodeMirror measures line heights in its first frame. An earlier scroll uses
+    // its estimates and moves again when the measurements arrive.
+    if (top && next) requestAnimationFrame(() => { next.scrollTop = top; });
   }
 
   // The selected scope. A pending choice shows before its reply arrives.

@@ -44,10 +44,10 @@ async function prepareSession(page) {
   await page.waitFor('the prompt of the Answer agent', () => document.querySelector('#terminal .xterm-rows')?.innerText.includes('demo>'));
   await page.type('#composer-text', 'Explain how Period computes the orbit period. List its parameters and edge cases.');
   await page.click('#composer-submit');
-  // The status shows Idle 10 seconds after the last output.
-  await page.waitFor('the answer and the Idle status', () =>
+  // The status shows No recent output 10 seconds after the last output.
+  await page.waitFor('the answer and the No recent output status', () =>
     /overflows float64 when cubed\.\s+demo>\s*$/.test(document.querySelector('#terminal .xterm-rows').innerText) &&
-    document.querySelector('#status').textContent.toLowerCase() === 'idle', 40000);
+    document.querySelector('#status').textContent === 'No recent output', 40000);
   await page.type('#composer-text', 'Add input validation to Period, with a test for a negative axis.');
   await page.waitFor('the saved draft', () => document.querySelector('#composer-status').textContent === 'Draft saved');
 }

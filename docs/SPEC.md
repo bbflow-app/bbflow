@@ -47,7 +47,7 @@ The Web client section has these features:
 | [Page messages](#page-messages) | The place of each warning and error. |
 | [Mobile layout](#mobile-layout) | The layout of a very narrow window: the sidebar drawer, the short toolbar, the message editor, the file list, the on-screen keyboard, and the terminal keys. |
 | [Sidebar](#sidebar) | Projects, session groups, width, search, refresh, the open of a session, and stops from the row menu. |
-| [Home](#home) | The page at `/` lists the live sessions of all projects in the groups Running and Idle. |
+| [Home](#home) | The page at `/` groups the live sessions of all projects by status. |
 | [Session families](#session-families) | Sub-sessions and their parent. |
 | [Pinned sessions](#pinned-sessions) | The Pinned section of the sidebar and the pin rules. |
 | [Archive](#archive) | Archive and restore of drafts and ended sessions. |
@@ -607,8 +607,9 @@ has Esc, Tab, Shift+Tab, Ctrl, the arrow keys, and Enter. A held arrow key repea
 - A tap does not move the focus. **Ctrl** gives the focus to the terminal and applies to
   the next typed character: `a` to `z`, `@`, `[`, `\`, `]`, `^`, `_`, `?`, or a space.
 - The keys are off while the terminal takes no input.
-- The row of the session terminal ends with **✎**. It gives the focus to the
-  [message editor](#message-editor) and sends no input.
+- The row of the session terminal ends with a separate round **✎** button. It focuses the
+  [message editor](#message-editor) and sends no input. On touch devices the keys,
+  terminal selector, and return button are at least 44 CSS pixels tall.
 
 #### Limits
 
@@ -655,8 +656,10 @@ buttons share the width equally, even when **Usage** is hidden. See the
   the family of the selected session. Thus one request reads 5 families of 20 groups.
   The later families of a group come in windows of at most 100 families. The family of
   the selected session stays in its group, even when it is older than the shown ones.
-- The search box filters the list on the server, before the group limits. It does not
-  search message or terminal contents.
+- The sidebar filters names and folders on the server before the group limits. It does
+  not search message or terminal contents. When no sessions match, a button applies the
+  same filter to the other list. The filter stays when the selected session returns
+  from **Archived**.
 - The list refreshes every 5 seconds while it is visible. It also refreshes when the
   status watch reports the start or the end of a terminal, or a title change. Each
   refresh reads the most recent sessions again. A change of [recency](#recency) can thus
@@ -681,17 +684,18 @@ from a session row, the page address, **Reconnect**, or the choice of another te
 
 #### Stop from the sidebar
 
-The row menu of a session has **Stop session** while the session has a live terminal.
-The row menu of a top-level session has **Stop family** while one of its sub-sessions
-has a live terminal. **Stop family** stops each member with a live terminal, also the
-top-level session. Each stop is the same as **Stop session** in the toolbar, so side
-terminals continue and the history stays. See [Session stop](PROTOCOL.md#session-stop).
+The row menu has **Stop session** while a terminal or chat turn is live.
+The row menu of a top-level session has **Stop family** while a sub-session can stop.
+**Stop family** stops each live terminal and chat turn in the family, including the
+top-level session. bbflow keeps the history. Commands in the **Shell** view keep
+running. See [Session stop](PROTOCOL.md#session-stop).
 
 - Each item first reads the session or the family from the server. A family stop
   includes only the members that are live at that time.
 - A dialog asks first when a session to stop is `running`, or when a member of the
   family creates its worktree. That member does not stop. When each session to stop is
-  idle, the stop runs at once.
+  idle, the stop runs at once. The dialog marks **Starting**, **Chat turn in progress**,
+  and **Recent output** with the same labels as the sidebar.
 - The dialog opens with focus on the close button. The button stays disabled while
   the stop request runs.
 - An idle session can still work or wait for an answer. A stop from the sidebar ends it
@@ -704,14 +708,17 @@ Preact renders the group headings and row contents in
 when a row moves between groups. It keeps the previous list height during the move
 so that Safari keeps the scroll position.
 
-Home is the page at `/`. It lists the sessions of all projects that have a live
-terminal, in the groups **Running** and **Idle**. When no projects exist, Home
-offers **＋ Project**.
+Home is the page at `/`. It lists live sessions across all projects. When no projects
+exist, Home offers **＋ Project**.
 
 - The groups follow the [session status](#session-status) from the status watch. A
   status change moves a row to the other group at once.
-- **Running** sorts its rows by title. **Idle** sorts them by [recency](#recency),
-  newest first, and shows the time since that recency.
+- **Active chats and recent output** lists sessions that are starting, chat turns in
+  progress, and terminals with recent output. It sorts rows by title.
+- **No recent output** lists the other live terminals by [recency](#recency),
+  newest first. **Last used** shows the time
+  since that recency. **Live** in the terminal selector names a running process.
+  The session badge and the sidebar report output separately from that process state.
 - A row shows the latest sent message as plain text. It also marks a saved draft that
   has text or attachments and is not pending.
 - Home reads the session list. It reads `session-config` for a live session outside
@@ -727,7 +734,7 @@ offers **＋ Project**.
   limits.
 - A message or a draft from another view shows on Home at the next status change of its
   session, or when Home opens again.
-- A live session outside the sidebar list shows no idle time. Without the status watch,
+- A live session outside the sidebar list shows no **Last used** time. Without the status watch,
   Home lists only the live sessions of the sidebar list.
 - When a read of row data fails, the row keeps its earlier data without an error.
 
@@ -790,7 +797,7 @@ pins after its next list refresh.
 ### Archive
 
 **Archive** hides a draft or an ended session from the normal list. **Archived** shows
-the archived sessions with the same search and groups. **Restore** returns a session to
+the archived sessions with the same filter and groups. **Restore** returns a session to
 its project, or to Standalone after the removal of that project, and launches nothing.
 Archive keeps all recorded data. There is no permanent delete action.
 
@@ -857,8 +864,12 @@ Removal preserves recorded workspace paths, runs, recordings, drafts, and files.
 #### Drafts and launch options
 
 Preact renders the [draft mode and workspace controls](../web/src/preparation.tsx).
-Drafts and the tool options dialog share the tool cards, profile buttons,
-and plugin input fields.
+Drafts and the tool options dialog share a [tool panel](../web/src/tool-cards.tsx).
+When the draft or dialog is at most 700 CSS pixels wide or 480 CSS pixels high,
+the tools form a grid above the options. Both scroll with the draft or dialog,
+including on phones in landscape. The dialog keeps its heading and **Done** button in view.
+In a larger panel, the tool list sits to the left of the options. The two areas
+scroll separately. A tool change keeps the panel size and scrolls the options to the top.
 
 The **＋** button beside a project name creates a draft in that project without
 starting a process. It expands the project and clears the sidebar filter.
@@ -886,9 +897,17 @@ message preview. Switching modes keeps the mode buttons in place.
 Each tool card shows the badge and name. The badge shows an icon for a built-in tool.
 An external tool shows its [manifest icon](PLUGIN.md#manifest-reference) if present.
 Otherwise the badge shows the first character of the name on a color from the tool ID.
-The form shows profiles, model options, the command, and the workspace below the cards.
-The start button shows the selected mode in a separate row below the options.
-If the tool requires launch inputs, the fields appear in a box above that row.
+The options include profiles, model settings, any required launch inputs, and
+**Command preview**. The preview opens by default if the tool has no model,
+permission, or launch input settings. The workspace controls follow the panel.
+The shared workspace option explains that both sessions change the same files.
+The new worktree option explains that it includes only committed files.
+The start button shows the selected mode below the options. If they overflow, the
+button stays at the bottom of the view until the on-screen keyboard opens.
+Each launch input label marks the field as required. The link beside the start
+button and the start shortcut return to the editor for an empty chat or focus
+the first empty launch input. A file counts as a message. A terminal can start
+with neither.
 The button stays disabled until each value is valid. In a narrow view the
 button spans the available width.
 **Start terminal** replaces the preparation with the terminal. It
@@ -1094,6 +1113,12 @@ includes the appearance in each page, so that it applies before the first render
 Without readable settings, the page uses System. Light also uses a dark terminal. A
 browser without CSS `light-dark()` uses Light.
 
+The sidebar, drafts, sessions, and Settings share the action and selection colors.
+A line marks the left edge of a selected row or card and the bottom of a selected tab.
+The message editor uses the same buttons for adding and sending in both session
+types. Their minimum height is 40 CSS pixels, or 44 with a coarse pointer.
+Terminal content and code changes keep their own colors.
+
 #### Saves in Settings
 
 Each control saves to SQLite by itself. The title tool saves only after a passed test.
@@ -1148,7 +1173,8 @@ of one plugin tool. Only Settings changes profiles, in a group for each plugin t
 whose plugin has models or permission modes, also when the tool is off. A tool whose
 plugin lost these options keeps its group while it has profiles, so that the user can
 remove them. A draft and the [tool options dialog](#bar-of-a-new-terminal) select a
-profile in their **Profile** row.
+profile in their **Profile** row. A check marks the first exact match. If a model,
+effort, or permission mode is set and no profile matches, the row reads **Profile · Custom**.
 
 - Each tool with profiles has its own **Default profile** menu. New drafts and a
   newly selected tool get the choices of that profile. Without one, bbflow adds no option.
@@ -1454,6 +1480,11 @@ Without such a step, bbflow never sends the message by itself after the start. A
 with an empty editor sends nothing. **Start new terminal** in an ended session follows
 the same rules. See [Bar of a new terminal](#bar-of-a-new-terminal).
 
+For a nonempty editor, both terminal start controls indicate when the message
+stays in the editor or waits for a CLI prompt. They also indicate the
+[Antigravity trust option](#tool-types-and-models) for a managed worktree.
+The note follows the choices in the form. It does not establish delivery or trust.
+
 A message in the startup command has these rules:
 
 - The server writes the message to `start-message/SESSION.txt` in the instance
@@ -1729,7 +1760,7 @@ the preparation state without change, so `bbflow query` results do not change. S
 | Status | Meaning |
 | --- | --- |
 | `draft` | The session did not start. |
-| `running` | The live terminal had application output in the last 10 seconds. Worktree creation and process start also show as `running`. |
+| `running` | A chat turn is in progress or a live terminal had application output in the last 10 seconds. Worktree creation and process start also show as `running`. |
 | `idle` | The live terminal had no application output in the last 10 seconds. |
 | `ended` | No terminal is live. The latest run `exited`, `stopped`, `failed`, or was `interrupted`. |
 
@@ -1771,10 +1802,12 @@ It draws no lines between families.
 A pulsing dot means running, a ring means idle, and a gray dot means ended.
 An amber diamond marks a failed or interrupted run. All drafts use the same
 dashed circle, regardless of the selected mode.
+The sidebar and Home label a start **Starting** and a live chat **Chat turn in progress**.
+A chat keeps this status even when it has no output.
 
 Each page keeps one
 [`status-watch`](PROTOCOL.md#status-watch) stream open. On it, the server pushes the
-statuses of all live terminals, at most 200 milliseconds after a change. Thus the
+statuses of all live sessions, at most 200 milliseconds after a change. Thus the
 sidebar shows brief activity also for a session without a view. The `session-list`
 refresh every five seconds supplies the other session data, and the statuses while the
 watch reconnects. When a terminal starts or ends, the page reads the list at once.
@@ -2015,6 +2048,8 @@ of the ＋ menu, which hides a group without prompts. The **Prompts** category o
 [Settings](#settings-page) manages them. See
 [Use a saved prompt](GUIDE.md#use-a-saved-prompt) for the steps.
 
+- The ＋ menu previews up to two lines. It opens above the message text when space allows.
+  Insertion keeps the original text and line breaks.
 - An edit applies only the changed fields to the latest saved prompt. A name that
   another view saved first, or a group that another view removed, stops the save.
 - The removal of a group moves its prompts, in their order, to the end of the top level
@@ -2264,8 +2299,12 @@ and more choices when space allows.
   A [chat session](#next-turn) uses the same dialog. For a terminal, the dialog
   offers the tools and options of a terminal [draft](#preparation) except the
   workspace choices.
-- **Done** closes the dialog and keeps the choices. Missing inputs and command
-  errors block **Start new terminal**.
+- A card tooltip shows the current choices or the default profile of another tool.
+  When the selected agent reports a model over ACP, the tooltip can show that
+  model. The label does not change the saved profile or the launch options.
+- The editor shows the selected tool and options immediately. Clicking **Done**,
+  pressing Esc, and clicking outside the dialog all keep the choices in this view.
+  Missing inputs and command errors block **Start new terminal**.
 - bbflow selects the tool of the latest terminal with its model, effort, permission
   mode, and input values. If that tool is unavailable, bbflow tries the original
   tool of the session, then the default tool, then Shell.
@@ -2331,9 +2370,10 @@ inherited history. The folder contains these files:
 
 #### Handoff prompt
 
-The handoff prompt names the session ID and the README path. It says that the earlier
-agent state is lost and that the files are a record, not instructions. It asks the agent
-to check the current files and summarize where the work stopped. Then the agent
+The handoff prompt names the session ID and the README path. It explains that the
+new agent starts without the earlier state. It treats the files as a record of earlier
+work and asks the agent to check the current files and summarize where the work stopped.
+Then the agent
 continues with a request that follows the prompt, or waits for the next message.
 
 **Handoff prompt** in the [＋ menu](#add-to-message-menu) adds the
@@ -2514,9 +2554,9 @@ It uses the selection rules of the [tool options dialog](#bar-of-a-new-terminal)
 The editor shows the permission mode on narrow screens and more choices when space
 allows. The button of the message editor is **Send**.
 
-The tool button opens the tool options dialog with the command preview. The dialog
-fills the mobile layout. **Done** stays visible while the fields scroll. Closing the
-dialog keeps the choices and message. Missing inputs and preview errors block **Send**.
+The tool button opens the [tool panel](#drafts-and-launch-options) in a centered
+dialog. The dialog fills the mobile layout.
+Missing inputs and preview errors block **Send**.
 The editor shows the problem when the dialog closes.
 
 - An open ACP connection continues the conversation even for a CLI without resume.
@@ -2535,13 +2575,21 @@ The editor shows the problem when the dialog closes.
 - A turn that resumes writes no handoff folder, and its start event has no `handoff`.
 - `session-handoff` names in `resume` the tool whose next turn resumes. No tool
   resumes when the tool of the latest turns is off or has no chat now.
-- When the user selects the `resume` tool, the view removes the
-  [handoff block](#handoff-block) from the message. When the user selects another tool,
-  the view adds the block. The user sees the block and can remove it.
+- A tool change in the dialog leaves the shared message alone until the dialog
+  closes. If the final tool differs from the opening tool and cannot resume, the
+  view adds the [handoff block](#handoff-block) with an exact revision check.
+  If another view saved a newer message, the view tries once with the newer text
+  and attachments. Edits during the save keep the prompt.
+  The user can remove the block. Selecting the `resume` tool
+  leaves an existing block in place.
 - The draft is shared by all views, and the tool belongs to one view. Thus only a
   selection by the user changes the draft. The open of a view changes nothing.
 - While the selected tool matches `resume`, the ＋ menu hides **Handoff prompt**.
-  If the message still has the block, the editor shows the problem and disables **Send**.
+  If the message still has the block, the editor disables **Send** and offers
+  **Choose tool** and **Remove prompt**. Both keep the text and attachments.
+  **Message saved** describes the shared message, including the block.
+- A chat handoff describes the previous turn. A terminal handoff describes the
+  earlier terminal. Existing chat drafts keep the wording of any saved prompt.
 - When no turn can resume, the server offers the block after a turn, also when the user
   already wrote the next message. The block goes above that text. After a draft that
   had the block, the server offers it no more, so a removal stays.
@@ -2665,7 +2713,8 @@ previous page in place.
   other line breaks, and trailing spaces. The button reports clipboard errors.
 - When the tool of a turn differs from the tool of the turn before, a rule names the
   tool and **new session**, or **new session with the handoff prompt** when the message
-  starts with that prompt.
+  starts with that prompt. The view recognizes both the earlier terminal wording
+  and the current chat wording. It shows the exact prompt from each message.
 - Progress messages use the Markdown renderer of the reply. They stay visible
   after the turn ends. If the result repeats the last agent message, the view
   shows that message once as the reply. Plans and media keep their own views.
@@ -2712,14 +2761,25 @@ previous page in place.
   turn. It shows only when the view can start the next turn.
 - The details of a turn give the label of its permission mode from the plugin of its
   tool. A tool that the settings no longer have shows the recorded value.
-- During a turn, a floating control above the editor shows **Working for** and the
-  time since the recorded start. Only **Stop** is a button. It sends
+- A floating control above the editor shows **Starting** and the tool name
+  until the turn has a confirmed message and the editor has a later draft revision.
+  The editor keeps the outgoing message read-only and disables the send shortcut
+  and queue during startup. A failed start before delivery keeps the draft.
+  An uncertain write keeps it locked for review. After confirmation, the control
+  shows the elapsed time, or **Working** if the start time is unavailable.
+  At the end of the chat, the last line stays above the floating control.
+  When the reader scrolls up, the control moves into the editor action row.
+  A narrow editor shows only **Stop** in this row. Moving the control keeps the
+  transcript height and scroll range stable.
+  **Stop** stays available during startup and the rest of the turn. It sends
   [`session-stop`](PROTOCOL.md#session-stop) with the run ID, without a confirmation.
   A late stop cannot end a later turn. The view reads the [handoff offer](#next-turn)
-  after a stop.
+  after a stop. A stopped turn and a stopped terminal show a neutral **Stopped**
+  label. Other turns without a result keep the recorded output and prompt the user
+  to check that output and any file changes before retrying.
 - **Queue** and the send shortcut save and queue one draft with text or files for the
   running turn. The editor shows the queued message in place of an editable draft.
-  The shortcut does nothing with an empty editor or a queued message. **Unqueue**
+  The shortcut does nothing with an empty editor or a queued message. **Edit queued message**
   restores the draft for editing. Each transition saves a revision for all views.
 - The live turn holds the queued revision. The server keeps the draft and its files
   in history. Closing a view leaves the queue active. A server restart leaves the
@@ -2914,7 +2974,9 @@ the latest terminal.
 
 Preact renders the [terminal selector](../web/src/terminal-picker.tsx). It names
 the shown terminal, lists the terminals in start order, and steps to the earlier
-or later terminal. A session with one terminal shows no selector.
+or later terminal. It marks an earlier terminal as **History** and **Read-only**.
+The editor keeps the session draft and hides **Send** in that view.
+A session with one terminal shows no selector.
 **Show in terminal** in the **Messages** view can also open an earlier terminal.
 See [Jump to another terminal](#jump-to-another-terminal).
 
@@ -3003,8 +3065,10 @@ does not send input, resize a PTY, or change a session or the selected session.
   when a row of a live screen changed. It also happens when a resize moved the row back
   to the screen, where the row gets a new number.
 - The results and the recorded rows render as text with a highlighted match. They never
-  execute terminal escapes or interpret HTML or Markdown. The view labels them as
-  derived terminal output.
+  execute terminal escapes or interpret HTML or Markdown. The view identifies the text
+  as derived from session recordings.
+- For nearby matches in one chat turn, the view omits repeated context lines.
+  Each match keeps its own jump. **Show in chat** highlights the target turn.
 
 #### Show in terminal
 
@@ -3037,7 +3101,7 @@ the row again. The last click decides the session, the terminal, and the row.
 ### Workspace pane
 
 The workspace pane is to the right of the page. It shows one of five views: **Search**,
-**Messages**, **Changes**, **Files**, or **Terminal**. See
+**Messages**, **Changes**, **Files**, or **Shell**. See
 [History search](#history-search), [sent messages](#sent-messages),
 [Changes pane](#changes-pane), and [side terminal](#side-terminal). A session can show
 each view, except a [chat session](#chat-view), which has no **Messages**. Home and a
@@ -3054,9 +3118,11 @@ terminal starts with the size of its view. When the main area is narrower than
 #### View switch
 
 In such a narrow main area, a session shows a view switch for the session and for each
-view of the pane except Search. A chat calls its session button **Chat**. Its switch
-shares the title row when the main area is at least 760 pixels wide. Otherwise it
-sits below the title. The on-screen keyboard hides the switch.
+view of the pane except Search. A chat calls its session button **Chat** and omits
+**Messages**. Both switches share the title row from 760 pixels and sit below it at
+smaller widths. Below 380 pixels, **Messages** reads **Sent**. The on-screen keyboard
+hides the switch. Using the keyboard to select **Terminal** or **Chat** returns focus
+to the last focused control in that session view if it still accepts focus.
 
 A hidden session terminal stays connected and keeps its PTY size.
 When a session opens while a view of its pane shows, its hidden terminal uses
@@ -3088,6 +3154,11 @@ session base, the uncommitted changes, one commit, or a range of commits. **File
 shows the workspace folder as a tree, with the current content of each file. The tree
 marks the entries that Git ignores. Both views show images, give a preview of Markdown
 files, and have a [file menu](#file-menu).
+
+Below 520 CSS pixels of editor width, **Changes** uses **Unified**. Selecting **Split**
+at that width shows a hint. When the editor has enough room, it switches to **Split**
+and clears the hint. A layout change keeps the selected file and restores the vertical
+scroll offset of a text diff as far as the new layout allows.
 
 Outside a Git repository, or without a Git executable on the server, only **Files**
 works. The pane reads its lists when it opens, on **Refresh**, on a change of the view,
@@ -3264,7 +3335,7 @@ inside each block. The server finds the changed lines with these rules:
 ### Side terminal
 
 The side terminal is a shell for ad hoc commands in the session workspace. It is the
-Terminal view of the [workspace pane](#workspace-pane). Drafts have no side terminal. An
+**Shell** view of the [workspace pane](#workspace-pane). Drafts have no side terminal. An
 ended session has one while its workspace exists. See
 [PROTOCOL.md](PROTOCOL.md#side-terminals) for its operations.
 
@@ -4037,7 +4108,8 @@ the buttons during an action, and a row that keeps its place across a list chang
 To check scrolling in iPhone Safari, open Home with 12 live sessions in a demo
 instance. Scroll to the bottom. From another view, send `/work` to four idle Demo
 agent terminals. Check that Home keeps its scroll position as the rows move to
-**Running** and return to **Idle**. Repeat with `overflow-anchor: none` on `#home`.
+**Active chats and recent output** and return to **No recent output**. Repeat with
+`overflow-anchor: none` on `#home`.
 
 ### Checks of session families
 
@@ -4094,6 +4166,11 @@ start](#message-at-the-start) starts a draft through `/bin/sh`, and a stand-in p
 gets the message unchanged as one argument. Other fixtures check a stale draft revision
 and a save from another view during a start. Web fixtures run the Settings view with
 replies at chosen times, and they check edits against newer settings from another view.
+
+On an iPhone, set **Appearance** to **System**. Switch the device from light to dark
+and back while a chat stays open. Check that the status bar and Safari toolbar
+change with the page without a reload. Repeat in the sidebar, **Next turn**, and
+**Settings**. Check the status bar again when you open bbflow from the Home Screen.
 
 Plugin fixtures check manifest decoding, the list of each error of a manifest, the
 bindings of each mode, the quoting of commands for each shell, the built-in commands,
@@ -4274,7 +4351,7 @@ They check that rounding a jump to a physical pixel does not repeat a message.
 The buttons stay open as the pane shrinks or the chat follows output.
 They check the compact token count and the exact usage in **Details**.
 A fixture of the draft checks that the command preview of a chat draft
-asks for the command of a chat turn. Composer fixtures check **Queue** and **Unqueue**,
+asks for the command of a chat turn. Composer fixtures check **Queue** and **Edit queued message**,
 the send shortcut, the lock during a save, updates from other views, and a rejected save.
 The [queue tests](../internal/server/chat_queue_test.go) check a resumed turn, files,
 stale requests, stops, shutdown, and turns without a successful result or a resume ID.

@@ -65,7 +65,7 @@ test('the menu shows the saved prompts of the latest read, and an item inserts t
   toggle();
   assert.deepEqual(items(), [['Review PR', review.text]]);
   await settle();
-  assert.deepEqual(items(), [['Review PR', review.text], ['Summarize the branch', 'Summarize the changes on this branch against main. List the risks.']]);
+  assert.deepEqual(items(), [['Review PR', review.text], ['Summarize the branch', 'Summarize the changes on this branch against main.\nList the risks.']]);
   buttons(nodes['composer-prompts'])[1]!.click();
   assert.deepEqual(host.inserted, [summarize.text]);
   nodes['composer-prompts-manage'].click();
@@ -188,8 +188,8 @@ test('a read keeps the focus on the same prompt after another view changed the o
   assert.ok(document.activeElement === nodes['composer-prompts-manage']);
 });
 
-test('a menu item shows the text of a prompt on one line, cut at the limit', () => {
-  assert.equal(summary('  one\n\n\ttwo  ', 20), 'one two');
+test('prompt previews keep line breaks and end at the limit', () => {
+  assert.equal(summary('  one\n\ntwo  ', 20), 'one\ntwo');
   assert.equal(summary('abcdefghij', 10), 'abcdefghij');
   assert.equal(summary('abcde fghijk', 10), 'abcde fgh…');
   assert.equal(summary('abcd   efghijk', 6), 'abcd…');

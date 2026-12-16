@@ -106,7 +106,7 @@ you do not want it in the menus of new sessions.
 
 A profile is a named choice of a model, a thinking effort, and permissions for one tool,
 for example **Daily** for Claude Code with opus, **High**, and **Auto**. In a draft,
-click **Next** and choose a profile under the tool cards to apply all three choices.
+click **Next** and choose a profile in the tool panel to apply all three choices.
 
 1. Click **Settings**, then **Tools & profiles**. Select the tool.
 2. Click **＋ Add profile**.
@@ -120,7 +120,7 @@ click **Next** and choose a profile under the tool cards to apply all three choi
 To edit a profile, click its name. Click **⋯** beside a profile to choose **Move up**,
 **Move down**, or **Remove**. Confirm a removal with **Remove profile**. Drafts and
 sessions keep their own choices. A tool without a default profile starts with
-**CLI defaults**, the configuration of its CLI. See [Profiles](SPEC.md#profiles) for
+**CLI default**, the configuration of its CLI. See [Profiles](SPEC.md#profiles) for
 the rules and limits.
 
 ### Add a CLI plugin
@@ -219,17 +219,21 @@ See [Project menu](SPEC.md#project-menu) for the rules.
    Click the one-line **Message** preview to edit the message or change attachments.
    Your session options stay in place.
 4. Choose **Terminal** or **Chat**, then select a tool. New drafts use the last mode
-   you chose. Chat needs a message and lists only tools that support it.
+   you chose. Chat lists only tools that support it. If you skipped the message,
+   click **Add a message** beside **Start chat** to enter text or attach a file.
    See [Work in a chat](#work-in-a-chat).
-5. Check the profile, model, thinking effort, permissions, and command.
+5. Check the profile, model, thinking effort, and permissions. The options appear
+   beside the tools. On a phone, scroll down past the tools to see the options.
+   Expand **Command preview** to read the command.
    A tool starts with its default profile. To edit profiles, click **Manage…**.
    Close **Settings** to return to the draft.
 6. To use separate files, select **Use worktree**. You can set the starting branch
    or commit in **from** and a new branch name in **branch**. To name the session,
    edit its name in the toolbar.
-7. Fill in any required fields below the options. For example, enter `QA-123` in
+7. Fill in any required fields in the tool panel. For example, enter `QA-123` in
    **Issue**. bbflow records these values. Do not enter secrets. Changing tools
-   replaces the fields and clears their values.
+   replaces the fields and clears their values. Click **Enter Issue** to focus an
+   empty **Issue** field. The start shortcut takes you to the first missing item.
 8. Click **Start terminal** or **Start chat**, or press Command+Enter or Ctrl+Enter.
 
 If bbflow cannot open a new draft after you start typing, click **Copy message**
@@ -238,10 +242,14 @@ to keep your text. Closing the dialog discards it.
 Click **Show more** under a project to see older drafts and sessions.
 Sub-sessions stay under their parent.
 
-In a terminal session, a tool that declares a startup prompt option gets the message
-when it starts. To change this, see **First message of a session** in
-[Add your tools](#add-your-tools). For Shell or a plugin without a startup prompt
-option, the message stays in the editor. Click **Send** after the agent is ready.
+Check the note beside **Start terminal** or **Start new terminal**. If the message
+stays in the editor, click **Send** when the agent is ready. If bbflow waits for a
+CLI prompt, it sends the message when that prompt appears. Other tools get the
+message in the startup command. See **First message of a session** in
+[Add your tools](#add-your-tools).
+
+For an Antigravity terminal in a managed worktree, the note also explains that
+Antigravity trusts that folder for this session. Answer any CLI prompts yourself.
 
 ## Work in a session
 
@@ -256,7 +264,9 @@ option, the message stays in the editor. Click **Send** after the agent is ready
   **✎** shows that the editor holds a draft.
 - To attach files, click **＋** in the message editor, then **Attach files…**. You can
   also paste or drop files in the editor.
-- Click **Show terminal** in the toolbar, or **Terminal** in a narrow window, to open a
+- In **Changes**, select **Split** for a side-by-side diff. If the view stays on
+  **Unified**, widen the pane or narrow its file list. The layout switches automatically.
+- Click **Show shell** in the toolbar, or **Shell** in a narrow window, to open a
   shell in the session workspace. bbflow does not record this shell. Search history and
   the handoff folder cannot read it.
 - The terminal keeps the size that it started with. A change of the window, a pane, or
@@ -276,10 +286,12 @@ option, the message stays in the editor. Click **Send** after the agent is ready
   to see its status.
 - To end the session, click **Stop session** in the **More actions** (⋯) menu.
 - To end a session or a sub-session from the sidebar, point to it and click its ⋯
-  button. Click **Stop session**. If the session is running, confirm in the dialog.
+  button. Click **Stop session**.
 - To end a top-level session and its sub-sessions together, click **Stop family** in the
-  ⋯ menu of the top-level session. This item shows while a sub-session is live. If a
-  member is running, confirm in the dialog.
+  ⋯ menu of the top-level session. This item shows while a sub-session can stop.
+- Confirm if a session is starting, a chat turn is in progress, or a terminal has
+  recent output. A family stop skips any member still creating its worktree.
+  Terminals with no recent output can stop without a dialog.
 
 ### Go to a sent message
 
@@ -302,11 +314,12 @@ heading of the terminal that you see has the label **Shown**.
 
 - To go to a message of another terminal, click **Show in terminal 1** on the message.
   The number names the terminal of the message.
-- An earlier terminal shows its saved final screen. Input and **Send** are off there.
+- **History** marks an earlier terminal. Its saved final screen is read-only.
+  You can edit the draft there. Return to the latest terminal to send it.
 - To return, click **Back to live terminal** below the terminal. When the latest
   terminal has ended, the button is **Back to latest terminal**.
 
-Text that you type directly in the terminal is not in the list. See
+On a small screen, **Sent** opens **Messages**. Text typed directly in the terminal is not in the list. See
 [Sent messages in the terminal](SPEC.md#sent-messages-in-the-terminal) for the rules
 and limits.
 
@@ -343,9 +356,9 @@ To use a prompt of a group, click **＋**, then point to the group. Its prompts 
 the right of the menu. Click a prompt. On a phone, tap the group. Its prompts then
 replace the menu, and **‹** with the name of the group goes back.
 
-When you remove a group, bbflow asks what to do with its prompts. By default, they move
-to **Top level** or to another group that you select. The other choice removes them
-too.
+To keep the prompts, select **Top level** or another group and click **Move prompts
+and remove group**. To delete them with the group, select the removal option and
+click **Remove group and prompts**. An empty group has only **Remove group**.
 
 ### Pin a session
 
@@ -371,7 +384,9 @@ no terminal. Codex, Claude Code, Antigravity, and Pi have chat.
    **Expand message** to review it. **Collapse message** returns to the conversation.
    Click **Send** when the message is ready.
 2. Read the progress messages as the agent works. They stay visible after the
-   turn ends. A timer above the editor shows how long the turn has run.
+   turn ends. At the end of the chat, the timer and **Stop** float above the editor.
+   When you scroll up, **Stop** moves into the editor. On narrow screens,
+   scroll back to the end to see the timer again.
 3. Click a group such as **3 tool calls · Read, Edit, Bash** to see the calls and
    thoughts between messages. Running calls stay visible when you close the group.
    The time of a call appears in bold after 5 seconds.
@@ -382,13 +397,19 @@ no terminal. Codex, Claude Code, Antigravity, and Pi have chat.
 
 While the agent works, the editor shows the current tool and its choices.
 After the turn ends, click the tool name beside **＋** to change the next turn.
-Choose a tool, profile, or other options and click **Done**. On phones, scroll
-the options to see all the fields. The editor keeps your message.
+The **Next turn** dialog uses the same tool panel as a draft.
+The editor shows your choices as you make them. Click **Done**, press Esc, or click
+outside the dialog to return to your message. All three keep your choices.
 
-With the same tool, the agent continues its own conversation. When you select
-another tool, the message gets **Handoff prompt** at the top, so that the new agent can
-read the earlier work. To send without it, click its **×**. When you select the same tool
-again, the prompt goes away.
+With the same tool, the agent continues its own conversation. If you close the
+dialog with a different tool selected, bbflow adds **Handoff prompt** above your
+message so the new agent can read the earlier work. To send without it, click its **×**.
+
+**Message saved** applies to the text, attachments, and handoff prompt. The tool
+choice belongs to this tab. After a reload, check the tool beside **＋**. If it can
+resume the chat and the message has a handoff prompt, click **Choose tool** for a
+handoff or **Remove prompt** to resume. Both actions keep your text and files.
+Click **Send** when ready.
 
 A line above the message of a turn names a new tool, for example **Codex · new session
 with the handoff prompt**.
@@ -421,17 +442,22 @@ to inspect the input. Codex can report changed paths without a patch.
 To copy a command or a block of text from an agent reply, click **Copy block** in
 the top right corner of the block. A check mark confirms the copy.
 
-While the agent works, write a follow-up or attach a file. Click **Queue** or press
-Command+Enter or Ctrl+Enter. You can queue one message. To edit it, click **Unqueue**
-and queue it again when ready.
+While **Starting** appears, the editor keeps your message. You can click **Stop**.
+If bbflow cannot confirm delivery, check the chat and file changes before sending again.
+
+Once the message appears in the chat and the editor unlocks, write a follow-up or
+attach a file. Click **Queue** or press Command+Enter or Ctrl+Enter. You can queue
+one message. To change it, click **Edit queued message** and queue it again when ready.
 
 After a successful turn, bbflow sends the queued message with the same tool and
 options, even if you close the page. If the turn fails, the server restarts, or the
 agent cannot resume the conversation, check the draft and click **Send** yourself.
 
-To interrupt the agent, click **Stop** beside the timer. This keeps your draft and
-returns a queued message to the editor. To send it now, click **Send**. Changes the
-agent already made to files stay.
+To interrupt the agent, click **Stop**. The turn shows **Stopped**.
+The editor keeps your draft. If you queued a message, you can edit it and click
+**Send** when ready.
+Changes the agent already made to files stay. If a turn ends without a result,
+check the output and file changes before you retry.
 
 When the chat is longer than the pane, click **Message navigation** on the
 right edge above the editor.
@@ -447,7 +473,7 @@ Scroll, click outside the buttons, or press Escape to close them.
 at the top.
 
 A chat has no **Messages** view, because the chat shows your messages. **Changes**,
-**Files**, and **Terminal** work as in a terminal session. When one of these views
+**Files**, and **Shell** work as in a terminal session. When one of these views
 fills the page, click **Chat** to return to the conversation. In search, a result of a chat
 has **Show in chat**, which scrolls the chat to the turn of the result. See
 [Chat sessions](SPEC.md#chat-sessions) for the rules and the limits.
@@ -473,16 +499,17 @@ See [Chat notifications](SPEC.md#chat-notifications) for the delay and delivery 
 
 Click the bbflow name in the sidebar to open Home.
 
-- **Running** and **Idle** list the sessions of all projects that have a live terminal.
-  Click a row to open its session.
+- Home lists live sessions across all projects. Click a row to open its session.
 - A row shows the project, the tool, and the latest message that you sent.
 - **Unsent message** marks a session whose message editor holds a message that you did
   not send.
-- **Running** means that the screen of the terminal changed in the last 10 seconds.
-- **Idle** means only that the screen did not change in that time. The agent can still
-  work, or it can wait for your answer.
-- An idle row shows the time since you last used its session: the start of a terminal,
-  or your latest input.
+- **Active chats and recent output** includes sessions that are starting, chat turns in
+  progress, and terminals with output in the last 10 seconds. A chat stays here even
+  while the agent produces no output.
+- **No recent output** means the terminal had no output in that time. The tool can
+  still work. **Live** in the selector means the terminal still runs.
+- **Last used** measures time since the terminal started or last received your input.
+  It does not measure time since the last output.
 
 See [Home](SPEC.md#home) for the rules.
 
@@ -514,10 +541,12 @@ latest terminal ends, you can change the tool. The editor shows **Handoff prompt
 at the top.
 
 1. On a phone, tap **✎** to open the message editor.
-2. Click the tool name beside **＋** and choose a tool. You can also choose a profile
-   or change **Model**, **Thinking effort**, and **Permissions**.
-3. Check any required fields, such as **Issue**, then click **Done**. For the same
-   tool, bbflow fills in the values from the latest terminal.
+2. Click the tool name beside **＋** and choose a tool in **New terminal**.
+   You can also choose a profile or change **Model**, **Thinking effort**,
+   and **Permissions**.
+3. Check any required fields, such as **Issue**. For the same tool, bbflow fills in
+   the values from the latest terminal. Click **Done**, press Esc, or click outside the
+   dialog. The editor keeps your choices.
 4. Optional: below **Handoff prompt**, type your next request.
 5. Click **Start new terminal**.
 
@@ -568,14 +597,19 @@ the earlier work. It does not copy the internal state of the first agent. See
 
 ## Search the history
 
-Click the search icon in the toolbar to show **Search history** beside the page. As an
-alternative, press Command+Shift+F, or Ctrl+Shift+F on other systems. Search reads the
-rows that each terminal showed. A status line or a progress bar that a tool draws again
-is in the results only once.
+To find a session by name or folder, use **Filter names and folders** in the sidebar.
+If no sessions match, click **Filter archived sessions** to try the same filter in
+**Archived**. Click **Filter unarchived sessions** to go back if that list has no matches.
+
+To search the contents, click **Search history** in the toolbar. As an
+alternative, press Command+Shift+F, or Ctrl+Shift+F on other systems. **Search this chat**
+finds recorded replies and tool activity. **Search recorded output** also covers terminal
+output when the scope includes terminal sessions. bbflow does not record the **Shell** view.
 
 1. Enter the text, and select where to search: **This session**, the project, or **All
    sessions**.
-2. Click **Show in terminal** on a result. The terminal scrolls to the row, and the list
+2. Click **Show in chat** to highlight the matching turn. For a terminal result, click
+   **Show in terminal**. The terminal scrolls to the row, and the list
    stays. A result of another terminal or session opens that terminal first.
 3. To see the next result, click its **Show in terminal**. In the search field, press
    Down to go to the first result. Press Up and Down to move between the results.

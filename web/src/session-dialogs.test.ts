@@ -134,6 +134,7 @@ test('Stop opens with Close focusable and keeps the dialog open during a stop re
   assert.equal(document.activeElement, close);
   assert.equal(node('stop-members').children.length, 2);
   assert.equal(node('stop-note').textContent, text.note);
+  assert.match(node('stop-help').textContent!, /Commands in the Shell view keep running/);
   submit.click();
   assert.ok(close.disabled && submit.disabled);
   close.click();

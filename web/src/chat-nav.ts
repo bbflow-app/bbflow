@@ -46,6 +46,7 @@ export class ChatNav {
       if (root.scrollTop === this.top) return;
       this.top = root.scrollTop;
       this.reset();
+      this.update();
     });
   }
 
@@ -61,6 +62,7 @@ export class ChatNav {
   hide(): void {
     this.observer.disconnect();
     this.tab.hidden = true;
+    this.root.classList.remove('reading-history');
     this.reset();
   }
 
@@ -95,13 +97,14 @@ export class ChatNav {
   update(): void {
     const height = this.root.clientHeight;
     this.tab.hidden = !height || this.root.scrollHeight <= height;
+    const bottom = this.root.scrollTop + height >= this.root.scrollHeight - 1;
+    this.root.classList.toggle('reading-history', !this.tab.hidden && !bottom);
     if (this.tab.hidden) {
       this.reset();
       return;
     }
     if (this.steps.hidden) return;
     const { rows, pinned } = this.position();
-    const bottom = this.root.scrollTop + height >= this.root.scrollHeight - 1;
     const state = barState(rows, 0, pinned, bottom);
     this.previous.disabled = !state.previous && !this.host.more();
     this.next.disabled = !state.next;

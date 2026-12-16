@@ -81,7 +81,7 @@ export function followField(panel: HTMLElement, form: HTMLElement): void {
     const field = document.activeElement;
     if (!shown || !field || !panel.contains(field) || panel.scrollHeight <= panel.clientHeight) return;
     if (!field.matches('input, textarea')) return;
-    const card = field.closest('#draft-footer, #composer, .worktree-fields, .model-field, #continue-inputs > label');
+    const card = field.closest('#composer, .worktree-fields, .model-field, .input-fields > label');
     const target = card && card.clientHeight <= panel.clientHeight ? card : field;
     target.scrollIntoView({ block: 'nearest' });
   };

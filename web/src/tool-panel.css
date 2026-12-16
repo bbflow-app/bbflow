@@ -1,0 +1,103 @@
+/* In the two-column layout each pane scrolls within the panel. */
+#preparation, #chat-options { container-name: launch; }
+.tool-panel {
+  display: grid; grid-template-columns: clamp(168px, 24%, 200px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0;
+  background: var(--surface); overflow: hidden; container: tools / inline-size;
+}
+.tool-cards, .options-panel {
+  min-width: 0; min-height: 0; overflow: auto;
+  scrollbar-width: thin; scrollbar-gutter: stable;
+}
+.tool-cards {
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 5px;
+  border-right: 1px solid var(--divider); padding: 12px 10px; background: var(--inset);
+}
+.tool-card {
+  display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 48px;
+  padding: 8px 10px; border-radius: 10px; border-color: transparent; background: transparent;
+  text-align: left; white-space: normal; overflow-wrap: anywhere;
+}
+.tool-card strong { font-size: 14px; font-weight: 560; line-height: 1.3; }
+.tool-card[aria-pressed="true"] { color: var(--primary); }
+.tool-card:disabled { opacity: .55; }
+.tool-card:focus-visible { outline-offset: -2px; }
+
+.options-panel { padding: 0 24px 16px; }
+.tool-heading {
+  display: flex; align-items: center; gap: 10px; padding: 20px 0 16px;
+  border-bottom: 1px solid var(--divider); font-size: 18px; letter-spacing: -.3px; overflow-wrap: anywhere;
+}
+.options-panel .model-fields { display: block; }
+.options-panel .profile-row { min-height: 56px; }
+.options-panel :is(.profile-row, .model-field), .input-fields > label {
+  display: grid; grid-template-columns: 116px minmax(0, 1fr); column-gap: 12px;
+  align-items: center; padding: 11px 0; border-bottom: 1px solid var(--divider);
+}
+.options-panel :is(.profile-label, .model-field > label, .input-fields > label > span) {
+  font-size: 13px; font-weight: 550; color: var(--text-muted); overflow-wrap: anywhere;
+}
+.input-fields small { display: block; font-size: 11px; font-weight: 400; }
+.options-panel .model-field > :not(label) { grid-column: 2; }
+.options-panel :is(input, select) {
+  min-width: 0; max-width: 340px; min-height: 38px; background: var(--inset);
+  margin: 0; padding: 7px 10px; font-size: 14px;
+}
+.options-panel .model-field > input { margin-top: 6px; }
+.options-panel .model-field > p { margin: 4px 0 0; }
+.options-panel .chat-help { color: var(--warning); line-height: 1.5; }
+.profile-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.profile-choices { display: contents; }
+button.profile-chip {
+  min-height: 33px; padding: 5px 10px; border-radius: 8px; white-space: normal;
+  font-size: 12.5px; font-weight: 550; overflow-wrap: anywhere;
+}
+button.profile-chip[aria-pressed="true"] { color: var(--primary); background: var(--selected); border-color: var(--accent); box-shadow: var(--row-marker); }
+button.profile-manage { font-size: 12px; min-height: 32px; padding: 0 4px; }
+.launch-command { margin: 0; padding: 12px 0; }
+.launch-command summary { width: fit-content; cursor: pointer; color: var(--link); font-size: 13px; font-weight: 550; }
+.launch-command code {
+  display: block; margin-top: 8px; padding: 10px 12px; background: var(--inset);
+  border-radius: 8px; font-size: 12px; line-height: 1.55;
+}
+
+/* Reserve two rows for the common profiles when they cannot fit on one line. */
+@container tools (width < 790px) {
+  .options-panel .profile-row { min-height: 95px; }
+}
+/* A phone in landscape can be wide enough for columns but too short to scroll them. */
+@container launch (max-width: 700px) or (max-height: 480px) {
+  .tool-panel { display: block; overflow: clip; }
+  .tool-cards, .options-panel { overflow: visible; scrollbar-gutter: auto; }
+  .tool-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 10px;
+    border: 0; border-bottom: 1px solid var(--divider); background: var(--surface);
+  }
+  .tool-card {
+    flex-direction: column; justify-content: center; min-height: 64px; gap: 5px; padding: 6px 2px;
+    border-color: var(--border); background: var(--inset); text-align: center;
+  }
+  .tool-card .tool-badge { width: 24px; height: 24px; }
+  .tool-card strong { font-size: 12px; }
+  .options-panel { padding: 0 14px 10px; }
+  .tool-heading { display: none; }
+  .options-panel :is(.profile-row, .model-field), .input-fields > label {
+    grid-template-columns: 84px minmax(0, 1fr); column-gap: 10px; padding-block: 8px;
+  }
+  .options-panel .profile-row { min-height: 99px; align-content: center; }
+  .options-panel :is(input, select) { max-width: none; min-height: 42px; font-size: 16px; }
+  .options-panel .chat-help { grid-column: 1 / -1; }
+  .profile-label { align-self: end; }
+  .profile-chips { display: contents; }
+  .profile-choices {
+    display: grid; grid-row: 1 / span 2; grid-column: 2;
+    grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+  }
+  button.profile-chip { min-height: 38px; padding-inline: 4px; }
+  button.profile-manage { grid-column: 1; align-self: start; justify-self: start; padding: 0; }
+  @container launch (height < 650px) {
+    .tool-cards { padding-block: 6px; }
+    .tool-card { min-height: 54px; padding-block: 3px; gap: 3px; }
+    .tool-card .tool-badge { width: 22px; height: 22px; }
+  }
+}

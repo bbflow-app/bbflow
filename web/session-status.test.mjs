@@ -8,12 +8,12 @@ test('only running and idle sessions are live', () => {
 });
 
 test('an ended session shows the reason for its end', () => {
-  assert.equal(statusText('running'), 'Running');
-  assert.equal(statusText('idle'), 'Idle');
+  assert.equal(statusText('running'), 'Recent output');
+  assert.equal(statusText('idle'), 'No recent output');
   assert.equal(statusText('ended'), 'Ended');
   assert.equal(statusText('ended', 'exit 3'), 'Ended · exit 3');
   assert.equal(statusText('ended', 'interrupted'), 'Ended · interrupted');
-  assert.equal(statusText('idle', 'exited'), 'Idle', 'a live session has no end reason');
+  assert.equal(statusText('idle', 'exited'), 'No recent output', 'a live session has no end reason');
 });
 
 test('a session that creates its worktree has no terminal to stop', () => {
@@ -49,17 +49,28 @@ test('an exit shows its code, and other ends show the recorded run status', () =
 });
 
 test('the status line of a listed session shows its status, archive state, and views', () => {
-  assert.equal(listStatusText('running', {}), 'Running');
+  assert.equal(listStatusText('running', {}), 'Output in the last 10 seconds or a session starting.');
   assert.equal(listStatusText('draft', { archived: true }), 'Draft · Archived');
-  assert.equal(listStatusText('idle', { viewers: 1 }, 'own worktree'), 'Idle · 1 view · own worktree');
-  assert.equal(listStatusText('ended', { archived: true, viewers: 2, runStatus: 'stopped' }), 'Ended · stopped · Archived · 2 views');
+  assert.equal(listStatusText('idle', { viewers: 1 }, 'own worktree'), 'No output in the last 10 seconds. The tool may still be working. · 1 view · own worktree');
+  assert.equal(listStatusText('ended', { archived: true, viewers: 2, runStatus: 'stopped' }), 'Stopped · Archived · 2 views');
+  assert.equal(listStatusLabel('running', { runStatus: 'starting' }), 'starting');
+  assert.equal(listStatusText('running', { preparation: { state: 'creating' } }), 'Starting');
   assert.equal(listStatusText('ended', {}), 'Ended');
-  assert.equal(listStatusLabel('idle', { viewers: 1 }, 'parent workspace'), 'idle, 1 view, parent workspace');
+  assert.equal(listStatusLabel('idle', { viewers: 1 }, 'parent workspace'), 'no recent output, 1 view, parent workspace');
+  assert.equal(listStatusLabel('ended', { runStatus: 'stopped' }), 'stopped');
   assert.equal(listStatusLabel('ended', { runStatus: 'interrupted' }), 'ended, interrupted');
   assert.equal(listStatusLabel('ended', { runStatus: 'exited', archived: true }), 'ended, Archived');
   // A failed or interrupted end has its own icon. A stop or an exit does not.
   assert.deepEqual(['exited', 'stopped', 'failed', 'interrupted', ''].map(run => statusIcon('ended', run)), ['ended', 'ended', 'failed', 'failed', 'ended']);
   assert.equal(statusIcon('running', 'failed'), 'running');
+});
+
+test('a chat turn stays in progress without claiming recent output', () => {
+  const chat = { preparation: { state: 'started', chat: true }, runStatus: 'running' };
+  assert.equal(listStatusLabel('running', chat), 'chat turn in progress');
+  assert.equal(listStatusText('running', chat), 'Chat turn in progress');
+  assert.equal(listStatusText('running', { ...chat, runStatus: 'starting' }), 'Starting');
+  assert.equal(listStatusLabel('ended', { ...chat, runStatus: 'stopped' }), 'stopped');
 });
 
 test('an end reason applies only to the run that it is about', () => {
@@ -99,7 +110,7 @@ test('Stop family stops the members with a live terminal and names the members t
   assert.deepEqual(stopText(family[0], stop, starting, true), {
     title: 'Stop this family?',
     summary: 'This stops 2 sessions of the family “Parent”:',
-    lines: ['Parent', 'Tests · Running'],
+    lines: ['Parent', 'Tests · Recent output'],
     note: '“Docs” creates its worktree and has no terminal yet. It does not stop.',
     submit: 'Stop family',
   });
@@ -136,18 +147,25 @@ test('a stop from the sidebar asks first only while a session to stop is running
   assert.equal(asks([member('Parent', 'idle'), member('Docs', 'running', { preparation: { state: 'creating' } })]), true);
 });
 
-test('Stop session names the running session', () => {
+test('Stop session names the session and identifies recent terminal output', () => {
   const root = { title: '', autoTitle: 'Build tide chart', status: 'running' };
   assert.deepEqual(stopMembers([root]), { stop: [root], starting: [] });
   assert.deepEqual(stopText(root, [root], [], false), {
     title: 'Stop this session?',
-    summary: '“Build tide chart” is running.',
+    summary: '“Build tide chart” · Recent output',
     lines: [],
     note: '',
     submit: 'Stop session',
   });
   // A session that creates its worktree has no terminal yet, so Stop session does not apply.
   assert.deepEqual(stopMembers([{ ...root, preparation: { state: 'creating' } }]).stop, []);
+});
+
+test('Stop session and Stop family use the same labels for chats and starts as the sidebar', () => {
+  const chat = { title: 'Review', status: 'running', preparation: { state: 'started', chat: true } };
+  const start = { title: 'Build', status: 'running', runStatus: 'starting' };
+  assert.equal(stopText(chat, [chat], [], false).summary, '“Review” · Chat turn in progress');
+  assert.deepEqual(stopText(chat, [chat, start], [], true).lines, ['Review · Chat turn in progress', 'Build · Starting']);
 });
 
 test('Stop session shows while its session has a live terminal', () => {

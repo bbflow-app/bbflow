@@ -17,9 +17,9 @@ export class InputFields {
   set(inputs: readonly InputDescriptor[] | undefined, values?: InputValues): void {
     this.inputs = [...(inputs ?? [])];
     render(<>{this.inputs.map(input =>
-      <label key={input.id}>{input.label}
+      <label key={input.id}><span>{input.label} <small aria-hidden="true">Required</small></span>
         <input id={`${this.prefix}-input-${input.id}`} type="text" maxLength={200} spellcheck={false}
-          autoComplete="off" required placeholder="Required" disabled={this.off}
+          autoComplete="off" required disabled={this.off}
           value={values && Object.hasOwn(values, input.id) ? values[input.id] ?? '' : ''}
           onInput={() => this.changed()} />
       </label>
@@ -43,8 +43,9 @@ export class InputFields {
     return !!this.firstMissing;
   }
 
-  get firstMissing(): HTMLInputElement | undefined {
-    return this.fields.find(field => !field.value.trim());
+  get firstMissing(): { field: HTMLInputElement; label: string } | undefined {
+    const index = this.fields.findIndex(field => !field.value.trim());
+    return index < 0 ? undefined : { field: this.fields[index]!, label: this.inputs[index]!.label };
   }
 
   // Match plugin.ValidInputValue while the server checks the command preview.

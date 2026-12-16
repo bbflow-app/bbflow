@@ -328,7 +328,10 @@ test('the draft of a fork has the workspace choices, with the workspace of its s
   parents.shift()!.reply();
   await opened;
   assert.deepEqual([name.value, placeTitle.hidden, worktreeOption.hidden, parentPath.textContent], ['Fork of a session', false, true, '/parent']);
-  assert.deepEqual([placeLabel.textContent, placeHelp.textContent], ['Source workspace', 'In the source workspace, both sessions change the same files.']);
+  assert.deepEqual([placeLabel.textContent, placeHelp.textContent], ['Source workspace', 'Both sessions change the same files.']);
+  assert.ok(placeHelp.closest('label')!.contains(placeLabel));
+  assert.match(node('launch-place-worktree').closest('label')!.textContent!, /Only committed files/);
+  assert.doesNotMatch(node('launch-repository').textContent!, /committed files/);
   // The source has a terminal, so the draft can start in its workspace after the check.
   await settle();
   assert.equal(editor.canStart, true);
@@ -338,7 +341,7 @@ test('the draft of a fork has the workspace choices, with the workspace of its s
   reads.shift()!();
   parents.shift()!.reply();
   await sub;
-  assert.deepEqual([placeLabel.textContent, placeHelp.textContent], ['Parent workspace', 'In the parent workspace, both sessions change the same files.']);
+  assert.deepEqual([placeLabel.textContent, placeHelp.textContent], ['Parent workspace', 'Both sessions change the same files.']);
   // A draft that is neither has the worktree checkbox.
   const plain = editor.open(draft('a', 'First draft'));
   await settle();
@@ -538,6 +541,8 @@ test('the Profile row shows the profiles of the tool, applies one, and follows t
   await settle();
   reads.shift()!();
   await opened;
+  const label = node('launch-profiles-label');
+  assert.equal(label.textContent, 'Profile');
   // The draft has the choices of Daily, so Daily is selected.
   assert.deepEqual(profileRow(nodes), ['*Daily', 'Quick fix', 'Manage…']);
   // A profile applies its choices to the menus, and the draft saves them.
@@ -555,6 +560,7 @@ test('the Profile row shows the profiles of the tool, applies one, and follows t
   nodes['launch-effort'].value = 'medium';
   nodes['launch-effort'].dispatchEvent(new window.Event('change'));
   assert.deepEqual(profileRow(nodes), ['Daily', 'Quick fix', 'Manage…']);
+  assert.equal(label.textContent, 'Profile · Custom');
   assert.ok(profileChips(nodes)[1] === chips[1]);
   assert.ok(document.activeElement === chips[1]);
   // Manage… opens the profiles of the tool in Settings.
@@ -570,6 +576,7 @@ test('the Profile row shows the profiles of the tool, applies one, and follows t
   nodes['launch-tool'].value = 'builtin-codex';
   nodes['launch-tool'].dispatchEvent(new window.Event('change'));
   assert.deepEqual(profileRow(nodes), ['Manage…']);
+  assert.equal(label.textContent, 'Profile');
   await editor.flush();
   assert.deepEqual([prepared.at(-1)!.toolId, prepared.at(-1)!.model, prepared.at(-1)!.effort, prepared.at(-1)!.permission], ['builtin-codex', '', '', '']);
   nodes['launch-tool'].value = 'builtin-claude';
@@ -605,6 +612,19 @@ test('the command preview of a chat draft asks for the command of a chat turn', 
     assert.equal(editor.chatOn, chat);
     assert.equal(node('composer-submit').querySelector('svg'), null);
     editor.next();
+    assert.equal(node('draft-note').hidden, chat);
+    editor.showSummary('  ', 0);
+    assert.ok(node('draft-note').hidden);
+    const fix = node<HTMLButtonElement>('draft-fix');
+    assert.equal(fix.hidden, !chat);
+    if (chat) {
+      assert.match(node('draft-back').textContent!, /Add a message to start chat/);
+      node('launch-form').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));
+      assert.ok(editor.writing);
+      editor.next();
+      editor.showSummary('', 1);
+      assert.ok(fix.hidden);
+    }
     const selectedIcon = node('launch-mode').querySelector('[aria-pressed="true"] svg');
     assert.ok(selectedIcon);
     assert.equal(node('composer-submit').querySelector('svg')?.outerHTML, selectedIcon.outerHTML);
@@ -628,7 +648,6 @@ test('a draft of a plugin with inputs starts only with a value in each field, an
   await settle();
   assert.equal(editor.writing, true);
   assert.equal(node('draft-settings').hidden, true);
-  assert.equal(node('required-card').hidden, true);
   assert.ok(node('composer').contains(node('composer-submit')));
   editor.next();
   assert.equal(editor.writing, false);
@@ -637,25 +656,31 @@ test('a draft of a plugin with inputs starts only with a value in each field, an
   assert.equal(node('draft-back').querySelector('span')!.textContent, 'Review the tide chart. Check the labels.');
   assert.equal(node('draft-back').querySelector('small')!.textContent, '1 file');
   assert.equal(node('composer-status').parentElement, node('draft-start'));
-  assert.equal(node('required-card').nextElementSibling, node('draft-start'));
+  assert.ok(node('launch-options').contains(nodes['launch-inputs']));
+  assert.equal(node('launch-panel').nextElementSibling, node('launch-workspace'));
   const box = nodes['launch-inputs'];
   const field = () => box.querySelector('input')!;
   assert.equal(box.hidden, false);
-  assert.equal(node('required-card').hidden, false);
   assert.equal(node('composer-submit').parentElement, node('draft-start'));
   assert.ok(node('composer-submit').querySelector('.mode-icon'));
   field().value = 'not valid';
   field().dispatchEvent(new window.Event('input', { bubbles: true }));
   assert.equal(editor.canStart, false);
   field().value = '';
-  assert.equal(box.querySelector('label')!.textContent, 'Issue');
-  assert.deepEqual([field().value, field().required, field().placeholder], ['', true, 'Required']);
+  assert.equal(box.querySelector('label')!.textContent, 'Issue Required');
+  assert.deepEqual([field().value, field().required, field().placeholder], ['', true, '']);
+  field().dispatchEvent(new window.Event('input', { bubbles: true }));
+  const fix = node<HTMLButtonElement>('draft-fix');
+  assert.equal(fix.textContent, 'Enter Issue');
+  fix.click();
+  assert.equal(document.activeElement, field());
   assert.equal(editor.canStart, false);
   // The save and the preview send the value without the spaces at its ends.
   field().value = ' XYZABCD-123 ';
   field().dispatchEvent(new window.Event('input', { bubbles: true }));
   assert.equal(editor.canStart, true);
   await editor.flush();
+  assert.ok(fix.hidden);
   assert.deepEqual(prepared.at(-1)!.inputs, { issue: 'XYZABCD-123' });
   assert.deepEqual(previews.at(-1)!.inputs, { issue: 'XYZABCD-123' });
   node('draft-back').querySelector('button')!.click();
@@ -677,7 +702,6 @@ test('a draft of a plugin with inputs starts only with a value in each field, an
   nodes['launch-tool'].value = '';
   nodes['launch-tool'].dispatchEvent(new window.Event('change'));
   assert.equal(box.hidden, true);
-  assert.equal(node('required-card').hidden, true);
   assert.equal(node('composer-submit').parentElement, node('draft-start'));
   assert.equal(node('draft-editor').hidden, true);
   // The placeholder of Shell is marked, so that the style puts no $ before it.

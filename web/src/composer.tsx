@@ -75,12 +75,13 @@ interface Host {
   server(): ServerInfo | null;
   peer(): Pick<Peer, 'active' | 'writeInput'> | null;
   bracketed(): boolean;
+  earlierTerminal?(): boolean;
   action(work: () => Promise<void>): Promise<void>;
   // The sent messages of the session can have changed: this view sent a message, or
   // another view saved a draft.
   sent(): void;
   // The controls changed, for example the lock of a pending draft.
-  controls?(text: string, files: number): void;
+  controls?(text: string, files: number, waiting: boolean): void;
   // On the first draft step, next opens session options. Otherwise the button of the
   // editor then starts the session. ready tells that the form can start now. label is
   // the text of the button. target names what the button starts, such as "the session". delivery tells what the start does with the message: it
@@ -92,8 +93,8 @@ interface Host {
   start?(message: number): Promise<void>;
   // A send of this view reached the terminal, and the draft is clear.
   delivered?(): void;
-  // The running chat turn, an empty string while loading, or undefined when idle.
-  turn?(): string | undefined;
+  // The run that can accept a follow-up, an empty string during startup, or undefined when idle.
+  turn?(revision: number): string | undefined;
 }
 
 export class Composer {
@@ -157,7 +158,7 @@ export class Composer {
 
   private complete(): void {
     const prefix = this.text.value;
-    const matches = !this.text.disabled && document.activeElement === this.text && /^\/[^\s/]*$/.test(prefix)
+    const matches = !this.text.disabled && !this.text.readOnly && document.activeElement === this.text && /^\/[^\s/]*$/.test(prefix)
       ? this.available.filter(c => c.name.startsWith(prefix.slice(1))) : [];
     if (this.index >= matches.length) this.index = 0;
     render(<>{matches.map((c, i) => <button type="button" key={c.name} class={i === this.index ? 'selected' : ''}
@@ -298,25 +299,35 @@ export class Composer {
     this.active = active;
     const unavailable = blocked || !this.loaded || !!this.upload;
     const draft = this.host.draft?.() ?? null;
-    this.text.readOnly = !!this.state.queued;
+    const turn = this.turn;
+    const waiting = turn === '';
+    this.text.readOnly = waiting || !!this.state.queued;
+    this.panel.classList.toggle('waiting', waiting);
     this.panel.classList.toggle('queued', !!this.state.queued);
     this.text.disabled = !this.loaded || this.sending || this.starting || this.state.draft.pending;
-    if (this.text.disabled || !this.text.value.startsWith('/')) this.suggestions.hidden = true;
+    if (this.text.disabled || this.text.readOnly || !this.text.value.startsWith('/')) this.suggestions.hidden = true;
     this.attach.disabled = this.filesOff;
     // On a draft, the button starts the session, also without a message. A chat needs a
     // message.
     const empty = this.empty;
-    const turn = this.host.turn?.();
-    if (turn !== undefined || this.state.queued) {
+    const history = !!this.host.earlierTerminal?.();
+    this.submit.hidden = history;
+    if (waiting) {
+      this.submit.disabled = true;
+      this.submitLabel.textContent = 'Send';
+      this.submit.title = this.help.textContent = 'Wait for the current message to appear in the chat.';
+    } else if (turn !== undefined || this.state.queued) {
       this.submit.disabled = unavailable || !turn || this.starting || this.state.draft.pending || empty;
-      this.submitLabel.textContent = this.state.queued ? 'Unqueue' : 'Queue';
+      this.submitLabel.textContent = this.state.queued ? 'Edit queued message' : 'Queue';
       this.submit.title = this.state.queued ? 'Move the message back to the editor' : 'Send after this turn finishes (⌘Enter or Ctrl+Enter)';
-      this.help.textContent = this.state.queued ? 'Unqueue to edit this message.' : 'Enter adds a line. Command+Enter or Ctrl+Enter queues the message.';
+      this.help.textContent = this.state.queued ? 'Choose Edit queued message to return it to the editor.' : 'Enter adds a line. Command+Enter or Ctrl+Enter queues the message.';
     } else if (draft) this.submit.disabled = unavailable || this.starting || !draft.ready || this.state.draft.pending || this.held > 0 || (!!draft.chat && empty);
-    else this.submit.disabled = unavailable || !active || this.state.draft.pending || empty;
+    else this.submit.disabled = history || unavailable || !active || this.state.draft.pending || empty;
     if (turn === undefined && !this.state.queued) {
       this.submitLabel.textContent = this.starting && draft?.chat === 'start' ? 'Starting…' : draft?.label ?? 'Send';
-      if (draft?.next) {
+      if (history) {
+        this.help.textContent = 'You can edit the draft here. Return to the latest terminal to send it.';
+      } else if (draft?.next) {
         this.help.textContent = 'Enter adds a line. Command+Enter or Ctrl+Enter opens session options.';
         this.submit.title = 'Next (⌘Enter or Ctrl+Enter)';
       } else {
@@ -324,11 +335,14 @@ export class Composer {
         this.submit.title = draft ? `Start ${draft.target} (⌘Enter or Ctrl+Enter)` : 'Send (⌘Enter or Ctrl+Enter)';
       }
     }
-    this.review.hidden = !this.state.draft.pending;
+    this.review.hidden = !this.state.draft.pending || waiting;
+    this.review.textContent = draft?.chat ? 'I checked the chat · edit message' : 'I checked the terminal · edit draft';
     this.review.disabled = unavailable;
     for (const button of this.files.querySelectorAll('button')) button.disabled = this.filesOff;
-    this.host.controls?.(this.state.draft.text, this.state.attachments.length);
+    this.host.controls?.(this.state.draft.text, this.state.attachments.length, waiting);
   }
+
+  private get turn(): string | undefined { return this.host.turn?.(this.state.draft.revision); }
 
   // True when the draft has no text and no file.
   private get empty(): boolean {
@@ -337,7 +351,7 @@ export class Composer {
 
   // True when the user cannot add or remove a file now.
   private get filesOff(): boolean {
-    return this.blocked || !this.loaded || !!this.state.queued || this.state.draft.pending || this.starting || !!this.upload;
+    return this.blocked || !this.loaded || this.turn === '' || !!this.state.queued || this.state.draft.pending || this.starting || !!this.upload;
   }
 
   // The form of the draft asks for the start, as a click on the button does.
@@ -348,7 +362,7 @@ export class Composer {
   // The button and its shortcut start the session of a draft. Otherwise they send the
   // message. During a chat turn, the button changes the queue.
   private submitted(): Promise<void> {
-    const turn = this.host.turn?.();
+    const turn = this.turn;
     if (turn !== undefined || this.state.queued) return turn ? this.queue(turn) : Promise.resolve();
     const draft = this.host.draft?.();
     if (draft?.next) {
@@ -390,8 +404,6 @@ export class Composer {
     if (!filled || draft.delivery !== 'argument') {
       await this.flush();
       await this.host.start(0);
-      // The draft form shows again after a start that failed.
-      if (filled && !this.host.draft?.()) this.message('The message stays in the editor. Send it when the terminal is ready.');
       return;
     }
     // The start passes the message that the editor shows now. Thus the text is off from
@@ -433,7 +445,9 @@ export class Composer {
   // is an edit of the text, so only a send or a start with a message of this view blocks
   // it, not other actions.
   insertBlocked(): string | undefined {
-    if (this.state.queued) return 'Unqueue the message before editing it.';
+    if (this.turn === '') return 'Wait for the current message to appear in the chat.';
+    if (this.state.draft.pending && this.host.draft?.()?.chat) return this.savedMessage();
+    if (this.state.queued) return 'Choose Edit queued message first.';
     return this.sending || this.starting ? 'Wait for the current action to finish.' : insertProblem({ loaded: this.loaded, pending: this.state.draft.pending });
   }
 
@@ -527,34 +541,74 @@ export class Composer {
   // Apply a draft from a reply of the server, as a draft of the watch.
   pushed(state: ComposerState): void { this.receive(state); }
 
-  // Put the handoff prompt at the top of the message as a block. The rest of the draft
-  // stays. The user still decides when to send the message.
-  addHandoff(): string | undefined {
+  // A tool change affects only the prefix. The watch can lag behind a change
+  // in another view, so save against an exact revision and keep newer text and files.
+  async saveChatHandoff(): Promise<void> {
+    const server = this.host.server(), session = this.session;
+    if (!server || !session) return;
+    await this.flush();
+    for (let attempt = 0; ; attempt++) {
+      if (this.session !== session || this.block || this.turn !== undefined) return;
+      const problem = this.handoffProblem();
+      if (problem) throw new Error(problem);
+      const base = this.shownRevision;
+      if (base === undefined) throw new Error('The message changed. Check it before adding the handoff prompt.');
+      // The editor stays live during the request. Include the prefix in any
+      // edit or attachment save that starts before the reply arrives.
+      const previous = this.state.draft, edits = this.edits;
+      const draft = { ...previous, text: withHandoff(this.prompt, this.text.value) };
+      this.state.draft = draft;
+      this.showText();
+      this.message('Saving draft…');
+      try {
+        const result = await call(server, { operation: 'composer-draft', session, latest: true,
+          draft: { ...draft, attachments: [...draft.attachments] } });
+        if (this.session === session) this.receive(result);
+        return;
+      } catch (error) {
+        // Roll back only our own change. A later edit owns its copy of the prompt.
+        if (this.state.draft === draft && this.edits === edits) {
+          this.state.draft = previous;
+          this.showText();
+          this.message(this.savedMessage());
+        }
+        if (attempt > 0 || this.session !== session) throw error;
+        const fresh = await call(server, { operation: 'composer-draft', session });
+        if (fresh.draft.revision <= base || this.session !== session) throw error;
+        this.receive(fresh);
+      }
+    }
+  }
+
+  private handoffProblem(): string | undefined {
     const problem = this.insertBlocked();
     if (problem) return problem;
     if (!this.prompt) return 'The handoff prompt of this session is not available.';
     if (this.block) return undefined;
     if (encoder.encode(withHandoff(this.prompt, this.text.value)).length > 64 * 1024) return 'The handoff prompt does not fit in this message. The message limit is 64 KiB.';
+    return undefined;
+  }
+
+  // Put the prompt above the message. The user still decides when to send it.
+  addHandoff(): string | undefined {
+    const problem = this.handoffProblem();
+    if (problem || this.block) return problem;
     this.block = true;
     this.edited();
     this.renderFiles();
     return undefined;
   }
 
-  private removeHandoff(): void {
-    this.dropHandoff();
-    this.text.focus();
-  }
-
   // True when the message has the block of the handoff prompt.
   get hasHandoff(): boolean { return this.block; }
 
   // Remove the block of the handoff prompt. The rest of the draft stays.
-  dropHandoff(): void {
-    if (!this.block || this.state.queued) return;
+  removeHandoff(): void {
+    if (!this.block || this.filesOff) return;
     this.block = this.reading = false;
     this.edited();
     this.renderFiles();
+    this.text.focus();
   }
 
   // Show the draft text: the block of the handoff prompt, if the text starts with it,
@@ -582,14 +636,16 @@ export class Composer {
   private message(text: string, error = false): void {
     this.status.textContent = text;
     this.status.classList.toggle('form-error', error);
-    this.status.classList.toggle('saved', text === 'Draft saved');
+    this.status.classList.toggle('saved', text === 'Draft saved' || text === 'Message saved');
     this.status.classList.toggle('saving', text === 'Saving draft…');
   }
 
   private savedMessage(): string {
     if (this.state.queued) return 'Queued';
+    if (this.state.draft.pending && this.host.draft?.()?.chat) return 'Delivery is uncertain. Check the chat and file changes before sending again.';
     if (this.state.draft.pending) return 'Submission may have reached the terminal. Check it before editing and submitting again.';
-    return this.copying ? `Copying ${this.copying}…` : 'Draft saved';
+    if (this.copying) return `Copying ${this.copying}…`;
+    return this.host.draft?.()?.chat === 'continue' ? 'Message saved' : 'Draft saved';
   }
 
   private changed(): void {
@@ -761,7 +817,7 @@ export class Composer {
   }
 
   private addFiles(files: File[]): void {
-    if (!files.length || !this.loaded || this.state.queued || this.state.draft.pending) return;
+    if (!files.length || !this.loaded || this.turn === '' || this.state.queued || this.state.draft.pending) return;
     // The text is on during an action of the view and during an upload, so a paste or a
     // drop can bring files then.
     if (this.blocked || this.upload) { this.message('Wait for the current action to finish.', true); return; }

@@ -13,7 +13,7 @@ import { followCursor, showCursor } from './terminal-clip.js';
 import { touchScroll } from './terminal-touch.js';
 import { KeyBar } from './key-bar.js';
 
-// SideTerminal is the Terminal view of the workspace pane. It shows an interactive
+// SideTerminal is the Shell view of the workspace pane. It shows an interactive
 // shell in the workspace of the selected session, for ad hoc commands. The server owns
 // the shell and does not record it. A hidden view keeps its connection until the page
 // selects another session.

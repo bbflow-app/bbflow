@@ -1,23 +1,23 @@
 import { clientConfig, call, errorMessage, sessionTitle, VERSION } from './protocol.js';
 import type { ChatTurns, Handoff, HistoryHit, InputValues, PreparedSession, Project, StartedChat, Preparation, Run, Settings, TerminalInfo, Tool, Worktree, ServerInfo, SessionInfo, Size, StreamRequest } from './protocol.js';
-import { ChatView, workingTime } from './chat.js';
+import { ChatView, queueRun, workingTime } from './chat.js';
 import { ComposerMenu } from './composer-menu.js';
 import { HistorySearch } from './history-search.js';
 import type { SearchPage } from './history-search.js';
 import { DiffPane } from './diff-pane.js';
 import { SideTerminal } from './side-terminal.js';
 import { WorkspacePane } from './workspace-pane.js';
-import { ToolCards, showToolBadge } from './tool-cards.js';
-import type { ToolCardChoice } from './tool-cards.js';
+import { ToolCards, mountToolPanels, toolCardChoices } from './tool-cards.js';
 import { fillToolMenu, modeTools, toolChoices } from './tool-menu.js';
 import { UsageDialog, usageTools } from './usage.js';
-import { continueAction, continueSummary, defaultContinueTool, showToolChoices } from './continue.js';
-import { endReasonText, exitReason, forkShows, hasTerminal, listStatus, live, statusText, stopAsks, stopMembers, stopText, terminalsChanged, workspacePathShows } from './session-status.js';
+import { ToolOptions, continueAction, defaultContinueTool, managedFolder, showToolChoices, terminalNote } from './continue.js';
+import { activityHint, endReasonText, exitReason, forkShows, hasTerminal, listStatus, live, sessionStarting, statusText, stopAsks, stopMembers, stopText, terminalsChanged, workspacePathShows } from './session-status.js';
 import type { EndReason } from './session-status.js';
 import { Watch } from './watch.js';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import './style.css';
+import './tool-panel.css';
 import './draft.css';
 import './chat.css';
 import './settings.css';
@@ -26,7 +26,7 @@ import { Composer } from './composer.js';
 import { ActionMenu } from './action-menu.js';
 import { RowMenus } from './row-menu.js';
 import { SessionList } from './session-list.js';
-import { followField, followKeyboard, hideKeyboard, keyboardShown } from './keyboard.js';
+import { followKeyboard, hideKeyboard, keyboardShown } from './keyboard.js';
 import { followCursor, showCursor, showRow, wheelScroll } from './terminal-clip.js';
 import { fitEndedRows } from './ended-fit.js';
 import { touchScroll } from './terminal-touch.js';
@@ -60,6 +60,8 @@ import { SentHistory } from './sent-history.js';
 import { homePath, parseRoute, sessionURL, settingsPath } from './route.js';
 import { SessionDialogs } from './session-dialogs.js';
 import { lastReload, onServerReplaced, recordReload, reloadPlan, restartedMessage } from './restart.js';
+
+mountToolPanels();
 
 const elements = {
   'home-link': element('home-link', HTMLAnchorElement),
@@ -96,17 +98,17 @@ const elements = {
   'chat-options': element('chat-options', HTMLDialogElement),
   'chat-choices': element('chat-choices', HTMLButtonElement),
   'continue-bar': element('continue-bar', HTMLElement),
-  'continue-summary': element('continue-summary', HTMLElement),
-  'continue-summary-tool': element('continue-summary-tool', HTMLElement),
-  'continue-summary-choices': element('continue-summary-choices', HTMLElement),
-  'continue-change': element('continue-change', HTMLButtonElement),
-  'continue-badge': element('continue-badge', HTMLElement),
-  'continue-box': element('continue-box', HTMLElement),
+  'continue-heading': element('continue-heading', HTMLElement),
   'continue-tool': element('continue-tool', HTMLSelectElement),
   'continue-inputs': element('continue-inputs', HTMLElement),
   'continue-command': element('continue-command', HTMLElement),
   'continue-warning': element('continue-warning', HTMLElement),
+  'continue-note': element('continue-note', HTMLElement),
   'continue-error': element('continue-error', HTMLElement),
+  'chat-conflict': element('chat-conflict', HTMLElement),
+  'handoff-reason': element('handoff-reason', HTMLElement),
+  'handoff-choose': element('handoff-choose', HTMLButtonElement),
+  'handoff-remove': element('handoff-remove', HTMLButtonElement),
   'handoff-open': element('handoff-open', HTMLButtonElement),
   'sessions': element('sessions', HTMLElement),
   'filter': element('filter', HTMLInputElement),
@@ -210,14 +212,23 @@ const composerMenu = new ComposerMenu({
 const composer = new Composer({
   server: () => server,
   peer: () => connection?.peer ?? null,
+  earlierTerminal: () => !!terminalPicker.shownRun,
   bracketed: () => !!terminal?.modes.bracketedPasteMode,
   action,
   sent: () => messageNav.reload(),
-  controls: (text, files) => {
+  controls: (text, files, waiting) => {
+    const turn = chatView.current;
+    if (turn) $('chat-elapsed').textContent = waiting ? `Starting ${turn.tool}…` : workingTime(turn.started, Date.now());
     composerMenu.update();
     markEditorKey();
     showContinueProblem();
     preparation.showSummary(text, files);
+    const note = $('continue-note');
+    const terminal = continueReady && continueShown() && !chatActive() && !continueStarting && !continueProblem();
+    const hint = terminal ? terminalNote(continueTool()?.type ?? '', continueDelivery(), !!text.trim() || files > 0,
+      !!selected?.worktree || managedFolder(server?.dataDir ?? '', selected?.workspace ?? '')) : '';
+    note.hidden = !hint;
+    note.textContent = hint;
   },
   // The button of the editor starts the session of an open draft form, or a new terminal
   // in an ended session.
@@ -227,7 +238,7 @@ const composer = new Composer({
       return { ready: preparation.canStart, delivery: preparation.delivery, label: preparation.startLabel, target: 'the session', chat: preparation.chatOn ? 'start' : undefined };
     }
     // Each message of a chat starts the next turn, after the turn before it ended.
-    if (chatActive()) return { ready: continueShown() && continueReady && !continueProblem() && !continueInputs.missing, delivery: 'argument', label: 'Send', target: 'the next turn', chat: 'continue' };
+    if (chatActive()) return { ready: continueShown() && continueReady && !continueProblem() && !chatHandoffProblem() && !continueInputs.missing, delivery: 'argument', label: 'Send', target: 'the next turn', chat: 'continue' };
     if (continueShown()) return { ready: continueReady && !continueProblem() && !continueInputs.missing, delivery: continueDelivery(), label: 'Start new terminal', target: 'a new terminal' };
     return null;
   },
@@ -240,14 +251,16 @@ const composer = new Composer({
   // A send of this view reached the terminal, so a note about a message that the
   // startup steps did not send is over.
   delivered: () => { closeEditor(); startupHint(); },
-  turn: () => chatActive() && live(selected?.status) ? chatView.current?.run ?? '' : undefined,
+  turn: revision => chatActive() && live(selected?.status) ? queueRun(chatView.current, revision) : undefined,
 });
 let chatAgent: ChatTurns['acp'];
 let latestChatTurn: ChatTurns['turns'][number] | undefined;
 let loadingChatInputs = '';
 function syncAgent(): void {
   const agent = chatAgent && chatAgent.tool === $('continue-tool').value && chatAgent.run === selected?.run?.id ? chatAgent : undefined;
+  const previous = continueModels.cardChoices.model;
   continueModels.setAgent(agent);
+  if (continueReady && previous !== continueModels.cardChoices.model) showContinueCards();
   const print = latestChatTurn && latestChatTurn.toolId === $('continue-tool').value && latestChatTurn.run === selected?.run?.id ? latestChatTurn : undefined;
   composer.commands(agent?.commands ?? print?.commands ?? []);
 }
@@ -277,7 +290,11 @@ const chatView = new ChatView($('chat-view'), {
   },
   change: openToolOptions,
   changeable: () => chatChangeable,
-  handoff: () => (handoff && handoff.session === selected?.id ? handoff.info.prompt : ''),
+  handoffPrompts: () => {
+    if (!handoff || handoff.session !== selected?.id) return [];
+    const { prompt, alternatePrompt } = handoff.info;
+    return alternatePrompt ? [prompt, alternatePrompt] : [prompt];
+  },
   permission: (type, value) => permissionLabel(getPlugin(type), value, true),
 });
 // When the editor shows the tool button, Change permissions opens the same dialog.
@@ -294,11 +311,7 @@ function showChat(): void {
   $('chat-view').hidden = !chat;
   if ($('session-view').classList.contains('chat-mode') !== chat) {
     $('session-view').classList.toggle('chat-mode', chat);
-    $('chat-options').setAttribute('aria-label', chat ? 'Next turn' : 'New terminal');
-    const tabs = element('view-switch', HTMLElement);
-    const toolbar = document.querySelector('.toolbar')!;
-    if (chat) toolbar.querySelector('.actions')!.before(tabs);
-    else toolbar.after(tabs);
+    $('continue-heading').textContent = chat ? 'Next turn' : 'New terminal';
   }
   workspacePane.setChat(chat);
   continueModels.chat = chat;
@@ -320,7 +333,6 @@ function showEditorControls(): void {
   $('chat-working').hidden = !turn;
   $('chat-stop').disabled = busy || !turn;
   if (turn) {
-    $('chat-elapsed').textContent = workingTime(turn.started, Date.now());
     const tool = settingsTools.find(item => item.id === turn.toolId);
     if (loadingChatInputs === turn.run && button.disabled && !button.hidden) return;
     const inputs = terminal?.run === turn.run ? terminal.inputs : undefined;
@@ -652,6 +664,13 @@ function withDetail(session: SessionView, detail: PreparedSession): SessionView 
   return { ...session, ...detail, status: connection?.peer?.active ? session.status : detail.status };
 }
 
+function statusBadge(text: string, title = '') {
+  const badge = $('status');
+  badge.textContent = text;
+  badge.title = title;
+  badge.classList.toggle('stopped', text === 'Stopped');
+}
+
 // Show the status of the selected session. An ended session adds the reason that this
 // view saw for the latest run, or the stored status of that run.
 function showStatus() {
@@ -659,7 +678,9 @@ function showStatus() {
   // A chat session runs a process only during a turn, so an ended run is not news.
   const chat = !!selected.preparation?.chat;
   $('status').hidden = chat;
-  $('status').textContent = chat ? '' : statusText(selected.status, endReasonText(endReason, selected.run));
+  const starting = sessionStarting(selected.status, selected.preparation?.state, selected.run?.status);
+  if (chat || starting) statusBadge(chat ? '' : 'Starting');
+  else statusBadge(statusText(selected.status, endReasonText(endReason, selected.run)), activityHint(selected.status));
 }
 
 // Show the view name in the page heading and in the browser tab.
@@ -899,8 +920,19 @@ function rowStatus(session: SessionInfo): string {
   return connection?.peer?.active && selected?.id === session.id ? selected.status : listStatus(session, liveStatuses);
 }
 
+function showSessionList(archived: boolean): Promise<void> {
+  return action(async () => {
+    archivedList = archived;
+    await refreshSessions();
+  }, 'Could not change the session list.');
+}
+
 const sessionList = new SessionList($('sessions'), {
   menus: rowMenus, step: sessionStep, status: rowStatus,
+  async otherList(keyboard) {
+    await showSessionList(!archivedList);
+    if (keyboard && document.activeElement === document.body) $('filter').focus();
+  },
   open: session => action(() => openSession(session), failed('open', session), true),
   pin: pinFromList, copyID: copySessionID, copyPath: copyWorkspacePath, archive: archiveFromList, stop: stopFromList,
   addChild: session => action(() => showSubLaunch(session.id), failed('add a sub-session to', session)),
@@ -938,7 +970,7 @@ function renderSessions() {
   $('archives-open').setAttribute('aria-pressed', String(archivedList));
   $('archived-heading').hidden = !archivedList;
   $('sessions').setAttribute('aria-label', archivedList ? 'Archived sessions' : 'Projects and sessions');
-  $('filter').placeholder = archivedList ? 'Search archived sessions…' : 'Search names and folders…';
+  $('filter').placeholder = archivedList ? 'Filter archived sessions…' : 'Filter names and folders…';
   sessionList.update({
     projects, sessions, archived: archivedList, query: $('filter').value, selected: selected?.id,
     collapsed: collapsedProjects, expanded: shownFamilies, more: moreGroups,
@@ -1448,7 +1480,7 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
     return;
   }
   $('status').hidden = false;
-  $('status').textContent = 'Connecting';
+  statusBadge('Connecting');
   await preparation.close();
   current(open);
   if (session.preparation?.chat && session.id) {
@@ -1498,7 +1530,7 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
           // does not change the status of the session.
           if (message.active) { if (!live(selected.status)) selected.status = 'running'; }
           else if (!terminalPicker.shownRun) selected.status = 'ended';
-          $('status').textContent = 'Restoring';
+          statusBadge('Restoring');
           hint(!message.active && terminalPicker.shownRun ? earlierHint(terminalPicker.shown()) : '');
           terminalsLoad = loadTerminals(message.session, true);
           void chatView.refresh();
@@ -1557,7 +1589,7 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
     },
     disconnected(error, retrying) {
       view.options.disableStdin = true;
-      $('status').textContent = retrying ? 'Reconnecting' : 'Disconnected';
+      statusBadge(retrying ? 'Reconnecting' : 'Disconnected');
       hint(`Connection lost: ${errorMessage(error).replace(/\.$/, '')}. Showing the last screen. Input is off until this view connects again.`, 'error');
       controls();
       refreshSessions();
@@ -1757,17 +1789,11 @@ const continueProfiles = new ProfileRow('continue', {
 });
 
 // The tool menu holds the value of the selected card.
-const continueCards = new ToolCards(element('continue-tool-cards', HTMLElement), id => {
+const continueCards = new ToolCards('continue', id => {
   $('continue-tool').value = id;
   selectContinueTool();
 });
 let continueShellOn = false;
-function continueCardChoices(): ToolCardChoice[] {
-  return toolChoices(continueTools, continueShellOn).map(choice => {
-    const tool = continueTools.find(item => item.id === choice.id);
-    return { ...choice, type: tool?.type ?? '', tool };
-  });
-}
 
 // True when the next turn of the chat resumes the native session, which is only with the
 // tool that the server names. Such a turn writes no handoff folder.
@@ -1776,17 +1802,12 @@ function chatResumes(): boolean {
   return chatActive() && continueReady && !!resume && $('continue-tool').value === resume;
 }
 
-// When the user selects the tool of a chat turn that resumes, the view removes the
-// handoff block. When the user selects another tool, the view adds the block. The draft
-// is shared by all views, but the tool belongs to one view, so only a selection by the
-// user changes the draft. Without a turn that can resume, the server offers the block.
+// The tool belongs to this view. Keep the shared handoff until the user removes it.
 function chatToolChanged(): void {
   const id = selected?.id ?? '';
   if (!chatActive() || !continueReady || handoff?.session !== id || !composer.holds(id)) return;
-  if (chatResumes()) composer.dropHandoff();
-  else if (!composer.hasHandoff) {
-    const problem = composer.addHandoff();
-    if (problem) composer.problem(problem);
+  if (!chatResumes() && !composer.hasHandoff) {
+    void action(() => composer.saveChatHandoff(), 'Could not add the handoff prompt.');
   }
 }
 
@@ -1798,7 +1819,7 @@ function chatToolProblem(): string {
 
 function chatHandoffProblem(): string {
   if (!chatResumes() || !composer.hasHandoff) return '';
-  return `${continueTool()?.name ?? 'This tool'} resumes its session, so the message needs no handoff prompt. Remove the prompt, or choose another tool.`;
+  return `${continueTool()?.name ?? 'This tool'} can resume this chat. Choose another tool for the handoff or remove the prompt.`;
 }
 
 // The selected tool. Shell has no tool.
@@ -1813,7 +1834,6 @@ function selectContinueTool(): void {
   const tool = continueTool();
   syncAgent();
   const latest = $('continue-tool').value === continueLast.tool;
-  chatToolChanged();
   const choices = latest && continueLast.choices ? continueLast.choices : defaultProfileChoices(tool);
   continueModels.set(tool?.type ?? '', choices.model, choices.effort, choices.permission);
   continueInputs.set(getPlugin(tool?.type ?? '')?.inputs, latest ? continueLast.inputs : undefined);
@@ -1834,22 +1854,25 @@ function refreshContinueTools(settings: Settings): void {
   const choices = toolChoices(tools, shellOn).filter(choice => choice.id);
   const kept = defaultContinueTool(choices, [chosen, settings.defaultTool], shellOn);
   menu.value = kept;
-  if (kept !== chosen) return selectContinueTool();
+  if (kept !== chosen) {
+    toolOptions.reset();
+    return selectContinueTool();
+  }
   continueInputs.set(getPlugin(continueTool()?.type ?? '')?.inputs, continueInputs.values);
   previewContinue();
   controls();
 }
 
+function showContinueCards(): void {
+  const cards = toolCardChoices(continueTools, continueShellOn);
+  continueCards.show(cards, $('continue-tool').value, continueModels.cardChoices, false, chatActive());
+}
+
 // Update the command preview, the matching profile, and the tool button.
 function previewContinue(): void {
   const tool = continueTool(), type = tool?.type ?? '';
-  continueCards.show(continueCardChoices(), $('continue-tool').value, continueModels.options, false, chatActive());
+  showContinueCards();
   continueProfiles.show(tool, continueModels.options);
-  const name = tool?.name ?? (chatActive() ? 'No tool' : 'Shell');
-  showToolBadge($('continue-badge'), name, type);
-  $('continue-badge').hidden = !tool && chatActive();
-  $('continue-summary-tool').textContent = name;
-  $('continue-summary-choices').textContent = continueSummary(tool, getPlugin(type), continueModels.options, continueInputs.values, chatActive());
   showEditorControls();
   const base = tool?.command ?? '';
   showCommand($('continue-command'), base);
@@ -1892,19 +1915,22 @@ function continueShown(): boolean {
 // The reason a new terminal cannot start now, or empty.
 function continueProblem(): string {
   if (restarted) return restartedMessage;
-  return continueAction(selected, !!connection?.peer?.active, terminalPicker.shownRun).problem || continueLoadProblem || continuePreviewProblem || chatToolProblem() || chatHandoffProblem();
+  return continueAction(selected, !!connection?.peer?.active, terminalPicker.shownRun).problem || continueLoadProblem || continuePreviewProblem || chatToolProblem();
 }
 
+const toolOptions = new ToolOptions(changed => {
+  placeToolWarnings();
+  if (changed) chatToolChanged();
+  controls();
+});
+
 function openToolOptions(): void {
-  if (!continueReady || !continueShown()) return;
-  const dialog = $('chat-options');
-  dialog.append($('continue-bar'));
-  dialog.showModal();
+  if (busy || !continueReady || !continueShown()) return;
+  toolOptions.show();
   showContinueProblem();
 }
 
-// When the dialog closes, keep its fields and show problems above the editor
-// or inside the pop-up editor on a phone.
+// Show problems above the editor or inside the pop-up editor on a phone.
 function placeToolWarnings(): void {
   const dialog = $('chat-options');
   if (dialog.open) return;
@@ -1921,7 +1947,7 @@ function renderContinueBar(): void {
   }
   $('continue-bar').hidden = !shown || continueStarting;
   if (!shown || continueStarting) {
-    $('chat-options').close();
+    toolOptions.reset();
     if (!continueStarting) continueKey = '';
     return;
   }
@@ -1932,7 +1958,13 @@ function renderContinueBar(): void {
 
 function showContinueProblem(): void {
   const missing = continueReady && !$('chat-options').open && continueInputs.missing;
-  const problem = continueProblem() || (missing ? 'Open the tool options and fill in the required fields.' : '');
+  const conflict = chatHandoffProblem();
+  const show = !!conflict && continueShown() && !$('chat-options').open;
+  $('chat-conflict').hidden = !show;
+  $('handoff-reason').textContent = show ? conflict : '';
+  $('handoff-choose').disabled = busy;
+  $('handoff-remove').disabled = busy || !!composer.insertBlocked();
+  const problem = continueProblem() || (!conflict && missing ? 'Open the tool options and fill in the required fields.' : '');
   $('continue-error').textContent = problem;
   $('continue-error').hidden = !problem;
 }
@@ -1949,7 +1981,7 @@ async function loadContinue(): Promise<void> {
   const id = selected.id, key = `${id}:${selected.run?.id ?? ''}`;
   continueKey = key;
   continueReady = false;
-  $('chat-options').close();
+  toolOptions.reset();
   continueLoadProblem = continuePreviewProblem = '';
   try {
     const [settings, terminals] = await Promise.all([
@@ -1982,7 +2014,7 @@ async function loadContinue(): Promise<void> {
 // Start the new terminal with the selected options. message names the draft revision
 // that the startup command passes to the agent, or zero.
 async function startContinue(message: number): Promise<void> {
-  if (!selected?.id || !continueShown() || !continueReady || continueProblem() || continueInputs.missing) return;
+  if (toolOptions.active || !selected?.id || !continueShown() || !continueReady || continueProblem() || chatHandoffProblem() || continueInputs.missing) return;
   const tool = $('continue-tool').value;
   const name = continueTool()?.name ?? 'Shell';
   const { model, effort, permission } = continueModels.options;
@@ -2086,7 +2118,7 @@ function showSettings(reveal?: () => void): Promise<void> {
 // The page of the Search view: the session, and the project of the session or the draft.
 function searchPage(session: SessionView, preparing: boolean): SearchPage {
   const project = projects.find(item => item.id === session.projectId);
-  return { ...(!preparing && session.id ? { session: session.id } : {}), ...(project ? { project: project.id, projectName: project.name } : {}) };
+  return { ...(!preparing && session.id ? { session: session.id, chat: !!session.preparation?.chat } : {}), ...(project ? { project: project.id, projectName: project.name } : {}) };
 }
 
 // Search this project, from the menu of a project. The drawer of the mobile layout
@@ -2333,13 +2365,16 @@ async function setArchived(id: string, archived: boolean, family = false, member
     if (archived) current.pinned = false;
     if (archived) await showHome();
     else {
-      archivedList = false; $('filter').value = '';
+      archivedList = false;
       await openSession(current);
     }
   }
   await refreshSessions();
   // A restored session opens in the normal list. Its family can be in Pinned.
-  if (current?.id && !archived) revealFamily(current.id);
+  if (current?.id && !archived) {
+    revealFamily(current.id);
+    $('sessions').querySelector('.session-item.selected')?.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 async function initialize() {
@@ -2364,14 +2399,8 @@ async function initialize() {
   $('fork-session').onclick = () => action(async () => {
     if (selected?.id) await showFork(selected.id);
   }, failed('fork', selected));
-  $('archives-open').onclick = () => action(async () => {
-    archivedList = !archivedList;
-    await refreshSessions();
-  }, 'Could not change the session list.');
-  $('sessions-open').onclick = () => action(async () => {
-    archivedList = false;
-    await refreshSessions();
-  }, 'Could not change the session list.');
+  $('archives-open').onclick = () => showSessionList(!archivedList);
+  $('sessions-open').onclick = () => showSessionList(false);
   $('home-link').onclick = event => {
     // Keep a plain click in this page so drafts save. Let modified clicks open a new tab.
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -2450,13 +2479,12 @@ async function initialize() {
     if (problem) composer.problem(problem);
     else composer.focus();
   }, failed('add the handoff prompt of', selected));
-  $('chat-choices').onclick = openToolOptions;
-  $('chat-options').onclose = () => {
-    placeToolWarnings();
-    showContinueProblem();
+  $('handoff-choose').onclick = openToolOptions;
+  $('handoff-remove').onclick = () => {
+    if (chatHandoffProblem()) composer.removeHandoff();
   };
+  $('chat-choices').onclick = openToolOptions;
   $('continue-tool').onchange = selectContinueTool;
-  $('continue-change').onclick = () => $('chat-options').close();
   $('fit-terminal').onclick = () => { void fitToView(); };
   $('chat-stop').onclick = () => {
     const run = chatView.current?.run;
@@ -2469,7 +2497,6 @@ async function initialize() {
   new ResizeObserver(() => requestFit(true)).observe($('terminal'));
   stopGlide = touchScroll($('terminal'), () => terminal);
   wheelScroll($('terminal'));
-  followField($('continue-box'), $('continue-command'));
   followKeyboard();
   window.addEventListener('pagehide', () => connection?.close());
   try {

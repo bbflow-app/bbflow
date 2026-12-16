@@ -13,6 +13,7 @@ class Node {
   minWidth = '0px';
   // The CSS gives the pane --narrow when the main area cannot hold the page and the pane.
   narrow = false;
+  addEventListener(name, handler) { this[name] = handler; }
   setAttribute(key, value) { this.attributes.set(key, value); }
   getBoundingClientRect() { return { width: this.width }; }
 }
@@ -125,7 +126,8 @@ test('the view switch shows the session or one view, and does not show without a
   assert.equal(shown(), 'changes', 'a second click keeps the view');
   nodes['view-terminal'].onclick();
   assert.equal(shown(), 'terminal');
-  assert.equal(terminal.click, true, 'a click on Terminal can start a shell');
+  assert.equal(nodes['pane-terminal'].attributes.get('aria-label'), 'Hide shell');
+  assert.equal(terminal.click, true, 'a click on Shell can start a shell');
   assert.deepEqual(pressed(), ['terminal']);
   nodes['view-session'].onclick();
   assert.equal(shown(), 'closed');
@@ -178,12 +180,13 @@ test('a draft or the home page shows only Search and keeps the state of each ses
 test('the search icon shows Search with its shortcut, and only a click moves the focus to the search field', () => {
   const { nodes, pane, search, shown, click } = setup();
   pane.select('a');
-  assert.equal(nodes['pane-search'].dataset.tip, 'Show search history (⌘⇧F or Ctrl+Shift+F)');
+  assert.equal(nodes['pane-search'].dataset.tip, 'Search history (⌘⇧F or Ctrl+Shift+F)');
   click('search');
   assert.equal(shown(), 'search');
-  assert.equal(nodes['pane-search'].attributes.get('aria-label'), 'Hide search history');
+  assert.equal(nodes['pane-search'].attributes.get('aria-label'), 'Search history');
+  assert.equal(nodes['pane-search'].attributes.get('aria-pressed'), 'true');
   assert.equal(search.click, true);
-  // The view switch has no Search button. Its Session button is not pressed.
+  // The view switch has no Search button. Its session button is not pressed.
   assert.equal(nodes['view-session'].attributes.get('aria-pressed'), 'false');
   click('search');
   assert.equal(shown(), 'closed');
@@ -277,7 +280,7 @@ test('the views hide before they select the next session, then show the view of 
   assert.deepEqual([changes.shown, changes.scope, terminal.shown], [true, 'files', false]);
 
   assert.deepEqual(changes.selectedWhileShown, [], 'the Changes and Files view was shown when it selected a session');
-  assert.deepEqual(terminal.selectedWhileShown, [], 'the Terminal view was shown when it selected a session');
+  assert.deepEqual(terminal.selectedWhileShown, [], 'the Shell view was shown when it selected a session');
 });
 
 test('the Messages view shows only its own panel, and show and close work without a click on an icon', () => {
@@ -338,6 +341,25 @@ test('the arrow keys change the preferred width inside the widths that the row c
   assert.equal(key('Enter'), false, 'other keys keep their default action');
 });
 
+test('returning by keyboard restores focus only in the same session', () => {
+  const { pane, nodes } = setup();
+  pane.select('a');
+  const editor = new Node();
+  let focused = 0;
+  editor.focus = () => focused++;
+  editor.isConnected = true;
+  nodes['session-view'].focusin({ target: editor });
+  pane.show('changes');
+  nodes['view-session'].onclick({ detail: 0 });
+  assert.equal(focused, 1);
+  pane.show('files');
+  nodes['view-session'].onclick({ detail: 1 });
+  pane.select('b');
+  pane.show('files');
+  nodes['view-session'].onclick({ detail: 0 });
+  assert.equal(focused, 1);
+});
+
 test('the chat switch names Chat and leaves out Messages only for a chat', () => {
   const { nodes, pane } = setup();
   pane.select('a');
@@ -345,6 +367,6 @@ test('the chat switch names Chat and leaves out Messages only for a chat', () =>
   assert.equal(nodes['view-session'].textContent, 'Chat');
   assert.equal(nodes['view-messages'].hidden, true);
   pane.setChat(false);
-  assert.equal(nodes['view-session'].textContent, 'Session');
+  assert.equal(nodes['view-session'].textContent, 'Terminal');
   assert.equal(nodes['view-messages'].hidden, false);
 });

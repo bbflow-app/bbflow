@@ -41,6 +41,8 @@ async function fixture(t: TestContext, writeInput: () => Promise<void>, host: Ho
   let revision = 0;
   const saved: Draft[] = [], sockets: Socket[] = [];
   const queue: RequestFor<'chat-queue'>[] = [];
+  let newer: ComposerState | undefined;
+  let files: Attachment[] = [];
   let rejection: ComposerState | null = null; // The reply to the next save, when the server rejects it.
   let failure = ''; // The error of the next save, when it fails.
   let gate: (() => void)[] | null = null; // The saves that wait for release, when the test delays them.
@@ -91,9 +93,22 @@ async function fixture(t: TestContext, writeInput: () => Promise<void>, host: Ho
           resolve({ draft, attachments: [], queued: request.queued });
           return;
         }
+        if (newer) {
+          if (!request.draft) {
+            resolve(newer);
+            revision = newer.draft.revision;
+            files = newer.attachments;
+            newer = undefined;
+            return;
+          }
+          if (request.latest) {
+            reject(new ConnectionError('the draft has a later revision', false, true));
+            return;
+          }
+        }
         const draft = { ...request.draft!, revision: ++revision };
         saved.push(draft);
-        resolve({ draft, attachments: [] });
+        resolve({ draft, attachments: files });
       };
       if (gate) gate.push(save);
       else save();
@@ -118,6 +133,7 @@ async function fixture(t: TestContext, writeInput: () => Promise<void>, host: Ho
   const watch = () => [...sockets].reverse().find(socket => socket.operation === 'composer-watch')!;
   // advance adds draft revisions that another view saved.
   return { composer, nodes, saved, writes, send, watch, queue, reports: () => reports, advance: (count: number) => { revision += count; },
+    changeBeforeSave: (state: ComposerState) => { newer = state; },
     reject: (state: ComposerState) => { rejection = state; }, fail: (text: string) => { failure = text; },
     uploads, holdUploads: () => { uploadsHeld = true; },
     // delay holds each save until release. release sends the replies of the held saves.
@@ -665,7 +681,23 @@ test('a start keeps the message in the editor for a tool that takes none in its 
   assert.deepEqual([saved.at(-1)!.text, saved.at(-1)!.pending], ['Later message', false]);
   assert.equal(text.value, 'Later message');
   assert.equal(text.disabled, false);
-  assert.equal(nodes['composer-status'].textContent, 'The message stays in the editor. Send it when the terminal is ready.');
+  assert.equal(nodes['composer-status'].textContent, 'Draft saved');
+});
+
+test('an earlier terminal keeps draft edits but has no send action', async t => {
+  let earlier = true;
+  const { composer, nodes } = await fixture(t, async () => {}, { earlierTerminal: () => earlier });
+  const text = nodes['composer-text'], send = nodes['composer-submit'];
+  text.value = 'Next steps';
+  text.dispatchEvent(new window.Event('input'));
+  composer.controls(false, false);
+  assert.ok(send.hidden && send.disabled && !text.disabled);
+  assert.match(node('composer-help').textContent, /latest terminal/);
+  earlier = false;
+  composer.controls(false, true);
+  assert.ok(!send.hidden && !send.disabled);
+  assert.equal(text.value, 'Next steps');
+  await composer.flush();
 });
 
 test('startup steps that stop leave the message of the start as the saved draft', async t => {
@@ -753,6 +785,73 @@ test('the handoff block goes at the top of the message, and the editor keeps its
   assert.equal(saved.at(-1)!.text, 'Run the tests first.');
 });
 
+test('removing a shared handoff keeps the request and attachment without sending', async t => {
+  const { composer, nodes, saved } = await fixture(t, () => Promise.reject(new Error('sent')), {
+    draft: () => ({ ready: true, delivery: 'argument', label: 'Send', target: 'the next turn', chat: 'continue' }),
+  });
+  composer.handoff('one', handoff);
+  const next = pushed(3, withHandoff(handoff, 'Check the tides.')).composer;
+  next.draft.attachments = [9];
+  next.attachments = [{ id: 9, name: 'tides.txt', mediaType: 'text/plain', path: '/w/tides.txt', size: 5 }];
+  composer.pushed(next);
+  assert.equal(nodes['composer-status'].textContent, 'Message saved');
+  composer.removeHandoff();
+  await composer.flush();
+  assert.equal(composer.hasHandoff, false);
+  assert.equal(nodes['composer-text'].value, 'Check the tides.');
+  assert.equal(saved.at(-1)!.text, 'Check the tides.');
+  assert.deepEqual(saved.at(-1)!.attachments, [9]);
+  assert.ok(saved.every(draft => !draft.pending));
+});
+
+test('a tool change adds only the prompt to a newer message before the watch catches up', async t => {
+  const { composer, nodes, saved, changeBeforeSave } = await fixture(t, () => Promise.resolve());
+  composer.handoff('one', handoff);
+  composer.pushed(pushed(1, 'Old text').composer);
+  const newer = pushed(2, 'New text').composer;
+  newer.draft.attachments = [17];
+  newer.attachments = [{ id: 17, name: 'tides.txt', path: '/fixture/tides.txt', size: 9, mediaType: 'text/plain' }];
+  changeBeforeSave(newer);
+  await composer.saveChatHandoff();
+  await composer.saveChatHandoff();
+  assert.deepEqual(saved, [{ ...newer.draft, revision: 3, text: withHandoff(handoff, 'New text') }]);
+  assert.equal(nodes['composer-text'].value, 'New text');
+  assert.match(nodes['composer-files'].textContent!, /tides.txt/);
+});
+
+test('edits during a handoff save keep the prompt and the latest text', async t => {
+  const { composer, nodes, saved, delay, release, advance } = await fixture(t, () => Promise.resolve());
+  advance(1);
+  composer.handoff('one', handoff);
+  composer.pushed(pushed(1, 'Old text').composer);
+  delay();
+  const adding = composer.saveChatHandoff();
+  await settle();
+  assert.equal(nodes['composer-status'].textContent, 'Saving draft…');
+  const text = nodes['composer-text'];
+  text.value = 'Old text and more';
+  text.dispatchEvent(new window.Event('input'));
+  release();
+  await adding;
+  await composer.flush();
+  assert.equal(composer.hasHandoff, true);
+  assert.equal(text.value, 'Old text and more');
+  assert.deepEqual(saved.map(draft => draft.text), [
+    withHandoff(handoff, 'Old text'), withHandoff(handoff, 'Old text and more'),
+  ]);
+});
+
+test('a tool change cannot replace a pending message in another view', async t => {
+  const { composer, saved, changeBeforeSave } = await fixture(t, () => Promise.resolve());
+  composer.handoff('one', handoff);
+  const pending = pushed(2, 'Sending').composer;
+  pending.draft.pending = true;
+  changeBeforeSave(pending);
+  await assert.rejects(composer.saveChatHandoff(), /Check the terminal/);
+  assert.deepEqual(saved, []);
+  assert.equal(composer.hasHandoff, false);
+});
+
 test('a draft that starts with the handoff prompt shows the block, also when the prompt loads later', async t => {
   const { composer, nodes, watch, advance } = await fixture(t, () => Promise.resolve());
   advance(4);
@@ -826,9 +925,59 @@ test('a chat starts only with a message', async t => {
   await composer.flush();
 });
 
-const working = { turn: () => 'turn-1' };
+test('startup keeps the first message read-only and blocks clicks, shortcuts, inserts and uploads', async t => {
+  let confirmed = false;
+  const { composer, nodes, queue, uploads, saved } = await fixture(t, () => Promise.resolve(), {
+    turn: revision => confirmed && revision > 2 ? 'turn-1' : '',
+  });
+  composer.pushed(pushed(1, 'First message').composer);
+  const editor = nodes['composer-text'];
+  assert.equal(editor.readOnly, true);
+  assert.equal(nodes['composer-submit'].disabled, true);
+  assert.equal(nodes['composer-attach'].disabled, true);
+  assert.match(composer.insert('extra')!, /Wait/);
+  paste(nodes, [new window.File(['note'], 'note.txt')]);
+  await submit(nodes);
+  for (const key of ['metaKey', 'ctrlKey']) {
+    editor.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', [key]: true }));
+  }
+  confirmed = true;
+  composer.controls();
+  assert.equal(editor.readOnly, true);
+  assert.equal(editor.value, 'First message');
+  assert.deepEqual([queue, uploads, saved], [[], [], []]);
+  composer.pushed(pushed(3).composer);
+  assert.equal(editor.readOnly, false);
+  assert.equal(nodes['composer-submit-label'].textContent, 'Queue');
+  assert.equal(nodes['composer-submit'].disabled, true);
+});
 
-test('Queue saves and locks one message. Unqueue restores the draft for editing', async t => {
+test('an uncertain chat write stays locked for review after startup', async t => {
+  let run: string | undefined = '';
+  const { composer, nodes, queue, saved } = await fixture(t, () => Promise.resolve(), {
+    turn: () => run,
+    draft: () => ({ ready: true, delivery: 'argument', label: 'Send', target: 'the next turn', chat: 'continue' }),
+  });
+  const pending = pushed(2, 'First message').composer;
+  pending.draft.pending = true;
+  composer.pushed(pending);
+  assert.equal(nodes['composer-review'].hidden, true);
+  run = undefined;
+  composer.controls();
+  assert.equal(nodes['composer-review'].hidden, false);
+  assert.match(nodes['composer-status'].textContent!, /Check the chat/);
+  assert.equal(nodes['composer-submit'].disabled, true);
+  assert.equal(nodes['composer-text'].disabled, true);
+  await submit(nodes);
+  assert.deepEqual([queue, saved], [[], []]);
+});
+
+const working: Host = {
+  turn: () => 'turn-1',
+  draft: () => ({ ready: true, delivery: 'argument', label: 'Send', target: 'the next turn', chat: 'continue' }),
+};
+
+test('Queue saves and locks one message. Edit queued message restores the draft for editing', async t => {
   const { composer, nodes, saved, queue } = await fixture(t, () => Promise.resolve(), working);
   const button = nodes['composer-submit'];
   const label = nodes['composer-submit-label'];
@@ -841,13 +990,14 @@ test('Queue saves and locks one message. Unqueue restores the draft for editing'
   assert.deepEqual(queue, [{ operation: 'chat-queue', session: 'one', run: 'turn-1', revision: saved[0]!.revision, queued: true }]);
   assert.equal(nodes.composer.classList.contains('expanded'), false);
   assert.equal(nodes['composer-status'].textContent, 'Queued');
-  assert.equal(label.textContent, 'Unqueue');
+  assert.equal(label.textContent, 'Edit queued message');
   assert.equal(nodes['composer-text'].readOnly, true);
   assert.equal(nodes['composer-attach'].disabled, true);
-  assert.equal(composer.insert('other'), 'Unqueue the message before editing it.');
+  assert.equal(composer.insert('other'), 'Choose Edit queued message first.');
   await submit(nodes);
   assert.equal(queue[1]!.queued, false);
   assert.equal(queue[1]!.revision, saved[0]!.revision + 1);
+  assert.equal(nodes['composer-status'].textContent, 'Message saved');
   assert.equal(label.textContent, 'Queue');
   assert.equal(nodes['composer-text'].readOnly, false);
   assert.equal(nodes['composer-text'].value, 'Review the tests');
@@ -882,9 +1032,20 @@ test('a slow draft save keeps the turn from the click and locks edits', async t 
   assert.equal(queue[0]!.run, 'one');
 });
 
+test('a queued message with uncertain delivery stays locked for review', async t => {
+  const { composer, nodes } = await fixture(t, () => Promise.resolve(), working);
+  composer.pushed({ ...pushed(3, 'Review').composer, queued: true });
+  const next = pushed(4, 'Review').composer;
+  next.draft.pending = true;
+  composer.pushed(next);
+  assert.match(nodes['composer-status'].textContent!, /Check the chat/);
+  assert.equal(nodes['composer-text'].disabled, true);
+  assert.equal(nodes['composer-submit'].disabled, true);
+});
+
 test('another view can queue and stop without losing the draft', async t => {
   let run: string | undefined = 'one';
-  const { composer, nodes, watch } = await fixture(t, () => Promise.resolve(), { turn: () => run });
+  const { composer, nodes, watch } = await fixture(t, () => Promise.resolve(), { ...working, turn: () => run });
   const message = pushed(3, 'Review the tests');
   message.composer.queued = true;
   watch().reply(message);
@@ -893,11 +1054,13 @@ test('another view can queue and stop without losing the draft', async t => {
   run = undefined;
   composer.controls();
   assert.equal(nodes['composer-submit'].disabled, true);
-  watch().reply(pushed(4, 'Review the tests'));
+  watch().reply(pushed(21, 'Review the tests'));
   await settle();
+  assert.equal(nodes['composer-status'].textContent, 'Message saved');
   assert.equal(nodes['composer-text'].value, 'Review the tests');
   assert.equal(nodes['composer-text'].readOnly, false);
   assert.equal(nodes['composer-submit-label'].textContent, 'Send');
+  assert.equal(nodes['composer-submit'].disabled, false);
 });
 
 test('a rejected save cannot queue the message that replaced it', async t => {

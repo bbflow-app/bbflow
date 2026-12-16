@@ -1,7 +1,6 @@
 // The server derives one status for each session: draft, running, idle, or ended.
-// A running or idle session is live: it starts or it has a live terminal. Idle means
-// only that the screen of the terminal had no recent change. It does not mean that the
-// application is ready for input.
+// A live session is starting, running a chat turn, or has a live terminal.
+// Only a terminal can become idle. It can still be working.
 export function live(status: string | undefined): boolean {
   return status === 'running' || status === 'idle';
 }
@@ -24,12 +23,30 @@ export function statusIcon(status: string, runStatus = ''): string {
 }
 
 const meanings: Record<string, string> = {
-  running: 'Running',
-  idle: 'Idle',
+  running: 'Recent output',
+  idle: 'No recent output',
   draft: 'Draft',
 };
 
-type ListedStatus = { archived?: boolean; viewers?: number; runStatus?: string };
+type ListedStatus = { archived?: boolean; viewers?: number; runStatus?: string; preparation?: { state: string; chat?: boolean } };
+
+// The watch reports a start as running even before the first output.
+export function activityHint(status: string): string {
+  if (status === 'running') return 'Output in the last 10 seconds or a session starting.';
+  if (status === 'idle') return 'No output in the last 10 seconds. The tool may still be working.';
+  return '';
+}
+
+export function sessionStarting(status: string, preparation: string | undefined, run: string | undefined): boolean {
+  return status === 'running' && (preparation === 'creating' || run === 'starting');
+}
+
+// A chat stays running for the entire turn, even while the tool has no output.
+function liveText(status: string, session: ListedStatus, hint = false): string {
+  if (sessionStarting(status, session.preparation?.state, session.runStatus)) return 'Starting';
+  if (session.preparation?.chat) return 'Chat turn in progress';
+  return hint ? activityHint(status) : statusText(status);
+}
 
 function extras(session: ListedStatus, place: string): string {
   const views = session.viewers ? ` · ${session.viewers} view${session.viewers === 1 ? '' : 's'}` : '';
@@ -39,13 +56,16 @@ function extras(session: ListedStatus, place: string): string {
 // Return the status text of a session in the list. The list shows it when the pointer is
 // on the status icon. place tells where a sub-session works.
 export function listStatusText(status: string, session: ListedStatus, place = ''): string {
-  const text = meanings[status] ?? (status === 'ended' ? `Ended${session.runStatus ? ` · ${session.runStatus}` : ''}` : status);
+  const text = live(status) ? liveText(status, session, true) : statusText(status, session.runStatus);
   return text + extras(session, place);
 }
 
 // Return the short status of a session in the list for screen readers.
 export function listStatusLabel(status: string, session: ListedStatus, place = ''): string {
-  return (statusIcon(status, session.runStatus) === 'failed' ? `ended, ${session.runStatus}` : status) + extras(session, place).replaceAll(' · ', ', ');
+  const label = live(status) ? liveText(status, session).toLowerCase() :
+    status === 'ended' && session.runStatus === 'stopped' ? 'stopped' :
+    statusIcon(status, session.runStatus) === 'failed' ? `ended, ${session.runStatus}` : status;
+  return label + extras(session, place).replaceAll(' · ', ', ');
 }
 
 // Report whether a pushed set of statuses has a different set of live terminals.
@@ -76,14 +96,15 @@ export function endReasonText(seen: EndReason | null, latest: { id: string; stat
 // Return the status text of the session view. An ended session adds the reason for its
 // end, for example the status of its latest run or an exit code.
 export function statusText(status: string, reason = ''): string {
+  if (status === 'ended' && reason === 'stopped') return 'Stopped';
   if (status === 'ended' && reason) return `Ended · ${reason}`;
-  return status.charAt(0).toUpperCase() + status.slice(1);
+  return meanings[status] ?? status.charAt(0).toUpperCase() + status.slice(1);
 }
 
-type Member = { title: string; autoTitle?: string; status: string; preparation?: { state: string } };
+type Member = ListedStatus & { title: string; autoTitle?: string; status: string };
 
-// Split the sessions of a stop from the sidebar. A session with a live terminal stops. A
-// session that creates its worktree has no terminal yet, so it cannot stop.
+// A stop ends a live terminal or chat turn. A session that creates its worktree
+// has no process yet, so it cannot stop.
 export function stopMembers<T extends Member>(members: T[]): { stop: T[]; starting: T[] } {
   return {
     stop: members.filter(member => hasTerminal(member)),
@@ -109,15 +130,13 @@ export function workspacePathShows(session: { status: string; workspace?: string
 
 // Tell whether a stop item of the sidebar shows. members holds the sessions that the item
 // can stop. For Stop family, family is true and members holds the top-level session first.
-// Stop session shows while its session has a live terminal. Stop family shows while a
-// sub-session has a live terminal. Otherwise it stops only what Stop session stops.
+// Stop family shows only when a sub-session can stop too.
 export function stopShows(members: Member[], family: boolean): boolean {
   return (family ? members.slice(1) : members).some(member => hasTerminal(member));
 }
 
-// Tell whether a stop from the sidebar asks first. It asks while a session to stop is
-// running, because its agent can still work. It also asks while a member creates its
-// worktree, because that member does not stop. Otherwise the stop runs at once.
+// Only idle terminals stop without a dialog. A family also asks about any member
+// that cannot stop yet because it is creating its worktree.
 export function stopAsks(stop: Member[], starting: Member[]): boolean {
   return starting.length > 0 || stop.some(member => member.status === 'running');
 }
@@ -141,7 +160,7 @@ export interface StopText { title: string; summary: string; lines: string[]; not
 // so the summary of Stop session names a running session.
 export function stopText(session: Member, stop: Member[], starting: Member[], family: boolean): StopText {
   if (!family) {
-    return { title: 'Stop this session?', summary: `${quoted(session)} is ${session.status}.`, lines: [], note: '', submit: 'Stop session' };
+    return { title: 'Stop this session?', summary: `${quoted(session)} · ${liveText(session.status, session)}`, lines: [], note: '', submit: 'Stop session' };
   }
   const count = stop.length === 1 ? '1 session' : `${stop.length} sessions`;
   let note = '';
@@ -150,7 +169,7 @@ export function stopText(session: Member, stop: Member[], starting: Member[], fa
   return {
     title: 'Stop this family?',
     summary: `This stops ${count} of the family ${quoted(session)}:`,
-    lines: stop.map(member => member.status === 'running' ? `${title(member)} · ${statusText(member.status)}` : title(member)),
+    lines: stop.map(member => member.status === 'running' ? `${title(member)} · ${liveText(member.status, member)}` : title(member)),
     note,
     submit: 'Stop family',
   };

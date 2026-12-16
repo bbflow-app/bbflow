@@ -47,8 +47,8 @@ export class ChatView {
     changeable(): boolean;
     // The label of a permission mode of a plugin, or undefined.
     permission(type: string, value: string): string | undefined;
-    // The handoff prompt of the session, or an empty string.
-    handoff(): string;
+    // Messages in one chat can use different versions of the handoff prompt.
+    handoffPrompts(): string[];
   }) {
     this.nav = new ChatNav(root, {
       more: () => this.pages.more, earlier: () => this.readEarlier(),
@@ -85,7 +85,7 @@ export class ChatView {
 
   // A background refresh or a view scrolled to an earlier turn does not count.
   private latestResult(): Element | null {
-    return this.root.querySelector('.chat-turn:last-of-type > :is(.chat-reply, .chat-output, .chat-stopped)');
+    return this.root.querySelector('.chat-turn:last-of-type > :is(.chat-reply, .chat-output, .chat-end)');
   }
 
   private markViewed(): void {
@@ -135,7 +135,8 @@ export class ChatView {
   private async readLatest(server: ServerInfo, signal: AbortSignal): Promise<void> {
     clearTimeout(this.timer);
     this.changedDuringRead = false;
-    const since = this.pages.through;
+    // A receipt can arrive after the last recorded CLI event.
+    const since = this.current?.message?.confirmed === false ? Math.max(0, this.pages.through - 1) : this.pages.through;
     let page: ChatTurns;
     try {
       page = await call(server, { operation: 'chat-turns', session: this.session, ...(since && { since }) }, signal);
@@ -237,6 +238,8 @@ export class ChatView {
     const node = [...this.root.querySelectorAll<HTMLElement>('[data-turn]')].find(item => item.dataset.turn === this.target);
     if (!node) return false;
     this.target = '';
+    this.root.querySelector('.search-target')?.classList.remove('search-target');
+    node.classList.add('search-target');
     node.scrollIntoView({ block: 'start' });
     return true;
   }
@@ -283,13 +286,14 @@ export class ChatView {
 
   private render(): void {
     const { turns, more } = this.pages;
-    const prompt = this.host.handoff();
+    const prompts = this.host.handoffPrompts();
     render(<div class="chat-turns" ref={this.nav.watch}>
       {more && <button type="button" class="chat-earlier" onClick={() => void this.readEarlier()}>Earlier turns</button>}
       {this.earlierProblem && <p class="chat-problem">Cannot read earlier turns. {this.earlierProblem}</p>}
       {turns.map((turn, i) => {
         const previous = turns[i - 1];
         const switched = previous && (previous.toolId || previous.tool) !== (turn.toolId || turn.tool);
+        const prompt = prompts.find(text => turn.message?.text.startsWith(text));
         const value = turn.choices?.permission ?? '';
         const permission = value && (this.host.permission(turn.toolType ?? '', value) ?? value);
         const open = this.details === turn.run;
@@ -316,9 +320,7 @@ export class ChatView {
               {i === turns.length - 1 && this.host.changeable() &&
                 <button type="button" class="link-button" onClick={() => this.host.change()}>Change permissions</button>}
             </div>}
-            {turn.ended && !turn.result && <div class="chat-note chat-stopped">
-              {turn.status === 'stopped' ? 'Stopped.' : `Ended without a result (${turn.status}).`}
-            </div>}
+            {turn.ended && <TurnEnd turn={turn} />}
             {turn.ended && <Details turn={turn} permission={permission} open={open} toggle={() => this.showDetails(open ? '' : turn.run)} />}
           </article>
         </Fragment>;
@@ -400,13 +402,22 @@ function copyButton(code: Element): HTMLButtonElement {
   return button;
 }
 
-function Message({ message, prompt }: { message: SentMessage; prompt: string }) {
-  const handoff = !!prompt && message.text.startsWith(prompt);
-  const text = handoff ? message.text.slice(prompt.length).replace(/^\n+/, '') : message.text;
+function TurnEnd({ turn }: { turn: ChatTurn }) {
+  if (turn.status === 'stopped') return <div class="chat-note chat-end chat-stopped">Stopped</div>;
+  if (turn.result) return null;
+  const failed = turn.status === 'failed';
+  const reason = failed ? 'Turn failed.' : turn.status === 'interrupted' ? 'Turn interrupted.' : 'No result recorded.';
+  return <div class={`chat-note chat-end ${failed ? 'chat-failed' : 'chat-incomplete'}`}>
+    {reason} Check the output and file changes before retrying.
+  </div>;
+}
+
+function Message({ message, prompt }: { message: SentMessage; prompt: string | undefined }) {
+  const text = prompt ? message.text.slice(prompt.length).replace(/^\n+/, '') : message.text;
   return <div class="chat-user">
     {!message.confirmed && <span class="badge unconfirmed"
-      title="bbflow did not get a receipt for this message. Check the terminal output.">Not confirmed</span>}
-    {handoff && <details class="chat-handoff"><summary>Handoff prompt</summary><div>{prompt}</div></details>}
+      title="bbflow did not get a receipt for this message. Check the output and file changes before sending again.">Not confirmed</span>}
+    {prompt && <details class="chat-handoff"><summary>Handoff prompt</summary><div>{prompt}</div></details>}
     {text && <div>{text}</div>}
     {message.attachments.map(file => <div key={file.id} class="chat-file">{file.name}</div>)}
   </div>;
@@ -501,11 +512,11 @@ function Step({ step, live, hidden }: { step: ChatStep; live: boolean; hidden: b
   </details>;
 }
 
-function ToolSwitch({ turn, prompt }: { turn: ChatTurn; prompt: string }) {
+function ToolSwitch({ turn, prompt }: { turn: ChatTurn; prompt: string | undefined }) {
   return <div class="chat-switch"><span>
     <ToolBadge name={turn.tool} type={turn.toolType || turn.tool} />
     <strong>{turn.tool}</strong>
-    <span>{prompt && turn.message?.text.startsWith(prompt) ? '· new session with the handoff prompt' : '· new session'}</span>
+    <span>{prompt ? '· new session with the handoff prompt' : '· new session'}</span>
   </span></div>;
 }
 
@@ -611,13 +622,18 @@ export class ChatPages {
   }
 }
 
+// The draft watch and the chat read can arrive in either order. Both must
+// have moved past the outgoing message before the editor can queue a follow-up.
+export function queueRun(turn: ChatTurn | undefined, revision: number): string {
+  return turn?.message?.confirmed && revision > turn.message.revision ? turn.run : '';
+}
+
 export function workingTime(started: string, now: number): string {
   const seconds = Math.max(0, Math.floor((now - Date.parse(started)) / 1000));
   if (!Number.isFinite(seconds)) return 'Working';
   const minutes = Math.floor(seconds / 60);
-  const time = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+  return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m`
     : minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
-  return `Working for ${time}`;
 }
 
 function seconds(ms: number): string {

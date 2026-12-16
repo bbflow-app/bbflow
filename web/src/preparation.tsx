@@ -1,6 +1,6 @@
 import { render } from 'preact';
 import { type Composer, sendShortcut } from './composer.js';
-import { previewDialogError } from './continue.js';
+import { managedFolder, previewDialogError, terminalNote } from './continue.js';
 import { element, showCommand } from './dom.js';
 import { InputFields } from './launch-inputs.js';
 import { DraftHeading } from './draft-heading.js';
@@ -10,9 +10,9 @@ import { getPlugin, loadPlugins, onPluginsChanged, PreviewRequester } from './pl
 import { ProfileRow } from './profile-row.js';
 import { call, errorMessage } from './protocol.js';
 import { defaultProfileChoices } from './settings-model.js';
-import { ToolCards } from './tool-cards.js';
+import { ToolCards, toolCardChoices } from './tool-cards.js';
 import type { ToolCardChoice } from './tool-cards.js';
-import { modeTools, toolChoices } from './tool-menu.js';
+import { modeTools } from './tool-menu.js';
 import type { InputValues, PreparedSession, ServerInfo, Settings, Tool } from './protocol.js';
 
 function ModeIcon({ chat }: { chat: boolean }) {
@@ -28,6 +28,8 @@ export class PreparationEditor {
   private readonly editorSlot = element('draft-editor', HTMLElement);
   private readonly message = element('composer-text', HTMLTextAreaElement);
   private readonly startRow = element('draft-start', HTMLElement);
+  private readonly note = element('draft-note', HTMLElement);
+  private readonly fix = element('draft-fix', HTMLButtonElement);
   private readonly startIcon = document.createElement('span');
   private readonly status = element('composer-status', HTMLElement);
   private readonly review = element('composer-review', HTMLButtonElement);
@@ -47,6 +49,7 @@ export class PreparationEditor {
   private base = '';
   private branch = '';
   private parentPath = '';
+  private managed = false;
   private repository = '';
   private readonly error = element('launch-error', HTMLElement);
   private readonly command = element('launch-command', HTMLElement);
@@ -132,7 +135,7 @@ export class PreparationEditor {
       },
       manage: tool => this.host.manage(tool.id),
     });
-    this.toolCards = new ToolCards(element('launch-tool-cards', HTMLElement), id => {
+    this.toolCards = new ToolCards('launch', id => {
       if (this.tool.value === id) return;
       this.tool.value = id;
       this.tool.onchange?.(new Event('change'));
@@ -147,15 +150,14 @@ export class PreparationEditor {
     // Enter in the name completes the edit. It does not start the session.
     this.name.onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) this.name.blur(); };
     this.renderWorkspace();
-    // Enter in a field goes to the first empty launch input or starts the session.
+    // The shortcut and the link beside Start take the same path to the missing value.
     this.form.onsubmit = event => event.preventDefault();
     this.form.onkeydown = event => {
       if (event.defaultPrevented || this.writing || event.key !== 'Enter' || event.isComposing) return;
       if (!sendShortcut(event) && !(event.target instanceof HTMLInputElement && event.target.type === 'text')) return;
       event.preventDefault();
       if (event.repeat) return;
-      const missing = this.inputs.firstMissing;
-      if (missing) missing.focus();
+      if (!this.fix.hidden) this.fix.click();
       else this.host.start();
     };
     window.addEventListener('beforeunload', event => { if (this.unsaved) event.preventDefault(); });
@@ -239,10 +241,7 @@ export class PreparationEditor {
   private fillTools(chosen = this.tool.value): void {
     const p = this.session?.preparation;
     const tools = modeTools(this.tools, this.chat), shellOn = !this.shellOff && !this.chat;
-    this.cardChoices = toolChoices(tools, shellOn).map(choice => {
-      const tool = this.tools.find(item => item.id === choice.id);
-      return { ...choice, type: tool?.type ?? '' };
-    });
+    this.cardChoices = toolCardChoices(tools, shellOn);
     if (p?.toolId && p.toolId === chosen && !this.tools.some(tool => tool.id === p.toolId)) {
       this.cardChoices.push({ id: p.toolId, name: `${p.toolName} (saved command)`, type: p.toolType || p.toolId, disabled: true });
     } else if (p && !p.toolId && chosen === '' && this.shellOff) {
@@ -300,9 +299,19 @@ export class PreparationEditor {
   showSummary(text: string, files: number): void {
     if (!this.visible || this.writing) return;
     const preview = text.trim().slice(0, 256).replace(/\s+/g, ' ');
+    const filled = !!preview || files > 0;
+    const hint = this.chat ? '' : terminalNote(this.toolType(), this.delivery, filled, this.worktree || this.managed);
+    this.note.hidden = !hint;
+    this.note.textContent = hint;
+    const needsMessage = this.chat && !filled;
+    const missing = this.inputs.firstMissing;
+    this.fix.hidden = !needsMessage && !missing;
+    this.fix.disabled = this.blocked;
+    this.fix.textContent = needsMessage ? 'Add a message' : missing ? `Enter ${missing.label}` : '';
+    this.fix.onclick = () => needsMessage ? this.setStep(false) : missing?.field.focus();
     render(<button type="button" class="text-button" onClick={() => this.setStep(false)}>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>Message
-      <span dir="auto">{preview || (!files && 'Add a message…')}</span>
+      <span dir="auto">{preview || (!files && (this.chat ? 'Add a message to start chat' : 'Add a message…'))}</span>
       {files > 0 && <small>{files} {files === 1 ? 'file' : 'files'}</small>}
     </button>, this.back);
   }
@@ -321,7 +330,7 @@ export class PreparationEditor {
     this.configuring = settings ? this.session.id : '';
     this.settings.hidden = !settings;
     this.showEditor();
-    this.showRequired();
+    this.placeSubmit();
     this.panel.scrollTop = 0;
     this.host.controls();
     if (settings) {
@@ -387,6 +396,7 @@ export class PreparationEditor {
     this.worktree = p.worktree;
     this.base = p.base;
     this.branch = p.branch;
+    this.managed = !!parent?.worktree || managedFolder(server.dataDir, parent?.workspace ?? session.workspace);
     this.parentReady = !parent || !!parent.run;
     this.parentPath = !parent ? '' : !this.parentReady ? 'Start the parent session first. Its workspace is not set yet.'
       : parent.worktree ? `⑂ ${parent.worktree.branch} · ${parent.workspace}` : parent.workspace;
@@ -435,15 +445,18 @@ export class PreparationEditor {
             disabled={this.blocked || !this.parentReady} onChange={() => choose(false)} />
           <span class="place-text">
             <strong id="launch-place-parent-label">{sub ? 'Parent workspace' : 'Source workspace'}</strong>
+            <small id="launch-place-help">Both sessions change the same files.</small>
             <small id="launch-parent-path">{this.parentPath}</small>
           </span>
         </label>
         <label class="place">
           <input id="launch-place-worktree" type="radio" name="launch-place" checked={this.worktree}
             disabled={disabled} onChange={() => choose(true)} />
-          <span class="place-text"><strong>New worktree</strong></span>
+          <span class="place-text">
+            <strong>New worktree</strong>
+            <small>Only committed files go into the new worktree.</small>
+          </span>
         </label>
-        <p id="launch-place-help" class="form-help place-help">In the {sub ? 'parent' : 'source'} workspace, both sessions change the same files.</p>
       </div>
       <div id="worktree-options" class="worktree-fields" hidden={!this.worktree}>
         <label>from<input id="launch-base" placeholder="HEAD" maxLength={250} disabled={this.blocked}
@@ -451,7 +464,9 @@ export class PreparationEditor {
         <label>branch<input id="launch-branch" placeholder="automatic" maxLength={250} disabled={this.blocked}
           value={this.branch} onInput={event => { this.branch = event.currentTarget.value; }} /></label>
       </div>
-      <p id="launch-repository" class="form-help">{this.repository}</p>
+      <p id="launch-repository" class="form-help">
+        {this.repository}{!shared && this.available && this.worktree && '. A worktree gets only committed files.'}
+      </p>
     </>, this.workspace);
   }
 
@@ -464,7 +479,7 @@ export class PreparationEditor {
       if (token !== this.inspecting) return;
       this.available = info.available;
       this.repository = info.available ?
-        `${info.branch || 'Detached HEAD'} · ${info.head.slice(0, 8)}. A worktree gets only committed files.` : info.reason;
+        `${info.branch || 'Detached HEAD'} · ${info.head.slice(0, 8)}` : info.reason;
     } catch (error) { if (token === this.inspecting) this.repository = errorMessage(error); }
     if (token === this.inspecting) {
       this.checking = false;
@@ -556,10 +571,10 @@ export class PreparationEditor {
   // showProfiles shows the tool cards and the Profile row of the selected tool with the
   // choices of the menus.
   private showProfiles(): void {
-    this.toolCards.show(this.cardChoices, this.tool.value, undefined, this.blocked);
+    this.toolCards.show(this.cardChoices, this.tool.value, this.models.options, this.blocked, this.chat);
     this.profiles.show(this.profileTool(), this.models.options, this.blocked);
     if (!this.visible || !this.session) return;
-    this.showRequired();
+    this.placeSubmit();
   }
 
   // Keep a single submit action for mouse, keyboard and touch in every session.
@@ -571,12 +586,6 @@ export class PreparationEditor {
       else this.submit.prepend(this.startIcon);
       row.append(this.submit);
     }
-  }
-
-  private showRequired(): void {
-    const required = !this.settings.hidden && !element('launch-inputs', HTMLElement).hidden;
-    element('required-card', HTMLElement).hidden = !required;
-    this.placeSubmit();
   }
 
   private changed(): void {

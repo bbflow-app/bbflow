@@ -98,7 +98,7 @@ export class ProfileSettings {
             <select id={`profile-default-${tool.id}`} value={tool.defaultProfile} disabled={locked}
               onChange={event => void this.change(tool.id, defaultProfileChange(tool.id, event.currentTarget.value),
                 `The default profile of “${tool.name}” did not save.`)}>
-              <option value="">CLI defaults</option>
+              <option value="">CLI default</option>
               {tool.profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
             </select>
           </label>

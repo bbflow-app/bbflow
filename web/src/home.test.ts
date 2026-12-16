@@ -13,7 +13,7 @@ const preparation = readPreparation(create(PreparationSchema, { toolName: 'Codex
 const session = (id: string, extra: Partial<SessionInfo> = {}): SessionInfo => ({ id, projectId: 'repo', parentId: '', title: id, autoTitle: '', workspace: '/work/repo', updated: '', status: 'ended', archived: false, pinned: false, viewers: 0, ...extra });
 const ids = (groups: HomeGroups) => ({ running: groups.running.map(item => item.id), idle: groups.idle.map(item => item.id) });
 
-test('Home lists only the sessions with a live terminal, by their pushed status', () => {
+test('Home lists live sessions by their pushed status', () => {
   const listed = [
     session('draft', { status: 'draft' }),
     session('ended'),
@@ -33,7 +33,7 @@ test('a session outside the list shows only while the status watch names it', ()
   assert.deepEqual(ids(homeGroups(listed, extra, { a: 'idle', old: 'running' })), { running: ['old'], idle: ['a'] });
 });
 
-test('Running sorts by title, and Idle shows the latest recency first', () => {
+test('active chats and recent output sort by title, and No recent output shows the latest recency first', () => {
   const listed = [
     session('r2', { status: 'running', title: 'beta', updated: '2026-11-26T10:00:00Z' }),
     session('r1', { status: 'running', title: 'Alpha', updated: '2026-11-26T09:00:00Z' }),
@@ -366,9 +366,28 @@ test('Home shows the live sessions of a removed project and offers to add a proj
   assert.equal($('home-add-project').hidden, false);
   view.update(repo, [session('a')], {});
   assert.equal($('home-groups').hidden, false);
-  assert.equal(visible($('home-groups')), 'Running | 0 | Idle | 0', 'a group without a session shows only its heading');
+  assert.equal(visible($('home-groups')), 'Active chats and recent output | 0 | No recent output | 0', 'a group without a session shows only its heading');
   assert.equal($('home-text').hidden, true);
   assert.equal($('home-add-project').hidden, true);
+});
+
+test('Home distinguishes a chat turn from recent terminal output in the same group', () => {
+  const { view, $, rows, noServer } = page();
+  noServer();
+  const chat = session('chat', { preparation: { ...preparation, chat: true } });
+  view.update(repo, [chat, session('terminal')], { chat: 'running', terminal: 'running' });
+  assert.match($('home-running').textContent!, /Active chats and recent output 2/);
+  assert.match($('home-running').title, /Chat turns in progress/);
+  assert.equal(rows()[0]!.querySelector('.status-icon')?.getAttribute('title'), 'Chat turn in progress');
+  assert.match(rows()[1]!.querySelector('.status-icon')!.getAttribute('title')!, /10 seconds/);
+});
+
+test('Home labels the time since last use separately from the status of the session', () => {
+  const { view, $, rows, noServer } = page();
+  noServer();
+  view.update(repo, [session('a', { status: 'idle', updated: new Date().toISOString() })], { a: 'idle' });
+  assert.equal(rows()[0]!.querySelector('.home-time')?.textContent, 'Last used <1 min ago');
+  assert.match($('home-idle').title, /10 seconds/);
 });
 
 test('a hidden Home starts no read when a reply arrives', async () => {
@@ -414,11 +433,11 @@ test('Home keeps the button of each row when the rows change', async () => {
   const [a, b, c] = rows();
   assert.ok(a && b && c);
   b.focus();
-  assert.equal(visible($('home-groups')), 'Running | 0 | Idle | 3 | a | Orbit API | b | Orbit API | c | Orbit API');
+  assert.equal(visible($('home-groups')), 'Active chats and recent output | 0 | No recent output | 3 | a | Orbit API | b | Orbit API | c | Orbit API');
   view.update(repo, list(['a', 'idle'], ['b', 'idle'], ['c', 'idle']), { a: 'idle', b: 'running', c: 'idle' });
   assert.equal(document.activeElement, b);
   assert.deepEqual(rows(), [b, a, c], 'a status change moves the button to the other group');
-  assert.equal(visible($('home-groups')), 'Running | 1 | b | Orbit API | Idle | 2 | a | Orbit API | c | Orbit API');
+  assert.equal(visible($('home-groups')), 'Active chats and recent output | 1 | b | Orbit API | No recent output | 2 | a | Orbit API | c | Orbit API');
   assert.deepEqual([b.children[0]!.className, a.children[0]!.className], ['status-icon running', 'status-icon idle']);
   // The status change replaced the first read of the row. Its reply shows nothing.
   for (const text of ['The reply of the first read.', 'Run the tests.']) {

@@ -13,7 +13,7 @@
 <body>
   <aside id="sidebar" class="sidebar">
     <a id="home-link" class="brand" href="/" aria-label="bbflow home"><img src="/assets/favicon.svg" width="24" height="24" alt="">bbflow</a>
-    <label class="search-label"><span class="sr-only">Search projects and sessions</span><input id="filter" type="search" maxlength="200" placeholder="Search names and folders…"></label>
+    <label class="search-label"><span class="sr-only">Filter names and folders</span><input id="filter" type="search" maxlength="200" placeholder="Filter names and folders…"></label>
     <div id="archived-heading" class="section-heading" hidden><span>ARCHIVED SESSIONS</span><button id="sessions-open" aria-label="Back to sessions">← Back</button></div>
     <p id="list-problem" role="status" hidden></p>
     <nav id="sessions" aria-label="Projects and sessions"></nav>
@@ -46,17 +46,23 @@
     <header class="toolbar">
       <div class="toolbar-title"><button id="sidebar-toggle" class="toolbar-icon" aria-controls="sidebar" aria-expanded="true" aria-label="Hide sidebar" aria-keyshortcuts="Meta+B" data-tip="Hide sidebar (⌘B)"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="panel" d="M5.25 3.75h2.5v12.5h-2.5a2.5 2.5 0 0 1-2.5-2.5v-7.5a2.5 2.5 0 0 1 2.5-2.5z"/><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2.5"/><path d="M7.75 3.75v12.5"/></svg></button>
         <div class="session-heading"><div class="session-title-row"><h1 id="session-title">Home</h1><input id="launch-name" maxlength="200" placeholder="Untitled draft" aria-label="Session name" autocomplete="off" hidden><span id="status" class="badge" hidden></span></div><p id="workspace" hidden><span id="workspace-path"></span> <span id="workspace-removed" hidden>(worktree removed)</span><button id="workspace-warning" type="button" title="" hidden>⚠ Start warning</button></p></div></div>
+      <div id="view-switch" class="segmented" role="group" aria-label="View" hidden>
+        <button id="view-session" type="button" aria-pressed="true">Terminal</button>
+        <button id="view-messages" type="button" aria-pressed="false" aria-label="Sent messages"><span>Messages</span><span class="compact">Sent</span></button>
+        <button id="view-changes" type="button" aria-pressed="false">Changes</button>
+        <button id="view-files" type="button" aria-pressed="false">Files</button>
+        <button id="view-terminal" type="button" aria-pressed="false">Shell</button>
+      </div>
       <div class="actions">
-        <button id="pane-search" class="toolbar-icon" aria-controls="workspace-pane" aria-pressed="false" aria-label="Show search history" aria-keyshortcuts="Meta+Shift+F Control+Shift+F" data-tip="Show search history (⌘⇧F or Ctrl+Shift+F)"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.75" cy="8.75" r="5.25"/><path d="M12.75 12.75l4 4"/></svg></button>
+        <button id="pane-search" class="toolbar-icon" aria-controls="workspace-pane" aria-pressed="false" aria-label="Search history" aria-keyshortcuts="Meta+Shift+F Control+Shift+F" data-tip="Search history (⌘⇧F or Ctrl+Shift+F)"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.75" cy="8.75" r="5.25"/><path d="M12.75 12.75l4 4"/></svg></button>
         <button id="pane-messages" class="toolbar-icon" aria-controls="workspace-pane" aria-pressed="false" aria-label="Show messages" data-tip="Show messages" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.75 3.75h10.5a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9.75L6.5 16.5v-2.75H4.75a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z"/><path d="M6.5 7.5h7M6.5 10.25h4.5"/></svg></button>
         <button id="pane-changes" class="toolbar-icon" aria-controls="workspace-pane" aria-pressed="false" aria-label="Show changes" data-tip="Show changes" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 6.5h7M10 3v7M6.5 14.5h7"/><rect x="2.75" y="2.75" width="14.5" height="14.5" rx="2.5"/></svg></button>
         <button id="pane-files" class="toolbar-icon" aria-controls="workspace-pane" aria-pressed="false" aria-label="Show files" data-tip="Show files" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.75 6a2 2 0 0 1 2-2h3.2l1.8 2h5.5a2 2 0 0 1 2 2v6.25a2 2 0 0 1-2 2H4.75a2 2 0 0 1-2-2z"/></svg></button>
-        <button id="pane-terminal" class="toolbar-icon" aria-controls="workspace-pane" aria-pressed="false" aria-label="Show terminal" data-tip="Show terminal" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2.5"/><path d="M6 8l2.5 2L6 12"/><path d="M10.5 12.5h3.5"/></svg></button>
+        <button id="pane-terminal" class="toolbar-icon" aria-controls="workspace-pane" aria-pressed="false" aria-label="Show shell" data-tip="Show shell" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2.5"/><path d="M6 8l2.5 2L6 12"/><path d="M10.5 12.5h3.5"/></svg></button>
         <span id="session-menu-box" class="action-menu-box"><span id="session-menu-status" class="sr-only" role="status"></span><button id="session-menu-open" class="toolbar-icon" aria-haspopup="menu" aria-expanded="false" aria-controls="session-menu" aria-label="More actions" data-tip="More actions" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><g class="dots"><circle cx="4.5" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="15.5" cy="10" r="1.4"/></g></svg></button>
           <div id="session-menu" class="action-menu" role="menu" aria-label="More actions" hidden><button id="fit-terminal" role="menuitem" hidden>Fit to this view</button><button id="rename-session" role="menuitem" hidden>Rename</button><button id="pin-session" role="menuitem" hidden>Pin</button><button id="new-sub-session" role="menuitem" hidden>New sub-session</button><button id="fork-session" role="menuitem" hidden>Fork session</button><button id="copy-session-id" role="menuitem" hidden>Copy session ID</button><button id="copy-workspace-path" role="menuitem" hidden>Copy workspace path</button><button id="archive-session" role="menuitem" hidden>Archive</button><div role="separator"></div><button id="remove-worktree" role="menuitem" class="danger" hidden>Remove worktree</button><button id="stop-session" role="menuitem" class="danger" hidden>Stop session</button></div></span>
       </div>
     </header>
-    <div id="view-switch" class="segmented" role="group" aria-label="View" hidden><button id="view-session" type="button" aria-pressed="true">Session</button><button id="view-messages" type="button" aria-pressed="false">Messages</button><button id="view-changes" type="button" aria-pressed="false">Changes</button><button id="view-files" type="button" aria-pressed="false">Files</button><button id="view-terminal" type="button" aria-pressed="false">Terminal</button></div>
     <div id="toasts" aria-label="Errors"></div>
     <div id="page-row">
     <section id="home" class="home" aria-label="Home">
@@ -68,6 +74,7 @@
     <section id="session-view" hidden>
       <div id="terminal-pane">
         <div class="view-heading">
+          <span class="pane-title session-terminal-name">Session terminal</span>
           <span id="terminal-picker" hidden></span>
           <div id="terminal-list" role="group" aria-label="Terminals of this session" hidden></div>
           <div id="message-bar" role="group" aria-label="Sent messages in the terminal" hidden>
@@ -103,50 +110,34 @@
             <div id="draft-settings" tabindex="-1" hidden>
               <div id="draft-back"></div>
               <div id="launch-mode" class="mode-cards" role="group" aria-label="Mode"></div>
-              <div class="launch-card">
-                <select id="launch-tool" aria-label="Tool" hidden></select>
-                <div id="launch-tool-cards" class="tool-cards" role="group" aria-label="Tool"></div>
-                <div class="options-panel">
-                  <div id="launch-profiles" class="profile-row" hidden><span id="launch-profiles-label" class="profile-label">Profile</span><div id="launch-profile-chips" class="profile-chips" role="group" aria-labelledby="launch-profiles-label"></div></div>
-                  <div id="launch-models" class="model-fields" hidden></div>
-                  <p class="form-help launch-command"><code id="launch-command"></code></p>
-                </div>
-                <div id="launch-workspace" class="launch-workspace"></div>
-              </div>
+              <div id="launch-panel" class="tool-panel"></div>
+              <div id="launch-workspace" class="launch-workspace"></div>
             </div>
             <div id="draft-editor"></div>
-            <div id="draft-footer">
-              <section id="required-card" hidden>
-                <div id="launch-inputs" class="input-fields" hidden></div>
-              </section>
-              <div id="draft-start"></div>
+            <div id="draft-start">
+              <span id="draft-note" class="start-note" hidden></span>
+              <button id="draft-fix" class="link-button" type="button" hidden></button>
             </div>
             <p id="launch-error" class="form-error" role="alert" hidden></p>
           </form>
         </div>
       </section>
       <section id="continue-bar" hidden>
-        <div class="launch-card continue-card">
-          <div id="continue-summary" class="continue-summary"><span id="continue-badge"></span><strong id="continue-summary-tool"></strong><span id="continue-summary-choices"></span><button type="button" id="continue-change">Done</button></div>
-          <div id="continue-box">
-            <select id="continue-tool" aria-label="Tool" hidden></select>
-            <div id="continue-tool-cards" class="tool-cards" role="group" aria-label="Tool"></div>
-            <div class="options-panel">
-              <div id="continue-profiles" class="profile-row" hidden><span id="continue-profiles-label" class="profile-label">Profile</span><div id="continue-profile-chips" class="profile-chips" role="group" aria-labelledby="continue-profiles-label"></div></div>
-              <div id="continue-models" class="model-fields" hidden></div>
-              <div id="continue-inputs" class="input-fields" hidden></div>
-              <p class="form-help launch-command"><code id="continue-command"></code></p>
-            </div>
+        <div class="continue-card">
+          <div class="continue-header">
+            <strong id="continue-heading">New terminal</strong>
+            <button type="button" id="continue-close" class="text-button">Done</button>
           </div>
+          <div id="continue-panel" class="tool-panel"></div>
         </div>
         <p id="continue-warning" class="form-warning" role="alert" hidden>The latest terminal was interrupted. If the server stopped unexpectedly, its agent can still run and change files in this workspace. Check this before you continue.</p>
+        <div id="chat-conflict" hidden>
+          <span id="handoff-reason" role="status"></span>
+          <div><button id="handoff-choose" type="button">Choose tool</button><button id="handoff-remove" type="button">Remove prompt</button></div>
+        </div>
         <p id="continue-error" class="form-error" role="alert" hidden></p>
       </section>
-      <dialog id="chat-options" aria-label="New terminal" closedby="any"></dialog>
-      <div id="chat-working" hidden>
-        <span class="chat-spinner" aria-hidden="true"></span><span id="chat-elapsed"></span>
-        <button type="button" id="chat-stop">Stop</button>
-      </div>
+      <dialog id="chat-options" aria-labelledby="continue-heading" closedby="any"></dialog>
       <section id="composer" aria-label="Message editor">
         <button type="button" id="composer-close" class="text-button" aria-label="Close message editor">✕</button>
         <div id="composer-files" aria-label="Attached files"></div>
@@ -155,13 +146,19 @@
         </button>
         <textarea id="composer-text" rows="1" placeholder="Write a message…" spellcheck="true" aria-label="Message" aria-describedby="composer-help" disabled></textarea>
         <p id="composer-help" class="sr-only">Enter adds a line. Command+Enter or Ctrl+Enter sends the message.</p>
+        <span id="continue-note" class="start-note" hidden></span>
         <div class="composer-actions" id="composer-actions"><span id="composer-menu-box" class="action-menu-box"><span id="composer-menu-status" class="sr-only" role="status"></span><button id="composer-menu-open" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="composer-menu" aria-label="Add to message">＋</button>
           <div id="composer-menu" class="action-menu" role="menu" aria-label="Add to message" hidden><div id="composer-menu-actions"><button id="composer-attach" type="button" role="menuitem" disabled>Attach files…</button><button id="handoff-open" type="button" role="menuitem" hidden>Handoff prompt</button><div role="separator"></div></div><p class="menu-label" id="composer-prompts-label">Saved prompts</p><div id="composer-prompts" role="group" aria-labelledby="composer-prompts-label"></div><p id="composer-prompts-note" class="menu-note" hidden></p><div role="separator"></div><button id="composer-prompts-manage" type="button" role="menuitem">Manage prompts…</button><div id="composer-flyout" class="action-menu" role="menu" aria-label="Prompts of the group" hidden></div></div></span><input id="composer-picker" type="file" multiple hidden>
           <button type="button" id="chat-choices" aria-haspopup="dialog" aria-controls="chat-options" hidden>
             <span id="chat-badge"></span><strong id="chat-tool"></strong><span id="chat-profile"></span><span id="chat-permission"></span>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
           </button>
-          <span id="composer-status" role="status"></span><button id="composer-review" hidden>I checked the terminal · edit draft</button><button type="button" id="composer-submit" class="primary" disabled title="Send (⌘Enter or Ctrl+Enter)"><span id="composer-submit-label">Send</span><span class="send-keys"> ⌘↵</span></button></div>
+          <span id="composer-status" role="status"></span><button id="composer-review" hidden></button>
+          <div id="chat-working" hidden>
+            <span class="chat-spinner" aria-hidden="true"></span><span id="chat-elapsed" role="timer" aria-label="Elapsed time"></span>
+            <button type="button" id="chat-stop">Stop</button>
+          </div>
+          <button type="button" id="composer-submit" class="primary" disabled title="Send (⌘Enter or Ctrl+Enter)"><span id="composer-submit-label">Send</span><span class="send-keys"> ⌘↵</span></button></div>
       </section>
     </section>
     <div id="workspace-divider" role="separator" tabindex="0" aria-label="Workspace pane width" aria-orientation="vertical" aria-controls="workspace-pane" hidden></div>
@@ -171,11 +168,11 @@
           <span class="pane-title">Search history</span>
           <button id="search-close" type="button" class="icon-button" title="Close the pane" aria-label="Close the pane">×</button>
         </div>
-        <form id="search-form" class="search-form"><label class="sr-only" for="search-query">Search derived terminal output</label><input id="search-query" type="search" maxlength="512" placeholder="Search derived terminal output…" autocomplete="off">
+        <form id="search-form" class="search-form"><input id="search-query" type="search" maxlength="512" aria-label="Search recorded output" aria-describedby="search-help" autocomplete="off">
           <div class="search-filters"><label for="search-scope">Search in <select id="search-scope"><option value="session">This session</option><option value="project">This project</option><option value="all">All sessions</option></select></label><label class="checkbox"><input id="search-case" type="checkbox">Match case</label></div></form>
         <p id="search-status" role="status"></p>
         <div id="search-results" class="search-results"><ol id="search-list" aria-label="Search results"></ol><button id="search-more" type="button" hidden>Show more results</button></div>
-        <p class="search-help">Derived terminal output</p>
+        <p id="search-help" class="search-help">Results use text extracted from session recordings. bbflow does not record the Shell view.</p>
       </section>
       <section id="diff-pane" aria-label="Changes">
       <div class="diff-toolbar">
@@ -189,6 +186,7 @@
         <button id="diff-close" type="button" class="icon-button" title="Close the pane" aria-label="Close the pane">×</button>
         <div id="diff-scope-menu" class="scope-menu" role="dialog" aria-label="Changes to show" hidden></div>
       </div>
+      <p id="diff-layout-hint" role="status" hidden>Widen the pane for Split.</p>
       <p id="diff-status" role="status" hidden></p>
       <div id="diff-body" class="diff-body">
         <nav id="diff-files" class="diff-files" aria-label="Files">
@@ -204,15 +202,15 @@
         </section>
       </div>
       </section>
-      <section id="side-terminal" aria-label="Terminal" hidden>
+      <section id="side-terminal" aria-label="Shell" hidden>
         <div class="side-toolbar">
-          <span class="pane-title">Terminal</span>
+          <span class="pane-title">Shell · Not recorded</span>
           <span id="side-status" role="status"></span>
           <button id="side-start" type="button" hidden>Start shell</button>
           <button id="side-stop" type="button" title="End the shell and its running command for every view." hidden>Stop shell</button>
           <button id="side-close" type="button" class="icon-button" title="Close the pane. The shell continues." aria-label="Close the pane">×</button>
         </div>
-        <div id="side-screen" aria-label="Side terminal screen"></div>
+        <div id="side-screen" aria-label="Shell screen"></div>
         <div id="side-keys" class="key-bar" role="group" aria-label="Terminal keys"></div>
       </section>
       <section id="messages-pane" aria-label="Sent messages" hidden>

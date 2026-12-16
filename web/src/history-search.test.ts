@@ -424,6 +424,27 @@ test('the button of a result of another session opens that session', () => {
   assert.equal(showButton(hit(), 'own', [], undefined).text, 'Show in terminal');
 });
 
+test('chat search names its scope and trims only shared context in the same turn', async () => {
+  const { nodes, pending, submit, results, go, turns, search } = setup({ page: { session: 'own', chat: true } });
+  search.projectsChanged([]);
+  const field = nodes['search-query'];
+  assert.equal(field.placeholder, 'Search this chat…');
+  assert.equal(field.getAttribute('aria-label'), 'Search this chat');
+  submit('needle');
+  const a = { ...context, before: 'first ', after: ' here\nshared\nsecond needle' };
+  const b = { ...context, before: 'first needle here\nshared\nsecond ', after: '' };
+  pending[0]!.resolve({ matches: [hit({ chat: true, text: a }), hit({ chat: true, row: 3, text: b }),
+    hit({ chat: true, terminal: 2, row: 3, text: b })], more: false });
+  await tick();
+  const snippets = results().map(item => item.querySelector('.search-snippet')!.textContent);
+  assert.deepEqual(snippets, ['…first needle here\nshared…', '…second needle…', '…first needle here\nshared\nsecond needle…']);
+  go(1).click();
+  assert.deepEqual(turns[0]!.context, b);
+  nodes['search-scope'].value = 'all';
+  nodes['search-scope'].dispatchEvent(new window.Event('change'));
+  assert.equal(field.placeholder, 'Search recorded output…');
+});
+
 test('a result of a chat shows its turn in the chat, not a terminal row', async () => {
   const { pending, submit, jumps, turns, host, headings, go } = setup();
   host.terminals = [terminal(1), terminal(2)];

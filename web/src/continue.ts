@@ -1,10 +1,48 @@
 import { element } from './dom.js';
+import { followField } from './keyboard.js';
 import { permissionLabel, profileSummary } from './model-choice.js';
 import { getPlugin, hasModels, hasPermissions } from './plugins.js';
 import type { ChatTurn, InputValues, PluginDescriptor, Tool } from './protocol.js';
 import { showToolBadge } from './tool-cards.js';
 import { matchingProfile, noChoices } from './settings-model.js';
 import type { ProfileChoices } from './settings-model.js';
+
+// Tool choices take effect in this view as the user makes them. Only the
+// final tool can change the shared message when the user closes the dialog.
+export class ToolOptions {
+  private readonly dialog = element('chat-options', HTMLDialogElement);
+  private readonly bar = element('continue-bar', HTMLElement);
+  private readonly menu = element('continue-tool', HTMLSelectElement);
+  private original: string | undefined;
+
+  constructor(closed: (toolChanged: boolean) => void) {
+    followField(this.bar, element('continue-command', HTMLElement));
+    element('continue-close', HTMLButtonElement).onclick = () => this.dialog.close();
+    this.dialog.onclose = () => {
+      if (this.dialog.open) return;
+      const before = this.original;
+      this.original = undefined;
+      closed(before !== undefined && this.menu.value !== before);
+    };
+  }
+
+  // Keep the start blocked until the close event handles the handoff.
+  get active(): boolean { return this.original !== undefined; }
+
+  show(): void {
+    if (this.active) return;
+    this.original = this.menu.value;
+    this.dialog.append(this.bar);
+    this.dialog.showModal();
+    this.bar.scrollTop = 0;
+  }
+
+  // A session change or an unavailable tool must not trigger a handoff.
+  reset(): void {
+    this.original = undefined;
+    this.dialog.close();
+  }
+}
 
 export interface ContinueTarget { status: string; archived?: boolean; run?: { id: string }; worktree?: { state: string } }
 interface ContinueAction { visible: boolean; problem: string }
@@ -15,6 +53,24 @@ export function continueAction(session: ContinueTarget | null, live: boolean, sh
   if (session.worktree?.state === 'removed') return { visible: true, problem: 'Worktree removed. A new terminal cannot start here.' };
   if (session.worktree && session.worktree.state !== 'ready') return { visible: true, problem: 'Worktree unavailable. A new terminal cannot start here.' };
   return { visible: true, problem: '' };
+}
+
+// A shared workspace can be a subfolder of another session's managed worktree.
+export function managedFolder(dataDir: string, workspace: string): boolean {
+  const root = dataDir.replace(/\/$/, '') + '/worktrees/';
+  return !!dataDir && workspace.startsWith(root) && workspace.length > root.length;
+}
+
+// A normal startup argument needs no extra instruction.
+export function terminalNote(type: string, delivery: Tool['firstMessage'], filled: boolean, managed: boolean): string {
+  const plugin = getPlugin(type);
+  const notes = [];
+  if (filled && delivery === 'manual') notes.push('Message stays in the editor.');
+  else if (filled && plugin?.messageStep) notes.push('bbflow waits for the CLI prompt before sending the message.');
+  if (managed && plugin?.origin === 'builtin' && plugin.id === 'agy') {
+    notes.push(`${plugin.name} will trust this folder for this session.`);
+  }
+  return notes.join(' ');
 }
 
 // continueSummary tells the choices of a new terminal on one line: the matching

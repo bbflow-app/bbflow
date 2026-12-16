@@ -1,16 +1,17 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { callTime, ChatPages, ChatView, workingTime, workText } from './chat.js';
+import { callTime, ChatPages, ChatView, queueRun, workingTime, workText } from './chat.js';
 import { showToolChoices } from './continue.js';
 import type { RequestFor } from './gen/api.js';
 import { ConnectionError, retryLimit, transport, type ChatStep, type ChatTurn, type ChatTurns, type SentMessage, type ServerInfo } from './protocol.js';
 import { mountPage, node } from './test/page.js';
 
 const at = (seconds: number) => new Date(Date.UTC(2026, 11, 10, 10) + seconds * 1000).toISOString();
-test('the working timer uses the turn start and counts whole seconds', () => {
-  for (const [elapsed, label] of [[-1, '0s'], [32.9, '32s'], [84, '1m 24s'], [4325, '1h 12m']] as const) {
-    assert.equal(workingTime(at(0), Date.parse(at(0)) + elapsed * 1000), `Working for ${label}`);
+test('the timer shows only elapsed time and falls back to Working without a start time', () => {
+  for (const [elapsed, label] of [[-1, '0s'], [32.9, '32s'], [60, '1m 0s'], [84, '1m 24s'], [4325, '1h 12m']] as const) {
+    assert.equal(workingTime(at(0), Date.parse(at(0)) + elapsed * 1000), label);
   }
+  assert.equal(workingTime('', Date.parse(at(0))), 'Working');
 });
 
 const call = (start: number, end?: number): ChatStep => ({
@@ -94,10 +95,30 @@ test('a group counts calls, lists each tool once and measures overlapping calls 
 });
 
 const prompt = 'Read the handoff.';
+const earlierPrompt = 'Read the earlier terminals.';
 const message: SentMessage = {
   revision: 1, created: at(0), text: `${prompt}\n\nRun the tests`, confirmed: false,
   attachments: [{ id: 1, name: 'log.txt', mediaType: 'text/plain', path: '/log.txt', size: 1 }],
 };
+
+test('only a receipt and a newer draft enable the queue', () => {
+  const sent = chatTurn({ message: { ...message, confirmed: true } });
+  assert.equal(queueRun(undefined, 2), '');
+  assert.equal(queueRun(chatTurn(), 2), '');
+  assert.equal(queueRun(chatTurn({ message }), 2), '');
+  assert.equal(queueRun(sent, 1), '');
+  assert.equal(queueRun(sent, 2), sent.run);
+});
+
+test('a receipt can follow the last CLI event without advancing the poll sequence', async t => {
+  const live = chatTurn({ ended: '', message });
+  const { requests, view } = fixture(t, { turns: [live], through: 7, more: false },
+    { turns: [{ ...live, message: { ...message, confirmed: true } }], through: 7, more: false });
+  await view.refresh();
+  await view.refresh();
+  assert.deepEqual(requests.map(r => r.since), [undefined, 6]);
+  assert.equal(view.current?.message?.confirmed, true);
+});
 
 function fixture(t: TestContext, ...pages: (ChatTurns | Error)[]) {
   mountPage();
@@ -113,7 +134,7 @@ function fixture(t: TestContext, ...pages: (ChatTurns | Error)[]) {
   });
   const change = t.mock.fn();
   const view = new ChatView(root, {
-    server: () => server, running() {}, change, changeable: () => true, handoff: () => prompt,
+    server: () => server, running() {}, change, changeable: () => true, handoffPrompts: () => [prompt, earlierPrompt],
     permission: (_, value) => value === 'read-only' ? 'Read Only' : undefined,
   });
   t.after(() => view.hide());
@@ -145,6 +166,19 @@ test('Chat shows the receipt, handoff, attachments and tool changes, and keeps u
   assert.deepEqual(switches.map(label => [...label.children].map(item => item.textContent)), [
     ['', 'Codex', '· new session with the handoff prompt'], ['', 'Claude Code', '· new session'],
   ]);
+});
+
+test('each sent message and tool switch recognize the prompt used for that turn', async t => {
+  const claude = chatTurn({ tool: 'Claude Code', toolId: 'claude', toolType: 'claude' });
+  const earlier = { ...message, text: `${earlierPrompt}\n\nFirst request`, confirmed: true };
+  const { root } = fixture(t, { through: 3, more: false, turns: [
+    claude, chatTurn({ ...turn(2), message: earlier }), { ...claude, number: 3, run: 'run-3', message },
+  ] });
+  await Promise.resolve();
+  assert.deepEqual([...root.querySelectorAll('.chat-handoff div')].map(el => el.textContent), [earlierPrompt, prompt]);
+  assert.deepEqual([...root.querySelectorAll('.chat-handoff + div')].map(el => el.textContent), ['First request', 'Run the tests']);
+  assert.deepEqual([...root.querySelectorAll('.chat-switch strong + span')].map(el => el.textContent),
+    ['· new session with the handoff prompt', '· new session with the handoff prompt']);
 });
 
 test('Copy block copies only the chosen block and reports clipboard failures', async t => {
@@ -343,6 +377,20 @@ test('a poll updates the running time and keeps earlier replies and open groups 
   assert.equal(root.querySelector('.chat-time-running'), null);
 });
 
+test('a failed or incomplete turn keeps the output and gives a next step', async t => {
+  const turns = ['failed', 'interrupted', 'exited'].map((status, index) => ({
+    ...turn(index + 1), result: false, status, problem: 'Partial output',
+  }));
+  const { root } = fixture(t, { turns: [...turns, turn(4)], through: 4, more: false });
+  await Promise.resolve();
+  assert.equal(root.querySelectorAll('.chat-output').length, 3);
+  assert.equal(root.querySelectorAll('.chat-end').length, 3);
+  assert.match(root.querySelector('.chat-failed')!.textContent!, /Turn failed.*file changes/);
+  assert.match(root.querySelector('.chat-incomplete')!.textContent!, /interrupted/);
+  assert.match(root.querySelectorAll('.chat-incomplete')[1]!.textContent!, /No result recorded/);
+  assert.equal(root.querySelector('.chat-stopped'), null);
+});
+
 test('a stopped call disappears from the closed group, and only the latest denial offers Change permissions', async t => {
   const live = chatTurn({ ended: '', result: false, steps: [call(1)] });
   const stopped = { ...live, status: 'stopped', ended: at(2), denials: ['Write'] };
@@ -352,7 +400,7 @@ test('a stopped call disappears from the closed group, and only the latest denia
   assert.ok(root.querySelector('.chat-step:not([hidden]) .chat-time-running'));
   await view.refresh();
   assert.equal(root.querySelector('.chat-step:not([hidden]), .chat-time-running'), null);
-  assert.equal(root.querySelector('.chat-stopped')?.textContent, 'Stopped.');
+  assert.equal(root.querySelector('.chat-stopped')?.textContent, 'Stopped');
   assert.ok(root.querySelector('.chat-stopped + .chat-meta:last-child'));
   assert.ok(root.querySelector('.chat-reply-error + .chat-denied + .chat-meta:last-child'));
   const buttons = root.querySelectorAll<HTMLButtonElement>('.chat-denied button');
@@ -402,12 +450,14 @@ test('chat navigation stays open for jumps and closes on manual scroll, an outsi
   const previous = node<HTMLButtonElement>('chat-previous');
   await Promise.resolve();
   assert.equal(node('chat-nav').hidden, false);
+  assert.equal(root.classList.contains('reading-history'), false);
   assert.equal(steps.hidden, true);
   toggle.click();
   assert.equal(toggle.getAttribute('aria-expanded'), 'true');
   assert.equal(node<HTMLButtonElement>('chat-latest').disabled, true);
   previous.click();
   assert.equal(root.scrollTop, 600);
+  assert.equal(root.classList.contains('reading-history'), true);
   root.dispatchEvent(new window.Event('scroll'));
   assert.equal(steps.hidden, false);
   previous.click();
@@ -419,8 +469,10 @@ test('chat navigation stays open for jumps and closes on manual scroll, an outsi
   assert.equal(root.scrollTop, 300);
   node('chat-latest').click();
   assert.equal(root.scrollTop, 700);
+  assert.equal(root.classList.contains('reading-history'), false);
   root.scrollTop = 100;
   root.dispatchEvent(new window.Event('scroll'));
+  assert.equal(root.classList.contains('reading-history'), true);
   assert.equal(steps.hidden, true);
   toggle.click();
   root.click();
@@ -429,6 +481,7 @@ test('chat navigation stays open for jumps and closes on manual scroll, an outsi
   document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
   assert.equal(toggle.getAttribute('aria-expanded'), 'false');
   view.hide();
+  assert.equal(root.classList.contains('reading-history'), false);
   assert.equal(node('chat-nav').hidden, true);
 });
 
@@ -585,6 +638,10 @@ test('Show in chat reads earlier pages and scrolls to the requested turn', async
   await view.reveal('chat', 'run-1');
   assert.deepEqual(requests.map(request => request.run), [undefined, undefined, 'run-4', 'run-2']);
   assert.deepEqual(reached, ['run-1']);
+  assert.ok(root.querySelector('[data-turn="run-1"].search-target'));
+  await view.reveal('chat', 'run-3');
+  assert.equal(root.querySelectorAll('.search-target').length, 1);
+  assert.ok(root.querySelector('[data-turn="run-3"].search-target'));
   assert.equal(root.querySelectorAll('article').length, 4);
 });
 
