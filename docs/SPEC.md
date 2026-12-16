@@ -3145,8 +3145,8 @@ it.
 ### Changes pane
 
 The Changes and Files views of the [workspace pane](#workspace-pane) show the files of
-the session workspace. Both views are read-only. They never change files, the Git index,
-or SQLite. [PROTOCOL.md](PROTOCOL.md#workspace-changes) has their operations.
+the session workspace. Both views leave the files, the Git index, and the branches
+unchanged. The server saves the choice of diff base in SQLite. [PROTOCOL.md](PROTOCOL.md#workspace-changes) has their operations.
 
 Preact renders the [scope menu, file lists, and line counts](../web/src/diff-pane.tsx)
 and the [image view](../web/src/image-view.tsx). CodeMirror renders text files and
@@ -3170,12 +3170,30 @@ and when the window gets focus. It does not watch files.
 
 #### Scopes
 
-The session base is the recorded commit of a ready managed worktree. Other sessions use
-the merge base of `HEAD` and the default branch: the target of `origin/HEAD`, or else
-`main`. A session has no base without such a branch, without a merge base, or when
-`HEAD` is the merge base, as on `main` without local commits. Local commits on `main`
-that `origin/main` does not have get `origin/main` as their base. **All changes** is
-the default when the session has a base.
+**All changes** compares the session base with the current files. It is the default
+scope when the session has a base. Each session can save a base in `diff_bases`.
+All views of the session read that choice on refresh. Changing the base returns
+the view to the default scope. It never changes the worktree creation record.
+
+- A branch uses the merge base of `HEAD` and the local or remote-tracking branch.
+  The server reads local refs on each refresh. It does not update them. A rebase or merge
+  can move the base even when the saved branch name stays the same.
+- A commit ID fixes the base at that commit. **Worktree base** selects the commit
+  that bbflow recorded at creation.
+- **Default** clears the saved choice. A ready managed worktree follows its launch
+  branch. A tag, a commit ID, or a revision expression such as `@{u}` or `@{-1}`
+  keeps the creation commit.
+  For a launch from `HEAD` or `@`, bbflow uses the default branch only if the merge base
+  is the creation commit or a descendant of it. This keeps earlier work on a
+  feature branch out of the diff.
+- The default branch is the target of `origin/HEAD`, or else `main`. Other sessions
+  use its merge base with `HEAD` by default. They have no default base if the
+  branch or merge base is missing, or if the merge base is `HEAD`.
+- If a branch disappears or loses its common history with `HEAD`, a managed
+  worktree uses the creation commit when available. Other sessions have no base.
+  The view warns when a saved choice is unavailable and keeps it for later refreshes.
+  If the creation commit is also unavailable, the view can still show uncommitted
+  changes and let the user choose another base.
 
 The commit list follows the first parent from `HEAD`, up to 30 commits, and stops at the
 base. Without a base, it lists the latest commits of `HEAD`. It omits the last commit of
@@ -3259,6 +3277,8 @@ The server runs Git with these rules:
 - Git runs with `GIT_OPTIONAL_LOCKS=0`, so it does not take `index.lock` from a live
   agent. It also runs with literal pathspecs, `core.fsmonitor=false`, `--no-ext-diff`,
   `--no-textconv`, and a 10-second timeout.
+- The server sets `GIT_NO_LAZY_FETCH=1` when Git resolves revisions or checks object
+  types. In a partial clone, Git can still fetch missing blobs to show changes.
 - A client disconnect cancels the Git work. The scan of untracked files stops at the
   file limit. Clean filters from the repository configuration, such as Git LFS, still
   run when Git compares work files.
@@ -3883,8 +3903,8 @@ reader reads the blocks and the rows of a run together.
 ### Database upgrades
 
 The server upgrades the database by itself at start, in one transaction. A failed
-upgrade changes nothing and stops the start. The current format is 42, and formats 3
-through 42 are supported. See [Database migrations](DEVELOPMENT.md#database-migrations)
+upgrade changes nothing and stops the start. The current format is 43, and formats 3
+through 43 are supported. See [Database migrations](DEVELOPMENT.md#database-migrations)
 for the procedure of a new migration.
 
 - The server opens the archive after it takes the exclusive instance lock, before
@@ -3908,7 +3928,7 @@ for the procedure of a new migration.
 
 #### Formats
 
-An empty database runs the format 3 baseline and migrations 4 through 42. A new database
+An empty database runs the format 3 baseline and migrations 4 through 43. A new database
 also sets `use_worktree` to 1, so new installations select **Use worktree**. In the
 table, a format is the format before its migration. Unless the table says otherwise, an
 upgrade keeps existing records, IDs, order, and revisions, and each launch submits the
@@ -3956,6 +3976,7 @@ changes.
 | 39 | 40 | Makes project names unique. The first project in creation order keeps its name. Later duplicates get the first free suffix starting at ` (2)`. The upgrade shortens a name if needed to fit the suffix within 200 characters. |
 | 40 | 41 | Converts installed version 1 manifests to version 2 and allows version 3 fields. The upgrade preserves command bindings, tool IDs and settings. |
 | 41 | 42 | Saves each project position in the previous name order, which ignores case for ASCII letters. |
+| 42 | 43 | Adds `diff_bases` for the choice of diff base in each session. |
 
 Format 33 can also hold `session.inputs` in a saved manifest and `inputs` in a
 preparation, for [launch inputs](PLUGIN.md#launch-inputs), without a new format. bbflow
@@ -4394,7 +4415,8 @@ of all sessions with a compiled server, on a copy of a large real archive.
 Fixtures of the [Changes pane](#changes-pane) use temporary Git repositories. They check
 the diff of each file kind, unusual names, large and binary files, symlinks, paths that
 leave the workspace, folders outside Git, and missing workspaces. They check each scope,
-the merge base, shallow clones, rebases, and the line totals. Line change fixtures check
+the merge base, shallow clones, rebases, and the line totals. They also check fixed
+commits, branch selection, and the fallback when a selected branch disappears. Line change fixtures check
 changed lines and words, CRLF text, and a reply that joins blocks to stay under the
 message limit. Other fixtures check the Files tree, the image sides and their limits,
 the SVG root rule, and the Markdown preview of local images, raw HTML, and script

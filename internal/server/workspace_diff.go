@@ -65,6 +65,11 @@ func gitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	base := []string{"-C", dir, "-c", "core.fsmonitor=false", "-c", "core.quotePath=false"}
 	cmd := exec.CommandContext(ctx, "git", append(base, args...)...)
 	cmd.Env = append(gitEnv(), "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C")
+	// Resolve revisions and check object types locally. A partial clone can
+	// still fetch missing blobs when Git reads the actual changes.
+	if len(args) > 0 && (args[0] == "rev-parse" || (args[0] == "cat-file" && len(args) > 1 && args[1] == "-t")) {
+		cmd.Env = append(cmd.Env, "GIT_NO_LAZY_FETCH=1")
+	}
 	return cmd
 }
 
@@ -150,6 +155,7 @@ func (w *limitedWriter) Write(data []byte) (int, error) {
 // diffTarget is the resolved workspace and baseline of a diff request.
 type diffTarget struct {
 	workspace   string
+	baseWarning string
 	base        *protocol.Base // The start of the "base" baseline. Nil without a base.
 	baseline    protocol.Baseline
 	commits     []listedCommit // The commits since the base, newest first.
@@ -189,25 +195,13 @@ func (s *Server) resolveDiff(ctx context.Context, id history.SessionID, request 
 	if err != nil {
 		return target, err
 	}
-	// A ready managed worktree uses its recorded commit. Other sessions use the merge
-	// base with the default branch.
-	w := session.Worktree
-	var baseErr error
-	switch {
-	case w != nil && w.State == history.WorktreeReady && w.Commit != "" && within(w.Path, target.workspace):
-		commit, err := revision(ctx, target.workspace, w.Commit)
-		if err == nil && commit == "" {
-			err = errors.New("Git has no such commit")
-		}
-		if err != nil {
-			baseErr = fmt.Errorf("the worktree base commit is not available: %w", err)
-		} else {
-			target.base = &protocol.Base{Commit: commit}
-		}
-	case head != "":
-		if target.base, err = branchBase(ctx, target.workspace, head); err != nil {
-			return target, err
-		}
+	selected, err := s.store.DiffBase(id)
+	if err != nil {
+		return target, err
+	}
+	target.base, target.baseWarning, err = resolveBase(ctx, target.workspace, head, managedWorktree(session, target.workspace), selected)
+	if err != nil {
+		return target, err
 	}
 	if head != "" {
 		base := ""
@@ -234,21 +228,18 @@ func (s *Server) resolveDiff(ctx context.Context, id history.SessionID, request 
 		// baseline. The reply names the baseline that the diff uses.
 		kind = ""
 	}
-	if kind == "base" && target.base == nil && baseErr == nil {
+	if kind == "base" && target.base == nil {
 		// The base can go away, for example when the session changes to the default
 		// branch. Use the default baseline, as for a commit that left the list.
 		kind = ""
 	}
 	switch {
-	case kind == "base", kind == "" && (target.base != nil || baseErr != nil):
-		if baseErr != nil {
-			return target, baseErr
-		}
+	case kind == "base", kind == "" && target.base != nil:
 		label := "Since worktree base"
-		// kind is "base" only with a base, and the other condition needs a base or an
-		// error. See the checks above.
-		base := *target.base //nolint:nilaway
-		if base.Branch != "" {
+		base := *target.base //nolint:nilaway // The check above resets kind when there is no base.
+		if base.Fixed {
+			label = "Since commit " + base.Commit[:7]
+		} else if base.Branch != "" {
 			label = "Since the merge base with " + base.Branch
 		}
 		target.baseline = protocol.Baseline{Kind: "base", Label: label, Commit: base.Commit}
@@ -302,46 +293,6 @@ func (target *diffTarget) commitBaseline(ctx context.Context, from, to string) (
 	}
 	target.baseline = protocol.Baseline{Kind: "commit", Label: label, Commit: parent, From: from, To: to}
 	return true, nil
-}
-
-// branchBase finds the base of a session without a managed worktree. It is the merge
-// base of HEAD and the default branch: the target of origin/HEAD, or else main. It is
-// nil without such a branch, without a merge base, and when HEAD is the merge base.
-// Then HEAD has no commit that the default branch does not have, for example on main
-// without local commits. Local commits on main that origin/main does not have get
-// origin/main as their base.
-func branchBase(ctx context.Context, dir, head string) (*protocol.Base, error) {
-	out, _, err := gitRead(ctx, dir, 4096, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
-	if err != nil && !isQuietMiss(err) {
-		return nil, err
-	}
-	var names []string
-	if name := strings.TrimSpace(string(out)); name != "" {
-		names = append(names, name)
-	}
-	for _, name := range append(names, "refs/heads/main") {
-		tip, err := revision(ctx, dir, name)
-		if err != nil {
-			return nil, err
-		}
-		if tip == "" {
-			continue
-		}
-		out, _, err := gitRead(ctx, dir, 4096, "merge-base", head, tip)
-		if isQuietMiss(err) {
-			return nil, nil // The branches have no common commit.
-		}
-		if err != nil {
-			return nil, err
-		}
-		commit := strings.TrimSpace(string(out))
-		if commit == head {
-			return nil, nil
-		}
-		branch := strings.TrimPrefix(strings.TrimPrefix(name, "refs/remotes/"), "refs/heads/")
-		return &protocol.Base{Commit: commit, Branch: branch}, nil
-	}
-	return nil, nil
 }
 
 // maxCommits limits the commit list. Tests make it smaller.
@@ -467,6 +418,7 @@ func (s *Server) workspaceChanges(ctx context.Context, id history.SessionID, req
 	if err != nil {
 		return result, err
 	}
+	result.BaseWarning = target.baseWarning
 	result.Repository, result.Base, result.Baseline = true, target.base, target.baseline
 	for _, commit := range target.commits {
 		result.Commits = append(result.Commits, commit.Commit)

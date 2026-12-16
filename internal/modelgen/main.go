@@ -29,6 +29,7 @@ func main() {
 	g.add(reflect.TypeFor[p.Preview](), reflect.TypeFor[pb.ToolPreviewRequest]())
 	g.add(reflect.TypeFor[p.PreparationConfig](), reflect.TypeFor[pb.PreparationConfig]())
 	g.add(reflect.TypeFor[p.DiffRequest](), reflect.TypeFor[pb.DiffRequest]())
+	g.add(reflect.TypeFor[p.WorkspaceBases](), reflect.TypeFor[pb.WorkspaceBases]())
 	g.add(reflect.TypeFor[p.WorkspaceChanges](), reflect.TypeFor[pb.WorkspaceChanges]())
 	g.add(reflect.TypeFor[p.WorkspaceFolders](), reflect.TypeFor[pb.WorkspaceFolders]())
 	g.add(reflect.TypeFor[p.WorkspaceFile](), reflect.TypeFor[pb.WorkspaceFile]())

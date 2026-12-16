@@ -1,0 +1,4 @@
+CREATE TABLE diff_bases (
+  session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+  base TEXT NOT NULL
+) STRICT;

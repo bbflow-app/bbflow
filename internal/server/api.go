@@ -252,6 +252,16 @@ func diffRequest(d *pb.DiffRequest) *protocol.DiffRequest {
 	return &v
 }
 
+func (s *workspaceAPI) WorkspaceBases(ctx context.Context, req *pb.WorkspaceBasesRequest) (*pb.WorkspaceBases, error) {
+	v, err := s.workspaceBases(ctx, history.SessionID(req.Session))
+	return bridge.ToWorkspaceBases(v), err
+}
+
+func (s *workspaceAPI) WorkspaceBaseSet(ctx context.Context, req *pb.WorkspaceBaseSetRequest) (*pb.WorkspaceBaseSetResult, error) {
+	base, err := s.setWorkspaceBase(ctx, history.SessionID(req.Session), req.Base)
+	return &pb.WorkspaceBaseSetResult{Base: base}, err
+}
+
 func (s *workspaceAPI) WorkspaceChanges(ctx context.Context, req *pb.WorkspaceChangesRequest) (*pb.WorkspaceChanges, error) {
 	v, err := s.workspaceChanges(ctx, history.SessionID(req.Session), diffRequest(req.Diff))
 	return bridge.ToWorkspaceChanges(v), err

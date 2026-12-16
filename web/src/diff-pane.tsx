@@ -1,9 +1,10 @@
 import { render } from 'preact';
 import { call, errorMessage } from './protocol.js';
 import type { ChangedFile, DiffRequest, ServerInfo, WorkspaceChanges, WorkspaceFile, WorkspaceFiles } from './protocol.js';
+import { BasePicker } from './diff-base.js';
 import { ActionMenu } from './action-menu.js';
 import { element } from './dom.js';
-import { baselineMoved, baselineRequest, baseText, countText, effectiveLayout, fileEntries, FolderTree, Generation, hasSVG, imageSides, lineCount, lineTotal, openable, scopeId, scopeLabel, scopeOf, scopeRange, scopeRequest, shortId, sideNote, statusTitle, stepScope, timelineHeading } from './diff-model.js';
+import { baselineMoved, baselineRequest, baseText, countText, effectiveLayout, fileEntries, FolderTree, Generation, hasSVG, imageSides, lineCount, lineTotal, openable, scopeId, scopeLabel, scopeOf, scopeRange, scopeRequest, shortId, sideNote, statusTitle, stepScope } from './diff-model.js';
 import type { DiffLayout, FileEntry, FileScope, Scope, TreeRow } from './diff-model.js';
 import { showDiff, showFile } from './diff-editor.js';
 import type { CodeView } from './diff-editor.js';
@@ -72,6 +73,7 @@ export class DiffPane {
   // The selected baseline. Without a choice, the server uses its default.
   private choice: DiffRequest | undefined;
   private menuOpen = false;
+  private pickingBase = false;
   // The menu item whose dot starts a range. The next dot ends the range.
   private pending: string | null = null;
   private changes: WorkspaceChanges | null = null;
@@ -193,8 +195,7 @@ export class DiffPane {
     this.listGeneration.next();
     this.fileGeneration.next();
     this.choice = undefined;
-    this.menuOpen = false;
-    this.pending = null;
+    this.setMenu(false);
     this.changes = this.paths = this.file = null;
     this.staleList = false;
     this.changesError = this.filesError = this.ignoreError = '';
@@ -222,6 +223,7 @@ export class DiffPane {
   setShown(open: boolean, scope = this.scope): void {
     if (open === this.isOpen && scope === this.scope) return;
     this.isOpen = open;
+    if (!open || scope !== this.scope) this.setMenu(false);
     if (scope !== this.scope) {
       this.filters[this.scope] = this.filter.value;
       this.scope = scope;
@@ -401,7 +403,7 @@ export class DiffPane {
     let text = '';
     if (this.scope === 'changed') {
       if (this.changesError) text = `Cannot read the changes: ${this.changesError}`;
-      else if (this.changes?.truncated) text = listLimit;
+      else text = [this.changes?.baseWarning, this.changes?.truncated && listLimit].filter(Boolean).join(' ');
     } else if (this.filesError) text = `Cannot read the files: ${this.filesError}`;
     else if (this.searching() && this.paths?.truncated) text = listLimit;
     else if (this.ignoreError) text = `Cannot mark the files that Git ignores: ${this.ignoreError}`;
@@ -462,8 +464,31 @@ export class DiffPane {
 
   private setMenu(open: boolean): void {
     this.menuOpen = open;
+    this.pickingBase = false;
     this.pending = null;
     this.renderMenu();
+  }
+
+  private showBasePicker(open: boolean): void {
+    this.pending = null;
+    this.pickingBase = open;
+    this.renderMenu();
+    this.scopeMenu.scrollTop = 0;
+    if (!open) this.scopeMenu.querySelector<HTMLButtonElement>('.scope-base')?.focus();
+  }
+
+  // A save belongs to its session even if the user closes the menu before it finishes.
+  private async saveBase(session: string, base: string): Promise<void> {
+    const server = this.server();
+    if (!server) throw new Error('The server is unavailable.');
+    await this.send(server, { operation: 'workspace-base-set', session, base });
+    if (session !== this.session) return;
+    this.choice = undefined;
+    if (this.pickingBase) {
+      this.setMenu(false);
+      this.scopeButton.focus();
+    }
+    await this.refresh();
   }
 
   // The first dot selects its item and waits for a second dot. The second dot selects
@@ -483,7 +508,9 @@ export class DiffPane {
   private onKey(event: KeyboardEvent): void {
     if (event.key === 'Escape' && this.menuOpen) {
       event.preventDefault();
-      if (this.pending !== null) {
+      if (this.pickingBase) {
+        this.showBasePicker(false);
+      } else if (this.pending !== null) {
         this.pending = null;
         this.renderMenu();
       } else {
@@ -535,8 +562,8 @@ export class DiffPane {
     this.scopeIdText.hidden = !id;
     this.scopeText.textContent = label;
     this.scopeButton.title = id ? `${id} ${label}` : label;
-    // Keep the menu open to its notice of omitted commits.
-    this.scopeButton.disabled = !changes?.repository || (commits.length === 0 && !changes.base && !changes.moreCommits);
+    // Base stays available even when the session has no commits to list.
+    this.scopeButton.disabled = !changes?.repository;
     if (this.scopeButton.disabled) this.menuOpen = false;
     this.renderMenu();
     this.renderTotal();
@@ -570,27 +597,41 @@ export class DiffPane {
       render(null, this.scopeMenu);
       return;
     }
+    const server = this.server(), session = this.session;
+    if (this.pickingBase && server) {
+      render(<BasePicker key={session}
+        read={signal => this.send(server, { operation: 'workspace-bases', session }, signal)}
+        save={base => this.saveBase(session, base)} back={() => this.showBasePicker(false)} />, this.scopeMenu);
+      return;
+    }
     this.preview(null);
     const commits = changes.commits, scope = this.currentScope(), all = scope === 'all';
     const range = scope === 'all' ? { newer: 0, older: commits.length } : scope;
     const pending = this.pendingItem();
-    // The dots fill only for a range or All changes. One selected item highlights only
-    // its row, because the dots select ranges.
+    // All changes fills the dots and rails. Only an explicit item or range
+    // highlights timeline rows.
     const linked = all || range.newer !== range.older;
+    const base = changes.base;
+    const description = base && baseText(base);
     render(<>
-      {changes.base && <button type="button" class="scope-all" aria-pressed={all} onClick={() => {
-        this.pending = null;
-        this.choose('all');
-      }}>
-        <span class="scope-subject">All changes</span><span class="scope-meta">{baseText(changes.base)}</span>
-      </button>}
-      <span class="scope-heading">{timelineHeading(changes.base)}</span>
+      <div class="scope-top">
+        {base && <button type="button" class="scope-all" aria-pressed={all} title={description} onClick={() => {
+          this.pending = null;
+          this.choose('all');
+        }}>All changes</button>}
+        <button type="button" class="scope-base" title={description} onClick={() => this.showBasePicker(true)}>
+          {base && !base.branch && !base.fixed ? 'Worktree base' : 'Base'}
+          {base?.branch && <span class="scope-label">{base.branch}</span>}
+          {base && <span class="scope-id">{shortId(base.commit)}</span>}
+          <span aria-hidden="true">›</span>
+        </button>
+      </div>
       <div class="scope-timeline">
         {[undefined, ...commits].map((commit, item) => {
           const selected = item >= range.newer && item <= range.older;
           const name = commit ? `${shortId(commit.id)} ${commit.subject}` : 'Uncommitted changes';
           const title = pending < 0 ? `Start a range at ${name}` : pending === item ? 'Cancel the range' : `End the range at ${name}`;
-          const row = 'scope-row' + (selected ? ' in' : '') + (selected && linked ? ' linked' : '') + (item === pending ? ' pending' : '');
+          const row = 'scope-row' + (selected && !all ? ' in' : '') + (selected && linked ? ' linked' : '') + (item === pending ? ' pending' : '');
           // The last rail continues to the notice of older commits. All changes includes them.
           const up = (item === 0 ? ' none' : '') + (selected && item > range.newer ? ' on' : '');
           const down = (item === commits.length && !changes.moreCommits ? ' none' : '') +
@@ -692,7 +733,8 @@ export class DiffPane {
       // A selected commit or the base left the history of HEAD after the list was read.
       // The server then used the default baseline. Read the list again, so that the menu, the
       // counts, and the diff use the same baseline.
-      if (baselineMoved(diff, file.baseline)) {
+      if (baselineMoved(diff, file.baseline) ||
+          (diff.baseline === 'base' && file.baseline.commit !== this.changes?.baseline.commit)) {
         this.staleList = true;
         this.choice = undefined;
         return void this.refresh();

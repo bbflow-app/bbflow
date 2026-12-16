@@ -29,7 +29,7 @@ The CLI reads `GET /client-config` on the TCP connection that will carry the RPC
 The reported `dataDir` must match the canonical selected directory. The `protocol`,
 `instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
 
-Each unary request carries `Bbflow-Protocol: bbflow/78` and `Bbflow-Instance` with
+Each unary request carries `Bbflow-Protocol: bbflow/79` and `Bbflow-Instance` with
 the verified instance ID. A missing or mismatched header returns HTTP 409 with
 Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -57,7 +57,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/78' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/79' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -137,6 +137,8 @@ nulls, and 64-bit integers.
 
 | Operation | Purpose |
 | --- | --- |
+| `workspace-bases` | List branches and the saved diff base of a session. |
+| `workspace-base-set` | Save or clear the diff base of a session. |
 | `workspace-changes` | List the changed files and the commits of the session workspace. See [Workspace changes](#workspace-changes). |
 | `workspace-files` | List the paths of the session workspace. |
 | `workspace-folders` | List the entries of folders of the session workspace. |
@@ -413,6 +415,18 @@ the workspace of one session. The server finds the workspace and the managed wor
 from `session`, and a request cannot name a workspace path. No operation changes files.
 A client disconnect cancels the Git work.
 
+### Diff base
+
+`workspace-bases` takes `session`. It returns `selected` (the saved base or an empty
+string), `worktreeCommit` (empty outside a managed worktree), and `branches`.
+Each branch has a full `ref` and its tip `commit`. The server omits symbolic refs.
+It sets `truncated` when Git lists more than 1 MiB of refs.
+
+`workspace-base-set` takes `session` and `base`. Pass a full branch ref under
+`refs/heads/` or `refs/remotes/`, a unique commit ID of at least four hexadecimal
+digits, or an empty string for the default. The reply returns the saved `base`,
+with a full ID for a commit. An invalid choice leaves the previous value intact.
+
 ### The diff object
 
 | Field | Rules |
@@ -431,6 +445,9 @@ when the base left the list. Read the changes again before you show such a file.
 
 - `base` and `commits` of `workspace-changes` follow the
   [session base and the commit list](SPEC.md#scopes) of the Changes pane.
+  `base.branch` names the branch of a merge base. `base.fixed` marks a custom commit.
+  Without either field, `base.commit` is the worktree creation commit.
+  `baseWarning` explains an unavailable choice.
   `moreCommits` is true when older commits are not in the list. For a `commit`
   baseline, `baseline` also has `from`, an optional `to`, and `commit`, the first parent
   of `from`.
@@ -1154,7 +1171,7 @@ the transfer. Send the file bytes as the body of this request:
 
 ```text
 POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/78
+Bbflow-Protocol: bbflow/79
 Bbflow-Instance: INSTANCE
 Content-Type: MEDIA-TYPE
 ```
@@ -1374,6 +1391,8 @@ starts at protocol 15.
   and `pluginId` in `update-start`. Settings returns version 3 manifests. Uses SQLite format 41.
 - 77: Adds `project-move`. The project list follows the saved order. Uses SQLite format 42.
 - 78: Adds `alternatePrompt` to `session-handoff` for earlier chat messages.
+- 79: Adds `workspace-bases`, `workspace-base-set`, `base.fixed`, and `baseWarning`.
+  Uses SQLite format 43.
 
 ## Source files
 

@@ -645,7 +645,7 @@ func TestWorkspaceChangesUseManagedWorktreeBase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if *changes.Base != (protocol.Base{Commit: base}) || changes.Baseline != (protocol.Baseline{Kind: "base", Label: "Since worktree base", Commit: base}) || len(changes.Files) != 2 {
+	if *changes.Base != (protocol.Base{Commit: base, Branch: "main"}) || changes.Baseline != (protocol.Baseline{Kind: "base", Label: "Since the merge base with main", Commit: base}) || len(changes.Files) != 2 {
 		t.Fatalf("base changes: %+v", changes)
 	}
 	changes, err = s.workspaceChanges(context.Background(), id, &protocol.DiffRequest{Baseline: "head"})
@@ -1173,5 +1173,187 @@ func TestRevisionSeparatesMissingCommitFromFailure(t *testing.T) {
 	}
 	if _, err = revision(context.Background(), filepath.Join(repo, "missing"), "HEAD"); err == nil {
 		t.Fatal("a failed Git command was reported as a missing commit")
+	}
+}
+
+func TestWorkspaceBaseAfterRebase(t *testing.T) {
+	ctx := context.Background()
+	s := diffServer(t)
+	repo := diffRepository(t, map[string]string{"a": "start\n"})
+	start := fixtureGit(t, repo, "rev-parse", "HEAD")
+	checkout := filepath.Join(t.TempDir(), "checkout")
+	fixtureGit(t, repo, "worktree", "add", "-q", "-b", "topic", checkout, start)
+	checkout, _ = filepath.EvalSymlinks(checkout)
+	id := diffSession(t, s, checkout)
+	w := history.Worktree{Path: checkout, Repository: repo, Base: "origin/main", Commit: start, Branch: "topic", State: history.WorktreeReady}
+	if err := s.store.SaveWorktree(id, w); err != nil {
+		t.Fatal(err)
+	}
+	writeFiles(t, checkout, map[string]string{"a": "topic\n"})
+	fixtureGit(t, checkout, "commit", "-qam", "topic")
+	writeFiles(t, repo, map[string]string{"upstream": "main\n"})
+	fixtureGit(t, repo, "add", "upstream")
+	fixtureGit(t, repo, "commit", "-qm", "upstream")
+	tip := fixtureGit(t, repo, "rev-parse", "HEAD")
+	const remote = "refs/remotes/origin/main"
+	fixtureGit(t, repo, "update-ref", remote, tip)
+	fixtureGit(t, repo, "symbolic-ref", "refs/remotes/origin/HEAD", remote)
+	check := func(commit string, count int, paths ...string) protocol.WorkspaceChanges {
+		t.Helper()
+		c, err := s.workspaceChanges(ctx, id, nil)
+		if err != nil || c.Base == nil || c.Base.Commit != commit || c.Baseline.Commit != commit || len(c.Commits) != count || !slices.Equal(changedPaths(c), paths) {
+			t.Fatalf("want %s and %d commits, got %+v, %v", commit, count, c, err)
+		}
+		return c
+	}
+	set := func(base, want string) {
+		t.Helper()
+		if got, err := s.setWorkspaceBase(ctx, id, base); err != nil || got != want {
+			t.Fatalf("set %q: %q, %v", base, got, err)
+		}
+	}
+	check(start, 1, "a")
+	fixtureGit(t, checkout, "rebase", "-q", "origin/main")
+	writeFiles(t, checkout, map[string]string{"loose": "new\n"})
+	if c := check(tip, 1, "a", "loose"); c.Base.Branch != "origin/main" {
+		t.Fatal(c.Base)
+	}
+	set(start, start)
+	check(start, 2, "a", "loose", "upstream")
+	set(tip[:8], tip)
+	if c := check(tip, 1, "a", "loose"); !c.Base.Fixed {
+		t.Fatal(c.Base)
+	}
+	for _, bad := range []string{"HEAD", "main~1", "refs/heads/topic~1", "refs/heads/gone", "--help", "abc", fixtureGit(t, repo, "rev-parse", "HEAD:a")} {
+		if _, err := s.setWorkspaceBase(ctx, id, bad); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	bases, err := s.workspaceBases(ctx, id)
+	if err != nil || bases.Selected != tip || bases.WorktreeCommit != start || len(bases.Branches) != 3 || !slices.Contains(bases.Branches, protocol.DiffBranch{Ref: remote, Commit: tip}) {
+		t.Fatalf("bases: %+v, %v", bases, err)
+	}
+	other := diffSession(t, s, checkout)
+	if b, err := s.workspaceBases(ctx, other); err != nil || b.Selected != "" || b.WorktreeCommit != "" {
+		t.Fatalf("other session: %+v, %v", b, err)
+	}
+	set("refs/heads/topic", "refs/heads/topic")
+	check(fixtureGit(t, checkout, "rev-parse", "HEAD"), 0, "loose")
+	set(remote, remote)
+	check(tip, 1, "a", "loose")
+	file, err := s.workspaceFile(ctx, id, &protocol.DiffRequest{Baseline: "base", Path: "upstream"})
+	if err != nil || file.Old.Text != "main\n" || file.Baseline.Commit != tip {
+		t.Fatalf("file: %+v, %v", file, err)
+	}
+	fixtureGit(t, repo, "update-ref", "-d", remote)
+	if c := check(start, 2, "a", "loose", "upstream"); c.BaseWarning == "" {
+		t.Fatal("no warning for deleted branch")
+	}
+	set("", "")
+	for _, launch := range []string{"HEAD", "@", "main", "main~1", start} {
+		w.Base = launch
+		if err := s.store.SaveWorktree(id, w); err != nil {
+			t.Fatal(err)
+		}
+		if launch == "HEAD" || launch == "@" || launch == "main" {
+			check(tip, 1, "a", "loose")
+		} else {
+			check(start, 2, "a", "loose", "upstream")
+		}
+	}
+}
+
+func TestWorkspaceBaseInPartialClone(t *testing.T) {
+	ctx := context.Background()
+	s := diffServer(t)
+	repo := diffRepository(t, map[string]string{"a": "before\n"})
+	start := fixtureGit(t, repo, "rev-parse", "HEAD")
+	old := fixtureGit(t, repo, "rev-parse", "HEAD:a")
+	writeFiles(t, repo, map[string]string{"a": "after\n"})
+	fixtureGit(t, repo, "commit", "-qam", "Change a")
+	fixtureGit(t, repo, "config", "uploadpack.allowFilter", "true")
+	clone := filepath.Join(t.TempDir(), "clone")
+	fixtureGit(t, repo, "clone", "-q", "--filter=blob:none", "file://"+repo, clone)
+	id := diffSession(t, s, clone)
+	if _, err := s.setWorkspaceBase(ctx, id, start); err != nil {
+		t.Fatal(err)
+	}
+	if missing := fixtureGit(t, clone, "rev-list", "--objects", "--all", "--missing=print"); !strings.Contains(missing, "?"+old) {
+		t.Fatalf("expected a missing blob before reading changes: %s", missing)
+	}
+	changes, err := s.workspaceChanges(ctx, id, nil)
+	if err != nil || !slices.Equal(changedPaths(changes), []string{"a"}) {
+		t.Fatalf("changes in partial clone: %+v, %v", changes, err)
+	}
+	file, err := s.workspaceFile(ctx, id, &protocol.DiffRequest{Baseline: "base", Path: "a"})
+	if err != nil || file.Old.Text != "before\n" || file.New.Text != "after\n" {
+		t.Fatalf("file in partial clone: %+v, %v", file, err)
+	}
+}
+
+func TestWorkspaceBaseKeepsLaunchExpressionsFixed(t *testing.T) {
+	ctx := context.Background()
+	s := diffServer(t)
+	repo := diffRepository(t, map[string]string{"a": "before\n"})
+	start := fixtureGit(t, repo, "rev-parse", "HEAD")
+	checkout := filepath.Join(t.TempDir(), "checkout")
+	fixtureGit(t, repo, "worktree", "add", "-q", "-b", "topic", checkout, start)
+	dir, err := filepath.EvalSymlinks(checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFiles(t, dir, map[string]string{"a": "after\n"})
+	fixtureGit(t, dir, "commit", "-qam", "Topic change")
+	fixtureGit(t, dir, "switch", "-qc", "prev")
+	fixtureGit(t, dir, "switch", "-q", "topic")
+	fixtureGit(t, dir, "remote", "add", "origin", repo)
+	for _, branch := range []string{"topic", "main"} {
+		fixtureGit(t, dir, "update-ref", "refs/remotes/origin/"+branch, "HEAD")
+		fixtureGit(t, dir, "branch", "--set-upstream-to=origin/"+branch, branch)
+	}
+	fixtureGit(t, repo, "switch", "-qc", "other", "topic")
+	id := diffSession(t, s, dir)
+	w := history.Worktree{Path: dir, Repository: repo, Commit: start, Branch: "topic", State: history.WorktreeReady}
+	for _, expr := range []string{"@{u}", "HEAD@{upstream}", "@{push}", "@{-1}", "main@{u}", "head"} {
+		t.Run(expr, func(t *testing.T) {
+			w.Base = expr
+			if err := s.store.SaveWorktree(id, w); err != nil {
+				t.Fatal(err)
+			}
+			c, err := s.workspaceChanges(ctx, id, nil)
+			if err != nil || c.Base == nil || *c.Base != (protocol.Base{Commit: start}) || len(c.Commits) != 1 || !slices.Equal(changedPaths(c), []string{"a"}) {
+				t.Fatalf("%s: %+v, %v", expr, c, err)
+			}
+		})
+	}
+}
+
+func TestWorkspaceBaseMissingCommit(t *testing.T) {
+	ctx := context.Background()
+	s := diffServer(t)
+	repo := diffRepository(t, map[string]string{"a": "before\n"})
+	id := diffSession(t, s, repo)
+	writeFiles(t, repo, map[string]string{"a": "after\n"})
+	for _, launch := range []string{"HEAD", "@"} {
+		w := history.Worktree{Path: repo, Repository: repo, Commit: strings.Repeat("0", 40), Base: launch, State: history.WorktreeReady}
+		if err := s.store.SaveWorktree(id, w); err != nil {
+			t.Fatal(err)
+		}
+		for _, request := range []*protocol.DiffRequest{nil, {Baseline: "head"}} {
+			c, err := s.workspaceChanges(ctx, id, request)
+			if err != nil || c.Base != nil || c.Baseline.Kind != "head" || c.BaseWarning == "" || !slices.Equal(changedPaths(c), []string{"a"}) {
+				t.Fatalf("missing %s base: %+v, %v", launch, c, err)
+			}
+		}
+	}
+}
+
+func TestWorkspaceBaseUnbornHead(t *testing.T) {
+	s := diffServer(t)
+	repo := diffRepository(t, map[string]string{"a": "a\n"})
+	fixtureGit(t, repo, "checkout", "-q", "--orphan", "wip")
+	_, err := s.setWorkspaceBase(context.Background(), diffSession(t, s, repo), "refs/heads/main")
+	if err == nil || !strings.Contains(err.Error(), "no common commit with HEAD") {
+		t.Fatalf("unborn HEAD: %v", err)
 	}
 }

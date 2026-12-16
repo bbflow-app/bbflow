@@ -15,6 +15,7 @@ message Attachment {
 message Base {
   string commit = 1;
   optional string branch = 2;
+  optional bool fixed = 3;
 }
 
 message Baseline {
@@ -816,6 +817,18 @@ message UsageWindow {
   optional string resets = 4;
 }
 
+message WorkspaceBases {
+  string selected = 1;
+  string worktreeCommit = 2;
+  repeated DiffBranch branches = 3;
+  bool truncated = 4;
+}
+
+message DiffBranch {
+  string ref = 1;
+  string commit = 2;
+}
+
 message WorkspaceChanges {
   bool repository = 1;
   optional string reason = 2;
@@ -825,6 +838,7 @@ message WorkspaceChanges {
   optional bool moreCommits = 6;
   repeated ChangedFile files = 7;
   bool truncated = 8;
+  optional string baseWarning = 9;
 }
 
 message WorkspaceFile {

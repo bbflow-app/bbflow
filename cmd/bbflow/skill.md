@@ -326,6 +326,15 @@ One row for each session that uses a managed git worktree.
 | `branch` | Branch at worktree creation. It can have changed since then. |
 | `state` | Worktree state. |
 
+### `diff_bases`
+
+One row for each session with a custom diff base.
+
+| Column | Meaning |
+| --- | --- |
+| `session_id` | Session that uses the base. |
+| `base` | Full branch ref or full commit ID for the Changes pane. |
+
 ### `preparations`
 
 One row for each session that has launch choices.

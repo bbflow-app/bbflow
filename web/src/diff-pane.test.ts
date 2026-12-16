@@ -232,7 +232,10 @@ test('two dots select a range, the same dot cancels, and the keys step', async (
   pending[0]!.resolve(changes(baselines.head, withBase));
   await settle();
   get<HTMLButtonElement>('diff-scope').click();
-  assert.match(get('diff-scope-menu').textContent, /^All changesSince the merge base with main/);
+  const menu = get('diff-scope-menu');
+  assert.equal(menu.querySelector('.scope-all')!.textContent, 'All changes');
+  assert.equal(menu.querySelector('.scope-base .scope-label')!.textContent, 'main');
+  assert.equal(menu.querySelector<HTMLButtonElement>('.scope-base')!.title, 'Since the merge base with main (base)');
   assert.equal(rows().length, 4);
 
   // The first dot selects its row at once. The menu stays open for the second dot.
@@ -310,12 +313,13 @@ test('the menu shows the notice of omitted commits also with an empty list', asy
   assert.equal(rows().length, 1);
   assert.match(get('diff-scope-menu').textContent, /Older commits are not listed\./);
 
-  // Without omitted commits, one choice leaves the menu off.
+  // Base remains available without any listed commits.
   get('diff-refresh').click();
   pending[2]!.resolve(changes(baselines.head, { commits: [] }));
   await settle();
-  assert.equal(button.disabled, true);
-  assert.equal(get('diff-scope-menu').hidden, true);
+  assert.equal(button.disabled, false);
+  button.click();
+  assert.ok(get('diff-scope-menu').querySelector('.scope-base'));
 });
 
 test('an image diff shows the image view, and Source shows the text of an SVG file', async () => {
@@ -779,4 +783,82 @@ test('Markdown preview uses the same commit and keeps labels for unavailable ima
   await settle();
   assert.equal(body.querySelectorAll('.md-image').length, 3);
   assert.equal(body.querySelector('img')!.alt, 'd');
+});
+
+test('Base filters branches, validates a commit and refreshes the session default after a save', async () => {
+  const { pending } = setup();
+  pending[0]!.resolve(changes(baselines.head, { commits: [], files: [] }));
+  await settle();
+  const menu = get('diff-scope-menu');
+  get('diff-scope').click();
+  menu.querySelector<HTMLButtonElement>('.scope-base')!.click();
+  const input = menu.querySelector('input')!;
+  assert.equal(document.activeElement, input);
+  assert.deepEqual(pending[1]!.request, { operation: 'workspace-bases', session: 'session' });
+  pending[1]!.resolve({ selected: '', worktreeCommit: commit, truncated: false, branches: [
+    { ref: 'refs/heads/main', commit }, { ref: 'refs/remotes/origin/main', commit },
+  ] });
+  await settle();
+  assert.match(menu.textContent, /Default.*Worktree base/);
+  const type = async (value: string) => {
+    input.value = value;
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await settle();
+  };
+  await type('deadbeef');
+  input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  assert.deepEqual(pending[2]!.request, { operation: 'workspace-base-set', session: 'session', base: 'deadbeef' });
+  pending[2]!.reject(new Error('No matching commit'));
+  await settle();
+  assert.match(menu.textContent, /No matching commit/);
+  await type('origin');
+  assert.equal(menu.querySelectorAll('.base-option').length, 1);
+  menu.querySelector<HTMLButtonElement>('.base-option')!.click();
+  assert.deepEqual(pending[3]!.request, { operation: 'workspace-base-set', session: 'session', base: 'refs/remotes/origin/main' });
+  pending[3]!.resolve({ base: 'refs/remotes/origin/main' });
+  await settle();
+  assert.equal(menu.hidden, true);
+  assert.deepEqual(pending[4]!.request, { operation: 'workspace-changes', session: 'session', diff: {} });
+  pending[4]!.resolve(changes({ kind: 'base', commit, label: '' }, { base: { commit, branch: 'origin/main' } }));
+  await settle();
+  assert.equal(get('diff-scope-label').textContent, 'All changes');
+  get('diff-scope').click();
+  assert.equal(menu.querySelector('.scope-base .scope-label')!.textContent, 'origin/main');
+  assert.equal(menu.querySelector('.scope-base .scope-id')!.textContent, '0123456');
+  assert.doesNotMatch(menu.textContent, /since/i);
+  assert.equal(rows().some(row => row.classList.contains('in')), false);
+  menu.querySelector<HTMLButtonElement>('.scope-base')!.click();
+  key('Escape');
+  assert.ok(menu.querySelector('.scope-base'));
+  assert.ok(pending.at(-1)!.signal?.aborted);
+});
+
+test('a changed base commit between list and file reads reloads the list', async () => {
+  const { pending, shown } = setup();
+  const base: Baseline = { kind: 'base', label: 'Since commit', commit };
+  pending[0]!.resolve(changes(base, { base: { commit, fixed: true } }));
+  await settle();
+  pending[1]!.resolve(file({ ...base, commit: 'other' }));
+  await settle();
+  assert.equal(shown.length, 0);
+  assert.equal(pending[2]!.request.operation, 'workspace-changes');
+});
+
+test('typing after a branch read failure keeps the error and allows a commit ID', async () => {
+  const { pending } = setup();
+  pending[0]!.resolve(changes(baselines.head, { files: [] }));
+  await settle();
+  const menu = get('diff-scope-menu');
+  get('diff-scope').click();
+  menu.querySelector<HTMLButtonElement>('.scope-base')!.click();
+  pending[1]!.reject(new Error('Cannot list branches'));
+  await settle();
+  const input = menu.querySelector('input')!;
+  input.value = 'abcd';
+  input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await settle();
+  assert.doesNotMatch(menu.textContent, /Reading branches/);
+  assert.match(menu.textContent, /Cannot list branches/);
+  menu.querySelector<HTMLButtonElement>('.base-option')!.click();
+  assert.deepEqual(pending[2]!.request, { operation: 'workspace-base-set', session: 'session', base: 'abcd' });
 });

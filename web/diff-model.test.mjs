@@ -20,7 +20,7 @@ class FixtureParser {
   }
 }
 globalThis.DOMParser = FixtureParser;
-import { baselineMoved, baselineRequest, baseText, countText, effectiveLayout, fileEntries, fenceLanguage, FolderTree, Generation, hasSVG, imageDetails, imageSides, isSVG, svgRoot, languageName, lineCount, lineTotal, openable, openFolders, scopeId, scopeLabel, scopeOf, scopeRange, scopeRequest, sideImage, sideNote, sizeText, statusTitle, stepScope, timelineHeading, treeRows } from './dist/diff-model.js';
+import { baselineMoved, baselineRequest, baseText, countText, effectiveLayout, fileEntries, fenceLanguage, FolderTree, Generation, hasSVG, imageDetails, imageSides, isSVG, svgRoot, languageName, lineCount, lineTotal, openable, openFolders, scopeId, scopeLabel, scopeOf, scopeRange, scopeRequest, sideImage, sideNote, sizeText, statusTitle, stepScope, treeRows } from './dist/diff-model.js';
 
 const change = (path, status = 'M', extra = {}) => ({ path, status, added: 1, removed: 2, ...extra });
 
@@ -358,8 +358,7 @@ test('the scope button names the selected changes', () => {
   assert.equal(scopeLabel({ newer: 0, older: 3 }, listed), '3 commits and uncommitted changes');
   assert.equal(baseText({ commit: ids[2] }), 'Since the worktree base (aaaaaaa)');
   assert.equal(baseText({ commit: ids[2], branch: 'origin/main' }), 'Since the merge base with origin/main (aaaaaaa)');
-  assert.equal(timelineHeading(undefined), 'Uncommitted changes and latest commits');
-  assert.equal(timelineHeading({ commit: ids[2], branch: 'main' }), 'Uncommitted changes and commits since main');
+  assert.equal(baseText({ commit: ids[2], fixed: true }), 'Since commit aaaaaaa');
 });
 
 test('a file reply moved when the server did not use the requested commit', () => {
