@@ -4,6 +4,7 @@ import { ChatNav } from './chat-nav.js';
 import { renderMarkdown } from './markdown.js';
 import { call, ConnectionError, errorMessage, retryLimit } from './protocol.js';
 import type { ChatStep, ChatTurn, ChatTurns, SentMessage, ServerInfo } from './protocol.js';
+import { foldLines, foldMinimum } from './sent-history.js';
 import { ToolBadge } from './tool-cards.js';
 
 // The chat view shows the turns of a chat session: each sent message, the steps of the
@@ -418,9 +419,46 @@ function Message({ message, prompt }: { message: SentMessage; prompt: string | u
     {!message.confirmed && <span class="badge unconfirmed"
       title="bbflow did not get a receipt for this message. Check the output and file changes before sending again.">Not confirmed</span>}
     {prompt && <details class="chat-handoff"><summary>Handoff prompt</summary><div>{prompt}</div></details>}
-    {text && <div>{text}</div>}
+    {text && <MessageText text={text} />}
     {message.attachments.map(file => <div key={file.id} class="chat-file">{file.name}</div>)}
   </div>;
+}
+
+function MessageText({ text }: { text: string }) {
+  const content = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  useLayoutEffect(() => {
+    const node = content.current!, button = toggle.current!;
+    // Set the initial height before ChatView positions the transcript. Count
+    // wrapped lines again when the pane changes width.
+    const measure = () => {
+      // Keep the fold while the pane is hidden so showing it preserves the scroll position.
+      const height = node.scrollHeight;
+      if (!height) return;
+      const line = parseFloat(getComputedStyle(node).lineHeight) || 20;
+      button.hidden = Math.round(height / line) < foldLines + foldMinimum;
+      const folded = !button.hidden && !expanded;
+      node.classList.toggle('folded', folded);
+      node.style.maxHeight = folded ? `${foldLines}lh` : '';
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [text, expanded]);
+  const toggleText = () => {
+    setExpanded(!expanded);
+    if (expanded) window.requestAnimationFrame(() => {
+      content.current?.closest('.chat-user')?.scrollIntoView({ block: 'nearest' });
+    });
+  };
+  return <>
+    <div ref={content} class="chat-text">{text}</div>
+    <button ref={toggle} type="button" class="chat-fold" hidden aria-expanded={expanded} onClick={toggleText}>
+      <Chevron />{expanded ? 'Collapse' : 'Expand'}
+    </button>
+  </>;
 }
 
 // A result can repeat the last agent message even when other steps follow it.

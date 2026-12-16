@@ -459,6 +459,9 @@ The editor keeps your draft. If you queued a message, you can edit it and click
 Changes the agent already made to files stay. If a turn ends without a result,
 check the output and file changes before you retry.
 
+Click **Expand** below a long message you sent to read the full text.
+Click **Collapse** to return to the preview.
+
 When the chat is longer than the pane, click **Message navigation** on the
 right edge above the editor.
 

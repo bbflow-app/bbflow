@@ -353,6 +353,10 @@ h1 { margin: 0; font-size: 18px; font-weight: 600; overflow: hidden; text-overfl
 .chat-switch .tool-badge { width: 16px; height: 16px; border-radius: 4px; font-size: 9px; }
 .chat-user { align-self: end; max-width: 86%; padding: 11px 15px; border-radius: 15px 15px 4px 15px; background: var(--selected); font-size: 15px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-user .badge.unconfirmed { display: inline-block; margin-bottom: 6px; white-space: nowrap; }
+.chat-text.folded { overflow: clip; mask-image: linear-gradient(to bottom, #000 calc(100% - 2lh), #0005); }
+button.chat-fold { display: flex; align-items: center; gap: 5px; margin: 4px 0 -4px -6px; padding: 5px 8px 5px 6px; border: none; background: transparent; color: var(--link); font-size: 13px; font-weight: 500; overflow-anchor: none; }
+.chat-fold .chat-chevron { color: inherit; transform: rotate(90deg); }
+.chat-fold[aria-expanded=true] .chat-chevron { transform: rotate(-90deg); }
 .chat-handoff { margin-bottom: 6px; color: var(--text-muted); font-size: 13px; font-weight: 400; }
 .chat-handoff > summary { cursor: pointer; }
 .chat-handoff > div { margin-top: 4px; }
