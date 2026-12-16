@@ -681,7 +681,7 @@ test('a start keeps the message in the editor for a tool that takes none in its 
   assert.deepEqual([saved.at(-1)!.text, saved.at(-1)!.pending], ['Later message', false]);
   assert.equal(text.value, 'Later message');
   assert.equal(text.disabled, false);
-  assert.equal(nodes['composer-status'].textContent, 'Message kept in the editor.');
+  assert.equal(nodes['composer-status'].textContent, 'Draft saved');
 });
 
 test('an earlier terminal keeps draft edits but has no send action', async t => {

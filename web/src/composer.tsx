@@ -405,8 +405,6 @@ export class Composer {
     if (!filled || draft.delivery !== 'argument') {
       await this.flush();
       await this.host.start(0);
-      // The draft form shows again after a start that failed.
-      if (filled && !this.host.draft?.()) this.message('Message kept in the editor.');
       return;
     }
     // The start passes the message that the editor shows now. Thus the text is off from
