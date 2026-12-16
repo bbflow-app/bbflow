@@ -689,7 +689,7 @@ func handoffReadme(histories []handoffHistory, info protocol.ServerInfo, now tim
 	if fork {
 		b.WriteString("\n- For an inherited terminal or chat turn, also add `AND seq<=N` to the query, with the event sequence of its fork. Later events are not part of the history of this session.\n")
 	}
-	fmt.Fprintf(&b, "\n- To learn the archive tables and more query examples, run `%s skill`. It prints a guide and does not connect to the server.\n", shellQuote(executable))
+	fmt.Fprintf(&b, "\n- To learn the archive tables and more query examples, run `%s skill search`. It prints a guide and does not connect to the server.\n", shellQuote(executable))
 	return b.String()
 }
 

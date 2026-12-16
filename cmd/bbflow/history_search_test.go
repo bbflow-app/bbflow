@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -70,5 +71,68 @@ func TestHistorySearchEarlierTerminalsWhileLatestKeepsRunning(t *testing.T) {
 	// The row log of the second terminal has the rows of its screen and of its history.
 	if after := reopened.Matches[1].Context.After; !strings.Contains(after, "newest") || !strings.Contains(after, "STILL_running") {
 		t.Fatal(reopened.Matches[1])
+	}
+}
+
+func TestHistoryCommandUsage(t *testing.T) {
+	t.Setenv("BBFLOW_DIR", t.TempDir())
+	for _, args := range [][]string{{"--help"}, {"history"}, {"history", "--help"}, {"history", "search", "--help"}} {
+		output, err := testCommand(args...).CombinedOutput()
+		if err != nil || !strings.Contains(string(output), "history search (--project ID | --all)") {
+			t.Fatalf("%v: %s %v", args, output, err)
+		}
+	}
+	for _, args := range [][]string{{"history", "list"}, {"history", "read", "1"}} {
+		output, err := testCommand(args...).CombinedOutput()
+		if err == nil || !strings.Contains(string(output), "unknown history command") {
+			t.Fatalf("%v: %s %v", args, output, err)
+		}
+	}
+}
+
+func TestHistorySearchCommand(t *testing.T) {
+	directory := t.TempDir()
+	startTestServer(t, directory)
+	t.Setenv("BBFLOW_DIR", directory)
+	target := client.Target{Dir: directory}
+	project := testRPC(t, target, rpc.WorkspaceServiceClient.ProjectAdd, &pb.ProjectAddRequest{Name: "Orbit", Workspace: t.TempDir()})
+	other := testRPC(t, target, rpc.WorkspaceServiceClient.ProjectAdd, &pb.ProjectAddRequest{Name: "Tide", Workspace: t.TempDir()})
+	view := openSessionView(t, projectStartRequest(t, history.ProjectID(project.Id), "Review", protocol.Size{Rows: 32, Cols: 80}))
+	waitFor(t, func() bool { return strings.Contains(view.text(), "BBFLOW_SHELL_PROMPT> ") })
+	if _, err := view.Write([]byte("i=0; while [ $i -lt 21 ]; do i=$((i+1)); printf 'find%s-%s\\n' me $i; done\r")); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return strings.Contains(view.text(), "findme-21") })
+	read := func(args ...string) history.SearchPage {
+		t.Helper()
+		output, err := testCommand(append([]string{"history", "search"}, args...)...).CombinedOutput()
+		var page history.SearchPage
+		if err != nil || json.Unmarshal(output, &page) != nil {
+			t.Fatalf("search: %s %v", output, err)
+		}
+		return page
+	}
+	if page := read("--project", other.Id, "findme"); page.Matches == nil || len(page.Matches) != 0 {
+		t.Fatal(page)
+	}
+	page := read("--project", project.Id, "--", "findme")
+	if !page.More || len(page.Matches) != 20 || page.Cursor == nil {
+		t.Fatal(page)
+	}
+	cursor, err := json.Marshal(page.Cursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := read("--project", project.Id, "--cursor", string(cursor), "--", "findme")
+	if last.More || len(last.Matches) != 1 || !strings.Contains(last.Matches[0].Context.After, "-21") {
+		t.Fatal(last)
+	}
+	if page := read("--all", "findme-21"); len(page.Matches) != 1 {
+		t.Fatal(page)
+	}
+	for _, args := range [][]string{{"term"}, {"--project", project.Id, "--all", "term"}, {"--all", "--cursor", "bad", "term"}} {
+		if err := testCommand(append([]string{"history", "search"}, args...)...).Run(); err == nil {
+			t.Fatalf("accepted %v", args)
+		}
 	}
 }

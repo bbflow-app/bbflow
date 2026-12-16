@@ -13,8 +13,9 @@ function setup() {
   const actions = [
     { label: 'Edit', run() {} },
     { label: 'Copy folder path', run() {} },
-    { label: 'Search this project', run() {} },
-    { label: 'Move up', disabled: true, run() {} },
+    { label: 'Text search', divider: true, run() {} },
+    { label: 'Smart search', run() {} },
+    { label: 'Move up', divider: true, disabled: true, run() {} },
     { label: 'Move down', run() {} },
     { label: 'Remove project', danger: true, divider: true, run() {} },
   ];
@@ -30,7 +31,7 @@ function setup() {
   return { menus, status, render };
 }
 
-test('a project menu keeps the order of its items and puts the divider above Remove project', () => {
+test('the project menu groups search actions, moves and removal', () => {
   const { render } = setup();
   const { menu } = render();
   assert.equal(menu.button.className, 'project-action');
@@ -38,8 +39,8 @@ test('a project menu keeps the order of its items and puts the divider above Rem
   assert.equal(menu.button.title, 'Actions for Orbit API');
   const list = menu.box.children[1]!;
   assert.deepEqual([...list.children].map(child => child.getAttribute('role') === 'separator' ? '---' : child.textContent),
-    ['Edit', 'Copy folder path', 'Search this project', 'Move up', 'Move down', '---', 'Remove project']);
-  assert.deepEqual(menu.items.map(item => item.className), ['', '', '', '', '', 'danger']);
+    ['Edit', 'Copy folder path', '---', 'Text search', 'Smart search', '---', 'Move up', 'Move down', '---', 'Remove project']);
+  assert.deepEqual(menu.items.map(item => item.className), ['', '', '', '', '', '', 'danger']);
 });
 
 test('a confirmation shows on the button of its key and stays after a list refresh', () => {

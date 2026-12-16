@@ -302,7 +302,7 @@ steps:
 4. Test record preservation, skipped versions, rollback, repeated opens, and concurrent
    upgrades.
 5. Update the format numbers in [SPEC.md](SPEC.md#database-upgrades). Update
-   `cmd/bbflow/skill.md` when the tables change.
+   `cmd/bbflow/skill-search.md` when the tables change.
 
 Scripts run inside the transaction of the migration runner. Do not include transaction
 control, `VACUUM`, or version PRAGMAs. Fresh databases run the same chain from the
@@ -335,7 +335,7 @@ The saved settings hold durable data of the CLI plugins. Follow these rules for 
      still has such a manifest loses the plugin features of its instance.
 - When you add a built-in plugin with sessions, add a migration that adds its tool to
   the `tools` table. The server adds no tool at a start.
-- When you change the settings tables, also update `cmd/bbflow/skill.md`.
+- When you change the settings tables, also update `cmd/bbflow/skill-search.md`.
 - When you add a manifest field, add a migration, even one that changes no data. An
   earlier bbflow that opens the database drops an unknown field when it saves the
   settings. The new format makes it reject the database.

@@ -1912,7 +1912,7 @@ test('Settings keeps the prompt dialogs and the order of the composer menu', asy
   assert.ok(node('prompt-editor').matches('form.tool-editor[novalidate]'));
   // The server counts code points. A maxlength would count UTF-16 code units.
   assert.ok(!field('prompt-name').hasAttribute('maxlength'));
-  const ids = ['composer-attach', 'handoff-open', 'composer-prompts', 'composer-prompts-note', 'composer-prompts-manage', 'composer-flyout'];
+  const ids = ['composer-attach', 'handoff-open', 'search-prompt-open', 'operation-prompt-open', 'composer-prompts', 'composer-prompts-note', 'composer-prompts-manage', 'composer-flyout'];
   assert.deepEqual(Array.from(node('composer-menu').querySelectorAll(ids.map(id => '#' + id).join(',')), item => item.id), ids);
   assert.doesNotMatch(node('composer-menu').textContent, /＋ Attach files|Put in message editor/);
 });

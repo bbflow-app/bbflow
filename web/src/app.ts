@@ -110,6 +110,8 @@ const elements = {
   'handoff-choose': element('handoff-choose', HTMLButtonElement),
   'handoff-remove': element('handoff-remove', HTMLButtonElement),
   'handoff-open': element('handoff-open', HTMLButtonElement),
+  'operation-prompt-open': element('operation-prompt-open', HTMLButtonElement),
+  'search-prompt-open': element('search-prompt-open', HTMLButtonElement),
   'sessions': element('sessions', HTMLElement),
   'filter': element('filter', HTMLInputElement),
   'connection': element('connection', HTMLElement),
@@ -211,6 +213,7 @@ const composerMenu = new ComposerMenu({
 });
 const composer = new Composer({
   server: () => server,
+  projectName: id => projects.find(project => project.id === id)?.name,
   peer: () => connection?.peer ?? null,
   earlierTerminal: () => !!terminalPicker.shownRun,
   bracketed: () => !!terminal?.modes.bracketedPasteMode,
@@ -219,10 +222,15 @@ const composer = new Composer({
   controls: (text, files, waiting) => {
     const turn = chatView.current;
     if (turn) $('chat-elapsed').textContent = waiting ? `Starting ${turn.tool}…` : workingTime(turn.started, Date.now());
+    const writing = selected?.status === 'draft' && preparation.writing;
+    $('search-prompt-open').hidden = !writing || composer.hasSearch;
+    $('operation-prompt-open').hidden = !writing || composer.hasOperation;
+    $('operation-prompt-open').disabled = $('search-prompt-open').disabled = busy || !!composer.insertBlocked();
+    showPlaceholder();
     composerMenu.update();
     markEditorKey();
     showContinueProblem();
-    preparation.showSummary(text, files);
+    preparation.showSummary(text, files, composer.needsTask);
     const note = $('continue-note');
     const terminal = continueReady && continueShown() && !chatActive() && !continueStarting && !continueProblem();
     const hint = terminal ? terminalNote(continueTool()?.type ?? '', continueDelivery(), !!text.trim() || files > 0,
@@ -576,7 +584,7 @@ const preparation = new PreparationEditor({
     void refreshSessions();
   },
   start: () => composer.startDraft(),
-  controls: () => { composer.controls(); showPlaceholder(); },
+  controls: () => composer.controls(),
   // Manage… opens Settings at the profiles of this tool.
   manage: toolId => void showSettings(() => settingsView.revealProfiles(toolId)),
 });
@@ -739,13 +747,15 @@ function hint(text = '', kind: '' | 'error' | 'info' = '') {
 function showPlaceholder(): void {
   let text = 'Write a message…';
   if (selected?.status === 'draft' && preparation.visible) {
-    if (preparation.writing) text = 'What would you like to work on?';
+    if (composer.hasSearch) text = 'What would you like to find in your session history?';
+    else if (preparation.writing) text = 'What would you like to work on?';
     else if (preparation.chatOn) text = 'Describe the task for the chat…';
     else if (preparation.delivery === 'argument') text = 'Describe the task, or leave it empty…';
   } else if (continueShown() && !chatActive() && continueDelivery() === 'argument') {
     text = 'First message for the new terminal, or leave it empty…';
   }
-  element('composer-text', HTMLTextAreaElement).placeholder = text;
+  const editor = element('composer-text', HTMLTextAreaElement);
+  if (editor.placeholder !== text) editor.placeholder = text;
 }
 
 // startupNote is the hint of the startup steps that the terminal shows, or empty.
@@ -940,6 +950,7 @@ const sessionList = new SessionList($('sessions'), {
   add: project => action(() => newDraft(project), `Could not add a draft to ${project.name}.`),
   editProject: showProject, copyFolder, removeProject: showRemoveProject,
   searchProject: project => searchProject(project.id, project.name),
+  smartSearch: project => action(() => newDraft(project, true), `Could not open a search draft in ${project.name}.`),
   moveProject: (project, step) => action(async () => {
     if (!server) return;
     await call(server, { operation: 'project-move', project: project.id, step });
@@ -2028,9 +2039,24 @@ async function startContinue(message: number): Promise<void> {
   }
 }
 
+function addSearchPrompt(session: string): void {
+  if (selected?.id !== session || !preparation.writing || !composer.holds(session)) {
+    composer.problem('Open a new draft to add a search prompt.');
+    return;
+  }
+  if (!preparation.chatAvailable) {
+    composer.problem('Turn on a tool with a chat mode in Settings to use Smart search.');
+    return;
+  }
+  const problem = composer.addSearch();
+  if (problem) { composer.problem(problem); return; }
+  preparation.selectChat();
+  composer.focus();
+}
+
 // Safari opens the keyboard only during the tap. Keep any text typed while
 // the server creates the draft separate from the previous session's message.
-async function newDraft(project: Project): Promise<void> {
+async function newDraft(project: Project, search = false): Promise<void> {
   if (!server) return;
   sidebar.setDrawer(false);
   const entry = $('draft-entry');
@@ -2047,6 +2073,7 @@ async function newDraft(project: Project): Promise<void> {
       const problem = composer.insert(entry.value);
       if (problem) throw new Error(problem);
     } else if (document.activeElement === entry) composer.focus();
+    if (search) addSearchPrompt(session.id);
   } catch (error) {
     if (!entry.value) throw error;
     dialogs.show({ kind: 'unsaved-message', project: project.name, text: entry.value }, errorMessage(error));
@@ -2121,7 +2148,7 @@ function searchPage(session: SessionView, preparing: boolean): SearchPage {
   return { ...(!preparing && session.id ? { session: session.id, chat: !!session.preparation?.chat } : {}), ...(project ? { project: project.id, projectName: project.name } : {}) };
 }
 
-// Search this project, from the menu of a project. The drawer of the mobile layout
+// Open Text search from the project menu. The drawer of the mobile layout
 // closes, so that the Search view shows.
 function searchProject(project: string, name: string): void {
   historySearch.searchProject(project, name);
@@ -2468,6 +2495,15 @@ async function initialize() {
     searchTimer = setTimeout(() => { void refreshSessions(); }, 200);
   };
   $('reconnect').onclick = () => action(async () => { if (selected) await openSession(selected); }, failed('reconnect to', selected), true);
+  $('search-prompt-open').onclick = () => {
+    if (selected?.id) addSearchPrompt(selected.id);
+  };
+  $('operation-prompt-open').onclick = () => {
+    if (!selected?.id || selected.status !== 'draft' || !preparation.writing || !composer.holds(selected.id)) return;
+    const problem = composer.addOperation();
+    if (problem) composer.problem(problem);
+    else composer.focus();
+  };
   $('handoff-open').onclick = () => action(async () => {
     if (!selected?.id) return;
     await loadHandoff(selected.id);
@@ -2481,7 +2517,7 @@ async function initialize() {
   }, failed('add the handoff prompt of', selected));
   $('handoff-choose').onclick = openToolOptions;
   $('handoff-remove').onclick = () => {
-    if (chatHandoffProblem()) composer.removeHandoff();
+    if (chatHandoffProblem()) composer.removePrompt('Handoff');
   };
   $('chat-choices').onclick = openToolOptions;
   $('continue-tool').onchange = selectContinueTool;

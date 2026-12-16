@@ -5,6 +5,7 @@ import type { ServerMessage, Draft, ComposerState, Attachment } from './protocol
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { Composer, extraHeight, handoffRest, withHandoff } from './composer.js';
+import { operationPrompt, searchPrompt } from './context-prompts.js';
 import { VERSION } from './protocol.js';
 
 const server = { pid: 1, executable: '', protocol: VERSION, instance: 'fixture', dataDir: '/fixture', port: 1234 };
@@ -748,6 +749,121 @@ test('a start with a message that fails turns the text on again, with its saved 
   assert.deepEqual([text.disabled, text.value, reports()], [false, 'Message with a problem', 0]);
 });
 
+test('a search prompt keeps the question, survives a reload and changes scope without sending', async t => {
+  const { composer, nodes, saved, writes } = await fixture(t, async () => {}, { projectName: () => 'Orbit API' });
+  const files = nodes['composer-files'];
+  assert.ok(composer.addSearch(), 'a running session cannot add a search prompt');
+  await composer.select('one', pushed(1, 'Why?').composer, undefined, 'ab12');
+  assert.equal(composer.addSearch(), undefined);
+  await composer.flush();
+  const project = saved.at(-1)!;
+  assert.match(project.text, /Search scope: project ab12\./);
+  assert.equal(project.text, `${searchPrompt(server, 'one', 'ab12')}\n\nWhy?`);
+  assert.equal(nodes['composer-text'].value, 'Why?');
+  files.querySelector('button')!.click();
+  assert.equal(files.querySelector('p')!.textContent, searchPrompt(server, 'one', 'ab12'));
+  const scope = files.querySelector('select')!;
+  assert.equal(scope.selectedOptions[0]!.textContent, 'Orbit API');
+  scope.value = '';
+  scope.dispatchEvent(new window.Event('change'));
+  await composer.flush();
+  assert.match(saved.at(-1)!.text, /all projects and standalone sessions/);
+  await composer.select('one', { draft: saved.at(-1)!, attachments: [] }, undefined, 'ab12');
+  assert.equal(files.querySelector('select')!.value, '');
+  assert.equal(nodes['composer-text'].value, 'Why?');
+  files.querySelector<HTMLButtonElement>('[aria-label="Remove the search prompt"]')!.click();
+  await composer.flush();
+  assert.equal(saved.at(-1)!.text, 'Why?');
+  assert.deepEqual(writes, []);
+});
+
+test('operation and search keep the task and scope when added, reloaded or removed', async t => {
+  const { composer, nodes, saved, writes } = await fixture(t, async () => {});
+  assert.ok(composer.addOperation());
+  await composer.select('one', pushed(1, 'Review.').composer, undefined, 'ab12');
+  assert.equal(composer.addOperation(), undefined);
+  assert.equal(composer.addSearch(), undefined);
+  await composer.flush();
+  const operation = operationPrompt(server, 'one');
+  const search = searchPrompt(server, 'one', 'ab12');
+  assert.match(operation, /'bbflow' --dir '\/fixture' skill operation/);
+  assert.match(operation, /'bbflow' --dir '\/fixture' skill search/);
+  assert.match(search, /'bbflow' --dir '\/fixture' skill search/);
+  assert.match(search, /Exclude this session \(one\)/);
+  const text = `${search}\n\n${operation}\n\nReview.`;
+  assert.equal(saved.at(-1)!.text, text);
+  await composer.select('one', pushed(6, text).composer, undefined, 'ab12');
+  assert.ok(composer.hasOperation && composer.hasSearch);
+  const files = nodes['composer-files'];
+  files.querySelector<HTMLButtonElement>('[aria-label="Remove the search prompt"]')!.click();
+  await composer.flush();
+  assert.equal(saved.at(-1)!.text, `${operation}\n\nReview.`);
+  files.querySelector('button')!.click();
+  assert.equal(files.querySelector('p')!.textContent, operation);
+  files.querySelector<HTMLButtonElement>('[aria-label="Remove the operation prompt"]')!.click();
+  await composer.flush();
+  assert.equal(saved.at(-1)!.text, 'Review.');
+  assert.deepEqual(writes, []);
+  await composer.select('two', pushed(10, text).composer, undefined, 'ab12');
+  assert.equal(nodes['composer-text'].value, text);
+  assert.ok(!composer.hasOperation && !composer.hasSearch);
+  type(nodes, 'x'.repeat(65535));
+  assert.match(composer.addOperation() ?? '', /64 KiB/);
+});
+
+test('an operation prompt alone cannot start a terminal', async t => {
+  const { composer, nodes } = await fixture(t, async () => {}, {
+    draft: () => ({ ready: true, delivery: 'argument', label: 'Start terminal', target: 'the session' }),
+  });
+  await composer.select('one', pushed(1).composer, undefined, '');
+  assert.equal(composer.addOperation(), undefined);
+  assert.ok(nodes['composer-submit'].disabled);
+  type(nodes, 'Start a review.');
+  assert.ok(!nodes['composer-submit'].disabled);
+});
+
+test('the search prompt needs a question or file to start a chat', async t => {
+  const { composer, nodes, saved } = await fixture(t, async () => {}, {
+    draft: () => ({ ready: true, delivery: 'argument', label: 'Start chat', target: 'the session', chat: 'start' }),
+  });
+  await composer.select('one', pushed(1).composer, undefined, '');
+  assert.equal(composer.addSearch(), undefined);
+  await composer.flush();
+  assert.match(saved.at(-1)!.text, /all projects and standalone sessions/);
+  assert.equal(nodes['composer-files'].querySelectorAll('option').length, 1);
+  assert.ok(nodes['composer-submit'].disabled);
+  type(nodes, 'What did we decide?');
+  assert.equal(nodes['composer-submit'].disabled, false);
+});
+
+test('search and handoff prompts share a draft and keep the size limit', async t => {
+  const { composer, nodes, saved } = await fixture(t, async () => {});
+  await composer.select('one', pushed(1, 'x'.repeat(65535)).composer, undefined, 'ab12');
+  assert.match(composer.addSearch() ?? '', /64 KiB/);
+  type(nodes, 'Why?');
+  composer.handoff('one', handoff);
+  composer.addHandoff();
+  composer.addSearch();
+  await composer.flush();
+  const text = `${handoff}\n\n${searchPrompt(server, 'one', 'ab12')}\n\nWhy?`;
+  assert.equal(saved.at(-1)!.text, text);
+  await composer.select('one', pushed(6, text).composer, undefined, 'ab12');
+  composer.handoff('one', handoff);
+  assert.ok(composer.hasSearch && composer.hasHandoff);
+  assert.equal(nodes['composer-text'].value, 'Why?');
+  composer.removePrompt('Handoff');
+  await composer.flush();
+  assert.equal(saved.at(-1)!.text, `${searchPrompt(server, 'one', 'ab12')}\n\nWhy?`);
+  await composer.saveChatHandoff();
+  assert.equal(saved.at(-1)!.text, text);
+  nodes['composer-files'].querySelector<HTMLButtonElement>('[aria-label="Remove the search prompt"]')!.click();
+  await composer.flush();
+  assert.equal(saved.at(-1)!.text, withHandoff(handoff, 'Why?'));
+  composer.pushed(pushed(20, 'Changed ' + text).composer);
+  assert.ok(!composer.hasSearch);
+  assert.equal(nodes['composer-text'].value, 'Changed ' + text);
+});
+
 const handoff = 'Continue the work of bbflow session one.';
 
 test('the handoff prompt is the start of the draft text, and a blank line comes before the rest', () => {
@@ -795,7 +911,7 @@ test('removing a shared handoff keeps the request and attachment without sending
   next.attachments = [{ id: 9, name: 'tides.txt', mediaType: 'text/plain', path: '/w/tides.txt', size: 5 }];
   composer.pushed(next);
   assert.equal(nodes['composer-status'].textContent, 'Message saved');
-  composer.removeHandoff();
+  composer.removePrompt('Handoff');
   await composer.flush();
   assert.equal(composer.hasHandoff, false);
   assert.equal(nodes['composer-text'].value, 'Check the tides.');

@@ -131,7 +131,7 @@ export class HistorySearch {
     if (removed && this.shown) this.restart();
   }
 
-  // Search this project, from the menu of a project. The project option then names that
+  // Open Text search from the project menu. The project option then names that
   // project, also when the page has another project.
   searchProject(project: string, name: string): void {
     this.automatic = false;

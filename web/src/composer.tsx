@@ -1,5 +1,6 @@
 import { render } from 'preact';
 import { element } from './dom.js';
+import { operationPrompt, readContextPrompts, searchPrompt } from './context-prompts.js';
 import { DraftWatch } from './draft-watch.js';
 import { call, errorMessage, upload as sendFile } from './protocol.js';
 import type { ChatTurns, Attachment, ComposerState, Draft, Peer, ServerInfo } from './protocol.js';
@@ -74,6 +75,7 @@ export function withHandoff(prompt: string, rest: string): string {
 interface Host {
   server(): ServerInfo | null;
   peer(): Pick<Peer, 'active' | 'writeInput'> | null;
+  projectName?(id: string): string | undefined;
   bracketed(): boolean;
   earlierTerminal?(): boolean;
   action(work: () => Promise<void>): Promise<void>;
@@ -142,7 +144,11 @@ export class Composer {
   // the text of the prompt.
   private prompt = '';
   private block = false;
-  private reading = false;
+  private readonly reading = { Handoff: false, Search: false, Operation: false };
+  private search: { project: string; prompt: string } | undefined;
+  private operation = '';
+  // Only a new draft can attach a context prompt. A standalone draft has no project.
+  private draftProject: string | undefined;
   // held counts the reads of the handoff offer that the view has not applied yet. A start
   // then waits, so that it does not go out without the prompt.
   private held = 0;
@@ -321,7 +327,7 @@ export class Composer {
       this.submitLabel.textContent = this.state.queued ? 'Edit queued message' : 'Queue';
       this.submit.title = this.state.queued ? 'Move the message back to the editor' : 'Send after this turn finishes (⌘Enter or Ctrl+Enter)';
       this.help.textContent = this.state.queued ? 'Choose Edit queued message to return it to the editor.' : 'Enter adds a line. Command+Enter or Ctrl+Enter queues the message.';
-    } else if (draft) this.submit.disabled = unavailable || this.starting || !draft.ready || this.state.draft.pending || this.held > 0 || (!!draft.chat && empty);
+    } else if (draft) this.submit.disabled = unavailable || this.starting || !draft.ready || this.state.draft.pending || this.held > 0 || (empty && (!!draft.chat || (!draft.next && this.hasContext)));
     else this.submit.disabled = history || unavailable || !active || this.state.draft.pending || empty;
     if (turn === undefined && !this.state.queued) {
       this.submitLabel.textContent = this.starting && draft?.chat === 'start' ? 'Starting…' : draft?.label ?? 'Send';
@@ -338,15 +344,19 @@ export class Composer {
     this.review.hidden = !this.state.draft.pending || waiting;
     this.review.textContent = draft?.chat ? 'I checked the chat · edit message' : 'I checked the terminal · edit draft';
     this.review.disabled = unavailable;
-    for (const button of this.files.querySelectorAll('button')) button.disabled = this.filesOff;
-    this.host.controls?.(this.state.draft.text, this.state.attachments.length, waiting);
+    for (const button of this.files.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('button,select')) button.disabled = this.filesOff;
+    const summary = this.hasContext ? [
+      this.block && 'Handoff prompt', this.search && 'Search prompt', this.search && this.searchLabel,
+      this.operation && 'Operation prompt', this.text.value,
+    ].filter(Boolean).join(' · ') : this.state.draft.text;
+    this.host.controls?.(summary, this.state.attachments.length, waiting);
   }
 
   private get turn(): string | undefined { return this.host.turn?.(this.state.draft.revision); }
 
   // True when the draft has no text and no file.
   private get empty(): boolean {
-    return !this.state.draft.text.trim() && !this.state.attachments.length;
+    return !(this.hasContext ? this.text.value : this.state.draft.text).trim() && !this.state.attachments.length;
   }
 
   // True when the user cannot add or remove a file now.
@@ -399,8 +409,8 @@ export class Composer {
   private async begin(): Promise<void> {
     const draft = this.host.draft?.();
     if (!draft?.ready || !this.host.start || !this.loaded || this.state.draft.pending || this.held > 0) return;
-    const filled = !!this.state.draft.text.trim() || this.state.attachments.length > 0;
-    if (draft.chat && !filled) return;
+    const filled = !this.empty;
+    if ((draft.chat || this.hasContext) && !filled) return;
     if (!filled || draft.delivery !== 'argument') {
       await this.flush();
       await this.host.start(0);
@@ -513,8 +523,50 @@ export class Composer {
 
   private edited(): void {
     this.fitText();
-    this.state.draft.text = this.block ? withHandoff(this.prompt, this.text.value) : this.text.value;
+    this.state.draft.text = this.messageText(this.search?.prompt, this.operation);
     this.changed();
+  }
+
+  private messageText(search: string | undefined, operation: string): string {
+    return [this.block && this.prompt, search, operation, this.text.value].filter(Boolean).join('\n\n');
+  }
+
+  get hasSearch(): boolean { return !!this.search; }
+  get hasOperation(): boolean { return !!this.operation; }
+  private get hasContext(): boolean { return this.hasSearch || this.hasOperation; }
+  get needsTask(): boolean { return this.hasContext && this.empty; }
+
+  private get searchLabel(): string {
+    const id = this.search?.project;
+    return id ? this.host.projectName?.(id) || id : 'All projects';
+  }
+
+  addSearch(project = this.draftProject): string | undefined {
+    const problem = this.insertBlocked();
+    if (problem) return problem;
+    const server = this.host.server();
+    if (!server || project === undefined || this.draftProject === undefined) return 'Open a new draft to add a search prompt.';
+    const prompt = searchPrompt(server, this.session, project);
+    if (encoder.encode(this.messageText(prompt, this.operation)).length > 64 * 1024) {
+      return 'The search prompt does not fit in this message. The message limit is 64 KiB.';
+    }
+    this.search = { prompt, project };
+    this.edited();
+    this.renderFiles();
+  }
+
+  addOperation(): string | undefined {
+    const problem = this.insertBlocked();
+    if (problem) return problem;
+    const server = this.host.server();
+    if (!server || this.draftProject === undefined) return 'Open a new draft to add an operation prompt.';
+    const prompt = operationPrompt(server, this.session);
+    if (encoder.encode(this.messageText(this.search?.prompt, prompt)).length > 64 * 1024) {
+      return 'The operation prompt does not fit in this message. The message limit is 64 KiB.';
+    }
+    this.operation = prompt;
+    this.edited();
+    this.renderFiles();
   }
 
   // Set the handoff prompt of the session. A draft text that starts with it shows the
@@ -556,7 +608,7 @@ export class Composer {
       // The editor stays live during the request. Include the prefix in any
       // edit or attachment save that starts before the reply arrives.
       const previous = this.state.draft, edits = this.edits;
-      const draft = { ...previous, text: withHandoff(this.prompt, this.text.value) };
+      const draft = { ...previous, text: withHandoff(this.prompt, previous.text) };
       this.state.draft = draft;
       this.showText();
       this.message('Saving draft…');
@@ -585,7 +637,7 @@ export class Composer {
     if (problem) return problem;
     if (!this.prompt) return 'The handoff prompt of this session is not available.';
     if (this.block) return undefined;
-    if (encoder.encode(withHandoff(this.prompt, this.text.value)).length > 64 * 1024) return 'The handoff prompt does not fit in this message. The message limit is 64 KiB.';
+    if (encoder.encode(withHandoff(this.prompt, this.state.draft.text)).length > 64 * 1024) return 'The handoff prompt does not fit in this message. The message limit is 64 KiB.';
     return undefined;
   }
 
@@ -602,23 +654,29 @@ export class Composer {
   // True when the message has the block of the handoff prompt.
   get hasHandoff(): boolean { return this.block; }
 
-  // Remove the block of the handoff prompt. The rest of the draft stays.
-  removeHandoff(): void {
-    if (!this.block || this.filesOff) return;
-    this.block = this.reading = false;
+  removePrompt(kind: keyof typeof this.reading): void {
+    if (this.filesOff || (kind === 'Handoff' && !this.block)) return;
+    if (kind === 'Handoff') this.block = false;
+    if (kind === 'Search') this.search = undefined;
+    if (kind === 'Operation') this.operation = '';
+    this.reading[kind] = false;
     this.edited();
     this.renderFiles();
     this.text.focus();
   }
 
-  // Show the draft text: the block of the handoff prompt, if the text starts with it,
-  // and the rest in the editor. Keep the cursor position when this view has focus.
+  // Keep exact prompt blocks outside the editor and preserve the cursor on refresh.
   private showText(): void {
     const text = this.state.draft.text;
     const rest = handoffRest(text, this.prompt);
     this.block = rest !== undefined;
-    if (!this.block) this.reading = false;
-    const shown = rest ?? text;
+    if (!this.block) this.reading.Handoff = false;
+    const server = this.draftProject === undefined ? null : this.host.server();
+    const { search, operation, rest: shown } = readContextPrompts(rest ?? text, server, this.session);
+    this.search = search;
+    this.operation = operation;
+    if (!search) this.reading.Search = false;
+    if (!operation) this.reading.Operation = false;
     if (this.text.value !== shown) {
       const focused = document.activeElement === this.text;
       const { selectionStart, selectionEnd } = this.text;
@@ -693,7 +751,7 @@ export class Composer {
 
   // A draft form loads the message with its settings. For other sessions the first
   // update from the watch loads the editor.
-  async select(session: string, initial?: ComposerState, current?: () => boolean): Promise<void> {
+  async select(session: string, initial?: ComposerState, current?: () => boolean, project?: string): Promise<void> {
     this.upload?.abort();
     this.upload = undefined;
     this.copying = '';
@@ -703,6 +761,9 @@ export class Composer {
     this.watch?.close();
     this.watch = null;
     this.session = session;
+    this.draftProject = project;
+    this.operation = '';
+    this.search = undefined;
     this.starting = this.launching = false;
     this.loaded = this.syncLost = false;
     this.state = empty();
@@ -710,7 +771,7 @@ export class Composer {
     this.edits = this.saved = 0;
     this.generation++;
     this.prompt = '';
-    this.block = this.reading = false;
+    this.block = this.reading.Handoff = this.reading.Search = this.reading.Operation = false;
     if (initial) this.apply(initial);
     else {
       this.text.value = '';
@@ -791,16 +852,33 @@ export class Composer {
     this.controls();
   }
 
+  private promptBlock(kind: keyof typeof this.reading, text: string) {
+    const search = kind === 'Search' && this.search;
+    const project = this.search?.project || this.draftProject;
+    return <>
+      <span class={`composer-file composer-handoff${search ? ' composer-search' : ''}`}>
+        <button type="button" aria-expanded={this.reading[kind]} disabled={this.filesOff}
+          onClick={() => { this.reading[kind] = !this.reading[kind]; this.renderFiles(); }}>{kind} prompt</button>
+        {search && <select aria-label="Search scope" disabled={this.filesOff} value={search.project}
+          onChange={event => {
+            const problem = this.addSearch(event.currentTarget.value);
+            if (problem) { this.problem(problem); this.renderFiles(); }
+          }}>
+          {project && <option value={project}>{this.host.projectName?.(project) || project}</option>}
+          <option value="">All projects</option>
+        </select>}
+        <button type="button" disabled={this.filesOff} aria-label={`Remove the ${kind.toLowerCase()} prompt`}
+          onClick={() => this.removePrompt(kind)}>×</button>
+      </span>
+      {this.reading[kind] && <p class="composer-handoff-text">{text}</p>}
+    </>;
+  }
+
   private renderFiles(): void {
     render(<>
-      {this.block && <>
-        <span class="composer-file composer-handoff">
-          <button aria-expanded={this.reading} disabled={this.filesOff}
-            onClick={() => { this.reading = !this.reading; this.renderFiles(); }}>Handoff prompt</button>
-          <button disabled={this.filesOff} aria-label="Remove the handoff prompt" onClick={() => this.removeHandoff()}>×</button>
-        </span>
-        {this.reading && <p class="composer-handoff-text">{this.prompt}</p>}
-      </>}
+      {this.block && this.promptBlock('Handoff', this.prompt)}
+      {this.search && this.promptBlock('Search', this.search.prompt)}
+      {this.operation && this.promptBlock('Operation', this.operation)}
       {this.state.attachments.map(file =>
         <span key={file.id} class="composer-file" title={file.path}>
           <span>{file.name}</span>
@@ -893,7 +971,9 @@ export class Composer {
       this.state.draft.attachments = [];
       this.state.draft.pending = false;
       this.state.attachments = [];
-      this.block = this.reading = false;
+      this.block = this.reading.Handoff = this.reading.Search = this.reading.Operation = false;
+      this.search = undefined;
+      this.operation = '';
       this.text.value = '';
       this.renderFiles();
       this.changed();

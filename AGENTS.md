@@ -69,7 +69,9 @@ code.
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | The Connect RPC methods, messages, and streams between the clients and the server. |
 | [docs/COMMANDS.md](docs/COMMANDS.md) | The `bbflow` commands, with their options, defaults, and effects. |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | The build, check, migration, pull request, and release procedures. |
-| `cmd/bbflow/skill.md` | The guide for agents that `bbflow skill` prints: the archive tables, the event kinds, and `bbflow query`. |
+| `cmd/bbflow/skill.md` | The overview for agents that `bbflow skill` prints. |
+| `cmd/bbflow/skill-search.md` | The search guide for agents, including the archive tables, event kinds, and SQL examples. |
+| `cmd/bbflow/skill-operation.md` | The guide for agents on session operations and delegation. |
 | This file | Contributor rules and invariants. |
 
 Keep the structure of each document:

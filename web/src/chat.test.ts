@@ -1,6 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { callTime, ChatPages, ChatView, queueRun, workingTime, workText } from './chat.js';
+import { operationPrompt, searchPrompt } from './context-prompts.js';
 import { showToolChoices } from './continue.js';
 import type { RequestFor } from './gen/api.js';
 import { ConnectionError, retryLimit, transport, type ChatStep, type ChatTurn, type ChatTurns, type SentMessage, type ServerInfo } from './protocol.js';
@@ -141,6 +142,21 @@ function fixture(t: TestContext, ...pages: (ChatTurns | Error)[]) {
   view.show('chat');
   return { view, root, requests, change };
 }
+
+test('only the first chat turn folds exact search and operation prompts', async t => {
+  const instance = { pid: 1, executable: '', protocol: 'test', instance: 'test', port: 1234, dataDir: '/fixture' };
+  const text = `${searchPrompt(instance, 'chat', 'ab12')}\n\n${operationPrompt(instance, 'chat')}\n\nWhy?`;
+  const { root } = fixture(t, { through: 2, more: false, turns: [
+    chatTurn({ message: { ...message, text: `${prompt}\n\n${text}` } }),
+    chatTurn({ ...turn(2), message: { ...message, text } }),
+  ] });
+  await Promise.resolve();
+  const [first, second] = root.querySelectorAll('.chat-user');
+  assert.deepEqual([...first!.querySelectorAll('summary')].map(item => item.textContent), ['Handoff prompt', 'Search prompt', 'Operation prompt']);
+  assert.equal(first!.children[4]?.textContent, 'Why?');
+  assert.equal(second!.querySelector('details'), null);
+  assert.ok(second!.textContent?.includes(text));
+});
 
 test('Chat shows the receipt, handoff, attachments and tool changes, and keeps user text literal', async t => {
   const claude = chatTurn({ tool: 'Claude Code', toolId: 'claude', toolType: 'claude' });

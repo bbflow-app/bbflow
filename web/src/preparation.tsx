@@ -205,9 +205,13 @@ export class PreparationEditor {
   // True when the draft starts a chat.
   get chatOn(): boolean { return this.chat; }
 
+  get chatAvailable(): boolean { return this.chat || modeTools(this.tools, true).length > 0; }
+
+  selectChat(): void { this.setMode(true); }
+
   // Chat is off while no tool with chat is on.
   private showChat(): void {
-    const unavailable = !this.chat && !modeTools(this.tools, true).length;
+    const unavailable = !this.chatAvailable;
     render(<>
       <button id="launch-mode-terminal" type="button" class="mode-card" aria-pressed={!this.chat} onClick={() => this.setMode(false)}>
         <ModeIcon chat={false} />Terminal
@@ -296,14 +300,14 @@ export class PreparationEditor {
 
   get writing(): boolean { return this.visible && !!this.settings.hidden; }
 
-  showSummary(text: string, files: number): void {
+  showSummary(text: string, files: number, needsTask = false): void {
     if (!this.visible || this.writing) return;
     const preview = text.trim().slice(0, 256).replace(/\s+/g, ' ');
-    const filled = !!preview || files > 0;
+    const filled = !needsTask && (!!preview || files > 0);
     const hint = this.chat ? '' : terminalNote(this.toolType(), this.delivery, filled, this.worktree || this.managed);
     this.note.hidden = !hint;
     this.note.textContent = hint;
-    const needsMessage = this.chat && !filled;
+    const needsMessage = needsTask || (this.chat && !filled);
     const missing = this.inputs.firstMissing;
     this.fix.hidden = !needsMessage && !missing;
     this.fix.disabled = this.blocked;
@@ -369,7 +373,7 @@ export class PreparationEditor {
     ]);
     if (turn !== this.turns) return;
     if (message && composer) {
-      await composer.select(session.id, message, () => turn === this.turns);
+      await composer.select(session.id, message, () => turn === this.turns, session.projectId);
       if (turn !== this.turns) return;
     }
     if (session.id !== this.configuring) this.configuring = '';

@@ -2,6 +2,7 @@ import { Fragment, render } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ChatNav } from './chat-nav.js';
 import { renderMarkdown } from './markdown.js';
+import { readContextPrompts } from './context-prompts.js';
 import { call, ConnectionError, errorMessage, retryLimit } from './protocol.js';
 import type { ChatStep, ChatTurn, ChatTurns, SentMessage, ServerInfo } from './protocol.js';
 import { foldLines, foldMinimum } from './sent-history.js';
@@ -303,7 +304,7 @@ export class ChatView {
         return <Fragment key={turn.run}>
           {switched && <ToolSwitch turn={turn} prompt={prompt} />}
           <article class="chat-turn" data-turn={turn.run}>
-            {turn.message && <Message message={turn.message} prompt={prompt} />}
+            {turn.message && <Message message={turn.message} prompt={prompt} session={this.session} server={turn.number === 1 ? this.host.server() : null} />}
             <Timeline turn={turn} />
             {requests.map(req => <div key={req.id} class="chat-permission" role="group" aria-label="Permission request">
               <strong>{req.title || 'Permission request'}</strong>
@@ -413,12 +414,17 @@ function TurnEnd({ turn }: { turn: ChatTurn }) {
   </div>;
 }
 
-function Message({ message, prompt }: { message: SentMessage; prompt: string | undefined }) {
-  const text = prompt ? message.text.slice(prompt.length).replace(/^\n+/, '') : message.text;
+function Message({ message, prompt, server, session }: {
+  message: SentMessage; prompt: string | undefined; server: ServerInfo | null; session: string;
+}) {
+  const rest = prompt ? message.text.slice(prompt.length).replace(/^\n+/, '') : message.text;
+  const { search, operation, rest: text } = readContextPrompts(rest, server, session);
   return <div class="chat-user">
     {!message.confirmed && <span class="badge unconfirmed"
       title="bbflow did not get a receipt for this message. Check the output and file changes before sending again.">Not confirmed</span>}
     {prompt && <details class="chat-handoff"><summary>Handoff prompt</summary><div>{prompt}</div></details>}
+    {search && <details class="chat-handoff"><summary>Search prompt</summary><div>{search.prompt}</div></details>}
+    {operation && <details class="chat-handoff"><summary>Operation prompt</summary><div>{operation}</div></details>}
     {text && <MessageText text={text} />}
     {message.attachments.map(file => <div key={file.id} class="chat-file">{file.name}</div>)}
   </div>;

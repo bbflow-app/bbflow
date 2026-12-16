@@ -597,6 +597,27 @@ test('the Profile row shows the profiles of the tool, applies one, and follows t
   assert.ok(profileChips(nodes).every(chip => chip.disabled));
 });
 
+test('a search draft changes a terminal-only choice to an available chat tool', async t => {
+  const { editor, reads, hold, prepared } = fixture(t);
+  hold.plugins = [...defaultPlugins, { inputs: [], permissions: [], id: 'acme/talk', name: 'Talk', origin: 'external', program: 'talk', hasSession: true, chat: true }];
+  const opened = editor.open(draft('a', 'Search'));
+  await settle();
+  reads.shift()!();
+  await opened;
+  assert.equal(editor.chatAvailable, false);
+  hold.tools = [{ id: 'plugin-acme/talk', name: 'Talk', command: 'talk', type: 'acme/talk', origin: 'external', profiles: [], defaultProfile: '', enabled: true, path: '', firstMessage: 'manual' }];
+  const next = editor.open(draft('b', 'Search'));
+  await settle();
+  reads.shift()!();
+  await next;
+  assert.equal(editor.chatAvailable, true);
+  editor.selectChat();
+  assert.ok(editor.writing && editor.chatOn);
+  await editor.flush();
+  assert.ok(prepared.at(-1)?.chat);
+  assert.equal(prepared.at(-1)?.toolId, 'plugin-acme/talk');
+});
+
 test('the command preview of a chat draft asks for the command of a chat turn', async t => {
   const { editor, reads, hold, previews } = fixture(t);
   hold.plugins = [...defaultPlugins, { inputs: [], permissions: [], id: 'acme/talk', name: 'Talk', origin: 'external', program: 'talk', hasSession: true, chat: true }];
@@ -617,6 +638,10 @@ test('the command preview of a chat draft asks for the command of a chat turn', 
     assert.ok(node('draft-note').hidden);
     const fix = node<HTMLButtonElement>('draft-fix');
     assert.equal(fix.hidden, !chat);
+    editor.showSummary('Operation prompt', 0, true);
+    assert.equal(fix.hidden, false);
+    assert.equal(fix.textContent, 'Add a message');
+    editor.showSummary('', 0);
     if (chat) {
       assert.match(node('draft-back').textContent!, /Add a message to start chat/);
       node('launch-form').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));

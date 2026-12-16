@@ -201,7 +201,8 @@ func TestProjectSessionUsage(t *testing.T) {
 	}
 }
 
-func TestSessionStartChatCLI(t *testing.T) {
+func chatCLIFixture(t *testing.T) client.Target {
+	t.Helper()
 	dir := t.TempDir()
 	startTestServer(t, dir)
 	t.Setenv("BBFLOW_DIR", dir)
@@ -224,6 +225,11 @@ echo '{"type":"result","is_error":false,"result":"Fixture reply","session_id":"c
 		t.Fatal(err)
 	}
 	testRPC(t, target, rpc.WorkspaceServiceClient.ProjectAdd, &pb.ProjectAddRequest{Name: "Repo", Workspace: t.TempDir()})
+	return target
+}
+
+func TestSessionStartChatCLI(t *testing.T) {
+	target := chatCLIFixture(t)
 	path := filepath.Join(t.TempDir(), "test file.txt")
 	if err := os.WriteFile(path, []byte("chat fixture"), 0600); err != nil {
 		t.Fatal(err)

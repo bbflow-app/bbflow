@@ -61,7 +61,7 @@ const (
 	WorktreeRemoved  WorktreeState = "removed"
 )
 
-// EventKind is the kind of an event. cmd/bbflow/skill.md describes the data of each
+// EventKind is the kind of an event. cmd/bbflow/skill-search.md describes the data of each
 // kind.
 type EventKind string
 

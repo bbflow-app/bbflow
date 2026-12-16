@@ -18,13 +18,14 @@ const usage = `Usage:
   bbflow [--dir DIR] project list|show|add|edit|remove
   bbflow [--dir DIR] session list|show|create|configure|start|attach|send|continue|fork
   bbflow [--dir DIR] session rename|pin|unpin|archive|restore|stop
+  bbflow [--dir DIR] history search (--project ID | --all) [--cursor JSON] TEXT
   bbflow [--dir DIR] query SQL
   bbflow [--dir DIR] storage [--redact]
   bbflow [--dir DIR] tool list|enable|disable
   bbflow [--dir DIR] plugin list|add|remove|validate
   bbflow [--dir DIR] settings get|set
   bbflow [--dir DIR] title-tool list|show|set|test
-  bbflow skill
+  bbflow skill [search|operation]
 
 --dir selects a bbflow instance, not the agent's working directory.
 Start the server with bbflow server start, then open bbflow ui.
@@ -32,7 +33,7 @@ Use project names and the session IDs from bbflow session list.
 Use tool, plugin, and settings to prepare tools, plugins, and defaults from a setup script.
 Use title-tool to select and test the tool for automatic session titles.
 Closing a browser view leaves its session running.
-Agents: run bbflow skill to learn how to read sessions and recorded history.`
+Agents: run bbflow skill for an overview of history search and session operations.`
 
 // Local builds use development storage. The release target sets this at link time.
 var instanceDirName = ".bbflow-dev"
@@ -87,6 +88,8 @@ func run(args []string) error {
 		return projectCommand(target, args[1:])
 	case "session":
 		return sessionCommand(target, args[1:])
+	case "history":
+		return historyCommand(target, args[1:])
 	case "query":
 		return query(target, args[1:])
 	case "storage":
