@@ -192,13 +192,12 @@ message FolderEntry {
 }
 
 message Handoff {
-  reserved 6;
-
   string folder = 1;
   string prompt = 2;
   bool available = 3;
   bool offer = 4;
   optional string resume = 5;
+  optional string alternatePrompt = 6;
 }
 
 message Input {

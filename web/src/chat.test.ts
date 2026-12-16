@@ -95,6 +95,7 @@ test('a group counts calls, lists each tool once and measures overlapping calls 
 });
 
 const prompt = 'Read the handoff.';
+const earlierPrompt = 'Read the earlier terminals.';
 const message: SentMessage = {
   revision: 1, created: at(0), text: `${prompt}\n\nRun the tests`, confirmed: false,
   attachments: [{ id: 1, name: 'log.txt', mediaType: 'text/plain', path: '/log.txt', size: 1 }],
@@ -133,7 +134,7 @@ function fixture(t: TestContext, ...pages: (ChatTurns | Error)[]) {
   });
   const change = t.mock.fn();
   const view = new ChatView(root, {
-    server: () => server, running() {}, change, changeable: () => true, handoff: () => prompt,
+    server: () => server, running() {}, change, changeable: () => true, handoffPrompts: () => [prompt, earlierPrompt],
     permission: (_, value) => value === 'read-only' ? 'Read Only' : undefined,
   });
   t.after(() => view.hide());
@@ -167,18 +168,17 @@ test('Chat shows the receipt, handoff, attachments and tool changes, and keeps u
   ]);
 });
 
-test('Chat shows unmatched text in full and folds only the session prompt', async t => {
+test('each sent message and tool switch recognize the prompt used for that turn', async t => {
   const claude = chatTurn({ tool: 'Claude Code', toolId: 'claude', toolType: 'claude' });
-  const earlier = { ...message, text: 'Read the earlier terminals.\n\nFirst request', confirmed: true };
+  const earlier = { ...message, text: `${earlierPrompt}\n\nFirst request`, confirmed: true };
   const { root } = fixture(t, { through: 3, more: false, turns: [
     claude, chatTurn({ ...turn(2), message: earlier }), { ...claude, number: 3, run: 'run-3', message },
   ] });
   await Promise.resolve();
-  assert.equal(root.querySelector('.chat-user')?.firstElementChild?.textContent, earlier.text);
-  assert.deepEqual([...root.querySelectorAll('.chat-handoff div')].map(el => el.textContent), [prompt]);
-  assert.equal(root.querySelector('.chat-handoff + div')?.textContent, 'Run the tests');
+  assert.deepEqual([...root.querySelectorAll('.chat-handoff div')].map(el => el.textContent), [earlierPrompt, prompt]);
+  assert.deepEqual([...root.querySelectorAll('.chat-handoff + div')].map(el => el.textContent), ['First request', 'Run the tests']);
   assert.deepEqual([...root.querySelectorAll('.chat-switch strong + span')].map(el => el.textContent),
-    ['· new session', '· new session with the handoff prompt']);
+    ['· new session with the handoff prompt', '· new session with the handoff prompt']);
 });
 
 test('Copy block copies only the chosen block and reports clipboard failures', async t => {
