@@ -156,7 +156,8 @@
   .settings-index { padding-inline: 9px; }
 }
 @media (max-width: 740px) {
-  #settings-view { width: 100%; height: 100dvh; border: 0; border-radius: 0; --gutter: 14px; }
+  #settings-view { position: absolute; width: 100%; height: 100dvh; border: 0; border-radius: 0; --gutter: 14px; }
+  #settings-view::backdrop { display: none; }
   .settings-bar { min-height: 0; gap: 0; grid-template-columns: 1fr 1fr auto; padding: max(8px, env(safe-area-inset-top)) 12px 0; }
   .settings-bar h2 { font-size: 19px; padding-left: 4px; }
   #settings-status { grid-column: 2; margin-right: 8px; }

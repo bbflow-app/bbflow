@@ -4160,6 +4160,11 @@ gets the message unchanged as one argument. Other fixtures check a stale draft r
 and a save from another view during a start. Web fixtures run the Settings view with
 replies at chosen times, and they check edits against newer settings from another view.
 
+On an iPhone, set **Appearance** to **System**. Switch the device from light to dark
+and back while a chat stays open. Check that the status bar and Safari toolbar
+change with the page without a reload. Repeat in the sidebar, **Next turn**, and
+**Settings**. Check the status bar again when you open bbflow from the Home Screen.
+
 Plugin fixtures check manifest decoding, the list of each error of a manifest, the
 bindings of each mode, the quoting of commands for each shell, the built-in commands,
 and the parsers and runners of each format. They compare frozen version 2 manifests

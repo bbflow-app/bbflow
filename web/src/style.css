@@ -1125,17 +1125,25 @@ button.chat-copy { flex: none; display: flex; margin: 6px; padding: 8px; color: 
    has one row. The workspace pane has no frame. */
 #sidebar-scrim { display: none; }
 @media (max-width: 700px) {
-  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 50; width: min(86vw, 330px); padding: 18px 14px 14px; box-shadow: 8px 0 30px var(--shadow-overlay); }
+  /* The page itself never scrolls. Anchor the drawer and full-screen dialogs
+     to it so Safari does not keep the color of a fixed overlay in its bars. */
+  body { position: relative; }
+  .sidebar { position: absolute; inset: 0 auto 0 0; z-index: 50; width: min(86vw, 330px); padding: 18px 14px 14px; box-shadow: 8px 0 30px var(--shadow-overlay); }
   .sidebar-actions { padding-bottom: env(safe-area-inset-bottom, 0px); }
   .sidebar-actions button { min-height: 56px; }
   .sidebar-actions svg { width: 20px; height: 20px; }
-  #sidebar-scrim { display: block; position: fixed; inset: 0; z-index: 49; background: var(--backdrop); }
+  #sidebar-scrim { display: block; position: absolute; inset: 0; z-index: 49; background: var(--backdrop); }
   #sidebar-divider { display: none; }
   /* The toolbar stays at the top when the main area scrolls. A Home Screen web app on
      iOS blurs the page content below the status bar. It does not blur a sticky bar that
      has an opaque background. The toolbar is above the menus of the views and below the
      toasts. */
   .toolbar { position: sticky; top: 0; z-index: 25; min-height: 0; flex-wrap: nowrap; gap: 8px; padding: 10px 12px; background: var(--workspace); }
+  /* Changing the sticky toolbar's layer makes Safari sample its new color. */
+  :root[data-appearance="dark"] .toolbar { will-change: opacity; }
+  @media (prefers-color-scheme: dark) {
+    :root[data-appearance="system"] .toolbar { will-change: opacity; }
+  }
   /* Leave space below the sticky toolbar when a long status wraps under the title. */
   main { scroll-padding-top: 84px; }
   /* A menu of the toolbar scrolls when it is higher than the space below the toolbar.
