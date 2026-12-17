@@ -117,10 +117,10 @@ The seed never selects a title tool. To try automatic titles, select one in Sett
 the demo. The tool then uses the installation, authentication, and account of the user.
 Do not select one unless the user asks.
 
-The seed never starts Claude or Codex. A Claude or Codex session uses the installation,
-authentication, and account of the user. It calls the model and uses the network. Do
-not start one unless the user asks. If a CLI is not installed, its session shows the
-error of the shell.
+The seed never starts a real agent CLI. A real session uses the user's account and
+calls the model over the network. Start one only when the user asks or when the
+[validation rules](../../../AGENTS.md#implementation-and-validation) call for a real CLI.
+If a CLI is not installed, its session shows the error of the shell.
 
 | Session | Project | State |
 | --- | --- | --- |

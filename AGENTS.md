@@ -251,6 +251,17 @@ See [docs/GOAL.md](docs/GOAL.md).
   (PR) description. See [Pull requests](docs/DEVELOPMENT.md#pull-requests).
 - Run the checks that apply to the changed behavior. For a documentation-only change,
   check formatting, links, and consistency. Do not invent application tests.
+- When you change or review the UI, use a browser to check layout and interactions
+  that automated tests do not cover. Use the iOS Simulator for iOS-specific behavior,
+  such as how the on-screen keyboard affects the layout. If another session is using
+  a simulator, start a different one. Shut down only the simulators you started.
+  Use the [`demo-instance` skill](.agents/skills/demo-instance/SKILL.md) for realistic
+  test data.
+- When implementing or reviewing a change, test with an installed agent CLI if
+  simulated tools cannot verify the relevant CLI behavior. Use an existing sign-in
+  for Codex, Claude Code, or Antigravity. Prefer a low-cost model and a short task.
+  Use a temporary workspace and synthetic data. Leave account settings and default
+  models unchanged.
 - In the completion report, state what changed, each addition, what you verified, and
   the remaining limitations. Distinguish interface inspection, fixture tests, and actual
   end-to-end runs.
