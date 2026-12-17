@@ -174,7 +174,7 @@ test('a remote chat keeps HTML paths as text and web links active', async t => {
   assert.equal(root.querySelector('a')?.textContent, 'Web');
 });
 
-test('only the first chat turn folds exact search and operation prompts', async t => {
+test('each chat turn folds exact search and operation prompts', async t => {
   const instance = { pid: 1, executable: '', protocol: 'test', instance: 'test', port: 1234, dataDir: '/fixture' };
   const text = `${searchPrompt(instance, 'chat', 'ab12')}\n\n${operationPrompt(instance, 'chat')}\n\nWhy?`;
   const { root } = fixture(t, { through: 2, more: false, turns: [
@@ -185,8 +185,8 @@ test('only the first chat turn folds exact search and operation prompts', async 
   const [first, second] = root.querySelectorAll('.chat-user');
   assert.deepEqual([...first!.querySelectorAll('summary')].map(item => item.textContent), ['Handoff prompt', 'Search prompt', 'Operation prompt']);
   assert.equal(first!.children[4]?.textContent, 'Why?');
-  assert.equal(second!.querySelector('details'), null);
-  assert.ok(second!.textContent?.includes(text));
+  assert.deepEqual([...second!.querySelectorAll('summary')].map(item => item.textContent), ['Search prompt', 'Operation prompt']);
+  assert.equal(second!.children[3]?.textContent, 'Why?');
 });
 
 test('Chat shows the receipt, handoff, attachments and tool changes, and keeps user text literal', async t => {

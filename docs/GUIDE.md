@@ -336,13 +336,14 @@ and limits.
 
 ### Ask an agent to operate bbflow
 
-1. In a draft, click **＋** in the message editor and choose **Operation prompt**.
+1. In a draft, chat or terminal, click **＋** in the message editor and choose **Operation prompt**.
 2. Click **Operation prompt** to read it. Click **×** to remove it.
    The agent can look up past work with this prompt alone. To choose the
    search scope in the editor, add a [Search prompt](#ask-an-agent-to-search).
 3. Describe the task. For example, ask the agent to create a sub-session draft
    with a review request. Say whether to start the other agent.
-4. Click **Next**, check the tool, workspace and permissions, then start the session.
+4. Send the message, or choose **Queue** during a chat turn.
+   In a draft, click **Next**, check the tool, workspace and permissions, then start the session.
    Starting another agent can use your account and change files.
 
 The [operation guide](COMMANDS.md#agent-guide) explains the available commands.
@@ -670,15 +671,15 @@ learn these queries. See [COMMANDS.md](COMMANDS.md).
 
 ### Ask an agent to search
 
-1. Click **⋯** beside a project and choose **Smart search**. If you already have a
-   draft, click **＋** in the message editor and choose **Search prompt**.
-   Both actions select **Chat** for this draft only.
+1. Click **＋** in the message editor and choose **Search prompt**. This selects
+   **Chat** in a draft. An existing chat or terminal keeps its mode.
+   To open a new chat draft with the prompt, click **⋯** beside a project and choose **Smart search**.
 2. Check the project beside **Search prompt**. Choose **All projects** to include
    other projects and standalone sessions. The agent may read private history in that scope.
 3. Click **Search prompt** to read the instructions. Click **×** to remove them
    without losing your question or files.
-4. Write your question and click **Next**. Check the chat tool and click **Start chat**.
-   Ask follow-up questions in the same chat.
+4. Write your question and send the message, or choose **Queue** during a chat turn.
+   In a draft, click **Next**, check the chat tool and click **Start chat**.
 
 The agent needs permission to run the [search command](COMMANDS.md#search-history)
 and reach the local server. See [Smart search](SPEC.md#smart-search) for limits.

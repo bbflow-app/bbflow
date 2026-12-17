@@ -318,7 +318,7 @@ export class ChatView {
         return <Fragment key={turn.run}>
           {switched && <ToolSwitch turn={turn} prompt={prompt} />}
           <article class="chat-turn" data-turn={turn.run}>
-            {turn.message && <Message message={turn.message} prompt={prompt} session={this.session} server={turn.number === 1 ? this.host.server() : null} />}
+            {turn.message && <Message message={turn.message} prompt={prompt} session={this.session} server={this.host.server()} />}
             <Timeline turn={turn} />
             {requests.map(req => <div key={req.id} class="chat-permission" role="group" aria-label="Permission request">
               <strong>{req.title || 'Permission request'}</strong>

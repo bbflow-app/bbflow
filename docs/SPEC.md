@@ -2083,24 +2083,24 @@ same rules, with a [pop-up editor](#message-editor-in-the-mobile-layout) on a ph
 #### Add to message menu
 
 **＋** opens a menu that attaches files, puts a [saved prompt](#saved-prompts) into the
-draft, and adds the [handoff block](#handoff-block). The first message of a draft
-also offers [Search prompt](#smart-search) and **Operation prompt**.
+draft, and adds the [handoff block](#handoff-block). The menu also offers
+[Search prompt](#smart-search) and **Operation prompt** in drafts, chats and terminals.
 **Handoff prompt** shows only when
 the [handoff prompt](#handoff-prompt) is available. A saved prompt goes in at the
 cursor, or in place of the selected text, or else at the end. The insert saves as a
 draft and sends nothing. While a send may have reached the terminal, the menu attaches
 no file and inserts no saved prompt, and **Handoff prompt** tells why it adds nothing.
 
-The [context prompts](../web/src/context-prompts.ts) appear only in the first
-message editor of a draft. Each can appear once. The editor puts the handoff
-first, then the search prompt, then the operation prompt and the user's text.
+Each [context prompt](../web/src/context-prompts.ts) can appear once per message.
+The editor puts the handoff first, then the search prompt, then the operation
+prompt and the user's text.
 The user can expand or remove each block. The draft stores the full text.
-The draft editor and the first chat turn fold exact context prompts for that
-session and instance. Edits and unknown versions stay visible as text. After
-a terminal starts, its editor shows any unsent context prompts as text. If
-the start fails, the draft shows the prompt blocks again. Attachments stay in
-place. The 64 KiB limit includes the prompts. A search or operation prompt needs
-a task or attachment to start the session.
+The message editor and each chat turn fold exact context prompts for that
+session and instance. Edits and unknown versions stay visible as text.
+Unsent blocks and attachments stay in the editor when a terminal starts.
+The 64 KiB limit includes the prompts. A message with a search or operation
+prompt needs a task or attachment. Both prompts span several lines, so
+[Send](#send) in a live terminal requires bracketed paste.
 
 **Operation prompt** preserves the selected mode. It points to the
 [agent guides](COMMANDS.md#agent-guide) for session operations and history search.
@@ -3085,13 +3085,14 @@ the screen.
 
 **Smart search** on a project and **Search prompt** in a draft select Chat and add
 the same [prompt block](#add-to-message-menu). This choice keeps the default
-mode for new drafts. The editor asks what to find in
-the session history. Without a chat tool it reports the problem and adds no prompt.
+mode for new drafts. Without a chat tool the draft reports the problem and adds no prompt.
+In an existing session, **Search prompt** keeps the session mode and tool.
+The editor asks what to find in the session history.
 
 The prompt points to [`bbflow skill search`](COMMANDS.md#agent-guide) with the
 server executable and instance directory. It asks the agent to exclude the
 current session ID from evidence and keep SQL in scope. The project scope uses the project ID.
-**All projects** uses all sessions, including standalone sessions. A standalone draft
+**All projects** uses all sessions, including standalone sessions. A standalone session
 offers only this scope. The scope menu follows project renames. If the project
 of a saved prompt was removed, the editor shows **Removed project** and keeps
 the saved scope until the user changes it.
@@ -4552,7 +4553,8 @@ repeated row. A test of a real temporary server searches two shell terminals, on
 them live, also after an archive and a restart. Web fixtures check the pages of results,
 plain text for markup, the scope, stale replies, and **Show in terminal**.
 CLI fixtures check project scope and pagination against a temporary server. Web
-fixtures check the search prompt, scope changes, draft reloads and handoff prompts.
+fixtures check prompt blocks in drafts, chat follow-ups and terminals. They cover
+scope changes, reloads, queued messages and handoff prompts.
 
 After a change that can slow a search or its upgrade, measure the upgrade and a search
 of all sessions with a compiled server, on a copy of a large real archive.
