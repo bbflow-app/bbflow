@@ -454,8 +454,11 @@ version for fixes.
 
 ### Publish the website
 
+Open `website/index.html` to preview the site. The harbor follows the local clock.
+Append `?debug_time=HH` to the URL to preview an hour from `00` to `23`.
+
 In the repository settings, select **GitHub Actions** as the source under **Pages**.
-Allow release tags to deploy to the `github-pages` environment.
+In the `github-pages` environment, allow tags that match `v*` to deploy.
 
 The Release workflow deploys `website/` from the release tag after it publishes
 the release. For a manual release, the Website workflow runs when GitHub sends

@@ -78,6 +78,7 @@
         filter:var(--exposure);
       }
     }
+    body.sunny { background:#82c0db linear-gradient(transparent 1px,var(--paper) 1px) }
     .sunny header,.sunny .hero { color:#102f46 }
     .sunny header .logo { color:#232a30; --prompt:#277a58 }
     .sunny .hero { --exposure:contrast(.976) brightness(1.032); --accent:#12536a; --on-accent:#f4fbfa }
@@ -98,10 +99,6 @@
     .sample article { min-height:222px; padding:26px 24px; font-size:17px }
     .sample article p { margin-top:16px }
     .sample .row svg { width:28px; height:28px }
-    @media(prefers-color-scheme:dark) {
-      .sample .letter { fill:#efeff1 }
-      .sample .prompt { stroke:#6ee7a8 }
-    }
     .sample .row { font-size:15px; font-weight:570 }
     .segment { display:flex; gap:4px; padding:12px; border-top:1px solid var(--line) }
     .segment button { flex:1; padding:11px; font-size:14px; font-weight:550; line-height:1.35; border-radius:6px }
@@ -279,8 +276,8 @@
           </article>
           <article data-panel="handoff" hidden>
             <div class="row"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-              <path class="letter" fill="#232a30" fill-rule="evenodd" d="M2.5 6.9A1.9 1.9 0 0 1 6.3 6.9V12.976A7.5 7.5 0 1 1 6.3 26.024V27H4A1.5 1.5 0 0 1 2.5 25.5ZM13.65 19.5A3.65 3.65 0 1 0 6.35 19.5A3.65 3.65 0 1 0 13.65 19.5Z"/>
-              <path class="prompt" fill="none" stroke="#277a58" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M21.5 13L28.2 19.5L21.5 26"/>
+              <path fill="#efeff1" fill-rule="evenodd" d="M2.5 6.9A1.9 1.9 0 0 1 6.3 6.9V12.976A7.5 7.5 0 1 1 6.3 26.024V27H4A1.5 1.5 0 0 1 2.5 25.5ZM13.65 19.5A3.65 3.65 0 1 0 6.35 19.5A3.65 3.65 0 1 0 13.65 19.5Z"/>
+              <path fill="none" stroke="#6ee7a8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M21.5 13L28.2 19.5L21.5 26"/>
             </svg>You · New terminal</div>
             <p>Read the earlier notes. Write a short introduction for first-time visitors and leave them enough time to catch the ferry.</p>
           </article>
@@ -347,7 +344,7 @@ bbflow ui</code><button aria-label="Copy startup commands">Copy</button></div>
           const selection = window.getSelection();
           selection.removeAllRanges();
           selection.addRange(range);
-          message.textContent = 'Use Copy to copy the selected text.';
+          message.textContent = 'Press Command+C or use the system copy menu.';
         }
       };
     }
@@ -413,7 +410,7 @@ bbflow ui</code><button aria-label="Copy startup commands">Copy</button></div>
       cancelAnimationFrame(frame);
       last = 0;
       if (!hasBeam) return;
-      if (reduced.matches || query.has('still')) drawBeam(0);
+      if (reduced.matches) drawBeam(0);
       else if (visible && !document.hidden) frame = requestAnimationFrame(move);
     }
     new IntersectionObserver(([entry]) => {
