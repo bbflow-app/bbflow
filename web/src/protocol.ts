@@ -14,7 +14,7 @@ export async function clientConfig(response: Response): Promise<ServerInfo> {
   return readServerInfo(fromJsonString(ServerInfoSchema, await response.text(), { ignoreUnknownFields: true }));
 }
 
-export const VERSION = 'bbflow/79';
+export const VERSION = 'bbflow/80';
 
 // After a lost connection, a view tries again with increasing delays up to this limit.
 // A short limit lets open tabs find a restarted server soon.

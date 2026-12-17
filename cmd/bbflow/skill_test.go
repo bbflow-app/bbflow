@@ -11,14 +11,27 @@ import (
 	"strings"
 	"testing"
 
+	pb "bbflow/internal/gen/bbflow/v1"
+	rpc "bbflow/internal/gen/bbflow/v1/bbflowv1connect"
 	"bbflow/internal/history"
+	"bbflow/internal/protocol"
 )
 
 func TestSkillCommandPrintsGuideWithoutInstance(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "absent")
-	output, err := testCommand("--dir", directory, "skill").Output()
-	if err != nil || string(output) != skillText || !strings.HasPrefix(skillText, "# bbflow skill for agents\n") {
-		t.Fatalf("skill: %s %v", output, err)
+	for _, guide := range []struct {
+		args    []string
+		text    string
+		heading string
+	}{
+		{[]string{"skill"}, skillText, "# bbflow guide for agents"},
+		{[]string{"skill", "search"}, searchSkill, "# Search bbflow history"},
+		{[]string{"skill", "operation"}, operationSkill, "# Operate bbflow sessions"},
+	} {
+		output, err := testCommand(append([]string{"--dir", directory}, guide.args...)...).Output()
+		if err != nil || string(output) != guide.text || !strings.HasPrefix(guide.text, guide.heading+"\n") {
+			t.Fatalf("%v: %s %v", guide.args, output, err)
+		}
 	}
 	for _, tc := range []struct {
 		args []string
@@ -27,7 +40,8 @@ func TestSkillCommandPrintsGuideWithoutInstance(t *testing.T) {
 	}{
 		{[]string{"skill", "--help"}, "Usage: bbflow skill", true},
 		{[]string{"--help"}, "bbflow skill", true},
-		{[]string{"skill", "extra"}, "takes no arguments", false},
+		{[]string{"skill", "extra"}, "usage: bbflow skill", false},
+		{[]string{"skill", "search", "operation"}, "usage: bbflow skill", false},
 	} {
 		output, err := testCommand(append([]string{"--dir", directory}, tc.args...)...).CombinedOutput()
 		if (err == nil) != tc.ok || !strings.Contains(string(output), tc.want) {
@@ -51,7 +65,7 @@ func TestSkillTablesMatchSchema(t *testing.T) {
 	table := ""
 	heading := regexp.MustCompile("^### `([a-z0-9_]+)`$")
 	row := regexp.MustCompile("^\\| `([a-z0-9_]+)` \\|")
-	for _, line := range strings.Split(skillText, "\n") {
+	for _, line := range strings.Split(searchSkill, "\n") {
 		if strings.HasPrefix(line, "#") || strings.HasPrefix(line, "Event kinds") {
 			table = ""
 			if match := heading.FindStringSubmatch(line); match != nil {
@@ -115,7 +129,7 @@ func TestSkillExamplesRun(t *testing.T) {
 	if err := os.Symlink(executable, filepath.Join(bin, "bbflow")); err != nil {
 		t.Fatal(err)
 	}
-	examples := regexp.MustCompile("(?m)^```sh\n(bbflow query .+)\n```$").FindAllStringSubmatch(skillText, -1)
+	examples := regexp.MustCompile("(?m)^```sh\n(bbflow query .+)\n```$").FindAllStringSubmatch(searchSkill, -1)
 	if len(examples) < 8 {
 		t.Fatalf("found %d examples", len(examples))
 	}
@@ -142,4 +156,59 @@ func TestSkillExamplesRun(t *testing.T) {
 	if rows := results["start"].Rows; len(rows) != 1 || rows[0][2] != `{"tool":"Codex"}` {
 		t.Fatalf("start: %+v", rows)
 	}
+}
+
+// Run the documented commands with a local fixture in place of the agent.
+func TestSkillOperationExamples(t *testing.T) {
+	target := chatCLIFixture(t)
+	parent, err := testCommand("session", "start", "--project", "Repo", "--mode", "chat", "--tool", "Claude Code", "--message", "Parent").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := strings.TrimSpace(string(parent))
+	examples := regexp.MustCompile("(?m)^```sh\nbbflow (session .+)\n```$").FindAllStringSubmatch(operationSkill, -1)
+	if len(examples) != 4 {
+		t.Fatalf("found %d session examples", len(examples))
+	}
+	run := func(index int, child string) string {
+		t.Helper()
+		cmd := exec.Command("/bin/sh", "-c", `exec "$1" `+strings.ReplaceAll(examples[index][1], "CHILD_ID", child), "example", os.Args[0])
+		cmd.Env = append(os.Environ(), "BBFLOW_TEST_CLI=1", "BBFLOW_SESSION="+id)
+		cmd.Stderr = os.Stderr
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("%s: %v", examples[index][1], err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	child := run(0, "")
+	draft, err := readSession(target, child)
+	if err != nil || string(draft.ParentID) != id || draft.Status != protocol.StatusDraft {
+		t.Fatal(draft, err)
+	}
+	state := testRPC(t, target, rpc.WorkspaceServiceClient.ComposerDraft, &pb.ComposerDraftRequest{Session: child})
+	if !strings.HasPrefix(state.Draft.Text, "Review the tests") || state.Draft.Pending {
+		t.Fatal(state.Draft)
+	}
+	if started := run(1, child); started != child {
+		t.Fatal(started)
+	}
+	other := run(2, "")
+	if other == child {
+		t.Fatal("expected a second child")
+	}
+	check := func(session string, count int) {
+		waitFor(t, func() bool {
+			detail, err := readSession(target, session)
+			if err != nil || string(detail.ParentID) != id || detail.Status != protocol.StatusEnded {
+				return false
+			}
+			page := testRPC(t, target, rpc.WorkspaceServiceClient.ChatTurns, &pb.ChatTurnsRequest{Session: session})
+			return len(page.Turns) == count && page.Turns[count-1].GetReply() == "Fixture reply"
+		})
+	}
+	check(child, 1)
+	check(other, 1)
+	run(3, child)
+	check(child, 2)
 }

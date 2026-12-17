@@ -24,9 +24,4 @@ func TestQueryCLISelectsExplicitScopeAndRejectsWrites(t *testing.T) {
 	if output, err = testCommand("query", "DELETE FROM sessions").CombinedOutput(); err == nil || !strings.Contains(string(output), "read-only query") {
 		t.Fatalf("accepted write: %s %v", output, err)
 	}
-	for _, args := range [][]string{{"history", "list"}, {"history", "search", "text"}, {"history", "read", "1"}} {
-		if output, err = testCommand(args...).CombinedOutput(); err == nil || !strings.Contains(string(output), "unknown command") {
-			t.Fatalf("legacy command still exists: %s %v", output, err)
-		}
-	}
 }

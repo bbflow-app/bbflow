@@ -32,6 +32,7 @@ interface Host {
   editProject(project: Project): void;
   copyFolder(project: Project): void;
   searchProject(project: Project): void;
+  smartSearch(project: Project): void;
   moveProject(project: Project, step: -1 | 1): void;
   removeProject(project: Project, keyboard: boolean): void;
   toggle(id: string): void;
@@ -114,8 +115,9 @@ export class SessionList {
     return [
       { label: 'Edit', run: () => host.editProject(project) },
       { label: 'Copy folder path', run: () => host.copyFolder(project) },
-      { label: 'Search this project', run: () => host.searchProject(project) },
-      { label: 'Move up', disabled: filtered || state.projects[0] === project, run: () => host.moveProject(project, -1) },
+      { label: 'Text search', divider: true, run: () => host.searchProject(project) },
+      { label: 'Smart search', run: () => host.smartSearch(project) },
+      { label: 'Move up', divider: true, disabled: filtered || state.projects[0] === project, run: () => host.moveProject(project, -1) },
       { label: 'Move down', disabled: filtered || state.projects.at(-1) === project, run: () => host.moveProject(project, 1) },
       { label: 'Remove project', danger: true, divider: true, run: keyboard => host.removeProject(project, keyboard) },
     ];

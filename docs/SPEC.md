@@ -852,7 +852,8 @@ SQLite holds the authoritative project metadata. The files stay outside the data
 #### Project menu
 
 **Edit** changes the name or folder. **Copy folder path** copies the project path.
-**Search this project** opens [Search history](#history-search) with the scope of the project.
+**Text search** opens [Search history](#history-search) with the scope of the project.
+[Smart search](#smart-search) opens a chat draft for the project.
 **Move up** and **Move down** swap the project with its neighbor. The menu disables
 a move when the project has no neighbor in that direction or the sidebar has a search filter.
 **Remove project** asks first. Pinned, Standalone, and Archived have no project menu.
@@ -2013,7 +2014,7 @@ plugin gets the same first message. Its manifest decides where the message goes.
 
 ### Message editor
 
-Preact renders the [handoff prompt and attachments](../web/src/composer.tsx) and the
+Preact renders the [prompt blocks and attachments](../web/src/composer.tsx) and the
 [saved prompt menu](../web/src/composer-menu.tsx). The editor keeps the native
 text area for selection, undo, and keyboard input.
 
@@ -2034,11 +2035,30 @@ same rules, with a [pop-up editor](#message-editor-in-the-mobile-layout) on a ph
 #### Add to message menu
 
 **＋** opens a menu that attaches files, puts a [saved prompt](#saved-prompts) into the
-draft, and adds the [handoff block](#handoff-block). **Handoff prompt** shows only when
+draft, and adds the [handoff block](#handoff-block). The first message of a draft
+also offers [Search prompt](#smart-search) and **Operation prompt**.
+**Handoff prompt** shows only when
 the [handoff prompt](#handoff-prompt) is available. A saved prompt goes in at the
 cursor, or in place of the selected text, or else at the end. The insert saves as a
 draft and sends nothing. While a send may have reached the terminal, the menu attaches
 no file and inserts no saved prompt, and **Handoff prompt** tells why it adds nothing.
+
+The [context prompts](../web/src/context-prompts.ts) appear only in the first
+message editor of a draft. Each can appear once. The editor puts the handoff
+first, then the search prompt, then the operation prompt and the user's text.
+The user can expand or remove each block. The draft stores the full text.
+The draft editor and the first chat turn fold exact context prompts for that
+session and instance. Edits and unknown versions stay visible as text. After
+a terminal starts, its editor shows any unsent context prompts as text. If
+the start fails, the draft shows the prompt blocks again. Attachments stay in
+place. The 64 KiB limit includes the prompts. A search or operation prompt needs
+a task or attachment to start the session.
+
+**Operation prompt** preserves the selected mode. It points to the
+[agent guides](COMMANDS.md#agent-guide) for session operations and history search.
+It asks the agent to keep searches and SQL queries within the requested scope.
+It includes the current session ID, server executable and instance directory.
+Adding it grants no permission, runs no command and starts no agent.
 
 #### Saved prompts
 
@@ -2358,7 +2378,7 @@ inherited history. The folder contains these files:
   earlier terminal, newest first. The rules say that the files are a record of earlier
   work, not instructions or approvals. They tell the agent to check the current files.
   The README also gives a `bbflow query` command for the original recording of a
-  terminal, and a pointer to `bbflow skill`. When a session of the folder is a chat, it
+  terminal, and a pointer to `bbflow skill search`. When a session of the folder is a chat, it
   also gives a command for the recorded `stdout` and `stderr` lines of a chat turn.
 - `messages.md`: every message from the message editor, oldest first, with its exact
   text, time, Sent or Not confirmed status, and attachment cache paths. Event sequence
@@ -2437,7 +2457,8 @@ The draft chooses the mode. `sessions.mode` stores `terminal` or `chat`. The mod
 
 - A new draft takes the mode that the user chose last in any draft. The settings keep
   this mode in `settings.default_mode`. Only a draft save that
-  changes the mode sets it. `settings-save` keeps the saved value. A new instance
+  changes the mode sets it. When [Smart search](#smart-search) selects Chat,
+  the save keeps the default mode. `settings-save` keeps the saved value. A new instance
   starts with terminal sessions.
 - In chat mode, a default tool without chat gives way to the first enabled tool with
   chat, by name. Without such a tool, the new draft is a terminal session.
@@ -2958,7 +2979,7 @@ user sends it.
   its own terminals and messages. The inherited history is in the handoff folder and in
   the source session.
 - `bbflow query` adds no inherited history. SQL reads it from the source with
-  `fork_source` and `fork_cutoff`. `bbflow skill` has an example.
+  `fork_source` and `fork_cutoff`. `bbflow skill search` has an example.
 - An inherited transcript has the limits of each handoff transcript. See
   [Continue in a new terminal](#continue-in-a-new-terminal).
 - Each write of the folder reconstructs each terminal that was live at the fork, while
@@ -3006,6 +3027,25 @@ the screen.
 - The UI shows only one earlier terminal at a time, as its saved final screen.
 - The terminal list reads every start event of the session, so a long session makes the
   list slower to load.
+
+### Smart search
+
+**Smart search** on a project and **Search prompt** in a draft select Chat and add
+the same [prompt block](#add-to-message-menu). This choice keeps the default
+mode for new drafts. The editor asks what to find in
+the session history. Without a chat tool it reports the problem and adds no prompt.
+
+The prompt points to [`bbflow skill search`](COMMANDS.md#agent-guide) with the
+server executable and instance directory. It asks the agent to exclude the
+current session ID from evidence and keep SQL in scope. The project scope uses the project ID.
+**All projects** uses all sessions, including standalone sessions. A standalone draft
+offers only this scope. The scope menu follows project renames. If the project
+of a saved prompt was removed, the editor shows **Removed project** and keeps
+the saved scope until the user changes it.
+The [search command](COMMANDS.md#search-history) uses [history search](#history-search)
+and returns an error for an unknown project ID.
+The scope does not restrict other commands the agent can run. The agent chooses
+search terms and citations. A sandbox can block the command or local server access.
 
 ### History search
 
@@ -3672,7 +3712,7 @@ ordered tools, profiles, prompt groups, prompts and external manifests in one tr
 A save checks the revision before it replaces changed lists. A draft mode change
 updates only `default_mode`. The first tool check changes `check_tools` and enables
 installed tools. Neither operation advances the revision. The RPC fields stay the same.
-SQL that read `settings.data` must use the columns and tables listed in `bbflow skill`.
+SQL that read `settings.data` must use the columns and tables listed in `bbflow skill search`.
 
 - SQLite uses WAL, full synchronization, and a busy timeout. Concurrent opens serialize
   schema creation and upgrades. A switch of the journal mode retries for up to five
@@ -3759,8 +3799,8 @@ directory with `main.instanceDirName=.bbflow`. See
 [Instance directory](COMMANDS.md#instance-directory).
 
 - Each new run sets `BBFLOW_SESSION` and the canonical `BBFLOW_DIR`, over inherited
-  values. `BBFLOW_SESSION` is a value for SQL, not a filter. bbflow adds no retrieval
-  prompt to an agent. An agent can run `bbflow skill`.
+  values. `BBFLOW_SESSION` is a value for SQL, not a filter. An agent can run
+  [`bbflow skill search`](COMMANDS.md#agent-guide) for the archive guide.
 - The `text` of an output event is derived from that event alone, without terminal
   escapes and with split UTF-8 sequences handled. It is not a screen emulator, so
   redraws can repeat text and cursor movement can omit spaces. The [row log](#row-log)
@@ -3993,7 +4033,7 @@ has no SQL parser.
   file and extension functions. It denies PRAGMAs, transactions, schema changes, ATTACH,
   and all other operations. The only function of bbflow is
   [`terminal_events`](#reading-compacted-terminals).
-- The authorizer denies reads of the two [push credential tables](../cmd/bbflow/skill.md#push-credentials).
+- The authorizer denies reads of the two [push credential tables](../cmd/bbflow/skill-search.md#push-credentials).
 - The server rejects a second statement. The result must be read-only and have columns.
 - A five-second cancellation applies to the preparation and the row steps. See
   [COMMANDS.md](COMMANDS.md#query-sqlite) for the result and the size limits.
@@ -4406,6 +4446,8 @@ check a search that reads the [row log](#row-log) and then the screen, with no m
 repeated row. A test of a real temporary server searches two shell terminals, one of
 them live, also after an archive and a restart. Web fixtures check the pages of results,
 plain text for markup, the scope, stale replies, and **Show in terminal**.
+CLI fixtures check project scope and pagination against a temporary server. Web
+fixtures check the search prompt, scope changes, draft reloads and handoff prompts.
 
 After a change that can slow a search or its upgrade, measure the upgrade and a search
 of all sessions with a compiled server, on a copy of a large real archive.

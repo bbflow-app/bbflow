@@ -25,7 +25,9 @@ function fixture() {
     menus, step: 5, status: session => statuses.get(session.id) ?? session.status,
     open: session => actions.push(session.id), pin: (_, keyboard) => actions.push(keyboard ? 'key' : 'pointer'),
     copyID() {}, copyPath() {}, addChild() {}, fork() {}, archive() {}, stop() {}, toggle() {}, expand() {}, loadMore(id) { actions.push(id); },
-    add: project => actions.push(project.id), editProject() {}, copyFolder() {}, searchProject() {}, removeProject() {},
+    add: project => actions.push(project.id), editProject() {}, copyFolder() {}, removeProject() {},
+    searchProject: project => actions.push('text:' + project.id),
+    smartSearch: project => actions.push('smart:' + project.id),
     moveProject: (project, step) => actions.push(`${project.id}:${step}`),
   });
   const render = () => list.update(state);
@@ -153,6 +155,16 @@ test('each project creates drafts from its own heading, even when empty or colla
   assert.equal(root.querySelector('.project-add'), null);
 });
 
+test('both search actions use the project of the open menu', () => {
+  const { root, button, actions } = fixture();
+  for (const label of ['Text search', 'Smart search']) {
+    button('project-menu:p').click();
+    const items = root.querySelectorAll<HTMLButtonElement>('.open .row-menu button');
+    [...items].find(item => item.textContent === label)!.click();
+  }
+  assert.deepEqual(actions, ['text:p', 'smart:p']);
+});
+
 test('project moves use the saved order and skip disabled menu items', () => {
   const { state, root, render, button, actions } = fixture();
   const moves = (id: string) => {
@@ -165,7 +177,8 @@ test('project moves use the saved order and skip disabled menu items', () => {
   render();
   const first = moves('p');
   assert.deepEqual(first.map(b => b.disabled), [true, false]);
-  const search = first[0]!.previousElementSibling as HTMLButtonElement;
+  const items = root.querySelectorAll<HTMLButtonElement>('.open .row-menu button');
+  const search = [...items].find(item => item.textContent === 'Smart search')!;
   search.focus();
   search.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
   assert.ok(document.activeElement === first[1]);

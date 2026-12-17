@@ -29,7 +29,7 @@ The CLI reads `GET /client-config` on the TCP connection that will carry the RPC
 The reported `dataDir` must match the canonical selected directory. The `protocol`,
 `instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
 
-Each unary request carries `Bbflow-Protocol: bbflow/79` and `Bbflow-Instance` with
+Each unary request carries `Bbflow-Protocol: bbflow/80` and `Bbflow-Instance` with
 the verified instance ID. A missing or mismatched header returns HTTP 409 with
 Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -57,7 +57,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/79' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/80' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -358,7 +358,7 @@ instructions, and it is derived output, not an exact transcript.
 ### Search
 
 - `scope` is `session` (the default), `project`, or `all`. The session and project
-  scopes need their ID. All scopes include archived sessions.
+  scopes need their ID. An unknown project ID returns an error. All scopes include archived sessions.
 - The query is literal text of 1–256 Unicode characters. Case-insensitive matching uses
   simple Unicode folding. SQL patterns and regular expressions have no special meaning.
 - Results follow the terminals in start order, and the rows of each terminal from the
@@ -514,7 +514,7 @@ operations do not install or authenticate tools.
 
 The server owns `origin`, `plugins`, `checkTools`, and `chat`. `checkTools` is true
 until the server ran its first-start tool check. `chat` is the mode of new drafts. A
-draft save that changes the mode of its draft sets it. See
+draft save that changes the mode sets it unless `keepDefaultMode` is true. See
 [Session mode](SPEC.md#session-mode). `plugin-add`, `plugin-remove` and a successful
 plugin update change `plugins`. Only tools with sessions get rows in `tools`.
 See [Limits of CLI plugins](SPEC.md#limits-of-cli-plugins).
@@ -641,6 +641,8 @@ and attachments keep the same session ID before and after the launch. See
   default profile of a newly selected tool.
 - `chat` is true for a [chat session](SPEC.md#chat-sessions), and omitted for a
   terminal session. A start fails for a chat with a tool without chat.
+- Set `keepDefaultMode` to true on the request to change the mode only for this
+  draft. Smart search uses it when it selects Chat.
 - `inputs` maps the ID of each [launch input](PLUGIN.md#launch-inputs) to its value. A
   save drops empty values, and an omitted `inputs` clears the values. It rejects an ID
   that the plugin does not declare, an unsafe value, and an input for Shell.
@@ -1171,7 +1173,7 @@ the transfer. Send the file bytes as the body of this request:
 
 ```text
 POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/79
+Bbflow-Protocol: bbflow/80
 Bbflow-Instance: INSTANCE
 Content-Type: MEDIA-TYPE
 ```
@@ -1393,6 +1395,7 @@ starts at protocol 15.
 - 78: Adds `alternatePrompt` to `session-handoff` for earlier chat messages.
 - 79: Adds `workspace-bases`, `workspace-base-set`, `base.fixed`, and `baseWarning`.
   Uses SQLite format 43.
+- 80: Adds `keepDefaultMode` to `session-config`.
 
 ## Source files
 

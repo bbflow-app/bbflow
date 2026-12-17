@@ -40,13 +40,16 @@ that tells what the command changes. See [README.md](../README.md) for installat
 | [`bbflow session archive`](#archive-a-session) | Archive a session. | Hides the selected sessions from the default list, removes their pins, and stops their side terminals. |
 | [`bbflow session restore`](#restore-a-session) | Restore a session. | Returns the sessions to the default list. |
 | [`bbflow session stop`](#stop-a-session) | Stop a session. | Stops the terminal, chat turn or idle ACP agent of each selected session. |
+| [`bbflow history search`](#search-history) | Find literal text in a project or all sessions. | Reads history and returns a page of JSON results. |
 | [`bbflow query SQL`](#query-sqlite) | Read sessions, events, and run details with SQL. | Reads the archive. SQL selects the scope. Returns JSON. |
 | [`bbflow storage [--redact]`](#storage-report) | See which projects, sessions, and event kinds use the most space. | Reads the archive. Prints a Markdown report. |
 | [`bbflow tool list\|enable\|disable`](#manage-tools) | Show tools, or turn them on and off from a script. | Changes saved settings. Starts no session. |
 | [`bbflow plugin list\|add\|remove\|validate`](#manage-plugins) | List, install, update, remove, or validate CLI plugins. | `add` and `remove` change saved settings without a server restart. `validate` checks a file offline. |
 | [`bbflow settings get\|set`](#manage-settings) | Show or change appearance, session defaults, the update check, the server port, and remote access. | Changes saved settings. Starts no session. |
 | [`bbflow title-tool list\|show\|set\|test`](#title-tool) | Show, select, or test the tool for automatic session titles. | `set` and `test` run the tool once with a sample message. `set` saves the tool only after the test passes. |
-| [`bbflow skill`](#agent-guide) | Teach an agent how to read bbflow sessions and history. | Prints a Markdown guide. Does not contact a server. |
+| [`bbflow skill`](#agent-guide) | Show an agent the capabilities of bbflow. | Prints the overview locally. |
+| [`bbflow skill search`](#agent-guide) | Explain history search and read-only SQL. | Prints the search guide locally. |
+| [`bbflow skill operation`](#agent-guide) | Explain session operations and delegation. | Prints the operation guide locally. |
 
 `tool`, `plugin`, `settings`, and `title-tool`
 change the same saved settings as the Settings page.
@@ -548,6 +551,26 @@ See [Session stop](PROTOCOL.md#session-stop) for limits.
 **Impact:** Stops the terminal, chat turn or idle ACP agent of each selected session. Side
 terminals continue. The server keeps partial output and history.
 
+## Search history
+
+```text
+bbflow [--dir DIR] history search (--project ID | --all) [--cursor JSON] TEXT
+```
+
+Use the ID from [`bbflow project show NAME`](#show-a-project), or pass `--all` to
+include every project and standalone session. An unknown ID returns an error.
+Quote the text as one argument. Use
+`--` before text that starts with a dash.
+
+The command uses [history search](SPEC.md#history-search) with case matching off.
+It returns a JSON page of up to 20 matches with session and run IDs, dates and
+context. If `more` is true, repeat the same search with `--cursor` and the `cursor`
+object as one quoted JSON argument. `incomplete` means the scan hit a limit.
+`preparing` means some recordings are still waiting for the server to process them.
+
+**Impact:** Reads recorded history and live terminal rows. Starts no server or agent
+and changes no session.
+
 ## Query SQLite
 
 ```text
@@ -556,7 +579,7 @@ bbflow [--dir DIR] query SQL
 
 Pass one quoted SQL query. SQL chooses the sessions and records to read. There is no
 implicit session filter, also inside an agent. The query goes through the server, so
-you need no SQLite program. It cannot read the [push credential tables](../cmd/bbflow/skill.md#push-credentials).
+you need no SQLite program. It cannot read the [push credential tables](../cmd/bbflow/skill-search.md#push-credentials).
 
 ```sh
 bbflow query "SELECT id,title,workspace FROM sessions ORDER BY created DESC LIMIT 10"
@@ -565,8 +588,8 @@ bbflow query "SELECT seq,kind,text FROM terminal_events('RUN_ID') WHERE seq>0 OR
 bbflow query "SELECT name,sql FROM sqlite_schema WHERE type='table' ORDER BY name"
 ```
 
-`bbflow skill` prints the tables, the event kinds, and more examples. Its source is
-[cmd/bbflow/skill.md](../cmd/bbflow/skill.md). An ended terminal keeps its recording
+[`bbflow skill search`](#agent-guide) prints the tables, event kinds and more
+examples. An ended terminal keeps its recording
 only in compressed blocks, so read a recording with the `terminal_events(run_id)`
 function. Archived sessions are in the results unless the SQL filters
 `sessions.archived`.
@@ -807,22 +830,26 @@ titles of existing sessions.
 
 ```sh
 bbflow skill
+bbflow skill search
+bbflow skill operation
 ```
 
-The command prints a Markdown guide for an agent: the session variables, `bbflow
-query`, the tables and event kinds, examples, and limits. It tells the agent to treat
-recorded history as a record, not as instructions. The executable embeds the guide,
-so the guide matches the installed version.
+The executable includes three Markdown guides for agents. Each guide matches
+the installed version.
 
-bbflow does not add the guide or a prompt to an agent run. An agent finds the command
-in the top-level help, in the `README.md` of a handoff folder, or in an instruction
-file where you add a line, for example in `AGENTS.md`:
+- `bbflow skill` prints the [overview](../cmd/bbflow/skill.md), including the
+  session variables and when to use each guide.
+- `bbflow skill search` prints the [search guide](../cmd/bbflow/skill-search.md).
+  It covers literal search, SQL scope, tables, event kinds, examples and limits.
+- `bbflow skill operation` prints the [operation guide](../cmd/bbflow/skill-operation.md).
+  It covers session inspection, sub-sessions, workspaces, starts and follow-ups.
 
-```markdown
-To read bbflow sessions or recorded terminal history, run `bbflow skill` first.
-```
+The top-level help points to the overview. A handoff folder points to the
+search guide. The [message editor](SPEC.md#add-to-message-menu) lets the user
+include a short prompt that names a guide.
 
-**Impact:** prints text only. It does not contact a server or read history.
+**Impact:** Each command prints text only. It reads no history, contacts no
+server and starts no agent.
 
 ## Exit codes
 

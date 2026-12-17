@@ -198,7 +198,8 @@ Click the ⋯ button beside a project. Then click one of these items:
   existing folder and click **Save**. New drafts use that folder. Existing sessions
   and drafts keep their paths. If you moved the folder, those paths may no longer work.
 - **Copy folder path** copies the folder of the project.
-- **Search this project** searches the recorded output of all sessions of the project.
+- **Text search** opens [Search history](#search-the-history) for this project.
+- **Smart search** opens a chat draft with a [Search prompt](#ask-an-agent-to-search).
 - **Move up** and **Move down** move the project one place. Clear the sidebar search
   before you move a project.
 - **Remove project** asks first. The sessions of the project move to **Standalone**.
@@ -213,8 +214,10 @@ See [Project menu](SPEC.md#project-menu) for the rules.
 
 1. In the sidebar, click **＋** next to the project. The editor opens in a new
    draft at the top of that project.
-2. Type your first message. Use **＋** to attach files or insert a saved prompt.
-   bbflow saves the draft as you type. You can leave the message empty for a terminal.
+2. Type your first message. Use **＋** to attach files, insert a saved prompt,
+   [search history with an agent](#ask-an-agent-to-search) or
+   [ask an agent to operate bbflow](#ask-an-agent-to-operate-bbflow).
+   bbflow saves the draft as you type. You can leave a plain terminal draft empty.
 3. Click **Next** or press Command+Enter or Ctrl+Enter to see the session options.
    Click the one-line **Message** preview to edit the message or change attachments.
    Your session options stay in place.
@@ -327,6 +330,20 @@ heading of the terminal that you see has the label **Shown**.
 On a small screen, **Sent** opens **Messages**. Text typed directly in the terminal is not in the list. See
 [Sent messages in the terminal](SPEC.md#sent-messages-in-the-terminal) for the rules
 and limits.
+
+### Ask an agent to operate bbflow
+
+1. In a draft, click **＋** in the message editor and choose **Operation prompt**.
+2. Click **Operation prompt** to read it. Click **×** to remove it.
+   The agent can look up past work with this prompt alone. To choose the
+   search scope in the editor, add a [Search prompt](#ask-an-agent-to-search).
+3. Describe the task. For example, ask the agent to create a sub-session draft
+   with a review request. Say whether to start the other agent.
+4. Click **Next**, check the tool, workspace and permissions, then start the session.
+   Starting another agent can use your account and change files.
+
+The [operation guide](COMMANDS.md#agent-guide) explains the available commands.
+The agent needs permission to run them and reach the local server.
 
 ### Use a saved prompt
 
@@ -633,8 +650,23 @@ you select.
 After the update that adds this search, bbflow reads the earlier terminals one time.
 The status line tells you while some of them are not ready.
 
-`bbflow query` reads the history with read-only SQL. An agent can run `bbflow skill` to
+`bbflow query` reads the history with read-only SQL. An agent can run `bbflow skill search` to
 learn these queries. See [COMMANDS.md](COMMANDS.md).
+
+### Ask an agent to search
+
+1. Click **⋯** beside a project and choose **Smart search**. If you already have a
+   draft, click **＋** in the message editor and choose **Search prompt**.
+   Both actions select **Chat** for this draft only.
+2. Check the project beside **Search prompt**. Choose **All projects** to include
+   other projects and standalone sessions. The agent may read private history in that scope.
+3. Click **Search prompt** to read the instructions. Click **×** to remove them
+   without losing your question or files.
+4. Write your question and click **Next**. Check the chat tool and click **Start chat**.
+   Ask follow-up questions in the same chat.
+
+The agent needs permission to run the [search command](COMMANDS.md#search-history)
+and reach the local server. See [Smart search](SPEC.md#smart-search) for limits.
 
 ## Use bbflow from another device
 

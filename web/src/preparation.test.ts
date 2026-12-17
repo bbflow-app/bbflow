@@ -58,6 +58,7 @@ function fixture(t: TestContext) {
       if (request.operation === 'session-config' && request.preparation) {
         saves.push(request.name ?? '');
         prepared.push(request.preparation);
+        keepDefaultModes.push(!!request.keepDefaultMode);
         resolve({ id: request.session, title: request.name, workspace: '/w', projectId: 'repo', preparation: { ...hold.saved, ...request.preparation, revision: request.preparation.revision + 1 } });
       } else if (request.operation === 'session-config') {
         parents.push({ reply: () => resolve({ id: request.session, workspace: '/parent', run: { id: 'run', status: 'running' } }), fail: () => reject(new ConnectionError('no parent', false, true)) });
@@ -69,6 +70,7 @@ function fixture(t: TestContext) {
         if (hold.checks) checks.push(check); else check();
       }
   }));
+  const keepDefaultModes: boolean[] = [];
   const managed: string[] = [];
   const controls = { ready: false };
   const editor = new PreparationEditor({ server: () => server, changed() {}, start() {},
@@ -95,7 +97,7 @@ function fixture(t: TestContext) {
     'launch-worktree-option': node('launch-worktree-option'),
   };
   node('preparation').hidden = true;
-  return { editor, controls, refresh, reads, messages, parents, inspections, checks, saves, previews, prepared, hold, managed, name: nodes['launch-name'], error: nodes['launch-error'], command: nodes['launch-command'],
+  return { editor, controls, refresh, reads, messages, parents, inspections, checks, saves, previews, prepared, keepDefaultModes, hold, managed, name: nodes['launch-name'], error: nodes['launch-error'], command: nodes['launch-command'],
     placeTitle: nodes['launch-place-title'], parentPath: nodes['launch-parent-path'], placeLabel: nodes['launch-place-parent-label'],
     placeHelp: nodes['launch-place-help'], worktreeOption: nodes['launch-worktree-option'], form: nodes['launch-form'], nodes };
 }
@@ -597,6 +599,32 @@ test('the Profile row shows the profiles of the tool, applies one, and follows t
   assert.ok(profileChips(nodes).every(chip => chip.disabled));
 });
 
+test('a search draft changes a terminal-only choice to an available chat tool', async t => {
+  const { editor, reads, hold, prepared, keepDefaultModes } = fixture(t);
+  hold.plugins = [...defaultPlugins, { inputs: [], permissions: [], id: 'acme/talk', name: 'Talk', origin: 'external', program: 'talk', hasSession: true, chat: true }];
+  const opened = editor.open(draft('a', 'Search'));
+  await settle();
+  reads.shift()!();
+  await opened;
+  assert.equal(editor.chatAvailable, false);
+  hold.tools = [{ id: 'plugin-acme/talk', name: 'Talk', command: 'talk', type: 'acme/talk', origin: 'external', profiles: [], defaultProfile: '', enabled: true, path: '', firstMessage: 'manual' }];
+  const next = editor.open(draft('b', 'Search'));
+  await settle();
+  reads.shift()!();
+  await next;
+  assert.equal(editor.chatAvailable, true);
+  editor.selectChat();
+  assert.ok(editor.writing && editor.chatOn);
+  await editor.flush();
+  assert.ok(prepared.at(-1)?.chat);
+  assert.equal(prepared.at(-1)?.toolId, 'plugin-acme/talk');
+  assert.equal(keepDefaultModes.at(-1), true);
+  node('launch-mode-terminal').click();
+  await editor.flush();
+  assert.equal(prepared.at(-1)?.chat, false);
+  assert.equal(keepDefaultModes.at(-1), false);
+});
+
 test('the command preview of a chat draft asks for the command of a chat turn', async t => {
   const { editor, reads, hold, previews } = fixture(t);
   hold.plugins = [...defaultPlugins, { inputs: [], permissions: [], id: 'acme/talk', name: 'Talk', origin: 'external', program: 'talk', hasSession: true, chat: true }];
@@ -617,6 +645,10 @@ test('the command preview of a chat draft asks for the command of a chat turn', 
     assert.ok(node('draft-note').hidden);
     const fix = node<HTMLButtonElement>('draft-fix');
     assert.equal(fix.hidden, !chat);
+    editor.showSummary('Operation prompt', 0, true);
+    assert.equal(fix.hidden, false);
+    assert.equal(fix.textContent, 'Add a message');
+    editor.showSummary('', 0);
     if (chat) {
       assert.match(node('draft-back').textContent!, /Add a message to start chat/);
       node('launch-form').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));
