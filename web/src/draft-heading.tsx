@@ -1,8 +1,11 @@
 import { useLayoutEffect, useState } from 'preact/hooks';
+import { debugTime } from './route.js';
 
-function useLocalHour() {
+function useHarborHour() {
+  const fixed = debugTime();
   const [hour, setHour] = useState(() => new Date().getHours());
   useLayoutEffect(() => {
+    if (fixed !== null) return;
     let timer: number;
     const refresh = () => {
       window.clearTimeout(timer);
@@ -21,8 +24,8 @@ function useLocalHour() {
       document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener('focus', refresh);
     };
-  }, []);
-  return hour;
+  }, [fixed]);
+  return fixed === null ? hour : Number(fixed);
 }
 
 function mix(a: string, b: string, amount: number) {
@@ -32,7 +35,7 @@ function mix(a: string, b: string, amount: number) {
 }
 
 export function DraftHeading() {
-  const hour = useLocalHour();
+  const hour = useHarborHour();
   const morning = hour < 12;
   const moon = hour < 6 || hour > 18;
   const angle = hour * Math.PI / 12;
@@ -103,9 +106,9 @@ export function DraftHeading() {
     <path fill={near} d="M0 98l76 7 36 11 25-1 34 6 22 7 24 1 20 6H0ZM441 133l29-7 43-12 26-17 3-8 12 1 41-17 45-3v66Z"/>
     <g fill={near}><use href="#pine" x="509" y="94"/><use href="#pine" x="519" y="85"/><use href="#pine" x="528" y="86"/><use href="#pine" x="543" y="71"/><use href="#pine" x="559" y="72"/></g>
     <g fill={rock}><use href="#pine" x="56" y="100"/><use href="#pine" x="65" y="94"/><use href="#pine" x="77" y="105"/><use href="#pine" x="109" y="110"/><use href="#pine" x="91" y="102"/><use href="#pine" x="129" y="111"/><use href="#pine" x="138" y="106"/><use href="#pine" x="227" y="106"/><use href="#pine" x="237" y="113"/></g>
-    <path fill={tint('#fff9ea', .68)} stroke="#304966" stroke-width="2" d="M167 131V110h29v21ZM190 129l5-53h13l5 53z"/>
-    <path fill={tint('#8bacc1', 1)} d="M202 77h5l5 52h-10Z"/><path fill={tint('#ed6544', .6)} d="M193 91h16l1 10h-18zM161 111l14-13h15l5 13z"/>
-    <path d="M197 66h9v10h-9z" fill="#ffd990" stroke="#23416b" stroke-width="2"/><path fill="#294869" d="m190 67 11-9 12 9zM189 75h25v4h-25zM200 55h2v6h-2zM199 114h5v14h-5zM174 116h5v10h-5z"/>
+    <path fill={tint('#fff9ea', .68)} stroke="#304966" stroke-width="2" d="M190 129l5-53h13l5 53z"/>
+    <path fill={tint('#8bacc1', 1)} d="M202 77h5l5 52h-10Z"/><path fill={tint('#ed6544', .6)} d="M193 91h16l1 10h-18z"/>
+    <path d="M197 66h9v10h-9z" fill="#ffd990" stroke="#23416b" stroke-width="2"/><path fill="#294869" d="m190 67 11-9 12 9zM189 75h25v4h-25zM200 55h2v6h-2zM199 114h5v14h-5z"/>
     <path fill={rock} d="M0 107l75 12 27 13 38-7 12-4 26 5 21-4 20 6 17-2 28 11 19 17 23 8H0ZM640 102l-45 11-11 8-23 4-8 9-28 6-10 9-42 13-17 10h184Z"/>
     <path fill={mix('#ffdaad', '#fdf6bd', daylight)} transform={`translate(${x - 369})`} d="M343 126h53l-40 4h32l-11 3h-23l14-3-27-1Zm2 11h42l-31 2zm10 6h27l-9 2h-20zm-7 7h26l-14 2z"/>
     <path stroke={mix('#6e85b9', '#fff9e8', daylight)} fill="none" stroke-width="1.6" d="M24 163h157m38 1h76m-164 9h15m120 1h47m-43-28h34m-13-10h48m57 1h35m-13 7h74m-27-3h38m-83 14h40m14 9h77m-155 3h32m-111-8h32m-8 20h66m-160 7h48"/>
