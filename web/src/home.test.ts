@@ -26,6 +26,12 @@ test('Home lists live sessions by their pushed status', () => {
   assert.deepEqual(ids(groups), { running: ['listed-running', 'pushed-running'], idle: ['listed-idle', 'pushed-idle'] });
 });
 
+test('Home keeps a waiting session in the running group with its own status', () => {
+  const groups = homeGroups([session('a', { status: 'idle' })], [], { a: 'waiting' });
+  assert.deepEqual(ids(groups), { running: ['a'], idle: [] });
+  assert.equal(groups.running[0]?.status, 'waiting');
+});
+
 test('a session outside the list shows only while the status watch names it', () => {
   const listed = [session('a', { status: 'idle' })];
   const extra = [session('old', { status: 'idle' }), session('gone', { status: 'running' }), session('a', { status: 'running' })];

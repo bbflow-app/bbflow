@@ -117,4 +117,5 @@ message Statuses {
   int64 revision = 2;
   int64 pluginsRevision = 3;
   Release release = 4;
+  map<string, string> waits = 5;
 }

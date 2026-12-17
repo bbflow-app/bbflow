@@ -12,6 +12,7 @@ import { fillToolMenu, modeTools, toolChoices } from './tool-menu.js';
 import { UsageDialog, usageTools } from './usage.js';
 import { ToolOptions, continueAction, defaultContinueTool, managedFolder, showToolChoices, terminalNote } from './continue.js';
 import { activityHint, endReasonText, exitReason, forkShows, hasTerminal, listStatus, live, sessionStarting, statusText, stopAsks, stopMembers, stopText, terminalsChanged, workspacePathShows } from './session-status.js';
+import { inputVisible } from './notifications.js';
 import type { EndReason } from './session-status.js';
 import { Watch } from './watch.js';
 import { Terminal } from '@xterm/xterm';
@@ -278,6 +279,7 @@ function sessionWorkspace(session: string): string {
 }
 
 const chatView = new ChatView($('chat-view'), {
+  inputVisible: markInputViewed,
   server: () => server,
   workspace: sessionWorkspace,
   openError: (path, reason) => toasts.show(`Cannot open ${path} in the browser.`, reason),
@@ -428,7 +430,10 @@ function closeEditor(): void {
   composer.expand(false);
   $('session-view').classList.remove('editor-open');
   placeToolWarnings();
-  $('terminal-pane').inert = false;
+  if ($('terminal-pane').inert) {
+    $('terminal-pane').inert = false;
+    requestAnimationFrame(markInputViewed);
+  }
 }
 $('composer-close').onclick = closeEditor;
 phone.addEventListener('change', closeEditor);
@@ -553,7 +558,7 @@ const sentHistory: SentHistory = new SentHistory(() => server, {
 });
 const workspacePane = new WorkspacePane(diffPane, sideTerminal, sentHistory, historySearch);
 // The address tells the view before a session of the address is open.
-const sidebar = new Sidebar();
+const sidebar = new Sidebar(() => requestAnimationFrame(markInputViewed));
 // Home shows the live sessions of all projects. It stays hidden while the page opens the
 // session of its URL.
 const home = new HomeView({
@@ -1018,6 +1023,25 @@ function revealFamily(id: string): void {
   if (collapsedProjects.delete(familyGroup(root, known, archivedList))) renderSessions();
 }
 
+// Only a focused view of the prompt can silence its notification. The status
+// watch can arrive before a chat read or a terminal frame.
+let waits: Record<string, string> = {};
+let viewedWait = '';
+function markInputViewed(): void {
+  const session = selected?.id;
+  const wait = session && waits[session];
+  if (!server || !session || !wait || viewedWait === wait) return;
+  if (!inputVisible(chatActive() ? 'chat' : {
+    buffer: terminal?.buffer.active,
+    ready: !!connection?.ready,
+    live: !!connection?.peer?.active && !terminalPicker.shownRun && selected?.status === 'waiting',
+  })) return;
+  viewedWait = wait;
+  void call(server, { operation: 'input-viewed', session, wait }).catch(() => {
+    if (viewedWait === wait) viewedWait = '';
+  });
+}
+
 // Show brief activity of each session in the list. The list refresh is too slow for it.
 function watchStatuses(info: ServerInfo) {
   new Watch(info, { operation: 'status-watch' }, {
@@ -1030,6 +1054,8 @@ function watchStatuses(info: ServerInfo) {
       const id = selected?.id;
       if (id && (id in liveStatuses) !== (id in next)) void loadTerminals(id);
       liveStatuses = next;
+      waits = message.waits ?? {};
+      markInputViewed();
       if (id) followChat(id in next);
       // The update dialog counts the live sessions of the same message as the offer.
       updatePanel.show(message.release, Object.keys(next));
@@ -1056,6 +1082,7 @@ function watchStatuses(info: ServerInfo) {
     // Without the watch, the list refresh supplies each status.
     failed() {
       liveStatuses = {};
+      waits = {};
       updatePanel.lost();
       showPageBar();
       renderSessions();
@@ -1334,6 +1361,8 @@ function makeTerminal(): Terminal {
     return !!connection?.ready && !!connection.peer?.active && connection.peer.send(input);
   }, data => terminalKeys.typed(data));
   messageNav.attach(view);
+  view.onRender(markInputViewed);
+  view.onScroll(markInputViewed);
   view.onCursorMove(() => followCursor($('terminal'), view));
   // Another view can change the PTY size. Then the rows of this view change.
   view.onResize(() => { showCursor($('terminal'), view); showFit(); });
@@ -1535,6 +1564,7 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
       messageNav.rendered();
       rowJump.rendered();
       showStatus();
+      requestAnimationFrame(markInputViewed);
       requestFit();
       controls();
     },
@@ -1568,6 +1598,7 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
           break;
         case 'status':
           selected.status = message.status;
+          markInputViewed();
           if (connection?.ready) showStatus();
           renderSessions();
           break;
@@ -2556,6 +2587,9 @@ async function initialize() {
     await refreshSessions(route.page === 'session' ? route.id : undefined);
     void call(info, { operation: 'settings-get' }).then(updateToolSettings, () => {});
     watchStatuses(info);
+    window.addEventListener('focus', markInputViewed);
+    document.addEventListener('visibilitychange', markInputViewed);
+    document.addEventListener('close', markInputViewed, true);
     void composerMenu.refresh();
     if (route.page === 'settings') await showSettings();
     else if (route.page === 'session') await action(() => openSession(sessions.find(s => s.id === route.id) || { id: route.id, title: 'Session', workspace: '', status: 'unknown' }), 'Could not open the session of this address.', true);

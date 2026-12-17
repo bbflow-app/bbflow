@@ -346,3 +346,32 @@ func TestLiveChoicesAndCommands(t *testing.T) {
 		t.Fatal("sent an invalid option")
 	}
 }
+
+func TestPendingPermissionsOverlap(t *testing.T) {
+	c := NewClient(func([]byte) error { return nil })
+	c.SessionID, c.prompt = "session", "1"
+	request := func(id int) {
+		c.Receive(fmt.Appendf(nil, `{"jsonrpc":"2.0","id":%d,"method":"session/request_permission","params":{"sessionId":"session","toolCall":{"toolCallId":"test"},"options":[{"optionId":"no","kind":"reject_once"}]}}`, id))
+	}
+	request(1)
+	first := c.Pending()
+	request(2)
+	if first == "" || c.Pending() != first || len(c.Snapshot().Requests) != 2 {
+		t.Fatal("overlapping requests must share a wait")
+	}
+	for i, p := range c.Snapshot().Requests {
+		if c.Pending() != first {
+			t.Fatalf("lost wait before answer %d", i)
+		}
+		if err := c.Respond(p.ID, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c.Pending() != "" {
+		t.Fatal("still waiting after both answers")
+	}
+	request(3)
+	if next := c.Pending(); next == "" || next == first {
+		t.Fatal("a new request must start a new wait")
+	}
+}

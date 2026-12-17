@@ -54,7 +54,7 @@ The Web client section has these features:
 | [Projects and launches](#projects-and-launches) | Projects, the project menu, Start terminal, the shell, the terminal view, and reconnection. |
 | [Session preparation, settings, and worktrees](#session-preparation-settings-and-worktrees) | The Settings window, the profiles of the tools, built-in tools, CLI plugins, tool types, model lists, permission modes, the message at the start, the launch preparation of a session, and managed worktrees. |
 | [Usage limits](#usage-limits) | The Usage dialog, the check of each agent CLI, and the cache of the server. |
-| [Session status](#session-status) | The four statuses, the sidebar icon, the session toolbar, and the More actions menu. |
+| [Session status](#session-status) | The session statuses, the sidebar icon, the session toolbar, and the More actions menu. |
 | [Session titles](#session-titles) | User titles, derived titles, and the title tools. |
 | [Message editor](#message-editor) | Send, the ＋ menu, saved prompts and their groups, the shared draft, sent messages, and attachments. |
 | [Sent messages in the terminal](#sent-messages-in-the-terminal) | The positions of the sent messages in the terminal: the message bar, the marks, the steps, and the jump to another terminal. |
@@ -125,6 +125,7 @@ the place of another. Their values in SQLite and in JSON are plain strings.
 | `plugin.StepKind` | What a [startup step](PLUGIN.md#startup-steps) of a CLI plugin types. |
 | `protocol.StartupState` | The state of the startup steps of a terminal. |
 | `plugin.ChatProtocol` | The manifest uses an empty value for print mode or `acp` for ACP. |
+| `server.waitID` | ID of one continuous wait for input. |
 | `protocol.ChatPermissionID` | ID of a pending ACP permission request. |
 | `protocol.ChatOptionID` | ID of an ACP configuration option. |
 | `history.ChatProtocol` | New turns store `print` or `acp`. For older turns, the upgrade can also store `pty` or leave `chat_turns.protocol` NULL if the protocol is unknown. |
@@ -698,10 +699,9 @@ running. See [Session stop](PROTOCOL.md#session-stop).
 
 - Each item first reads the session or the family from the server. A family stop
   includes only the members that are live at that time.
-- A dialog asks first when a session to stop is `running`, or when a member of the
+- A dialog asks first when a session to stop is `running` or `waiting`, or when a member of the
   family creates its worktree. That member does not stop. When each session to stop is
-  idle, the stop runs at once. The dialog marks **Starting**, **Chat turn in progress**,
-  and **Recent output** with the same labels as the sidebar.
+  idle, the stop runs at once. The dialog uses the same status labels as the sidebar.
 - The dialog opens with focus on the close button. The button stays disabled while
   the stop request runs.
 - An idle session can still work or wait for an answer. A stop from the sidebar ends it
@@ -720,7 +720,7 @@ exist, Home offers **＋ Project**.
 - The groups follow the [session status](#session-status) from the status watch. A
   status change moves a row to the other group at once.
 - **Active chats and recent output** lists sessions that are starting, chat turns in
-  progress, and terminals with recent output. It sorts rows by title.
+  progress, and terminals with recent output or a recognized prompt. It sorts rows by title.
 - **No recent output** lists the other live terminals by [recency](#recency),
   newest first. **Last used** shows the time
   since that recency. **Live** in the terminal selector names a running process.
@@ -1094,6 +1094,16 @@ to the current browser profile or Home Screen app at this web address. It saves 
 Push subscription separately from the shared settings. **Test** uses that subscription
 immediately. The push service can accept a message even if the device never shows it.
 
+- When a session [waits for input](#waiting-for-input), the server waits 10 seconds.
+  It sends **Session needs your input** once per subscription for that continuous wait.
+  A focused, visible web view of the permission card or live terminal cancels
+  the alert on all devices. The terminal must have received its first frame
+  and show the live buffer without scrolling back into history.
+  A short view can show only part of the live screen. A dialog, the mobile
+  sidebar or the phone editor can cover the prompt.
+  A covered prompt does not count as viewed. Answering or stopping also cancels
+  the alert.
+  A later request can trigger another alert in the same run.
 - When a chat turn exits or fails, the server waits 30 seconds. A stop or interruption
   starts no timer. The server sends at most once per subscription for the turn.
 - A focused, visible page reports the latest ended turn when its result enters the
@@ -1774,6 +1784,7 @@ the preparation state without change, so `bbflow query` results do not change. S
 | --- | --- |
 | `draft` | The session did not start. |
 | `running` | A chat turn is in progress or a live terminal had application output in the last 10 seconds. Worktree creation and process start also show as `running`. |
+| `waiting` | The server detects a [request for input](#waiting-for-input). This takes priority over `running` and `idle`. |
 | `idle` | The live terminal had no application output in the last 10 seconds. |
 | `ended` | No terminal is live. The latest run `exited`, `stopped`, `failed`, or was `interrupted`. |
 
@@ -1808,6 +1819,30 @@ even without progress. The same row written again and again adds history rows, s
 shows as `running` too. bbflow infers no completion, readiness, or message boundaries
 from silence, and it never sends input because of a status.
 
+#### Waiting for input
+
+The server checks live requests every 200 milliseconds, even without a connected view.
+It clears `waiting` when the request disappears or the run ends. See
+[Chat notifications](#chat-notifications) for alerts.
+
+- In an ACP chat, any pending [permission request](#approvals-in-a-chat) counts.
+  Overlapping requests count as one wait. Print mode has no interactive approval.
+- In a built-in terminal, the server checks the last 16 nonempty rows of the active
+  screen for selection markers, choices and keyboard hints. It ignores scrollback.
+  It recognizes some English confirmation prompts in Claude Code, Codex,
+  Antigravity and Pi, including folder trust. It also recognizes selection
+  menus from Claude Code's `AskUserQuestion`, Antigravity's `ask_question`
+  and some Pi extensions. Pi has no built-in approval for each tool call.
+  If resizing hides a prompt, the server checks again one tick later to allow
+  the CLI to redraw before it ends the wait.
+- Codex can report a blocked state with OSC 7501. The other built-in tools tested
+  only queried that capability. The server checks the screen for all four tools.
+  This lets it clear a prompt even if a CLI exits without sending another report
+  and the shell stays open.
+- Terminal detection is an estimate. Changed wording, wrapping and custom prompts
+  can hide a request. Similar output can look like one. Ordinary questions in a
+  reply have no reliable signal. bbflow never answers a prompt based on this status.
+
 #### Status in the sidebar
 
 The sidebar connects each parent's status icon to the icons of its sub-sessions.
@@ -1816,7 +1851,8 @@ A pulsing dot means running, a ring means idle, and a gray dot means ended.
 An amber diamond marks a failed or interrupted run. All drafts use the same
 dashed circle, regardless of the selected mode.
 The sidebar and Home label a start **Starting** and a live chat **Chat turn in progress**.
-A chat keeps this status even when it has no output.
+An amber exclamation mark replaces the dot while the session waits. The label
+is **Needs approval** for an ACP chat and **Needs input** for a terminal.
 
 Each page keeps one
 [`status-watch`](PROTOCOL.md#status-watch) stream open. On it, the server pushes the
@@ -2695,8 +2731,7 @@ and requests beyond eight pending ones. A recorded request has no authority.
 The transcript derives denials from recorded selections.
 
 A pending request has no time limit. The turn can keep running until a web view
-answers or the user stops it. [Chat notifications](#chat-notifications) report turn
-completion or failure. They do not announce permission requests.
+answers or the user stops it. See [Waiting for input](#waiting-for-input).
 `bbflow session send` can start a turn that asks for permission. The CLI cannot answer it.
 
 | Type | Source of a denial |
@@ -3726,7 +3761,7 @@ is not saved when the terminal ends stays 0. Events from before format 21 are no
 #### Limits
 
 - The end of the reply of an agent does not move its session. The
-  [status](#session-status) shows whether the terminal is `running` or `idle`.
+  [status](#session-status) shows whether the terminal is `running`, `waiting` or `idle`.
 - A turn that an agent starts without input, such as after a background task, does not
   move its session.
 
@@ -4341,8 +4376,18 @@ echo of typed input stay quiet and keep the list order. A fixture uses the frame
 update notice of Claude Code. Web fixtures check the status text, the end reason, the
 toolbar actions of each state, and the reconnect of the watch.
 
-After a change of the status rules, start the installed Claude Code and Codex, and check
-that each shows `idle` while it waits at a question.
+Fixtures check the active screen without scrollback, prompt and editor rows for
+each built-in tool, overlapping ACP requests, and wait IDs in the status watch.
+Web fixtures check both waiting labels, the Home group and the stop dialog.
+
+After a change of the status rules, use the installed CLIs in synthetic folders.
+Check a command approval in Claude Code, Codex and Antigravity. Try
+`AskUserQuestion` in Claude Code, `ask_question` in Antigravity and a confirmation
+from a Pi extension. Fit an Antigravity command approval to 40 columns and
+check that it keeps its wait ID.
+Check that a recognized prompt shows `waiting` and an answer clears it.
+An ordinary question in a reply can still show `idle` after output stops.
+In an Antigravity ACP chat, check both **Allow once** and **Deny**.
 
 ### Checks of session titles
 
@@ -4409,7 +4454,18 @@ Server fixtures use a simulated push service. They check encrypted requests, the
 action, cancellation, subscription removal and error logs without subscription URLs.
 Storage fixtures check repeated opens, local port changes, remote access changes and
 access from SQL. Web fixtures check the switch, visibility, the iPhone setup hint and
-notification clicks.
+notification clicks. A simulated clock checks the input alert delay, repeated
+prompts and cancellation after a view, an answer or a stop. Web fixtures check
+focus, dialogs, mobile overlays, terminal readiness, scroll position and the
+position of a permission card.
+
+After a change of input alerts, subscribe in a browser. Leave a real ACP
+permission and a terminal prompt unseen. Check for one alert each after
+10 seconds. Repeat with a focused view, an answer and a stop before the delay
+ends. Check that no alert arrives for those waits. Open a waiting terminal
+and check that the first frame arrives before `input-viewed`. On a narrow
+screen, check that closing the sidebar or editor reveals the prompt and sends
+the receipt.
 
 ### Checks of chat sessions
 

@@ -1,8 +1,8 @@
-// The server derives one status for each session: draft, running, idle, or ended.
+// The server derives one status for each session: draft, running, waiting, idle, or ended.
 // A live session is starting, running a chat turn, or has a live terminal.
 // Only a terminal can become idle. It can still be working.
 export function live(status: string | undefined): boolean {
-  return status === 'running' || status === 'idle';
+  return status === 'running' || status === 'waiting' || status === 'idle';
 }
 
 // A session that creates its worktree shows running, but it has no terminal yet.
@@ -16,7 +16,7 @@ export function listStatus(session: { id: string; status: string }, pushed: Reco
   return pushed[session.id] ?? session.status;
 }
 
-// Return the icon of a status in the list: running, idle, draft, ended, or failed. A
+// Return the icon of a status in the list: running, waiting, idle, draft, ended, or failed. A
 // failed or interrupted latest run has its own icon.
 export function statusIcon(status: string, runStatus = ''): string {
   return status === 'ended' && (runStatus === 'failed' || runStatus === 'interrupted') ? 'failed' : status;
@@ -24,6 +24,7 @@ export function statusIcon(status: string, runStatus = ''): string {
 
 const meanings: Record<string, string> = {
   running: 'Recent output',
+  waiting: 'Needs input',
   idle: 'No recent output',
   draft: 'Draft',
 };
@@ -33,6 +34,7 @@ type ListedStatus = { archived?: boolean; viewers?: number; runStatus?: string; 
 // The watch reports a start as running even before the first output.
 export function activityHint(status: string): string {
   if (status === 'running') return 'Output in the last 10 seconds or a session starting.';
+  if (status === 'waiting') return 'Waiting for your input';
   if (status === 'idle') return 'No output in the last 10 seconds. The tool may still be working.';
   return '';
 }
@@ -41,9 +43,10 @@ export function sessionStarting(status: string, preparation: string | undefined,
   return status === 'running' && (preparation === 'creating' || run === 'starting');
 }
 
-// A chat stays running for the entire turn, even while the tool has no output.
+// A pending permission takes precedence over a running chat turn.
 function liveText(status: string, session: ListedStatus, hint = false): string {
   if (sessionStarting(status, session.preparation?.state, session.runStatus)) return 'Starting';
+  if (status === 'waiting') return session.preparation?.chat ? 'Needs approval' : 'Needs input';
   if (session.preparation?.chat) return 'Chat turn in progress';
   return hint ? activityHint(status) : statusText(status);
 }
@@ -138,7 +141,7 @@ export function stopShows(members: Member[], family: boolean): boolean {
 // Only idle terminals stop without a dialog. A family also asks about any member
 // that cannot stop yet because it is creating its worktree.
 export function stopAsks(stop: Member[], starting: Member[]): boolean {
-  return starting.length > 0 || stop.some(member => member.status === 'running');
+  return starting.length > 0 || stop.some(member => member.status !== 'idle');
 }
 
 const title = (member: Member) => member.title || member.autoTitle || 'Untitled session';
@@ -169,7 +172,7 @@ export function stopText(session: Member, stop: Member[], starting: Member[], fa
   return {
     title: 'Stop this family?',
     summary: `This stops ${count} of the family ${quoted(session)}:`,
-    lines: stop.map(member => member.status === 'running' ? `${title(member)} · ${liveText(member.status, member)}` : title(member)),
+    lines: stop.map(member => member.status !== 'idle' ? `${title(member)} · ${liveText(member.status, member)}` : title(member)),
     note,
     submit: 'Stop family',
   };

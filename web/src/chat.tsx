@@ -40,6 +40,7 @@ export class ChatView {
   private decisionProblem = '';
 
   constructor(private readonly root: HTMLElement, private readonly host: {
+    inputVisible?(): void;
     server(): ServerInfo | null;
     workspace(session: string): string;
     openError(path: string, reason: string): void;
@@ -103,6 +104,7 @@ export class ChatView {
 
   private markViewed(): void {
     const server = this.host.server(), turn = this.pages.turns.at(-1);
+    if (!turn?.ended) this.host.inputVisible?.();
     if (!server || !this.session || !turn?.ended || this.viewed === turn.run ||
         document.visibilityState !== 'visible' || !document.hasFocus()) return;
     const rect = this.latestResult()?.getBoundingClientRect(), pane = this.root.getBoundingClientRect();
@@ -346,6 +348,7 @@ export class ChatView {
     this.positionDetails();
     this.observer.disconnect();
     const latest = turns.at(-1);
+    for (const prompt of this.root.querySelectorAll('.chat-permission')) this.observer.observe(prompt);
     if (latest?.ended && latest.run !== this.viewed) {
       const result = this.latestResult();
       if (result) this.observer.observe(result);

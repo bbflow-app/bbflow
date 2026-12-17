@@ -29,7 +29,7 @@ The CLI reads `GET /client-config` on the TCP connection that will carry the RPC
 The reported `dataDir` must match the canonical selected directory. The `protocol`,
 `instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
 
-Each unary request carries `Bbflow-Protocol: bbflow/81` and `Bbflow-Instance` with
+Each unary request carries `Bbflow-Protocol: bbflow/82` and `Bbflow-Instance` with
 the verified instance ID. A missing or mismatched header returns HTTP 409 with
 Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -57,7 +57,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/81' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/82' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -122,6 +122,7 @@ nulls, and 64-bit integers.
 | `chat-start` | Start a chat draft with its preparation `revision` and the first turn. See [chat-start and chat-send](#chat-start-and-chat-send). |
 | `chat-permission` | Answer a live request. See [chat-permission](#chat-permission). |
 | `chat-send` | Start the next turn of an ended chat. See [chat-start and chat-send](#chat-start-and-chat-send). |
+| `input-viewed` | Send `session` and the `wait` ID from [status-watch](#status-watch) when the web view shows the prompt. A matching wait returns `viewed: true` and cancels its pending alert. |
 | `chat-viewed` | Report the visible result of `run` in `session`. The server cancels a pending [chat notification](SPEC.md#chat-notifications) for that turn and returns `viewed`. |
 | `chat-queue` | Queue or unqueue the current draft for a running chat turn. See [chat-queue](#chat-queue). |
 | `chat-turns` | List the turns of a chat session in start order, with their derived steps and replies. See [chat-turns](#chat-turns). |
@@ -901,6 +902,7 @@ run and the state of a preparation keep their values.
 | --- | --- |
 | `draft` | The session did not start. |
 | `running` | A live terminal had application output in the last 10 seconds, or a chat turn runs. Worktree creation and process start also show as `running`. |
+| `waiting` | A live session [needs input](SPEC.md#waiting-for-input). This overrides `running` and `idle`. |
 | `idle` | A live terminal had no application output in the last 10 seconds. |
 | `ended` | No terminal is live. The latest run `exited`, `stopped`, `failed`, or was `interrupted`, or the launch made no process. |
 
@@ -916,8 +918,11 @@ ended `session` message, and of an `exit` message is the stored run status inste
 - `status-watch` keeps one stream open for all sessions. The server reads the statuses
   from memory five times each second. It sends a `statuses` message first, and the
   complete message again after each change.
-- `statuses` maps the ID of each session that has a live terminal to `running` or
-  `idle`, and the ID of each chat with a running turn to `running`. It is absent when
+- `waits` maps each waiting session ID to the ID of its current wait.
+  A new wait gets a new ID even in the same run. Only `chat-permission` can answer
+  an ACP request. It requires the separate live request ID.
+- `statuses` maps each live terminal session ID to `running`, `waiting` or `idle`.
+  It maps a live chat session ID to `running` or `waiting`. It is absent when
   no terminal is live and no turn runs. The watch can miss a turn that ends within 200
   milliseconds. Read `session-list` for the other
   sessions.
@@ -1004,7 +1009,7 @@ is not a report, is written and recorded without change. See
 | Client → server | `ping` | Keep the attachment alive |
 | Server → client | `pong` | Reply to `ping` |
 | Server → client | `frame` | Rendered ANSI bytes in `data`, `size`, `revision`, and optional `full` |
-| Server → client | `status` | The session `status` of a live process: `running` or `idle` |
+| Server → client | `status` | The session `status` of a live process: `running`, `waiting` or `idle` |
 | Server → client | `startup` | The state of the [startup steps](#startup-steps) of the terminal in `status`, and an optional `notice` |
 | Server → client | `input-ack` | Matching `id`. An optional `error` indicates uncertain delivery. A message editor send uses the `id` `draft-REVISION`, with its pending draft revision. A receipt without `error` for such an `id` can start the [automatic title](SPEC.md#session-titles), when the accepted bytes are exactly the editor input for that revision. |
 | Server → client | `exit` | Exit `code`, the recorded run `status` (`exited`, `stopped`, or `failed`), the `run` ID, and optional `error`. `status` and `run` are absent when the terminal failed before its run started. Each view gets the same message. Follows the final frame acknowledgment. |
@@ -1176,7 +1181,7 @@ the transfer. Send the file bytes as the body of this request:
 
 ```text
 POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/81
+Bbflow-Protocol: bbflow/82
 Bbflow-Instance: INSTANCE
 Content-Type: MEDIA-TYPE
 ```
@@ -1408,6 +1413,7 @@ starts at protocol 15.
   Uses SQLite format 43.
 - 80: Adds `keepDefaultMode` to `session-config`.
 - 81: Adds `artifact-create`, `artifact-update`, and the [artifact viewer](#artifact-viewer). SQLite format 44.
+- 82: Adds the `waiting` session status, `waits` in `status-watch` and `input-viewed`.
 
 ## Source files
 

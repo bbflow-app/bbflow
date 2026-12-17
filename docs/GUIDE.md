@@ -292,13 +292,16 @@ Antigravity trusts that folder for this session. Answer any CLI prompts yourself
   See [Session list order](SPEC.md#session-list-order).
 - Follow the line from a parent to find its sub-sessions. Point to a session icon
   to see its status.
+- An amber exclamation mark means **Needs approval** in chat or **Needs input**
+  in a terminal. Open the session to review the prompt. Terminal detection can
+  miss a prompt or mistake output for one. See [Waiting for input](SPEC.md#waiting-for-input).
 - To end the session, click **Stop session** in the **More actions** (⋯) menu.
 - To end a session or a sub-session from the sidebar, point to it and click its ⋯
   button. Click **Stop session**.
 - To end a top-level session and its sub-sessions together, click **Stop family** in the
   ⋯ menu of the top-level session. This item shows while a sub-session can stop.
 - Confirm if a session is starting, a chat turn is in progress, or a terminal has
-  recent output. A family stop skips any member still creating its worktree.
+  recent output or a detected prompt. A family stop skips any member still creating its worktree.
   Terminals with no recent output can stop without a dialog.
 
 ### Go to a sent message
@@ -515,6 +518,8 @@ has **Show in chat**, which scrolls the chat to the turn of the result. See
 
 ### Turn on chat notifications
 
+The same switch covers unread chat replies and requests for input in chats and terminals.
+
 On an iPhone or iPad, use iOS or iPadOS 16.4 or later. Open the
 [remote HTTPS address](REMOTE.md) in Safari. Tap **Share**, then **Add to Home Screen**.
 Turn on **Open as Web App** if Safari offers it. Open bbflow from the Home Screen.
@@ -524,7 +529,7 @@ Turn on **Open as Web App** if Safari offers it. Open bbflow from the Home Scree
 3. Click **Test** to send a notification to this device immediately. Check the device
    for the notification. If it does not appear, check notification permissions and Focus.
 
-Click a chat notification to open its session. Connect Tailscale first on a remote device.
+Click a notification to open its session. Connect Tailscale first on a remote device.
 To stop notifications, turn off **Chat notifications** at the same address in the same
 browser profile or Home Screen app. Use only one local address to avoid duplicate
 notifications. If the server changes ports, turn on notifications at the new address.

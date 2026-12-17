@@ -494,6 +494,21 @@ func sharedHistory(rows []string) []string {
 	return rows[:len(rows):len(rows)]
 }
 
+// ScreenTail returns the last nonempty rows of the active screen without scrollback.
+func (s *State) ScreenTail(limit int) []string {
+	t := s.term
+	b := t.Buffer()
+	var rows []string
+	for y := t.Rows() - 1; y >= 0 && len(rows) < limit; y-- {
+		line := strings.TrimSpace(b.TranslateBufferLineToString(b.YBase+y, true, 0, t.Cols()))
+		if line != "" {
+			rows = append(rows, line)
+		}
+	}
+	slices.Reverse(rows)
+	return rows
+}
+
 func (s *State) View() *View {
 	v := s.screen(false)
 	v.History = sharedHistory(s.history.rows)

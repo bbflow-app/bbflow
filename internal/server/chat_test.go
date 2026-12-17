@@ -802,7 +802,8 @@ func TestChatStartAndSend(t *testing.T) {
 		t.Fatal(err)
 	}
 	detail, err := s.startChatDraft(ctx, &protocol.Start{Session: draft.ID, Revision: draft.Preparation.Revision, Message: first})
-	if err != nil || detail.Status != protocol.StatusRunning || detail.Run == nil || s.liveStatuses(time.Now())[draft.ID] != protocol.StatusRunning {
+	statuses, _ := s.liveStatuses(time.Now())
+	if err != nil || detail.Status != protocol.StatusRunning || detail.Run == nil || statuses[draft.ID] != protocol.StatusRunning {
 		t.Fatalf("chat-start: %+v, %v", detail, err)
 	}
 	firstRun := detail.Run.ID

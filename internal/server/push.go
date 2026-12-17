@@ -146,20 +146,24 @@ func (s *Server) schedulePush(r *runningSession, run history.Run, delay time.Dur
 		if run.Status == history.RunFailed || run.Detail != "" {
 			body = "Chat turn failed"
 		}
-		for _, p := range subs {
-			if ctx.Err() != nil {
-				return
-			}
-			// The user may have switched notifications or remote access off during the delay.
-			active, err := s.store.PushSubscriptions(p.Endpoint, s.info.Port)
-			if err == nil && len(active) == 1 && active[0] == p {
-				err = s.sendPush(ctx, p, body, "/sessions/"+url.PathEscape(string(run.SessionID)))
-			}
-			if err != nil && ctx.Err() == nil {
-				log.Printf("cannot send chat notification: %v", err)
-			}
-		}
+		s.notifySession(ctx, subs, run.SessionID, body)
 	})
+}
+
+func (s *Server) notifySession(ctx context.Context, subs []history.PushSubscription, id history.SessionID, body string) {
+	for _, p := range subs {
+		if ctx.Err() != nil {
+			return
+		}
+		// The user may have switched notifications or remote access off during the delay.
+		active, err := s.store.PushSubscriptions(p.Endpoint, s.info.Port)
+		if err == nil && len(active) == 1 && active[0] == p {
+			err = s.sendPush(ctx, p, body, "/sessions/"+url.PathEscape(string(id)))
+		}
+		if err != nil && ctx.Err() == nil {
+			log.Printf("cannot send session notification: %v", err)
+		}
+	}
 }
 
 type pushClient struct {
