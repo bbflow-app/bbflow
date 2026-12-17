@@ -26,6 +26,7 @@ import (
 // The server owns the active session. Attachments are replaceable views. Their
 // cancellation must never cancel the process or recording.
 type runningSession struct {
+	wait      inputWait     // Protected by mu.
 	viewed    history.RunID // An early view of the ended chat turn. Protected by Server.mu.
 	chatMu    sync.Mutex    // Serializes reads of live chat lines from all views.
 	replay    *chatReplay
@@ -407,6 +408,9 @@ func (r *runningSession) finish(code int, status history.RunStatus, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.ended = true
+	if r.wait.cancel != nil {
+		r.wait.cancel()
+	}
 	r.revision++
 	r.exit = &pb.Exit{Code: int32(code), Status: string(status), Run: string(r.runID)}
 	if err != nil {
@@ -488,6 +492,9 @@ func (s *Server) startChat(session history.Session, run *agent.Launch, queued in
 		code := 1
 		var err error
 		failure := guard.Run(task, func() {
+			if run.Chat.UsesACP() {
+				s.watchInput(ctx, r, run.ToolType, run.Chat.Connection)
+			}
 			code, err = agent.RunChat(ctx, s.store, session, *run)
 			s.removeFirstMessage(session.ID)
 		})
@@ -559,6 +566,7 @@ func (s *Server) sessionAttachment(ctx context.Context, conn *protocol.Conn, ses
 			code := 1
 			var err error
 			failure := guard.Run(task, func() {
+				s.watchInput(runContext, r, run.ToolType, nil)
 				code, err = agent.Run(runContext, s.store, session, *run, r.controls, r.publish)
 				s.removeFirstMessage(session.ID)
 				// Each quiet flag must be final before the terminal leaves the sessions. A flag

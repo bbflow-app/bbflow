@@ -396,6 +396,7 @@ func (s *Server) launchPrepared(ctx context.Context, id history.SessionID, revis
 			return session, nil, errors.Join(err, s.store.SetPreparationState(id, revision, history.PreparationCreating, history.PreparationInterrupted))
 		}
 	}
+	run.ToolType = m.ID
 	run.Startup = startup
 	// Each launch records the derived title, also under a user title. A session from
 	// before the upgrade has none, so it never gets an automatic title. The title names

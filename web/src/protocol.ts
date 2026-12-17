@@ -14,7 +14,7 @@ export async function clientConfig(response: Response): Promise<ServerInfo> {
   return readServerInfo(fromJsonString(ServerInfoSchema, await response.text(), { ignoreUnknownFields: true }));
 }
 
-export const VERSION = 'bbflow/81';
+export const VERSION = 'bbflow/82';
 
 // After a lost connection, a view tries again with increasing delays up to this limit.
 // A short limit lets open tabs find a restarted server soon.
@@ -122,7 +122,7 @@ export type ServerMessage =
   // shell identifies a side terminal shell. notice is a warning for the view that
   // started the session, such as a base fetch that failed.
   | { type: 'session'; session: string; active?: boolean; status?: string; shell?: string; notice?: string }
-  // A live view gets running or idle after it joins and after each change.
+  // A live view gets running, waiting, or idle after it joins and after each change.
   | { type: 'status'; status: string }
   // The state of the startup steps of the terminal. notice is a sentence for the user.
   | { type: 'startup'; status: 'waiting' | 'done' | 'stopped'; notice?: string }
@@ -134,10 +134,10 @@ export type ServerMessage =
   | { type: 'exit'; code?: number; status?: string; run?: string; error?: string }
   | { type: 'history-end' }
   | { type: 'draft'; session: string; composer: ComposerState }
-  // A status watch gets running or idle for each session that has a live terminal.
+  // A status watch gets running, waiting, or idle for each session that has a live terminal.
   // revision counts session title changes since the server started. pluginsRevision
   // counts plugin changes. release has the release check state of the server.
-  | { type: 'statuses'; statuses?: Record<string, string>; revision?: number; pluginsRevision?: number; release?: Release }
+  | { type: 'statuses'; statuses?: Record<string, string>; waits?: Record<string, string>; revision?: number; pluginsRevision?: number; release?: Release }
   | { type: 'error'; error: string; id?: string };
 
 export type Control =
@@ -449,8 +449,8 @@ function eventMessage({ body }: ViewEvent): ServerMessage {
     }
     case 'draft': return { type: 'draft', session: body.value.session, composer: readComposer(required(body.value.composer)) };
     case 'statuses': {
-      const { statuses, revision, pluginsRevision, release } = body.value;
-      return { type: 'statuses', statuses, revision: integer(revision), pluginsRevision: integer(pluginsRevision),
+      const { statuses, waits, revision, pluginsRevision, release } = body.value;
+      return { type: 'statuses', statuses, ...(Object.keys(waits).length && { waits }), revision: integer(revision), pluginsRevision: integer(pluginsRevision),
         ...(release && { release: readRelease(release) }) };
     }
   }

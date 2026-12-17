@@ -70,12 +70,19 @@ func (a *activity) status(now time.Time) protocol.SessionStatus {
 	return protocol.StatusIdle
 }
 
-// status returns running or idle for a live terminal, and ended after its process ends.
+// status gives a pending input request priority over activity.
 func (r *runningSession) status(now time.Time) protocol.SessionStatus {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.statusLocked(now)
+}
+
+func (r *runningSession) statusLocked(now time.Time) protocol.SessionStatus {
 	if r.ended {
 		return protocol.StatusEnded
+	}
+	if r.wait.id != "" {
+		return protocol.StatusWaiting
 	}
 	// A chat turn has no screen. It runs until its CLI ends.
 	if r.chat {
@@ -85,7 +92,7 @@ func (r *runningSession) status(now time.Time) protocol.SessionStatus {
 }
 
 // sessionStatus derives the one status that the UI shows for a session: draft,
-// running, idle, or ended. The stored run and preparation states do not change.
+// running, waiting, idle, or ended. The stored run and preparation states do not change.
 // Worktree creation and process start show as running.
 func (s *Server) sessionStatus(session history.Session, now time.Time) protocol.SessionStatus {
 	if r := s.running(session.ID); r != nil {
@@ -109,28 +116,33 @@ func (s *Server) sessionDetail(session history.Session) protocol.SessionDetail {
 	return protocol.SessionDetail{Session: session, Status: s.sessionStatus(session, time.Now())}
 }
 
-// liveStatuses returns running or idle for each session that has a live terminal.
-func (s *Server) liveStatuses(now time.Time) map[history.SessionID]protocol.SessionStatus {
+func (s *Server) liveStatuses(now time.Time) (map[history.SessionID]protocol.SessionStatus, map[string]string) {
 	s.mu.Lock()
 	sessions := make([]*runningSession, 0, len(s.sessions))
 	for _, r := range s.sessions {
 		sessions = append(sessions, r)
 	}
 	s.mu.Unlock()
+	waits := make(map[string]string)
 	statuses := make(map[history.SessionID]protocol.SessionStatus, len(sessions))
 	for _, r := range sessions {
-		if status := r.status(now); status != protocol.StatusEnded {
+		r.mu.Lock()
+		if status := r.statusLocked(now); status != protocol.StatusEnded {
 			statuses[r.id] = status
+			if r.wait.id != "" {
+				waits[string(r.id)] = string(r.wait.id)
+			}
 		}
+		r.mu.Unlock()
 	}
-	return statuses
+	return statuses, waits
 }
 
 func sameRelease(a, b protocol.Release) bool {
 	return reflect.DeepEqual(a, b)
 }
 
-// watchStatus sends the status of each live terminal, then all of them again after each
+// watchStatus sends the status of each live session, then all of them again after each
 // change. It also sends them after a session title changes or the release check state
 // changes. The statuses come from memory, not from the archive. A session whose terminal
 // ended is absent. The view must send ping at least every 30 seconds. Closing the view
@@ -151,16 +163,18 @@ func (s *Server) watchStatus(ctx context.Context, conn *protocol.Conn) {
 	ticker := time.NewTicker(watchInterval)
 	defer ticker.Stop()
 	var sent map[history.SessionID]protocol.SessionStatus
+	var waits map[string]string
 	var titles int64
 	var pluginsRev int64
 	var shown protocol.Release
 	for {
-		next, revision, pRev, release := s.liveStatuses(time.Now()), s.titles.Load(), s.plugins.Load(), s.release()
-		if sent == nil || !maps.Equal(sent, next) || revision != titles || pRev != pluginsRev || !sameRelease(shown, release) {
-			if conn.Send(statusEvent(next, revision, pRev, release)) != nil {
+		next, pending := s.liveStatuses(time.Now())
+		revision, pRev, release := s.titles.Load(), s.plugins.Load(), s.release()
+		if sent == nil || !maps.Equal(sent, next) || !maps.Equal(waits, pending) || revision != titles || pRev != pluginsRev || !sameRelease(shown, release) {
+			if conn.Send(statusEvent(next, pending, revision, pRev, release)) != nil {
 				return
 			}
-			sent, titles, pluginsRev, shown = next, revision, pRev, release
+			sent, waits, titles, pluginsRev, shown = next, pending, revision, pRev, release
 		}
 		select {
 		case <-ctx.Done():
@@ -172,10 +186,10 @@ func (s *Server) watchStatus(ctx context.Context, conn *protocol.Conn) {
 	}
 }
 
-func statusEvent(values map[history.SessionID]protocol.SessionStatus, revision, plugins int64, release protocol.Release) *pb.Event {
+func statusEvent(values map[history.SessionID]protocol.SessionStatus, waits map[string]string, revision, plugins int64, release protocol.Release) *pb.Event {
 	statuses := make(map[string]string, len(values))
 	for id, status := range values {
 		statuses[string(id)] = string(status)
 	}
-	return &pb.Event{Body: &pb.Event_Statuses{Statuses: &pb.Statuses{Statuses: statuses, Revision: revision, PluginsRevision: plugins, Release: bridge.ToRelease(release)}}}
+	return &pb.Event{Body: &pb.Event_Statuses{Statuses: &pb.Statuses{Statuses: statuses, Waits: waits, Revision: revision, PluginsRevision: plugins, Release: bridge.ToRelease(release)}}}
 }

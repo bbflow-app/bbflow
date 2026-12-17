@@ -196,6 +196,10 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
 .status-icon.running::before { background: var(--running); }
 .status-icon.running::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--running); animation: status-pulse 2s ease-out infinite; }
 @keyframes status-pulse { 0% { transform: scale(.5); opacity: .55; } 80%, 100% { transform: scale(1.9); opacity: 0; } }
+.status-icon.waiting::before {
+  content: "!"; display: grid; place-items: center; flex: none; width: 12px; height: 12px;
+  background: var(--warning); color: var(--sidebar); font: 800 10px/12px system-ui;
+}
 .status-icon.idle::before { background: none; border: 1.5px solid var(--running); }
 .status-icon.draft::before { width: 8px; height: 8px; background: none; border: 1.5px dashed var(--text-muted); }
 .status-icon.failed::before { background: var(--warning); }

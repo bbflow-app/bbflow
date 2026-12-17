@@ -297,6 +297,19 @@ func (c *Connection) ResumeID() history.NativeSessionID {
 	return ""
 }
 
+func (c *Connection) Pending(run history.RunID) protocol.ChatPermissionID {
+	p := c.get()
+	if p == nil || run == "" {
+		return ""
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.run != run {
+		return ""
+	}
+	return p.client.Pending()
+}
+
 func (c *Connection) Snapshot() *protocol.ChatAgent {
 	if c == nil {
 		return nil

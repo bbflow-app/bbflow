@@ -23,7 +23,7 @@ export function homeGroups(listed: SessionInfo[], extra: SessionInfo[], statuses
     if (seen.has(session.id)) continue;
     seen.add(session.id);
     const status = listStatus(session, statuses);
-    if (status === 'running') groups.running.push(session);
+    if (status === 'waiting' || status === 'running') groups.running.push(status === session.status ? session : { ...session, status });
     else if (status === 'idle') groups.idle.push(session);
   }
   groups.running.sort(byTitle);
@@ -272,7 +272,7 @@ export function longestIncreasing(positions: number[]): Set<number> {
 
 // The contents of one row.
 interface RowModel {
-  id: string; status: 'running' | 'idle'; title: string; place: string;
+  id: string; status: 'running' | 'waiting' | 'idle'; title: string; place: string;
   // The time since the recency of the session and the time of the recency, or '' for no
   // time.
   time: string; updated: string;
@@ -287,6 +287,7 @@ function HomeRow({ item }: { item: RowModel }) {
   return <>
     <span class={`status-icon ${item.status}`} title={item.tip} aria-hidden="true" />
     <span class="home-row-body">
+      {item.status === 'waiting' && <span class="sr-only">{item.tip}</span>}
       <span class="home-row-top">
         <strong>{item.title}</strong>
         <span class="home-time" hidden={!item.time} title={updated ? `Last used: ${updated}` : ''}>{item.time && `Last used ${item.time} ago`}</span>
@@ -385,7 +386,7 @@ export class HomeView {
     if (!this.loaded) return;
     const { running, idle } = this.rows.groups();
     const now = Date.now();
-    const row = (session: SessionInfo, status: 'running' | 'idle'): RowModel => {
+    const row = (session: SessionInfo, status: 'running' | 'waiting' | 'idle'): RowModel => {
       const detail = this.rows.detail(session.id);
       return {
         id: session.id, status,
@@ -403,7 +404,7 @@ export class HomeView {
     };
     const model = {
       text: homeText(this.projects.length, running.length + idle.length), projects: this.projects.length,
-      running: running.map(session => row(session, 'running')), idle: idle.map(session => row(session, 'idle')),
+      running: running.map(session => row(session, session.status === 'waiting' ? 'waiting' : 'running')), idle: idle.map(session => row(session, 'idle')),
     };
     const fingerprint = JSON.stringify(model);
     if (fingerprint === this.rendered) return;
@@ -424,7 +425,7 @@ export class HomeView {
     const byId = new Map([...running, ...idle].map(session => [session.id, session]));
     const groups = [
       { key: 'running', name: 'Active chats and recent output',
-        hint: 'Chat turns in progress, sessions starting, and terminals with output in the last 10 seconds.' },
+        hint: 'Chat turns in progress, sessions starting or waiting for input, and terminals with output in the last 10 seconds.' },
       { key: 'idle', name: statusText('idle'), hint: activityHint('idle') },
     ] as const;
     render(<>{groups.map(({ key, name, hint }) =>

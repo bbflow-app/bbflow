@@ -32,7 +32,7 @@ export class NotificationSettings {
         <div class="settings-heading">
           <div>
             <h3>Chat notifications</h3>
-            <p class="form-help">{limit || 'Notify this device if a reply stays unread for 30 seconds.'}</p>
+            <p class="form-help">{limit || 'Notify this device after 10 seconds for unseen input requests or 30 seconds for unread chat replies.'}</p>
           </div>
           <button type="button" hidden={!this.enabled} disabled={this.busy || !this.enabled} onClick={() => void action('test')}>Test</button>
           <button type="button" class="switch" role="switch" aria-label="Chat notifications" aria-checked={this.enabled}

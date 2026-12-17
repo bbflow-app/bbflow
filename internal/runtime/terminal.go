@@ -42,6 +42,7 @@ type Launch struct {
 	Shell     string
 	Env       []string
 	Tool      string                    // The tool name, or Shell.
+	ToolType  plugin.ID                 // The plugin of this launch, independent of the saved tool ID.
 	ToolID    string                    // The tool ID of Settings, or empty for Shell.
 	Choices   history.Choices           // The model, the effort, and the permission mode of the command.
 	Inputs    map[plugin.InputID]string // The values of the launch inputs of the plugin.

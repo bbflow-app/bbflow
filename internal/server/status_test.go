@@ -44,7 +44,7 @@ func TestActivityFollowsApplicationOutput(t *testing.T) {
 	}
 }
 
-func TestSessionStatusHasFourValues(t *testing.T) {
+func TestSessionStatus(t *testing.T) {
 	s, session := handoffFixture(t)
 	now := time.Now()
 	check := func(reason string, want protocol.SessionStatus) {
@@ -92,7 +92,7 @@ func TestSessionStatusHasFourValues(t *testing.T) {
 	check("a terminal after its process ended", "ended")
 	delete(s.sessions, session.ID)
 
-	// The stored status of the latest run does not change the four values.
+	// The stored status of the latest run does not change the derived status.
 	for _, status := range []history.RunStatus{"exited", "stopped", "failed", "interrupted"} {
 		run.Status, run.Ended = status, history.Now()
 		if err := s.store.SaveRun(run); err != nil {
@@ -412,7 +412,7 @@ func TestLiveStatusesOmitEndedTerminals(t *testing.T) {
 		"idle":    {id: "idle", activity: activity{output: now.Add(-IdleAfter)}},
 		"ended":   {id: "ended", activity: activity{output: now}, ended: true},
 	}}
-	got := s.liveStatuses(now)
+	got, _ := s.liveStatuses(now)
 	if len(got) != 2 || got["running"] != "running" || got["idle"] != "idle" {
 		t.Fatalf("live statuses: %v", got)
 	}

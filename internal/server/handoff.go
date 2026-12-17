@@ -313,6 +313,7 @@ func (s *Server) prepareNext(request *protocol.Continue, turn, resumeOnly bool) 
 			return session, nil, err
 		}
 	}
+	run.ToolType = m.ID
 	run.Startup = startup
 	run.Tool, run.Inputs, run.Continues = tool, inputs, session.Run.ID
 	run.Choices = choices

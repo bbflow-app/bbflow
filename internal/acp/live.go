@@ -20,6 +20,7 @@ type live struct {
 	session
 	commands []protocol.ChatCommand
 	requests []permission
+	batch    protocol.ChatPermissionID
 	prompt   string
 	stopping bool
 }
@@ -28,6 +29,16 @@ type permission struct {
 	rpc           json.RawMessage
 	view          protocol.ChatPermission
 	allow, reject string
+}
+
+// Pending identifies a continuous wait, even when several requests overlap.
+func (c *Client) Pending() protocol.ChatPermissionID {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.ended || len(c.requests) == 0 {
+		return ""
+	}
+	return c.batch
 }
 
 func (c *Client) Snapshot() *protocol.ChatAgent {
@@ -147,6 +158,9 @@ func (c *Client) answer(m incoming) {
 	active := !c.ended && !c.stopping && c.prompt != "" && params.SessionID == c.SessionID
 	if active && len(params.ToolCall) <= 128<<10 && len(c.requests) < 8 && (p.allow != "" || p.reject != "") {
 		p.view = protocol.ChatPermission{ID: protocol.ChatPermissionID(history.ID()), Title: tool.Title, Input: string(params.ToolCall), Allow: p.allow != ""}
+		if len(c.requests) == 0 {
+			c.batch = p.view.ID
+		}
 		c.requests = append(c.requests, p)
 		c.mu.Unlock()
 		return

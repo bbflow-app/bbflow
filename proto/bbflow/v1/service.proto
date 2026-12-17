@@ -35,6 +35,7 @@ service WorkspaceService {
   rpc WorktreeRemove(WorktreeRemoveRequest) returns (.bbflow.v1.Removed);
   rpc ChatStart(ChatStartRequest) returns (.bbflow.v1.SessionDetail);
   rpc ChatSend(ChatSendRequest) returns (.bbflow.v1.SessionDetail);
+  rpc InputViewed(InputViewedRequest) returns (InputViewedResult);
   rpc ChatViewed(ChatViewedRequest) returns (ChatViewedResult);
   rpc PushKey(PushKeyRequest) returns (PushKeyResult);
   rpc PushStatus(PushEndpoint) returns (PushState);
@@ -87,6 +88,13 @@ message ArtifactLink {
   string url = 1;
 }
 
+message InputViewedRequest {
+  string session = 1;
+  string wait = 2;
+}
+message InputViewedResult {
+  bool viewed = 1;
+}
 message ChatViewedRequest {
   string session = 1;
   string run = 2;
