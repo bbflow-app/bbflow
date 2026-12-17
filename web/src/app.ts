@@ -430,7 +430,10 @@ function closeEditor(): void {
   composer.expand(false);
   $('session-view').classList.remove('editor-open');
   placeToolWarnings();
-  $('terminal-pane').inert = false;
+  if ($('terminal-pane').inert) {
+    $('terminal-pane').inert = false;
+    requestAnimationFrame(markInputViewed);
+  }
 }
 $('composer-close').onclick = closeEditor;
 phone.addEventListener('change', closeEditor);
@@ -555,7 +558,7 @@ const sentHistory: SentHistory = new SentHistory(() => server, {
 });
 const workspacePane = new WorkspacePane(diffPane, sideTerminal, sentHistory, historySearch);
 // The address tells the view before a session of the address is open.
-const sidebar = new Sidebar();
+const sidebar = new Sidebar(() => requestAnimationFrame(markInputViewed));
 // Home shows the live sessions of all projects. It stays hidden while the page opens the
 // session of its URL.
 const home = new HomeView({
@@ -1030,6 +1033,7 @@ function markInputViewed(): void {
   if (!server || !session || !wait || viewedWait === wait) return;
   if (!inputVisible(chatActive() ? 'chat' : {
     buffer: terminal?.buffer.active,
+    ready: !!connection?.ready,
     live: !!connection?.peer?.active && !terminalPicker.shownRun && selected?.status === 'waiting',
   })) return;
   viewedWait = wait;
@@ -1560,6 +1564,7 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
       messageNav.rendered();
       rowJump.rendered();
       showStatus();
+      requestAnimationFrame(markInputViewed);
       requestFit();
       controls();
     },
@@ -2582,6 +2587,7 @@ async function initialize() {
     await refreshSessions(route.page === 'session' ? route.id : undefined);
     void call(info, { operation: 'settings-get' }).then(updateToolSettings, () => {});
     watchStatuses(info);
+    $('terminal').addEventListener('scroll', markInputViewed);
     window.addEventListener('focus', markInputViewed);
     document.addEventListener('visibilitychange', markInputViewed);
     document.addEventListener('close', markInputViewed, true);

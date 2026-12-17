@@ -22,7 +22,13 @@ func TestTerminalPrompt(t *testing.T) {
 		{builtin.ClaudeID, []string{"❯ 1. Yes", "Esc to cancel · Tab to amend"}, []string{"❯", "? for shortcuts"}},
 		{builtin.ClaudeID, []string{"Which color?", "❯ 1. Red", "2. Blue", "3. Type something else", "↑/↓ to navigate · enter to select · esc to cancel"}, []string{"❯", "? for shortcuts"}},
 		{builtin.CodexID, []string{"› 1. Yes, proceed", "Press enter to confirm or esc to cancel"}, []string{"› Ask a question", "gpt-6-luna"}},
-		{builtin.AgyID, []string{"> Allow once", "No, cancel", "↑/↓ navigate · Enter confirm"}, []string{">", "Gemini 4 Hydrogen"}},
+		{builtin.AgyID, []string{"> Trust", "↑/↓ Navigate · enter Confirm"}, []string{">", "Gemini 4 Hydrogen"}},
+		{builtin.AgyID, []string{"Question 1/1: Pick a color", "> 1. Red", "2. Blue", "3. Write-in...", "↑/↓ Navigate · enter Select · esc Skip", "esc to cancel   ⚑ 1 needs you · alt+[ agents"},
+			[]string{"> Gemini 4 Hydrogen", "↑/↓ Navigate  ←/→ Effort  enter Select  esc Go Back"}},
+		{builtin.AgyID, []string{"> 1. Yes, run command", "4. No, cancel", "↑/↓ Navigate · tab Amend · ctrl+g edit/expand command", "esc to cancel   ⚑ 1 needs you · alt+[ agents"},
+			[]string{">", "Gemini 4 Hydrogen"}},
+		{builtin.AgyID, []string{"> 1. Yes, run command", "4. No, cancel", "↑/↓ Navigate · tab Amend · ctrl+g edit", "esc to can  ⚑ 1 needs you · alt+[ agents"},
+			[]string{">", "Gemini 4 Hydrogen"}},
 		{builtin.PiID, []string{"→ Yes", "No", "↑↓ navigate · enter select · escape/ctrl+c cancel", "─────", "~/demo", "Pi"}, []string{"─────", "Next task", "─────", "~/demo", "Pi"}},
 	} {
 		if !terminalPrompt(tc.tool, tc.prompt) {
@@ -81,6 +87,16 @@ func TestInputWait(t *testing.T) {
 		}
 		const prompt = "❯ 1. Yes\r\nEsc to cancel"
 		first := screen(prompt, true, 0)
+		r.mu.Lock()
+		_, err := r.terminal.Apply(history.Event{Kind: "resize", Data: []byte(`{"cols":40,"rows":8}`)})
+		r.revision++
+		r.mu.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if screen("", true, 0) != first || screen(prompt, true, 0) != first {
+			t.Fatal("a redraw after a resize started another wait")
+		}
 		view(first, true)
 		advance(12*time.Second, 0)
 		screen("working", false, 0)

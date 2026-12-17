@@ -49,7 +49,7 @@ export class Sidebar {
   private readonly drawerLayout = matchMedia(mobileQuery);
   private readonly stopDrag: () => void;
 
-  constructor() {
+  constructor(private readonly drawerClosed: () => void) {
     // The drawer takes the focus when no row of the drawer can take it.
     this.sidebar.tabIndex = -1;
     this.stopDrag = dragDivider(this.divider, 'x', 'resizing-sidebar', {
@@ -143,7 +143,9 @@ export class Sidebar {
     this.sidebar.hidden = this.divider.hidden = !shown;
     this.scrim.hidden = !shown || !this.narrow;
     // The main area under the open drawer takes no focus and no input.
+    const covered = this.main.inert;
     this.main.inert = shown && this.narrow;
+    if (covered && !this.main.inert) this.drawerClosed();
     const label = shown ? 'Hide sidebar' : 'Show sidebar';
     this.toggle.setAttribute('aria-expanded', String(shown));
     this.toggle.setAttribute('aria-label', label);

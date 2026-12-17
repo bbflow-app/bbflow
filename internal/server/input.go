@@ -49,6 +49,7 @@ func (s *Server) watchInput(ctx context.Context, r *runningSession, tool plugin.
 		ticker := time.NewTicker(watchInterval)
 		defer ticker.Stop()
 		var revision int64
+		var size protocol.Size
 		var batch protocol.ChatPermissionID
 		var pending bool
 		var notify context.Context
@@ -63,8 +64,17 @@ func (s *Server) watchInput(ctx context.Context, r *runningSession, tool plugin.
 			if acp != nil {
 				next = acp.Pending(r.run())
 				pending = next != ""
-			} else if rows, changed := r.promptRows(&revision); changed {
-				pending = terminalPrompt(tool, rows)
+			} else if rows, current := r.promptRows(&revision); current != (protocol.Size{}) {
+				resized := size != current
+				size = current
+				match := terminalPrompt(tool, rows)
+				if pending && resized && !match {
+					// A resize can clear the screen before the CLI redraws the
+					// same prompt. Check again next tick, even without output.
+					revision = 0
+					continue
+				}
+				pending = match
 			}
 			// Check for a reply before sending, including on the tick when
 			// the delay ends. Delivery must not hold up the status watch.
@@ -83,14 +93,14 @@ func (s *Server) watchInput(ctx context.Context, r *runningSession, tool plugin.
 	})
 }
 
-func (r *runningSession) promptRows(revision *int64) ([]string, bool) {
+func (r *runningSession) promptRows(revision *int64) ([]string, protocol.Size) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.revision == *revision {
-		return nil, false
+		return nil, protocol.Size{}
 	}
 	*revision = r.revision
-	return r.terminal.ScreenTail(16), true
+	return r.terminal.ScreenTail(16), r.terminal.Size()
 }
 
 func (r *runningSession) changeWait(ctx context.Context, pending bool) context.Context {
@@ -144,8 +154,12 @@ func terminalPrompt(tool plugin.ID, rows []string) bool {
 		return strings.Contains(text, "→ ") && strings.Contains(footer, "↑↓ navigate") &&
 			strings.Contains(footer, "enter select") && strings.Contains(footer, "escape/ctrl+c cancel")
 	case builtin.AgyID:
+		// A narrow terminal can truncate "esc to cancel" on the status row.
+		// The model picker also shows "enter select", but has no skip action.
 		return strings.Contains(text, "> ") && strings.Contains(footer, "↑/↓ navigate") &&
-			(strings.Contains(footer, "enter confirm") || strings.Contains(footer, "esc to cancel") && strings.Contains(text, "no, cancel"))
+			(strings.Contains(footer, "enter confirm") ||
+				strings.Contains(footer, "enter select") && strings.Contains(footer, "esc skip") ||
+				strings.Contains(text, "no, cancel") && (strings.Contains(footer, "tab amend") || strings.Contains(footer, "esc to cancel")))
 	}
 	return false
 }

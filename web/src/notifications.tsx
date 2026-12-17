@@ -2,17 +2,19 @@ import { render } from 'preact';
 import { element } from './dom.js';
 import { errorMessage, type call, type ServerInfo } from './protocol.js';
 
-type TerminalView = { live: boolean; buffer: { viewportY: number; baseY: number } | undefined };
+type TerminalView = { live: boolean; ready: boolean; buffer: { viewportY: number; baseY: number } | undefined };
 
 export function inputVisible(view: 'chat' | TerminalView): boolean {
   if (document.hidden || !document.hasFocus() || document.querySelector('dialog[open]')) return false;
+  const root = element(view === 'chat' ? 'chat-view' : 'terminal', HTMLElement);
+  if (root.closest('[inert]')) return false;
   if (view !== 'chat') {
-    const { live, buffer } = view;
-    return live && !!buffer && buffer.viewportY >= buffer.baseY && !!element('terminal', HTMLElement).offsetWidth;
+    const { live, ready, buffer } = view;
+    return live && ready && !!buffer && buffer.viewportY >= buffer.baseY && !!root.offsetWidth &&
+      root.scrollTop + root.clientHeight >= root.scrollHeight - 1;
   }
-  const chat = element('chat-view', HTMLElement);
-  const pane = chat.getBoundingClientRect();
-  return [...chat.querySelectorAll('.chat-permission')].some(item => {
+  const pane = root.getBoundingClientRect();
+  return [...root.querySelectorAll('.chat-permission')].some(item => {
     const rect = item.getBoundingClientRect();
     return rect.width && rect.bottom > pane.top && rect.top < pane.bottom;
   });

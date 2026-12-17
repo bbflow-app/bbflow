@@ -102,12 +102,21 @@ test('an expired subscription does not leave the switch on or reuse the old endp
 test('only a visible prompt in a focused view counts as viewed', () => {
   mountPage();
   document.hasFocus = () => true;
-  const view = { live: true, buffer: { viewportY: 10, baseY: 10 } };
+  const view = { live: true, ready: true, buffer: { viewportY: 10, baseY: 10 } };
   assert.equal(inputVisible(view), false);
   Object.defineProperty(node('terminal'), 'offsetWidth', { value: 400 });
   assert.equal(inputVisible(view), true);
   assert.equal(inputVisible({ ...view, live: false }), false);
-  assert.equal(inputVisible({ live: true, buffer: undefined }), false);
+  assert.equal(inputVisible({ ...view, ready: false }), false);
+  assert.equal(inputVisible({ ...view, buffer: undefined }), false);
+  node('terminal-pane').setAttribute('inert', '');
+  assert.equal(inputVisible(view), false);
+  node('terminal-pane').removeAttribute('inert');
+  const root = node('terminal');
+  Object.defineProperties(root, { scrollHeight: { value: 476 }, clientHeight: { value: 264 } });
+  assert.equal(inputVisible(view), false);
+  root.scrollTop = 212;
+  assert.equal(inputVisible(view), true);
   view.buffer.viewportY = 9;
   assert.equal(inputVisible(view), false);
 
@@ -120,6 +129,11 @@ test('only a visible prompt in a focused view counts as viewed', () => {
   card.getBoundingClientRect = () => new window.DOMRect(0, 130, 300, 60);
   assert.equal(inputVisible('chat'), false);
   card.getBoundingClientRect = () => new window.DOMRect(0, 100, 300, 60);
+  assert.equal(inputVisible('chat'), true);
+  const main = chat.closest('main')!;
+  main.setAttribute('inert', '');
+  assert.equal(inputVisible('chat'), false);
+  main.removeAttribute('inert');
   assert.equal(inputVisible('chat'), true);
   const dialog = document.createElement('dialog');
   document.body.append(dialog);

@@ -1097,7 +1097,10 @@ immediately. The push service can accept a message even if the device never show
 - When a session [waits for input](#waiting-for-input), the server waits 10 seconds.
   It sends **Session needs your input** once per subscription for that continuous wait.
   A focused, visible web view of the permission card or live terminal at the bottom
-  cancels the alert on all devices. Answering or stopping also cancels it.
+  cancels the alert on all devices. The terminal must have received its first
+  frame. A dialog, the mobile sidebar or the phone editor can cover the prompt.
+  A covered prompt does not count as viewed. Answering or stopping also cancels
+  the alert.
   A later request can trigger another alert in the same run.
 - When a chat turn exits or fails, the server waits 30 seconds. A stop or interruption
   starts no timer. The server sends at most once per subscription for the turn.
@@ -1825,9 +1828,11 @@ It clears `waiting` when the request disappears or the run ends. See
 - In a built-in terminal, the server checks the last 16 nonempty rows of the active
   screen for selection markers, choices and keyboard hints. It ignores scrollback.
   It recognizes some English confirmation prompts in Claude Code, Codex,
-  Antigravity and Pi, including folder trust. It also recognizes the selection
-  menu of Claude Code's `AskUserQuestion` tool and some Pi extension prompts.
-  Pi has no built-in approval for each tool call.
+  Antigravity and Pi, including folder trust. It also recognizes selection
+  menus from Claude Code's `AskUserQuestion`, Antigravity's `ask_question`
+  and some Pi extensions. Pi has no built-in approval for each tool call.
+  If resizing hides a prompt, the server checks again one tick later to allow
+  the CLI to redraw before it ends the wait.
 - Codex can report a blocked state with OSC 7501. The other built-in tools tested
   only queried that capability. The server checks the screen for all four tools.
   This lets it clear a prompt even if a CLI exits without sending another report
@@ -4374,8 +4379,10 @@ each built-in tool, overlapping ACP requests, and wait IDs in the status watch.
 Web fixtures check both waiting labels, the Home group and the stop dialog.
 
 After a change of the status rules, use the installed CLIs in synthetic folders.
-Check a command approval in Claude Code, Codex and Antigravity, an
-`AskUserQuestion` menu in Claude Code, and a confirmation from a Pi extension.
+Check a command approval in Claude Code, Codex and Antigravity. Try
+`AskUserQuestion` in Claude Code, `ask_question` in Antigravity and a confirmation
+from a Pi extension. Fit an Antigravity command approval to 40 columns and
+check that it keeps its wait ID.
 Check that a recognized prompt shows `waiting` and an answer clears it.
 An ordinary question in a reply can still show `idle` after output stops.
 In an Antigravity ACP chat, check both **Allow once** and **Deny**.
@@ -4447,12 +4454,16 @@ Storage fixtures check repeated opens, local port changes, remote access changes
 access from SQL. Web fixtures check the switch, visibility, the iPhone setup hint and
 notification clicks. A simulated clock checks the input alert delay, repeated
 prompts and cancellation after a view, an answer or a stop. Web fixtures check
-focus, dialogs, terminal scroll position and the position of a permission card.
+focus, dialogs, mobile overlays, terminal readiness, scroll position and the
+position of a permission card.
 
 After a change of input alerts, subscribe in a browser. Leave a real ACP
 permission and a terminal prompt unseen. Check for one alert each after
 10 seconds. Repeat with a focused view, an answer and a stop before the delay
-ends. Check that no alert arrives for those waits.
+ends. Check that no alert arrives for those waits. Open a waiting terminal
+and check that the first frame arrives before `input-viewed`. On a narrow
+screen, check that closing the sidebar or editor reveals the prompt and sends
+the receipt.
 
 ### Checks of chat sessions
 

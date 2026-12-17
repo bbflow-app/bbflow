@@ -92,7 +92,8 @@ function setup({ narrow = true } = {}) {
     addEventListener(type, listener) { listeners.document.push([type, listener]); },
   };
   globalThis.matchMedia = () => ({ matches: narrow, addEventListener() {} });
-  new Sidebar();
+  let closed = 0;
+  new Sidebar(() => closed++);
   // Send a keydown event to the listeners of the window or the document.
   const key = (target, init) => {
     const event = { metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, repeat: false, defaultPrevented: false, ...init };
@@ -100,17 +101,18 @@ function setup({ narrow = true } = {}) {
     for (const [type, listener] of listeners[target]) if (type === 'keydown') listener(event);
   };
   const commandB = () => key('window', { metaKey: true, key: 'b' });
-  return { nodes, main, terminal, row, key, commandB };
+  return { nodes, main, terminal, row, key, commandB, closed: () => closed };
 }
 
 test('the open drawer takes the focus, and the main area under it takes no input', () => {
-  const { nodes, main, terminal, row, key, commandB } = setup();
+  const { nodes, main, terminal, row, key, commandB, closed } = setup();
   assert.equal(nodes.sidebar.hidden, true, 'the drawer starts closed');
   terminal.focus();
 
   commandB();
   assert.equal(nodes.sidebar.hidden, false);
   assert.equal(main.inert, true);
+  assert.equal(closed(), 0);
   assert.equal(document.activeElement, row, 'the row of the selected session gets the focus');
   terminal.focus();
   assert.equal(document.activeElement, row, 'the terminal under the drawer cannot take the focus');
@@ -118,6 +120,7 @@ test('the open drawer takes the focus, and the main area under it takes no input
   key('document', { key: 'Escape' });
   assert.equal(nodes.sidebar.hidden, true);
   assert.equal(main.inert, false);
+  assert.equal(closed(), 1);
   assert.equal(document.activeElement, terminal, 'the focus goes back to the terminal');
 });
 
