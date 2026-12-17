@@ -3168,12 +3168,15 @@ service can appear incomplete.
 The viewer uses the same local and remote access rules as the web UI.
 The ID is a locator. Anyone with access to the instance can read its artifacts.
 The server escapes the HTML into a sandboxed frame. Both the viewer and the
-frame have opaque origins. The viewer's content security policy blocks network
-resources, forms, and navigation of the frame to other sites. The frame has
-no permission to open windows or navigate the parent. The web UI keeps its
-own content security policy. The sandbox blocks form submission before the
-`submit` event fires. Access to `localStorage` or `sessionStorage` throws
-`SecurityError` because the frame has an opaque origin.
+frame have opaque origins. The viewer's content security policy blocks HTTP
+requests, WebSockets, external resources and frame navigation to other sites.
+Scripts can still send WebRTC ICE traffic to STUN and TURN servers. Keep
+secrets out of artifacts. The frame cannot open windows or navigate the parent.
+The web UI keeps its own content security policy.
+
+The sandbox blocks form submission. In tests, Chrome suppressed the `submit`
+event while WebKit still fired it. Access to `localStorage` or `sessionStorage`
+throws `SecurityError` because the frame has an opaque origin.
 
 ### Workspace pane
 

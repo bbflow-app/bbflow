@@ -217,7 +217,7 @@ export function renderMarkdown(text: string, workspace = '', local = true): stri
   const env = { workspace, local, remoteFile: false };
   const html = md.render(text, env);
   if (!env.remoteFile) return html;
-  return html + '<aside class="chat-note">HTML files open only on the host computer. Ask the agent for an HTML artifact to view it here.</aside>';
+  return html + '<aside class="chat-note chat-file-note">HTML files open only on the host computer. Ask the agent for an HTML artifact to view it here.</aside>';
 }
 
 // Preview shows the current text of a Markdown file. It is not available for a deleted

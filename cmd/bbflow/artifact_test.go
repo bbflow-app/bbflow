@@ -12,6 +12,17 @@ import (
 	"time"
 )
 
+func TestArtifactHelp(t *testing.T) {
+	t.Setenv("BBFLOW_DIR", t.TempDir())
+	t.Setenv("BBFLOW_SESSION", "")
+	for _, args := range [][]string{{}, {"-h"}, {"--help"}, {"create", "--help"}, {"update", "-h"}} {
+		out, err := testCommand(append([]string{"artifact"}, args...)...).CombinedOutput()
+		if err != nil || strings.TrimSpace(string(out)) != artifactUsage {
+			t.Fatalf("artifact %v: %v %s", args, err, out)
+		}
+	}
+}
+
 func TestArtifactCLI(t *testing.T) {
 	dir := t.TempDir()
 	port := startTestServer(t, dir)
@@ -25,7 +36,7 @@ func TestArtifactCLI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(session.Workspace, "sample.HTML")
+	path := filepath.Join(session.Workspace, "-sample.HTML")
 	write := func(text string) {
 		t.Helper()
 		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
@@ -34,7 +45,9 @@ func TestArtifactCLI(t *testing.T) {
 	}
 	cli := func(args ...string) string {
 		t.Helper()
-		out, err := testCommand(args...).CombinedOutput()
+		cmd := testCommand(args...)
+		cmd.Dir = session.Workspace
+		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("%v: %v %s", args, err, out)
 		}
@@ -52,9 +65,11 @@ func TestArtifactCLI(t *testing.T) {
 	t.Setenv("BBFLOW_SESSION", "")
 	fail("BBFLOW_SESSION", "create", path)
 	t.Setenv("BBFLOW_SESSION", string(session.ID))
-	fail("use bbflow", "update", path)
+	fail("Usage:", "update", path)
+	fail("unknown artifact command", "other", path)
+	fail("flag provided but not defined", "create", "-sample.HTML")
 	fail("html", "create", "file.md")
-	link := cli("artifact", "create", path)
+	link := cli("artifact", "create", "--", "-sample.HTML")
 	base := "http://localhost:" + port
 	id := strings.TrimPrefix(link, base+"/artifacts/")
 	if !regexp.MustCompile("^[0-9a-f]{32}$").MatchString(id) {
@@ -120,7 +135,7 @@ func TestArtifactCLI(t *testing.T) {
 	fail("not found", "update", id, path)
 	get(link, login, 200, original)
 	t.Setenv("BBFLOW_SESSION", string(session.ID))
-	if got := cli("artifact", "update", id, path); got != "https://"+host+"/artifacts/"+id {
+	if got := cli("artifact", "update", "--", id, "-sample.HTML"); got != "https://"+host+"/artifacts/"+id {
 		t.Fatal(got)
 	}
 	if err := os.Remove(path); err != nil {

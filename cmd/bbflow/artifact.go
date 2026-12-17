@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -14,15 +15,32 @@ import (
 	"bbflow/internal/history"
 )
 
+const artifactUsage = `Usage:
+  bbflow [--dir DIR] artifact create FILE.html
+  bbflow [--dir DIR] artifact update ID FILE.html`
+
 func artifactCommand(target client.Target, args []string) error {
-	if !(len(args) == 2 && args[0] == "create" || len(args) == 3 && args[0] == "update") {
-		return errors.New("use bbflow artifact create FILE.html or bbflow artifact update ID FILE.html")
+	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
+		fmt.Println(artifactUsage)
+		return nil
+	}
+	command := args[0]
+	if command != "create" && command != "update" {
+		return fmt.Errorf("unknown artifact command %q\n%s", command, artifactUsage)
+	}
+	flags := flag.NewFlagSet("artifact "+command, flag.ContinueOnError)
+	flags.Usage = func() { fmt.Fprintln(flags.Output(), artifactUsage) }
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	if command == "create" && flags.NArg() != 1 || command == "update" && flags.NArg() != 2 {
+		return errors.New(artifactUsage)
 	}
 	session := os.Getenv("BBFLOW_SESSION")
 	if session == "" {
 		return errors.New("run this command in a bbflow session or set BBFLOW_SESSION to its ID")
 	}
-	path := args[len(args)-1]
+	path := flags.Arg(flags.NArg() - 1)
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".htm", ".html":
 	default:
@@ -48,10 +66,10 @@ func artifactCommand(target client.Target, args []string) error {
 		return errors.New("an artifact cannot exceed 4 MiB")
 	}
 	var link *pb.ArtifactLink
-	if args[0] == "create" {
+	if command == "create" {
 		link, err = client.Call(target, rpc.WorkspaceServiceClient.ArtifactCreate, &pb.ArtifactCreateRequest{Session: session, Html: data})
 	} else {
-		link, err = client.Call(target, rpc.WorkspaceServiceClient.ArtifactUpdate, &pb.ArtifactUpdateRequest{Session: session, Id: args[1], Html: data})
+		link, err = client.Call(target, rpc.WorkspaceServiceClient.ArtifactUpdate, &pb.ArtifactUpdateRequest{Session: session, Id: flags.Arg(0), Html: data})
 	}
 	if err != nil {
 		return err

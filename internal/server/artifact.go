@@ -40,8 +40,8 @@ func (s *workspaceAPI) saveArtifact(session history.SessionID, id history.Artifa
 }
 
 // The viewer and its srcdoc have opaque origins. The frame inherits this policy.
-// Only the inline code and embedded media of the page can load. The parent has
-// no script, and frame-src blocks the child from navigating to a network URL.
+// The policy blocks HTTP requests, WebSockets, external resources and frame
+// navigation to other sites. Scripts can still use WebRTC ICE with STUN or TURN.
 const artifactPolicy = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; frame-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
 
 func (s *Server) viewArtifact(w http.ResponseWriter, r *http.Request) {

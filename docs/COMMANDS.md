@@ -581,6 +581,7 @@ bbflow [--dir DIR] artifact create FILE.html
 
 Run the command in a bbflow session. It uses `BBFLOW_SESSION` for the session ID.
 The CLI reads a regular `.html` or `.htm` file and sends its contents to the server.
+For a file name that starts with a dash, use `bbflow artifact create -- -report.html`.
 Use a [self-contained page](SPEC.md#html-artifacts). The command prints its URL.
 With remote access on, it uses the configured HTTPS host. Otherwise it uses localhost.
 

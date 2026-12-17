@@ -428,7 +428,7 @@ button.chat-info { font-variant-numeric: tabular-nums; }
 .chat-omitted { padding: 0; color: var(--text-muted); }
 .chat-denied, .chat-incomplete { border: 1px solid var(--warning); background: var(--warning-surface); color: var(--warning-text); }
 .chat-stopped { align-self: flex-start; }
-.chat-stopped, #status.stopped { background: var(--surface); color: var(--text-muted); }
+.chat-file-note, .chat-stopped, #status.stopped { background: var(--surface); color: var(--text-muted); }
 .chat-stopped::before, #status.stopped::before { content: ""; display: inline-block; width: .65em; height: .65em; border-radius: 2px; margin-right: .5em; background: currentColor; }
 .chat-failed { border: 1px solid var(--danger); background: var(--danger-surface); color: var(--danger); }
 .chat-permission { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--warning); background: var(--warning-surface); overflow-wrap: anywhere; }

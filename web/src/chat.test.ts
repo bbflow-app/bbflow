@@ -170,7 +170,7 @@ test('a remote chat keeps HTML paths as text and web links active', async t => {
   assert.equal(root.querySelector('.chat-reply button'), null);
   assert.equal(root.querySelector('.md-link')?.textContent, 'Report');
   assert.equal(root.querySelectorAll('.chat-reply aside').length, 1);
-  assert.match(root.querySelector('.chat-reply aside')!.textContent!, /HTML artifact/);
+  assert.match(root.querySelector('.chat-reply .chat-file-note')!.textContent!, /HTML artifact/);
   assert.equal(root.querySelector('a')?.textContent, 'Web');
 });
 
