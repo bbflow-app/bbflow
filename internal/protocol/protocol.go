@@ -6,7 +6,7 @@ import (
 	"bbflow/internal/plugin"
 )
 
-const Version = "bbflow/80"
+const Version = "bbflow/81"
 const MaxMessage = 16 << 20
 
 // UploadPath is the HTTP path of an upload. In an upload, ProtocolHeader carries Version,

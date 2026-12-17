@@ -130,6 +130,7 @@ func Serve(ctx context.Context, listener net.Listener, store *history.Store, ver
 		settings, err := s.store.Preferences()
 		return settings.Appearance, err
 	})
+	mux.HandleFunc("GET /artifacts/{id}", s.viewArtifact)
 	mux.HandleFunc("GET /client-config", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(s.info)

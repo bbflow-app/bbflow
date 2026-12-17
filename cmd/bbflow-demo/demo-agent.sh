@@ -24,6 +24,14 @@ case "${1:-}" in --auto|--read-only) shift ;; esac
 if [ "${1:-}" = --issue ]; then
     if [ -n "$chat" ]; then
         say '{"type":"system","subtype":"init","session_id":"demo-desk"}'
+        if [ "$2" = ORBIT-1 ] && read -r id < "$(dirname "$0")/orbit.id"; then
+            printf '%s\n' '{"type":"result","subtype":"success","session_id":"demo-desk","is_error":false,"result":"[**Open Orbit lab**](/artifacts/'"$id"')\n\nDrag the altitude slider or choose **ISS**, **GPS**, or **GEO** to compare orbital periods."}'
+            exit 0
+        fi
+        if [ -f reports/test-report.html ]; then
+            say '{"type":"result","subtype":"success","session_id":"demo-desk","is_error":false,"result":"Three tests passed. **TestTransfer** failed because Transfer is not implemented.\n\n[**Open the test report**](./reports/test-report.html)\n\n| File | Location |\n|---|---|\n| [Orbit API report](reports/test-report.html) | Session workspace |\n| [External copy](/private/tmp/orbit-report.html) | Outside the workspace |"}'
+            exit 0
+        fi
         review="**Simulated review for $2**"
         review=$review'\n\nThe chart counts every entry, including missing readings. Inspect the function on the feature branch.'
         review=$review'\n\n```sh\ngit show feature/tide-chart:src/chart.js\n```'

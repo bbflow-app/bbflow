@@ -29,7 +29,7 @@ The CLI reads `GET /client-config` on the TCP connection that will carry the RPC
 The reported `dataDir` must match the canonical selected directory. The `protocol`,
 `instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
 
-Each unary request carries `Bbflow-Protocol: bbflow/80` and `Bbflow-Instance` with
+Each unary request carries `Bbflow-Protocol: bbflow/81` and `Bbflow-Instance` with
 the verified instance ID. A missing or mismatched header returns HTTP 409 with
 Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -57,7 +57,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/80' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/81' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -117,6 +117,8 @@ nulls, and 64-bit integers.
 | `session-pin` | Pin or unpin a top-level session. See [Session pins](#session-pins). |
 | `worktree-remove` | Remove the managed worktree of a session. It keeps the branch and the history. See [Managed worktrees](#managed-worktrees). |
 | `session-terminals` | List the terminals of a session in start order. See [session-terminals](#session-terminals). |
+| `artifact-create` | Save the `html` bytes for `session` and return the viewer `url`. |
+| `artifact-update` | Replace the `html` bytes for `id` in the same `session` and return the viewer `url`. |
 | `chat-start` | Start a chat draft with its preparation `revision` and the first turn. See [chat-start and chat-send](#chat-start-and-chat-send). |
 | `chat-permission` | Answer a live request. See [chat-permission](#chat-permission). |
 | `chat-send` | Start the next turn of an ended chat. See [chat-start and chat-send](#chat-start-and-chat-send). |
@@ -491,7 +493,8 @@ its shown entries.
 
 ### workspace-open and workspace-reveal
 
-`workspace-open` opens a current HTML file of the session workspace in the default
+`workspace-open` accepts only [local requests](#host-and-origin).
+It opens a current HTML file of the session workspace in the default
 browser of the server user, the application that opens `https` URLs, with `open -a`.
 `workspace-reveal` selects a current file or folder in Finder with `open -R`, without
 opening it. Each works only on macOS, and it waits up to 10 seconds. See
@@ -1173,7 +1176,7 @@ the transfer. Send the file bytes as the body of this request:
 
 ```text
 POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/80
+Bbflow-Protocol: bbflow/81
 Bbflow-Instance: INSTANCE
 Content-Type: MEDIA-TYPE
 ```
@@ -1216,6 +1219,14 @@ provider message or image protocol.
 revision, and not direct terminal input. To read older messages, send the `revision` of
 the oldest message that you have. `confirmed` is true only when the next draft revision
 is empty and not pending, which the browser saves only after an input receipt.
+
+## Artifact viewer
+
+`GET /artifacts/{id}` returns a [sandboxed page](SPEC.md#html-artifacts) or
+HTTP 404 for an unknown ID. The [browser access](#browser-access) rules apply.
+The URL uses the remote HTTPS host when remote access is on and the local HTTP
+address otherwise. Both addresses use the same path. The ID has 32 lowercase
+hexadecimal digits. The write operations accept bytes, never a server file path.
 
 ## Browser access
 
@@ -1396,6 +1407,7 @@ starts at protocol 15.
 - 79: Adds `workspace-bases`, `workspace-base-set`, `base.fixed`, and `baseWarning`.
   Uses SQLite format 43.
 - 80: Adds `keepDefaultMode` to `session-config`.
+- 81: Adds `artifact-create`, `artifact-update`, and the [artifact viewer](#artifact-viewer). SQLite format 44.
 
 ## Source files
 

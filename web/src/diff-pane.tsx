@@ -3,7 +3,7 @@ import { call, errorMessage } from './protocol.js';
 import type { ChangedFile, DiffRequest, ServerInfo, WorkspaceChanges, WorkspaceFile, WorkspaceFiles } from './protocol.js';
 import { BasePicker } from './diff-base.js';
 import { ActionMenu } from './action-menu.js';
-import { element } from './dom.js';
+import { element, localPage } from './dom.js';
 import { baselineMoved, baselineRequest, baseText, countText, effectiveLayout, fileEntries, FolderTree, Generation, hasSVG, imageSides, lineCount, lineTotal, openable, scopeId, scopeLabel, scopeOf, scopeRange, scopeRequest, shortId, sideNote, statusTitle, stepScope } from './diff-model.js';
 import type { DiffLayout, FileEntry, FileScope, Scope, TreeRow } from './diff-model.js';
 import { showDiff, showFile } from './diff-editor.js';
@@ -811,7 +811,7 @@ export class DiffPane {
   // The loaded file of the selection, when it is a current HTML file that the browser can
   // open. The rules of revealFile also apply.
   private openFile(): WorkspaceFile | null {
-    if (this.scope === 'changed' && this.choice?.to) return null;
+    if (!localPage() || (this.scope === 'changed' && this.choice?.to)) return null;
     const file = this.file;
     return file && file.path === this.selected && openable(file) ? file : null;
   }

@@ -1,13 +1,15 @@
 package history
 
 // SessionID identifies a session. RunID identifies a run, which is one terminal of a
-// session. ProjectID identifies a project. Each is a type of its own, so the compiler
+// session. ProjectID identifies a project. ArtifactID identifies an HTML page.
+// Each is a type of its own, so the compiler
 // rejects one ID in the place of another. A bbflow ID is never the session ID or the
 // turn ID of an agent CLI.
 type (
-	SessionID string
-	RunID     string
-	ProjectID string
+	ArtifactID string
+	SessionID  string
+	RunID      string
+	ProjectID  string
 )
 
 // RunStatus is the stored status of a run. A run starts as RunStarting and becomes

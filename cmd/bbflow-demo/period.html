@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbit lab</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; color:#f2f6ff; background:#0b1220; font:16px/1.45 system-ui,sans-serif; color-scheme:dark }
+main { max-width:520px; margin:auto; padding:clamp(18px,5vw,32px) }
+header, label, section { display:flex; align-items:center; justify-content:space-between; gap:8px }
+header, p { color:#a5b4ce; font-size:13px }
+header { font-size:11px; letter-spacing:.14em; font-weight:650 }
+h1 { margin:20px 0 0; font-size:clamp(25px,6vw,32px); letter-spacing:-.04em }
+p { margin:4px 0 0 }
+svg { display:block; width:100%; height:clamp(180px,34svh,300px); margin:10px 0 }
+section { padding:16px 0; border-block:1px solid #29364d; margin-bottom:22px }
+small { color:#b0bfd7; display:block; margin-bottom:4px }
+b, output { font-variant-numeric:tabular-nums }
+b { font-size:clamp(19px,5vw,25px); font-weight:550 }
+output { color:#73ebd0; font-weight:600 }
+input { width:100%; margin:4px 0; accent-color:#73ebd0; height:44px }
+nav { display:flex; gap:8px }
+button { flex:1; min-height:44px; color:inherit; background:#162239; font:inherit; font-size:14px; border:1px solid #354660; border-radius:11px }
+button[aria-pressed=true] { color:#73ebd0; border-color:#73ebd0; background:#103032 }
+</style>
+<main>
+<header><span>ORBIT LAB</span><span>EARTH</span></header>
+<h1>How long is one orbit?</h1>
+<p>Change the altitude to compare circular orbits.</p>
+<svg viewBox="-150 -132 300 264" aria-label="Earth and a satellite in a circular orbit">
+  <defs>
+    <radialGradient id="sea" cx=".34" cy=".24" r=".8">
+      <stop stop-color="#6ddfff"/><stop offset=".55" stop-color="#347bda"/><stop offset="1" stop-color="#112e66"/>
+    </radialGradient>
+    <pattern id="stars" width="103" height="73" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="39" r=".8" fill="#7889aa"/><circle cx="64" cy="12" r=".5" fill="#b3bfd4"/><circle cx="94" cy="62" r=".6" fill="#7b98ce"/>
+    </pattern>
+  </defs>
+  <rect x="-150" y="-132" width="300" height="264" fill="url(#stars)"/>
+  <circle id="track" r="119" fill="none" stroke="#73ebd0" stroke-dasharray="3 4"/>
+  <g id="earth">
+    <circle r="60" fill="url(#sea)" stroke="#71beff" stroke-width="1.5"/>
+    <g stroke="#a5e2ff" opacity=".35" fill="none" transform="rotate(20)">
+      <ellipse rx="30" ry="60"/><ellipse rx="60" ry="12"/><path d="M0 -60V60M-50 -33Q0 -19 50 -33M-50 33Q0 47 50 33"/>
+    </g>
+  </g>
+  <g id="satellite" transform="rotate(-32) translate(119 0)">
+    <circle r="11" fill="#73ebd0" opacity=".18"/><circle r="5" fill="#73ebd0" stroke="white"/>
+  </g>
+</svg>
+<section>
+  <div><small>Orbital period</small><b id="period"></b></div>
+  <div><small>Speed</small><b id="speed"></b></div>
+</section>
+<label for="height">Altitude <output id="altitude" for="height"></output></label>
+<input id="height" type="range" min="200" max="36000" step="1" value="400">
+<nav aria-label="Orbit presets">
+  <button value="400">ISS</button><button value="20200">GPS</button><button value="35786">GEO</button>
+</nav>
+</main>
+<script>
+const slider = document.getElementById('height');
+const presets = document.querySelectorAll('button');
+function draw() {
+  const km = Number(slider.value);
+  const radius = 6378 + km;
+  const velocity = Math.sqrt(398600.44 / radius);
+  const minutes = Math.round(2 * Math.PI * radius / velocity / 60);
+  document.getElementById('altitude').textContent = km.toLocaleString('en-US') + ' km';
+  document.getElementById('period').textContent = Math.floor(minutes / 60) + ' h ' + minutes % 60 + ' min';
+  document.getElementById('speed').textContent = velocity.toFixed(2) + ' km/s';
+  document.getElementById('earth').setAttribute('transform', 'scale(' + (119 * 6378 / radius / 60) + ')');
+  for (const button of presets) button.setAttribute('aria-pressed', button.value === slider.value);
+}
+slider.oninput = draw;
+for (const button of presets) button.onclick = () => { slider.value = button.value; draw(); };
+draw();
+</script>
+</html>

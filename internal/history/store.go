@@ -203,6 +203,7 @@ func checkSchema(ctx context.Context, conn *sql.Conn) error {
 		"SELECT run_id,position,text,step_position FROM chat_denials LIMIT 0",
 		"SELECT session_id FROM runs INDEXED BY runs_session LIMIT 0",
 		"SELECT seq FROM event_log INDEXED BY events_draft_session WHERE kind='draft' LIMIT 0",
+		"SELECT id,session_id,html FROM artifacts LIMIT 0",
 		"SELECT port FROM server LIMIT 0",
 		"SELECT id,private_key,public_key FROM push_keys LIMIT 0",
 		"SELECT endpoint,auth,p256dh,host,login FROM push_subscriptions LIMIT 0",

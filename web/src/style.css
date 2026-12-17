@@ -428,7 +428,7 @@ button.chat-info { font-variant-numeric: tabular-nums; }
 .chat-omitted { padding: 0; color: var(--text-muted); }
 .chat-denied, .chat-incomplete { border: 1px solid var(--warning); background: var(--warning-surface); color: var(--warning-text); }
 .chat-stopped { align-self: flex-start; }
-.chat-stopped, #status.stopped { background: var(--surface); color: var(--text-muted); }
+.chat-file-note, .chat-stopped, #status.stopped { background: var(--surface); color: var(--text-muted); }
 .chat-stopped::before, #status.stopped::before { content: ""; display: inline-block; width: .65em; height: .65em; border-radius: 2px; margin-right: .5em; background: currentColor; }
 .chat-failed { border: 1px solid var(--danger); background: var(--danger-surface); color: var(--danger); }
 .chat-permission { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--warning); background: var(--warning-surface); overflow-wrap: anywhere; }
@@ -1080,8 +1080,9 @@ body.resizing-file-list, body.resizing-file-list * { cursor: col-resize !importa
 .markdown-body li::marker { color: var(--accent); }
 .markdown-body ol > li::marker { font-weight: 650; }
 .markdown-body strong { font-weight: 650; }
-.markdown-body a { color: var(--link); text-decoration: underline color-mix(in srgb, var(--link) 45%, transparent); text-underline-offset: 2px; }
-.markdown-body a:hover { text-decoration-color: currentColor; }
+.markdown-body button[data-html-path] { padding: 0; border: 0; background: none; white-space: normal; text-align: inherit; }
+.markdown-body :is(a, button[data-html-path]) { color: var(--link); text-decoration: underline color-mix(in srgb, var(--link) 45%, transparent); text-underline-offset: 2px; }
+.markdown-body :is(a, button[data-html-path]):hover { text-decoration-color: currentColor; }
 .markdown-body .md-link { text-decoration: underline dotted var(--text-muted); text-underline-offset: 2px; }
 .markdown-body img { max-width: 100%; height: auto; vertical-align: middle; }
 .markdown-body .md-image { display: inline-block; padding: 6px 10px; border: 1px dashed var(--selected-border); border-radius: 7px; background: var(--inset); color: var(--text-muted); font-size: 12.5px; }

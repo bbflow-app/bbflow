@@ -98,7 +98,7 @@ The simulated data has these parts:
 | Project **Tide Web** | A repository with clean working files and a second branch, `feature/tide-chart`. |
 | Tool **Demo agent** | The default tool. It prints a fixed reply to each message. The simulated tools are external plugin tools, `demo/agent`, `demo/detail`, `demo/busy`, `demo/answer`, and `demo/desk`. They follow the built-in tools in the list. |
 | Tool **Detail agent** | The Demo agent with a reply of 38 lines to each message, so that a reply is longer than one screen. |
-| Tool **Desk Agent** | A simulated chat and terminal tool. It has the **Daily** and **Review** profiles. Both modes require one **Issue** value, such as `QA-123`. |
+| Tool **Desk Agent** | A simulated chat and terminal tool. It has the **Daily** and **Review** profiles. Both modes require one **Issue** value, such as `QA-123`. A chat in the Orbit API project folder links to the HTML test report. |
 | Tool **Busy agent** | It prints one line each second until it stops. |
 | Tool **Answer agent** | The Demo agent with the same written answer about `Period` to each message. At its start, it clears the screen, as a full-screen agent does. Thus the terminal does not show the startup command or the instance path. |
 | Tool **Codex** | The built-in tool. It runs the real `codex --no-alt-screen` CLI of the user. It is on. |
@@ -124,7 +124,7 @@ error of the shell.
 
 | Session | Project | State |
 | --- | --- | --- |
-| Add orbit period endpoint | Orbit API | Ended. It has two sent messages. |
+| Add orbit period endpoint | Orbit API | Ended. It has two sent messages and an interactive HTML artifact. The file `demo/orbit.id` holds the ID for Desk Agent. |
 | Refactor orbit in a worktree | Orbit API | Live and pinned. Its managed worktree has one simulated upstream commit after creation, three local commits, and one uncommitted file. **Default** follows the local copy of `origin/main`. Choose **Base** and then **Worktree base** to include the upstream change to `docs/units.md`. It has two terminals. The first terminal is stopped and has one sent message. The second terminal started as a new terminal in the ended session and has two sent messages. |
 | Review the refactor | Orbit API | A sub-session draft of **Refactor orbit in a worktree**. It has **New worktree**, the base `demo/refactor-orbit`, and a saved message. |
 | Review test failures | Orbit API | Live, with no new output. It has one sent message and one saved message that is not sent. |
@@ -144,6 +144,14 @@ The Demo agent accepts these commands in its terminal:
   and Escape or Ctrl+C cancels. The line below the list names the last key. Use it to
   try the [terminal keys](../../../docs/SPEC.md#terminal-keys) of a touch device.
 - `/exit` ends the tool. The shell stays open.
+
+After the seed, use the first command for a local HTML link. Use the second
+command for the Orbit lab artifact on a local or remote connection.
+
+```sh
+./bin/bbflow --dir .bbflow-demo session start --project "Orbit API" --name "Open the test report" --mode chat --worktree=false --tool "Desk Agent" --input issue=QA-123 --message "Show me the test report."
+./bin/bbflow --dir .bbflow-demo session start --project "Orbit API" --name "Orbit lab" --mode chat --worktree=false --tool "Desk Agent" --input issue=ORBIT-1 --message "Compare satellite orbits."
+```
 
 ## Use the demo after a code change
 

@@ -283,6 +283,9 @@ func (s *workspaceAPI) WorkspaceFile(ctx context.Context, req *pb.WorkspaceFileR
 }
 
 func (s *workspaceAPI) WorkspaceOpen(ctx context.Context, req *pb.WorkspaceOpenRequest) (*pb.Opened, error) {
+	if currentRPC(ctx).remoteLogin != "" {
+		return nil, errors.New("open the file from a local connection")
+	}
 	err := s.workspaceOpen(s.ctx, history.SessionID(req.Session), diffRequest(req.Diff))
 	return &pb.Opened{Opened: err == nil}, err
 }

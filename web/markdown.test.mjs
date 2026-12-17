@@ -22,6 +22,23 @@ test('other links show as text with their target in the title', () => {
   }
 });
 
+test('chat only offers local HTML paths within the workspace', () => {
+  for (const href of ['../out.html', '%2e%2e/out.html', '/work2/out.html', '/work/../out.html', '//host/out.html',
+    'ftp://host/out.html', 'x%3Ay.html', 'a%5Cb.html', 'x%00.html', 'x%FF.html', 'a.md', 'q?file=a.html', '#a.html']) {
+    assert.doesNotMatch(renderMarkdown(`[file](${href})`, '/work'), /<button|<a\b/, href);
+  }
+  assert.doesNotMatch(renderMarkdown('[report](a.html)'), /<button/);
+  assert.match(renderMarkdown('[report](/work/a%22b.html)', '/work'), /data-html-path="a&quot;b.html"/);
+});
+
+test('chat artifact links stay on the current server', () => {
+  const path = '/artifacts/' + 'ab'.repeat(16);
+  assert.ok(renderMarkdown(`[Orbit](${path})`).includes(`<a href="${path}" target="_blank" rel="noopener noreferrer">Orbit</a>`));
+  for (const href of [path + '/x', path + '?x', '/' + path, '/artifacts/invalid', '/settings']) {
+    assert.doesNotMatch(renderMarkdown(`[link](${href})`), /<a\b/);
+  }
+});
+
 test('script links stay Markdown source text', () => {
   for (const href of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'data:text/html,x', 'vbscript:x', 'file:///etc/passwd']) {
     const html = renderMarkdown(`[link](${href})\n`);

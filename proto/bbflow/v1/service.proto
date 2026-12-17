@@ -11,6 +11,8 @@ service WorkspaceService {
   rpc Stop(StopRequest) returns (.bbflow.v1.StopResult);
   rpc UpdateCheck(UpdateCheckRequest) returns (.bbflow.v1.Checking);
   rpc UpdateStart(UpdateStartRequest) returns (.bbflow.v1.Updating);
+  rpc ArtifactCreate(ArtifactCreateRequest) returns (ArtifactLink);
+  rpc ArtifactUpdate(ArtifactUpdateRequest) returns (ArtifactLink);
   rpc Query(QueryRequest) returns (.bbflow.v1.QueryResult);
   rpc StorageReport(StorageReportRequest) returns (.bbflow.v1.StorageReport);
   rpc ProjectList(ProjectListRequest) returns (.bbflow.v1.Projects);
@@ -70,6 +72,19 @@ service WorkspaceService {
   rpc TitleToolSet(TitleToolSetRequest) returns (.bbflow.v1.TitleToolSet);
   // A terminal or a subscription. The opening control selects the view once.
   rpc View(stream Control) returns (stream Event);
+}
+
+message ArtifactCreateRequest {
+  string session = 1;
+  bytes html = 2;
+}
+message ArtifactUpdateRequest {
+  string session = 1;
+  string id = 2;
+  bytes html = 3;
+}
+message ArtifactLink {
+  string url = 1;
 }
 
 message ChatViewedRequest {

@@ -461,6 +461,16 @@ When the agent reports a plan, follow its progress under **Plan**.
 Open a tool call to see its output and any recorded edits. Expand **Arguments**
 to inspect the input. Codex can report changed paths without a patch.
 
+To view an interactive page on your phone, ask the agent to create a
+[bbflow artifact](SPEC.md#html-artifacts) and include its link in the reply.
+Connect through [Tailscale](REMOTE.md) and tap the link. Reload the page after
+the agent updates it. In the Home Screen web app, tap **Back to bbflow** to
+return to the home page.
+
+On a local connection, click an HTML file link in a reply to open the file in
+your default browser. The file must be in the session workspace. See the
+[file menu limits](SPEC.md#file-menu).
+
 To copy a command or a block of text from an agent reply, click **Copy block** in
 the top right corner of the block. A check mark confirms the copy.
 
