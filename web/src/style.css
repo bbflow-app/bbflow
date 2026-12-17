@@ -131,18 +131,25 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
 @media (forced-colors: active) {
   :is(input:not([type="checkbox"], [type="radio"]), textarea, select):focus-visible { border-color: Highlight; outline: 1px solid Highlight; outline-offset: 0; }
 }
-.sidebar { width: var(--sidebar-width, clamp(278px, 20vw, 360px)); flex-shrink: 0; padding: 26px 16px 16px; background: var(--sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 19px; }
+.sidebar { width: var(--sidebar-width, clamp(278px, 20vw, 360px)); flex-shrink: 0; padding: 16px 8px 8px; background: var(--sidebar); border-right: 1px solid var(--divider); display: flex; flex-direction: column; gap: 12px; }
 /* The open drawer takes the focus when no row can take it. It is not a control. */
 .sidebar:focus { outline: none; }
-.brand { padding: 0 6px 10px; color: inherit; text-decoration: none; font-size: 23px; font-weight: 650; letter-spacing: -.7px; }
+.brand { display: flex; align-items: center; gap: 9px; padding: 0 8px; color: inherit; text-decoration: none; font-size: 23px; font-weight: 650; letter-spacing: -1px; }
 .search-label input { background: var(--inset); font-size: 12px; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; color: var(--text-muted); font-size: 10px; font-weight: 600; letter-spacing: 1.2px; margin-bottom: -12px; padding-left: 8px; }
 .section-heading button { padding: 4px 8px; border-color: transparent; background: transparent; color: var(--accent-text); font-size: 11px; font-weight: 500; letter-spacing: 0; }
-#sessions { flex: 1; overflow-y: auto; min-height: 0; }
+#sessions {
+  flex: 1; overflow-y: auto; min-height: 0;
+  /* Extend the scroll area to the sidebar border. Keep the rows 4px inside it. */
+  margin-right: -8px; padding-right: 4px;
+}
+.session-section { padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--divider); }
+.session-section h2 { margin: 4px 8px 8px; color: var(--text-muted); font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; }
+.session-section h2 span { padding: 2px 6px; margin-left: 4px; background: var(--hover); border-radius: 5px; }
 .other-list { width: 100%; min-height: var(--action-size); white-space: normal; color: var(--accent-text); font-size: 13px; }
 /* Align the status column with the center of the project toggle. */
 .family {
-  --axis: 12px; --indent: 18px; --center: 17px;
+  --axis: 12px; --indent: 16px; --center: 17px;
   --guide: light-dark(#bac9dc, #485b77);
 }
 @media (pointer: coarse) { .family { --center: 22px; } }
@@ -200,7 +207,7 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
 .update-dialog .form-help { margin: 0 0 14px; }
 .update-dialog .form-warning { margin: 0 0 14px; }
 .update-versions { margin: 0 0 14px; font-family: ui-monospace, monospace; font-size: 13px; color: var(--accent-text); }
-.sidebar-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); flex: none; border-top: 1px solid var(--divider); padding-top: 8px; margin: 0 -4px -5px; }
+.sidebar-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); flex: none; border-top: 1px solid var(--divider); padding-top: 8px; }
 .sidebar-actions button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 52px; padding: 4px 0; border: 0; background: transparent; font-size: 11px; font-weight: 550; }
 .sidebar-actions svg { width: 18px; height: 18px; fill: none; stroke: var(--text-muted); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .sidebar-actions button[aria-pressed="true"] { color: var(--primary); background: var(--selected); box-shadow: var(--tab-marker); }
@@ -208,9 +215,9 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
 /* The sidebar tells when the session list cannot load. The list then can be out of date. */
 #list-problem, #home-problem { margin: 0; padding: 9px 11px; border-radius: 8px; background: var(--danger-surface); color: var(--danger); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
 #connection { margin: 0; padding: 12px 8px 0; border-top: 1px solid var(--border); font-size: 11px; line-height: 1.8; color: var(--text-muted); }
-/* The divider overlaps the sidebar edge. Its negative margins keep the layout width unchanged. */
-#sidebar-divider { flex: 0 0 9px; margin: 0 -5px 0 -4px; position: relative; z-index: 1; cursor: col-resize; touch-action: none; user-select: none; }
-#sidebar-divider::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 3px; transition: background-color .1s; }
+/* Start the drag area on the 1px border so it stays clear of the scrollbar. */
+#sidebar-divider { flex: 0 0 9px; margin: 0 -8px 0 -1px; position: relative; z-index: 1; cursor: col-resize; touch-action: none; user-select: none; }
+#sidebar-divider::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; transition: background-color .1s; }
 #sidebar-divider:hover::after, #sidebar-divider:focus-visible::after, .resizing-sidebar #sidebar-divider::after { background: var(--accent); }
 #sidebar-divider:focus-visible { outline: none; }
 body.resizing-sidebar, body.resizing-sidebar * { cursor: col-resize !important; user-select: none !important; }
@@ -613,8 +620,8 @@ form input, form textarea, form select { margin-top: 8px; font-weight: 400; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
 @media (max-width: 950px) { .sidebar { width: var(--sidebar-width, 240px); } .toolbar { padding: 18px; flex-wrap: wrap; } #page-bar { padding: 10px 18px; } #session-view { --session-top: 16px; --session-side: 16px; padding-bottom: 16px; } .actions { flex-wrap: wrap; } }
 
-.project-group { margin-bottom: 16px; }
-.project-heading { display: flex; align-items: center; gap: 2px; }
+.project-group { margin-bottom: 12px; }
+.project-heading { display: flex; align-items: center; }
 .project-toggle { flex: 0 0 24px; font-size: 12px; }
 .project-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; }
 .project-toggle, .project-action { background: transparent; border-color: transparent; padding: 6px; }
@@ -1156,7 +1163,7 @@ button.chat-copy { flex: none; display: flex; margin: 6px; padding: 8px; color: 
   /* The page itself never scrolls. Anchor the drawer and full-screen dialogs
      to it so Safari does not keep the color of a fixed overlay in its bars. */
   body { position: relative; }
-  .sidebar { position: absolute; inset: 0 auto 0 0; z-index: 50; width: min(86vw, 330px); padding: 18px 14px 14px; box-shadow: 8px 0 30px var(--shadow-overlay); }
+  .sidebar { position: absolute; inset: 0 auto 0 0; z-index: 50; width: min(86vw, 330px); box-shadow: 8px 0 30px var(--shadow-overlay); }
   .sidebar-actions { padding-bottom: env(safe-area-inset-bottom, 0px); }
   .sidebar-actions button { min-height: 56px; }
   .sidebar-actions svg { width: 20px; height: 20px; }
