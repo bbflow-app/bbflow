@@ -76,7 +76,8 @@
       background:linear-gradient(#101823ad,#10182389 38%,transparent 64%);
       filter:var(--exposure);
     }
-    body.sunny { background:#82c0db linear-gradient(transparent 1px,var(--paper) 1px) }
+    /* Safari also uses the page background behind its toolbars. */
+    body.sunny.harbor-visible { background:#82c0db linear-gradient(transparent 1px,var(--paper) 1px) }
     .sunny header,.sunny .hero { color:#102f46 }
     .sunny header .logo { color:#232a30; --prompt:#277a58 }
     .sunny .hero { --exposure:contrast(.976) brightness(1.032); --accent:#12536a; --on-accent:#f4fbfa }
@@ -434,6 +435,7 @@ bbflow ui</code><button aria-label="Copy startup commands">Copy</button></div>
     }
     new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
+      document.body.classList.toggle('harbor-visible', visible);
       play();
     }).observe(canvas);
     reduced.addEventListener('change', play);
