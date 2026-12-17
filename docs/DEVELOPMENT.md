@@ -452,6 +452,19 @@ If hosted Actions is unavailable, publish manually:
 Never replace published release assets or retag a published version. Publish a new
 version for fixes.
 
+### Publish the website
+
+In the repository settings, select **GitHub Actions** as the source under **Pages**.
+Allow release tags to deploy to the `github-pages` environment.
+
+The Release workflow deploys `website/` from the release tag after it publishes
+the release. For a manual release, the Website workflow runs when GitHub sends
+the `release.published` event. Both paths require GitHub Actions. Pushes to
+`main`, drafts, and pre-releases do not deploy the site.
+
+If deployment fails after publication, rerun the failed job. Keep the published
+release and its tag unchanged.
+
 ### Check the installer
 
 The installer uses curl and built-in macOS tools, with optional GitHub API

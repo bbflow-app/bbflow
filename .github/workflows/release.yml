@@ -55,3 +55,11 @@ jobs:
           gh release create "$RELEASE_TAG" "bin/releases/$RELEASE_TAG/"* \
             --verify-tag --title "bbflow $version" --latest \
             --notes-file "docs/releases/$version.md"
+
+  website:
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
