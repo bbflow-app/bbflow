@@ -888,6 +888,9 @@ text. Closing the dialog discards that text. The next draft starts empty.
 The harbor above the draft editor changes on the hour using the browser's local
 time. It shows the sun from 06:00 through 18:59 and the moon at other hours.
 The sky, water, and lighthouse follow the same cycle in both light and dark mode.
+For testing, `?debug_time=06` in the page URL fixes the harbor at 06:00.
+The web UI keeps a two-digit hour from `00` through `23` in the URL when you change views.
+A missing or invalid value uses local time.
 
 The editor starts at two rows and grows downward to ten rows as the user types.
 Wrapped lines count as rows. The harbor stays in place. The editor scrolls when
@@ -1105,7 +1108,10 @@ immediately. The push service can accept a message even if the device never show
   notifications are off. It requests standalone display so the Home Screen icon
   opens bbflow as a web app on iOS and iPadOS.
 - The service worker at `/push.js` shows each push immediately. It can receive one
-  while the page is closed. Opening a session still needs a connection to the server.
+  while the page is closed. A notification click focuses a matching window or opens
+  a new one. The worker ignores `debug_time` when it compares the window URL with
+  the session URL.
+  Opening a session still needs a connection to the server.
   The worker caches no pages or session data.
 
 #### Theme

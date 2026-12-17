@@ -15,7 +15,11 @@ self.addEventListener('notificationclick', event => {
 
 async function openChat(url) {
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const current = windows.find(client => client.url === url);
+  const current = windows.find(client => {
+    const page = new URL(client.url);
+    page.searchParams.delete('debug_time');
+    return page.href === url;
+  });
   if (current) return current.focus();
   return self.clients.openWindow(url);
 }

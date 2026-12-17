@@ -57,7 +57,7 @@ import { MessageJump } from './message-jump.js';
 import { RowJump } from './row-jump.js';
 import { stepShortcut } from './message-marks.js';
 import { SentHistory } from './sent-history.js';
-import { homePath, parseRoute, sessionURL, settingsPath } from './route.js';
+import { homePath, parseRoute, replacePath, sessionURL, settingsPath } from './route.js';
 import { SessionDialogs } from './session-dialogs.js';
 import { lastReload, onServerReplaced, recordReload, reloadPlan, restartedMessage } from './restart.js';
 
@@ -1490,7 +1490,7 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
   workspacePane.select(preparing ? '' : session.id ?? '');
   heading(sessionTitle(session) || (preparing ? 'Untitled draft' : 'Untitled session'));
   showWorkspace(session.workspace, session.worktree);
-  history.replaceState(null, '', sessionURL(session.id ?? ''));
+  replacePath(sessionURL(session.id ?? ''));
   $('terminal-pane').hidden = preparing;
   if (preparing && session.id) {
     composer.setDraftProject(session.projectId ?? '');
@@ -1555,7 +1555,7 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
           terminalsLoad = loadTerminals(message.session, true);
           void chatView.refresh();
           view.options.disableStdin = true;
-          history.replaceState(null, '', sessionURL(message.session));
+          replacePath(sessionURL(message.session));
           if (message.notice) {
             startWarnings.set(message.session, message.notice);
             showWorkspace(selected.workspace, selected.worktree);
@@ -2132,7 +2132,7 @@ async function showHome(): Promise<void> {
   heading('Home', 'bbflow');
   showWorkspace('');
   $('status').hidden = true;
-  history.replaceState(null, '', homePath);
+  replacePath(homePath);
   renderSessions();
   sidebar.setDrawer(false);
 }
@@ -2146,7 +2146,7 @@ function showSettings(reveal?: () => void): Promise<void> {
     await composer.flush();
     sidebar.setDrawer(false);
     await settingsView.open(previous);
-    history.replaceState(null, '', settingsPath);
+    replacePath(settingsPath);
     reveal?.();
   }, 'Could not open Settings.');
 }
@@ -2449,7 +2449,7 @@ async function initialize() {
   $('usage-open').onclick = () => action(() => usageDialog.open(), 'Could not open Usage.');
   $('settings-close').onclick = () => settingsView.leaveEditor(() => {
     settingsView.close();
-    history.replaceState(null, '', selected?.id ? sessionURL(selected.id) : homePath);
+    replacePath(selected?.id ? sessionURL(selected.id) : homePath);
   });
   $('remove-worktree').onclick = () => action(async () => {
     if (!server || !selected?.id) return;
