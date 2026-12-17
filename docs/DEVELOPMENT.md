@@ -186,6 +186,14 @@ Keep `id="bbflow"` on the heading for existing links and `alt="bbflow"` on the i
 for screen readers. `web/logo.test.mjs` checks the heading, image dimensions, paths,
 and colors.
 
+`website/index.html` embeds the artwork so the site works as a single file.
+When the sources change, update these copies:
+
+- Use `web/src/bbflow.svg` for the base64 favicon and the icon in the handoff example.
+- Use the paths from both wordmark files in `docs/images/` for the header and footer.
+- Copy the Claude Code and Codex icons from `web/src/tool-icons/claude.svg` and
+  `web/src/tool-icons/codex.svg`.
+
 ## Screenshots
 
 The README and `GUIDE.md` show screenshots of the web UI from `docs/images/`. They are
@@ -451,6 +459,22 @@ If hosted Actions is unavailable, publish manually:
 
 Never replace published release assets or retag a published version. Publish a new
 version for fixes.
+
+### Publish the website
+
+Open `website/index.html` to preview the site. The harbor follows the local clock.
+Append `?debug_time=HH` to the URL to preview an hour from `00` to `23`.
+
+In the repository settings, select **GitHub Actions** as the source under **Pages**.
+In the `github-pages` environment, allow tags that match `v*` to deploy.
+
+The Release workflow deploys `website/` from the release tag after it publishes
+the release. For a manual release, the Website workflow runs when GitHub sends
+the `release.published` event. Both paths require GitHub Actions. Pushes to
+`main`, drafts, and pre-releases do not deploy the site.
+
+If deployment fails after publication, rerun the failed job. Keep the published
+release and its tag unchanged.
 
 ### Check the installer
 
