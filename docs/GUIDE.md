@@ -464,7 +464,8 @@ to inspect the input. Codex can report changed paths without a patch.
 To view an interactive page on your phone, ask the agent to create a
 [bbflow artifact](SPEC.md#html-artifacts) and include its link in the reply.
 Connect through [Tailscale](REMOTE.md) and tap the link. Reload the page after
-the agent updates it.
+the agent updates it. In the Home Screen web app, tap **Back to bbflow** to
+return to the home page.
 
 On a local connection, click an HTML file link in a reply to open the file in
 your default browser. The file must be in the session workspace. See the

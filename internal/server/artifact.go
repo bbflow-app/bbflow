@@ -62,6 +62,14 @@ func (s *Server) viewArtifact(w http.ResponseWriter, r *http.Request) {
 <html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Artifact · bbflow</title>
-<style>body{margin:0}iframe{position:fixed;inset:0;width:100%%;height:100%%;border:0}</style>
+<style>
+body{margin:0;position:fixed;inset:0;display:flex;flex-direction:column;color-scheme:light dark}
+a{display:none}
+@media (display-mode: standalone){
+  a{display:block;padding:12px 16px;font:16px/20px system-ui;color:CanvasText;background:Canvas}
+}
+iframe{border:0;width:100%%;flex:1;min-height:0}
+</style>
+<a href="/">Back to bbflow</a>
 <iframe title="HTML artifact" sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="%s"></iframe></html>`, html.EscapeString(page))
 }

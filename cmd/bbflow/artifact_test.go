@@ -88,6 +88,10 @@ func TestArtifactCLI(t *testing.T) {
 			strings.Contains(string(body), "<script>") {
 			t.Fatalf("unexpected viewer: %s", body)
 		}
+		if !strings.Contains(string(body), "@media (display-mode: standalone)") ||
+			!strings.Contains(string(body), `<a href="/">Back to bbflow</a>`) {
+			t.Fatal("the standalone viewer needs a way back to bbflow")
+		}
 		policy := res.Header.Get("Content-Security-Policy")
 		for _, rule := range []string{"sandbox allow-scripts", "default-src 'none'", "frame-src 'none'", "form-action 'none'", "base-uri 'none'", "frame-ancestors 'none'"} {
 			if !strings.Contains(policy, rule) || strings.Contains(policy, "allow-same-origin") {

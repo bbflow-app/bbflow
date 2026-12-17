@@ -26,6 +26,9 @@ prompt. Put `--dir DIR` before the command. Keep the same instance throughout.
 When the user wants an interactive page, write self-contained HTML with inline
 CSS and JavaScript. Use a UTF-8 file of at most 4 MiB. Embed images as data URLs.
 The viewer blocks network requests and access to bbflow. Do not include secrets.
+Use button clicks and input events. The sandbox blocks form submission,
+including the `submit` event. Keep state in memory. Access to `localStorage`
+or `sessionStorage` throws a security error.
 
 Run `bbflow artifact create report.html` in the session. The command prints
 the page URL. Return a Markdown link with a descriptive label. In chat, use the

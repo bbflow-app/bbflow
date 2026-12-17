@@ -3161,8 +3161,9 @@ The transcript retains the original link. A fork does not copy the artifact.
 Use one nonempty UTF-8 HTML file up to 4 MiB without null bytes. Inline styles
 and scripts can run. Embed images, fonts, and media with data URLs.
 The [viewer](PROTOCOL.md#artifact-viewer) fills the browser tab and does not
-serve other files. A page that depends on other files or a network service
-can appear incomplete.
+serve other files. In a standalone web app, the viewer includes a link to
+the bbflow home page. A page that depends on other files or a network
+service can appear incomplete.
 
 The viewer uses the same local and remote access rules as the web UI.
 The ID is a locator. Anyone with access to the instance can read its artifacts.
@@ -3170,7 +3171,9 @@ The server escapes the HTML into a sandboxed frame. Both the viewer and the
 frame have opaque origins. The viewer's content security policy blocks network
 resources, forms, and navigation of the frame to other sites. The frame has
 no permission to open windows or navigate the parent. The web UI keeps its
-own content security policy.
+own content security policy. The sandbox blocks form submission before the
+`submit` event fires. Access to `localStorage` or `sessionStorage` throws
+`SecurityError` because the frame has an opaque origin.
 
 ### Workspace pane
 
@@ -4093,7 +4096,9 @@ sections.
   per session. Thus a size of a session, project, kind, or day is an estimate: the data
   and text bytes of its rows, a share of the compressed blocks in the ratio of the data
   bytes, and the average overhead of an event row. The overhead includes the
-  [row log](#row-log).
+  [row log](#row-log) and [HTML artifacts](#html-artifacts). The report spreads
+  artifact bytes across all event rows. A large artifact can raise the estimates
+  for other sessions.
 
 ### Data handling
 
