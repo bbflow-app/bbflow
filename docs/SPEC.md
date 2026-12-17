@@ -2076,8 +2076,10 @@ and all views of the session show it. Direct terminal input remains available.
 A higher editor does not resize the session terminal. See
 [Terminal size](#terminal-size). The terminal area then shows a part of the rows, with
 the rules of the [on-screen keyboard](#on-screen-keyboard). **Fit to this view** counts
-the editor at its lowest height: two lines of text, no [handoff block](#handoff-block),
-no attached files, and one row of buttons. The [mobile layout](#mobile-layout) uses the
+the editor at its lowest height: two lines of text, no prompt blocks,
+no attached files, and one row of buttons. In the desktop terminal editor, prompt
+blocks and files scroll when they exceed a quarter of the window height.
+The [mobile layout](#mobile-layout) uses the
 same rules, with a [pop-up editor](#message-editor-in-the-mobile-layout) on a phone.
 
 #### Add to message menu
@@ -2099,7 +2101,9 @@ The message editor and each chat turn fold exact context prompts for that
 session and instance. Edits and unknown versions stay visible as text.
 Unsent blocks and attachments stay in the editor when a terminal starts.
 The 64 KiB limit includes the prompts. A message with a search or operation
-prompt needs a task or attachment. Both prompts span several lines, so
+prompt needs a task or attachment. In an ended terminal session, the editor
+explains this requirement before the user can start a new terminal.
+Both prompts span several lines, so
 [Send](#send) in a live terminal requires bracketed paste.
 
 **Operation prompt** preserves the selected mode. It points to the

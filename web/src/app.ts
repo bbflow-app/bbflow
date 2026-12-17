@@ -235,7 +235,7 @@ const composer = new Composer({
     const note = $('continue-note');
     const terminal = continueReady && continueShown() && !chatActive() && !continueStarting && !continueProblem();
     const hint = terminal ? terminalNote(continueTool()?.type ?? '', continueDelivery(), !!text.trim() || files > 0,
-      !!selected?.worktree || managedFolder(server?.dataDir ?? '', selected?.workspace ?? '')) : '';
+      !!selected?.worktree || managedFolder(server?.dataDir ?? '', selected?.workspace ?? ''), composer.needsTask) : '';
     note.hidden = !hint;
     note.textContent = hint;
   },

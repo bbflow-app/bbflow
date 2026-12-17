@@ -24,6 +24,8 @@ test('a terminal explains only the selected exceptions to startup delivery and t
   assert.equal(terminalNote('agy', 'argument', true, false), '');
   assert.match(terminalNote('agy', 'argument', false, true), /trust this folder for this session/);
   assert.match(terminalNote('agy', 'manual', true, true), /stays.*trust/);
+  assert.equal(terminalNote('', 'manual', true, false, true), 'Write a message or attach a file to start a new terminal.');
+  assert.match(terminalNote('agy', 'argument', true, true, true), /attach a file.*trust/);
   assert.ok(managedFolder('/data/', '/data/worktrees/branch/subfolder'));
   assert.ok(!managedFolder('/data', '/data/worktrees'));
   assert.ok(!managedFolder('/data', '/data/worktrees-old/branch'));

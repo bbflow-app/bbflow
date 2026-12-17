@@ -564,6 +564,7 @@ button.chat-info { font-variant-numeric: tabular-nums; }
 .chat-commands button.selected, .chat-commands button:hover { background: var(--selected); }
 .chat-commands button span { color: var(--text-muted); font-size: 12px; }
 #composer-files { display: flex; flex-wrap: wrap; gap: 6px; }
+#session-view:not(.chat-mode) > #composer #composer-files { max-height: 25dvh; overflow-y: auto; }
 #composer-files:empty { display: none; }
 .composer-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 1px solid var(--border); border-radius: 6px; padding-left: 9px; background: var(--inset); font-size: 11px; }
 .composer-file > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
