@@ -1108,7 +1108,10 @@ immediately. The push service can accept a message even if the device never show
   notifications are off. It requests standalone display so the Home Screen icon
   opens bbflow as a web app on iOS and iPadOS.
 - The service worker at `/push.js` shows each push immediately. It can receive one
-  while the page is closed. Opening a session still needs a connection to the server.
+  while the page is closed. A notification click focuses a matching window or opens
+  a new one. The worker ignores `debug_time` when it compares the window URL with
+  the session URL.
+  Opening a session still needs a connection to the server.
   The worker caches no pages or session data.
 
 #### Theme
