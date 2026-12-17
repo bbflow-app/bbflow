@@ -113,12 +113,13 @@ The simulated data has these parts:
 Each commit of the seed has the same fixed date. Thus each demo has the same commit
 IDs.
 
-The seed never selects a title tool. To try automatic titles, select one in Settings of
-the demo. The tool then uses the installation, authentication, and account of the user.
-Do not select one unless the user asks.
+The seed never selects a title tool. Select one in the demo settings only if the
+user asks. This setting can trigger model calls for later sessions, even with
+simulated tools. You can test a title command directly without enabling automatic
+titles.
 
-The seed never starts a real agent CLI. A real session uses the user's account and
-calls the model over the network. Start one only when the user asks or when the
+The seed never starts a real agent CLI. A real CLI can use the user's account to
+call a model over the network. Start one only when the user asks or when the
 [validation rules](../../../AGENTS.md#implementation-and-validation) call for a real CLI.
 If a CLI is not installed, its session shows the error of the shell.
 

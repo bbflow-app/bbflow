@@ -257,11 +257,11 @@ See [docs/GOAL.md](docs/GOAL.md).
   a simulator, start a different one. Shut down only the simulators you started.
   Use the [`demo-instance` skill](.agents/skills/demo-instance/SKILL.md) for realistic
   test data.
-- When implementing or reviewing a change, test with an installed agent CLI if
-  simulated tools cannot verify the relevant CLI behavior. Use an existing sign-in
-  for Codex, Claude Code, or Antigravity. Prefer a low-cost model and a short task.
-  Use a temporary workspace and synthetic data. Leave account settings and default
-  models unchanged.
+- When you implement or review a change, test with the installed agent CLI if
+  simulated tools cannot verify its behavior. You may use existing sign-ins for
+  Codex, Claude Code, and Antigravity. For other CLIs, call a model only if the
+  user authorizes it. Prefer a low-cost model and a short task. Use a temporary
+  workspace and synthetic data. Leave account settings and default models unchanged.
 - In the completion report, state what changed, each addition, what you verified, and
   the remaining limitations. Distinguish interface inspection, fixture tests, and actual
   end-to-end runs.
