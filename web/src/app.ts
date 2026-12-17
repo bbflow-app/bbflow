@@ -2587,7 +2587,6 @@ async function initialize() {
     await refreshSessions(route.page === 'session' ? route.id : undefined);
     void call(info, { operation: 'settings-get' }).then(updateToolSettings, () => {});
     watchStatuses(info);
-    $('terminal').addEventListener('scroll', markInputViewed);
     window.addEventListener('focus', markInputViewed);
     document.addEventListener('visibilitychange', markInputViewed);
     document.addEventListener('close', markInputViewed, true);

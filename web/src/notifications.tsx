@@ -10,8 +10,8 @@ export function inputVisible(view: 'chat' | TerminalView): boolean {
   if (root.closest('[inert]')) return false;
   if (view !== 'chat') {
     const { live, ready, buffer } = view;
-    return live && ready && !!buffer && buffer.viewportY >= buffer.baseY && !!root.offsetWidth &&
-      root.scrollTop + root.clientHeight >= root.scrollHeight - 1;
+    // The live screen can have blank rows below the prompt in a tall PTY.
+    return live && ready && !!buffer && buffer.viewportY >= buffer.baseY && !!root.offsetWidth;
   }
   const pane = root.getBoundingClientRect();
   return [...root.querySelectorAll('.chat-permission')].some(item => {

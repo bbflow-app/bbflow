@@ -113,9 +113,9 @@ test('only a visible prompt in a focused view counts as viewed', () => {
   assert.equal(inputVisible(view), false);
   node('terminal-pane').removeAttribute('inert');
   const root = node('terminal');
-  Object.defineProperties(root, { scrollHeight: { value: 476 }, clientHeight: { value: 264 } });
-  assert.equal(inputVisible(view), false);
-  root.scrollTop = 212;
+  // A short view can show the prompt above the blank rows of a taller terminal.
+  Object.defineProperties(root, { scrollHeight: { value: 791 }, clientHeight: { value: 249 } });
+  root.scrollTop = 8;
   assert.equal(inputVisible(view), true);
   view.buffer.viewportY = 9;
   assert.equal(inputVisible(view), false);

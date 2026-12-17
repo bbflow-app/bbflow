@@ -1096,9 +1096,11 @@ immediately. The push service can accept a message even if the device never show
 
 - When a session [waits for input](#waiting-for-input), the server waits 10 seconds.
   It sends **Session needs your input** once per subscription for that continuous wait.
-  A focused, visible web view of the permission card or live terminal at the bottom
-  cancels the alert on all devices. The terminal must have received its first
-  frame. A dialog, the mobile sidebar or the phone editor can cover the prompt.
+  A focused, visible web view of the permission card or live terminal cancels
+  the alert on all devices. The terminal must have received its first frame
+  and show the live buffer without scrolling back into history.
+  A short view can show only part of the live screen. A dialog, the mobile
+  sidebar or the phone editor can cover the prompt.
   A covered prompt does not count as viewed. Answering or stopping also cancels
   the alert.
   A later request can trigger another alert in the same run.
