@@ -390,6 +390,20 @@ test('Source keeps SVG text in view next to a binary side', async () => {
   assert.equal(get('diff-note').hidden, true);
 });
 
+test('a remote view hides Open in browser for an HTML file', async () => {
+  const { pending } = setup();
+  Object.assign(globalThis, { location: new URL('https://mac.example.ts.net') });
+  const report = { path: 'report.html', status: 'A', added: 1, removed: 0 };
+  pending[0]!.resolve(changes(baselines.head, { files: [report] }));
+  await settle();
+  pending[1]!.resolve(htmlFile(report.path, baselines.head));
+  await settle();
+  assert.equal(get('diff-open').hidden, true);
+  assert.equal(get('diff-reveal').hidden, false);
+  get('diff-open').click();
+  assert.equal(pending.length, 2);
+});
+
 test('Open in browser asks the server to open the selected HTML file', async () => {
   const { pending } = setup();
   const report = { path: 'reports/coverage.html', status: 'A', added: 1, removed: 0, untracked: true };

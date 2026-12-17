@@ -147,6 +147,21 @@ func TestDemo(t *testing.T) {
 	// above the text limit of 1 MiB, and an added SVG file with a script. The untracked
 	// report is for Open in browser.
 	orbit := filepath.Join(demo, "demo", "projects", "orbit-api")
+	desk := exec.Command("sh", filepath.Join(demo, "demo", "demo-agent.sh"), "--chat", "--issue", "QA-123")
+	desk.Dir = orbit
+	if reply, err := desk.CombinedOutput(); err != nil || !strings.Contains(string(reply), "(./reports/test-report.html)") {
+		t.Fatalf("Desk Agent report link: %v\n%s", err, reply)
+	}
+	idBytes, err := os.ReadFile(filepath.Join(demo, "demo", "orbit.id"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := strings.TrimSpace(string(idBytes))
+	expect("SELECT id FROM artifacts WHERE instr(CAST(html AS TEXT),'Orbit lab')>0", "[["+id+"]]")
+	desk = exec.Command("sh", filepath.Join(demo, "demo", "demo-agent.sh"), "--chat", "--issue", "ORBIT-1")
+	if reply, err := desk.CombinedOutput(); err != nil || !strings.Contains(string(reply), "(/artifacts/"+id+")") {
+		t.Fatalf("Desk Agent artifact link: %v\n%s", err, reply)
+	}
 	status := git(orbit, "status", "--porcelain")
 	for _, change := range []string{" M " + controller, " M docs/orbit.png", " M docs/orbit.svg", "?? docs/large.png", "?? docs/unsafe.svg", "?? reports/"} {
 		if !strings.Contains(status, change) {

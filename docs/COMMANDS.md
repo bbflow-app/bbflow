@@ -41,6 +41,8 @@ that tells what the command changes. See [README.md](../README.md) for installat
 | [`bbflow session restore`](#restore-a-session) | Restore a session. | Returns the sessions to the default list. |
 | [`bbflow session stop`](#stop-a-session) | Stop a session. | Stops the terminal, chat turn or idle ACP agent of each selected session. |
 | [`bbflow history search`](#search-history) | Find literal text in a project or all sessions. | Reads history and returns a page of JSON results. |
+| [`bbflow artifact create`](#create-an-artifact) | Save an interactive HTML page. | Adds a page to the session archive. |
+| [`bbflow artifact update`](#update-an-artifact) | Replace an HTML page. | Keeps its ID and replaces its contents. |
 | [`bbflow query SQL`](#query-sqlite) | Read sessions, events, and run details with SQL. | Reads the archive. SQL selects the scope. Returns JSON. |
 | [`bbflow storage [--redact]`](#storage-report) | See which projects, sessions, and event kinds use the most space. | Reads the archive. Prints a Markdown report. |
 | [`bbflow tool list\|enable\|disable`](#manage-tools) | Show tools, or turn them on and off from a script. | Changes saved settings. Starts no session. |
@@ -570,6 +572,33 @@ object as one quoted JSON argument. `incomplete` means the scan hit a limit.
 
 **Impact:** Reads recorded history and live terminal rows. Starts no server or agent
 and changes no session.
+
+## Create an artifact
+
+```sh
+bbflow [--dir DIR] artifact create FILE.html
+```
+
+Run the command in a bbflow session. It uses `BBFLOW_SESSION` for the session ID.
+The CLI reads a regular `.html` or `.htm` file and sends its contents to the server.
+Use a [self-contained page](SPEC.md#html-artifacts). The command prints its URL.
+With remote access on, it uses the configured HTTPS host. Otherwise it uses localhost.
+
+**Impact:** Saves a private copy in the selected instance. The source file stays
+unchanged. Removing the workspace keeps the copy.
+
+## Update an artifact
+
+```sh
+bbflow [--dir DIR] artifact update ID FILE.html
+```
+
+Use the last part of the URL as ID. Run this in the session that created the page.
+The same [file rules](#create-an-artifact) apply. The command prints the URL
+for the current server address. Reload an open page to see the update.
+
+**Impact:** Replaces the stored HTML at the same path. The archive keeps only the
+latest copy. The command leaves the source file unchanged.
 
 ## Query SQLite
 

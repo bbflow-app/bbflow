@@ -63,6 +63,7 @@ The Web client section has these features:
 | [Session forks](#session-forks) | A new session that inherits the history of another session up to the time of the fork. |
 | [Earlier terminals](#earlier-terminals) | The terminal selector and the read-only view of an earlier terminal. |
 | [History search](#history-search) | Search of the rows that the terminals showed, and the jump to a result in its terminal. |
+| [HTML artifacts](#html-artifacts) | Private interactive pages saved by a session. |
 | [Workspace pane](#workspace-pane) | The pane that shows Search, Messages, Changes, Files, or Terminal. |
 | [Changes pane](#changes-pane) | The Changes and Files views, images, the Markdown preview, and the file menu. |
 | [Side terminal](#side-terminal) | An ad hoc shell in the session workspace, without a recording. |
@@ -109,6 +110,7 @@ the place of another. Their values in SQLite and in JSON are plain strings.
 | Type | Value |
 | --- | --- |
 | `history.SessionID`, `history.RunID`, `history.ProjectID` | The ID of a session, a run, or a project. |
+| `history.ArtifactID` | The ID of an [HTML artifact](#html-artifacts). |
 | `history.ProfileID` | The ID of a profile of a tool. |
 | `history.RunStatus` | The stored status of a run. |
 | `history.PreparationState`, `history.WorktreeState` | The stored state of a draft and its launch, or of a managed worktree. |
@@ -438,7 +440,7 @@ so the server rejects it.
   loopback host.
 - A device with a Tailscale tag has no login, so the server rejects its requests.
 - A login with characters outside printable ASCII cannot be saved.
-- **Open in browser** and **Show in Finder** act on the computer of the server.
+- **Open in browser** needs a local connection. **Show in Finder** acts on the computer of the server.
   `bbflow ui`, the menu bar, and the server start message use the `localhost` URL only.
 - The web UI does not work below a path of the proxy.
 - Another application at a path of the same HTTPS host and port has the browser origin
@@ -2709,6 +2711,12 @@ run ID and each step by its position in the full turn. A refresh keeps the text
 selection in an unchanged reply. **Earlier turns** keeps the first turn of the
 previous page in place.
 
+On a local connection, a Markdown link to an HTML file in a reply uses
+[Open in browser](#file-menu). The path can be relative to the session workspace
+or absolute within it. The link must name a file without a query or fragment.
+The server checks the file when the user clicks. Remote views show these paths as text
+and suggest asking for an [HTML artifact](#html-artifacts) once per reply.
+
 - **Message navigation** appears on the right edge when the transcript overflows.
   The tab overlays the transcript. It stays open across jumps and closes on a manual
   scroll, an outside click, or Escape.
@@ -3142,6 +3150,28 @@ the row again. The last click decides the session, the terminal, and the row.
 - Large-archive performance is verified for one archive only. See
   [Checks of history search](#checks-of-history-search).
 
+### HTML artifacts
+
+A session can [create](COMMANDS.md#create-an-artifact) a private HTML page.
+SQLite stores the latest copy under a random ID. An update checks the session
+ID and replaces the page in one statement. Removing a worktree leaves the page
+available. An artifact link always opens the current page, even in an old reply.
+The transcript retains the original link. A fork does not copy the artifact.
+
+Use one nonempty UTF-8 HTML file up to 4 MiB without null bytes. Inline styles
+and scripts can run. Embed images, fonts, and media with data URLs.
+The [viewer](PROTOCOL.md#artifact-viewer) fills the browser tab and does not
+serve other files. A page that depends on other files or a network service
+can appear incomplete.
+
+The viewer uses the same local and remote access rules as the web UI.
+The ID is a locator. Anyone with access to the instance can read its artifacts.
+The server escapes the HTML into a sandboxed frame. Both the viewer and the
+frame have opaque origins. The viewer's content security policy blocks network
+resources, forms, and navigation of the frame to other sites. The frame has
+no permission to open windows or navigate the parent. The web UI keeps its
+own content security policy.
+
 ### Workspace pane
 
 The workspace pane is to the right of the page. It shows one of five views: **Search**,
@@ -3282,7 +3312,7 @@ The preview shows other HTML as text.
 
 The file menu copies the absolute or the relative path of the selected file. For a
 current file in the workspace, **Show in Finder** shows the file in Finder. For a
-current HTML file, **Open in browser** opens it in the default browser, also above
+current HTML file on a local connection, **Open in browser** opens it in the default browser, also above
 1 MiB. A deleted file, a symlink, and a diff that ends at a commit do not have these two
 items. The ⋯ button of the file header shows the result of an item as its tooltip.
 
@@ -3943,8 +3973,8 @@ reader reads the blocks and the rows of a run together.
 ### Database upgrades
 
 The server upgrades the database by itself at start, in one transaction. A failed
-upgrade changes nothing and stops the start. The current format is 43, and formats 3
-through 43 are supported. See [Database migrations](DEVELOPMENT.md#database-migrations)
+upgrade changes nothing and stops the start. The current format is 44, and formats 3
+through 44 are supported. See [Database migrations](DEVELOPMENT.md#database-migrations)
 for the procedure of a new migration.
 
 - The server opens the archive after it takes the exclusive instance lock, before
@@ -3968,7 +3998,7 @@ for the procedure of a new migration.
 
 #### Formats
 
-An empty database runs the format 3 baseline and migrations 4 through 43. A new database
+An empty database runs the format 3 baseline and migrations 4 through 44. A new database
 also sets `use_worktree` to 1, so new installations select **Use worktree**. In the
 table, a format is the format before its migration. Unless the table says otherwise, an
 upgrade keeps existing records, IDs, order, and revisions, and each launch submits the
@@ -4017,6 +4047,7 @@ changes.
 | 40 | 41 | Converts installed version 1 manifests to version 2 and allows version 3 fields. The upgrade preserves command bindings, tool IDs and settings. |
 | 41 | 42 | Saves each project position in the previous name order, which ignores case for ASCII letters. |
 | 42 | 43 | Adds `diff_bases` for the choice of diff base in each session. |
+| 43 | 44 | Adds an empty `artifacts` table for [HTML artifacts](#html-artifacts). |
 
 Format 33 can also hold `session.inputs` in a saved manifest and `inputs` in a
 preparation, for [launch inputs](PLUGIN.md#launch-inputs), without a new format. bbflow

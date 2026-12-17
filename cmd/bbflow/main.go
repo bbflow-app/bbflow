@@ -19,6 +19,8 @@ const usage = `Usage:
   bbflow [--dir DIR] session list|show|create|configure|start|attach|send|continue|fork
   bbflow [--dir DIR] session rename|pin|unpin|archive|restore|stop
   bbflow [--dir DIR] history search (--project ID | --all) [--cursor JSON] TEXT
+  bbflow [--dir DIR] artifact create FILE.html
+  bbflow [--dir DIR] artifact update ID FILE.html
   bbflow [--dir DIR] query SQL
   bbflow [--dir DIR] storage [--redact]
   bbflow [--dir DIR] tool list|enable|disable
@@ -91,6 +93,8 @@ func run(args []string) error {
 		return sessionCommand(target, args[1:])
 	case "history":
 		return historyCommand(target, args[1:])
+	case "artifact":
+		return artifactCommand(target, args[1:])
 	case "query":
 		return query(target, args[1:])
 	case "storage":

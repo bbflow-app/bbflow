@@ -31,6 +31,9 @@ import (
 //go:embed demo-agent.sh
 var demoAgentScript []byte
 
+//go:embed period.html
+var periodPage []byte
+
 // The Demo agent prints this prompt when it waits for a line.
 const prompt = "demo> "
 
@@ -54,6 +57,10 @@ func (d *demo) addData() {
 	t.input("exit\r")
 	t.wait()
 	t.close()
+
+	// Keep the path in the demo so that the chat link also works over Tailscale.
+	link := must(client.Call(d.target, rpc.WorkspaceServiceClient.ArtifactCreate, &pb.ArtifactCreateRequest{Session: string(t.session), Html: periodPage}))
+	write(filepath.Dir(d.agent), map[string]string{"orbit.id": filepath.Base(link.Url) + "\n"})
 
 	// A worktree session with two terminals. The first is stopped. The second is live.
 	t = d.launch(d.draft(orbit, "Refactor orbit in a worktree", demoAgent, func(config *protocol.PreparationConfig) {

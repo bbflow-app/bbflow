@@ -94,6 +94,16 @@ One row for each session, including drafts.
 | `fork_cutoff` | For a fork, the last event `seq` of the history that it inherits from its source. It is 0 for a session that is not a fork. Events of the source with a larger `seq` are not part of the fork. |
 | `mode` | `terminal` or `chat`. A draft can change mode until it starts. |
 
+### `artifacts`
+
+One row per HTML artifact. An update keeps the ID and session.
+
+| Column | Meaning |
+| --- | --- |
+| `id` | Stable artifact ID in the viewer URL. |
+| `session_id` | Session that created the artifact. |
+| `html` | Current UTF-8 HTML bytes as a BLOB. |
+
 ### `runs`
 
 One row for each terminal or chat turn. Sort by `rowid` for launch order.

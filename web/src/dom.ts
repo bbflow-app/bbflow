@@ -1,3 +1,8 @@
+// The remote UI uses HTTPS. The server also checks the host and proxy headers.
+export function localPage(): boolean {
+  return location.protocol === 'http:' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+}
+
 export function darkScheme(): boolean {
   const scheme = getComputedStyle(document.documentElement).colorScheme;
   return scheme === 'dark' || (scheme === 'light dark' && window.matchMedia('(prefers-color-scheme: dark)').matches);

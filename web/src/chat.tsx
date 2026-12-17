@@ -1,6 +1,7 @@
 import { Fragment, render } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ChatNav } from './chat-nav.js';
+import { localPage } from './dom.js';
 import { renderMarkdown } from './markdown.js';
 import { readContextPrompts } from './context-prompts.js';
 import { call, ConnectionError, errorMessage, retryLimit } from './protocol.js';
@@ -40,6 +41,8 @@ export class ChatView {
 
   constructor(private readonly root: HTMLElement, private readonly host: {
     server(): ServerInfo | null;
+    workspace(session: string): string;
+    openError(path: string, reason: string): void;
     agent?(state: ChatTurns['acp'], latest?: ChatTurn): void;
     // Tell whether the latest turn runs, after each read of the latest turns.
     running(running: boolean): void;
@@ -59,6 +62,14 @@ export class ChatView {
     window.addEventListener('focus', () => this.markViewed());
     document.addEventListener('visibilitychange', () => this.markViewed());
     new ResizeObserver(() => this.resize()).observe(root);
+    root.addEventListener('click', event => {
+      if (!this.session || !localPage() || !(event.target instanceof Element)) return;
+      const path = event.target.closest<HTMLButtonElement>('.chat-reply button[data-html-path]')?.dataset.htmlPath;
+      const server = this.host.server();
+      if (!path || !server) return;
+      void call(server, { operation: 'workspace-open', session: this.session, diff: { path } })
+        .catch(error => this.host.openError(path, errorMessage(error)));
+    });
     // A click outside the details or Escape closes them.
     document.addEventListener('click', event => {
       if (this.details && !(event.target instanceof Element && event.target.closest('.chat-details, .chat-info'))) this.showDetails('');
@@ -288,6 +299,7 @@ export class ChatView {
 
   private render(): void {
     const { turns, more } = this.pages;
+    const workspace = this.host.workspace(this.session);
     const prompts = this.host.handoffPrompts();
     render(<div class="chat-turns" ref={this.nav.watch}>
       {more && <button type="button" class="chat-earlier" onClick={() => void this.readEarlier()}>Earlier turns</button>}
@@ -314,8 +326,8 @@ export class ChatView {
                 {req.allow && <button class="primary" disabled={this.deciding.has(req.id)} onClick={() => void this.decide(turn.run, req.id, true)}>Allow once</button>}
               </div>
             </div>)}
-            {partial?.text && !turn.result && <AgentText text={partial.text} />}
-            {turn.result && <AgentText text={turn.reply} error={!!turn.replyError} />}
+            {partial?.text && !turn.result && <AgentText workspace={workspace} text={partial.text} />}
+            {turn.result && <AgentText workspace={workspace} text={turn.reply} error={!!turn.replyError} />}
             {turn.problem && <pre class="chat-output">{turn.problem}</pre>}
             {turn.denials.length > 0 && <div class="chat-note chat-denied">
               <strong>Denied actions </strong><span>{turn.denials.join(', ')}</span>
@@ -355,9 +367,9 @@ function PermissionInput({ input }: { input: string }) {
   </>;
 }
 
-function AgentText({ text, progress, error }: { text: string; progress?: boolean; error?: boolean }) {
+function AgentText({ text, progress, error, workspace }: { text: string; progress?: boolean; error?: boolean; workspace?: string }) {
   // Only the Markdown renderer supplies HTML. A poll can repeat a long reply.
-  const html = useMemo(() => renderMarkdown(text), [text]);
+  const html = useMemo(() => renderMarkdown(text, workspace, localPage()), [text, workspace]);
   const reply = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (progress) return;

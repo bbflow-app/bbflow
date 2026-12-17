@@ -134,14 +134,45 @@ function fixture(t: TestContext, ...pages: (ChatTurns | Error)[]) {
     return page;
   });
   const change = t.mock.fn();
+  const openError = t.mock.fn();
   const view = new ChatView(root, {
+    workspace: () => '/work', openError,
     server: () => server, running() {}, change, changeable: () => true, handoffPrompts: () => [prompt, earlierPrompt],
     permission: (_, value) => value === 'read-only' ? 'Read Only' : undefined,
   });
   t.after(() => view.hide());
   view.show('chat');
-  return { view, root, requests, change };
+  return { view, root, requests, change, openError };
 }
+
+test('only a click on a workspace HTML link asks the server to open it', async t => {
+  const reply = '[**Report**](./reports/one%20page.html) [Copy](/private/tmp/copy.html)\n\n| File |\n|---|\n| [Next](/work/next.HTM) |';
+  const { root, view, openError } = fixture(t, { turns: [chatTurn({ reply })], through: 1, more: false });
+  await view.refresh();
+  const links = root.querySelectorAll<HTMLButtonElement>('.chat-reply button');
+  assert.equal(links.length, 2);
+  assert.equal(root.querySelector('.chat-reply aside'), null);
+  assert.equal(root.querySelector('.md-link')?.textContent, 'Copy');
+  const send = t.mock.method(transport, 'unary', async () => { throw new Error('missing file'); });
+  links[0]!.querySelector('strong')!.click();
+  assert.deepEqual(send.mock.calls[0]!.arguments[1], { operation: 'workspace-open', session: 'chat', diff: { path: 'reports/one page.html' } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(openError.mock.calls[0]!.arguments, ['reports/one page.html', 'missing file']);
+  links[1]!.click();
+  assert.deepEqual(send.mock.calls[1]!.arguments[1], { operation: 'workspace-open', session: 'chat', diff: { path: 'next.HTM' } });
+});
+
+test('a remote chat keeps HTML paths as text and web links active', async t => {
+  const reply = '[Report](report.html) [Copy](/work/copy.htm) [Web](https://example.com/report.html)';
+  const { root, view } = fixture(t, { turns: [chatTurn({ reply })], through: 1, more: false });
+  Object.assign(globalThis, { location: new URL('https://mac.example.ts.net') });
+  await view.refresh();
+  assert.equal(root.querySelector('.chat-reply button'), null);
+  assert.equal(root.querySelector('.md-link')?.textContent, 'Report');
+  assert.equal(root.querySelectorAll('.chat-reply aside').length, 1);
+  assert.match(root.querySelector('.chat-reply aside')!.textContent!, /HTML artifact/);
+  assert.equal(root.querySelector('a')?.textContent, 'Web');
+});
 
 test('only the first chat turn folds exact search and operation prompts', async t => {
   const instance = { pid: 1, executable: '', protocol: 'test', instance: 'test', port: 1234, dataDir: '/fixture' };

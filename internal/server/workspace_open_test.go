@@ -112,6 +112,30 @@ func TestWorkspaceOpenOverConnect(t *testing.T) {
 	}
 }
 
+func TestWorkspaceOpenRejectsRemoteRequests(t *testing.T) {
+	s := diffServer(t)
+	s.open = func(context.Context, string) error {
+		t.Error("remote request reached the opener")
+		return nil
+	}
+	workspace := t.TempDir()
+	writeFiles(t, workspace, map[string]string{"report.html": "<p>report</p>\n"})
+	id := diffSession(t, s, workspace)
+	settings, err := s.store.Settings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.RemoteOn, settings.RemoteLogin = true, "user@example.com"
+	s.remote.saved(settings, nil)
+	client, open := testRPC(t, s, true)
+	ctx, cancel := open()
+	defer cancel()
+	_, err = client.WorkspaceOpen(ctx, &pb.WorkspaceOpenRequest{Session: string(id), Diff: bridge.ToDiffRequest(protocol.DiffRequest{Path: "report.html"})})
+	if err == nil || !strings.Contains(err.Error(), "local connection") {
+		t.Fatalf("remote open: %v", err)
+	}
+}
+
 func TestWorkspaceRevealShowsEntriesOfTheWorkspace(t *testing.T) {
 	s := diffServer(t)
 	var revealed []string

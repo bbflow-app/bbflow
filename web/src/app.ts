@@ -273,8 +273,14 @@ function syncAgent(): void {
   composer.commands(agent?.commands ?? print?.commands ?? []);
 }
 
+function sessionWorkspace(session: string): string {
+  return selected?.id === session ? selected.workspace : '';
+}
+
 const chatView = new ChatView($('chat-view'), {
   server: () => server,
+  workspace: sessionWorkspace,
+  openError: (path, reason) => toasts.show(`Cannot open ${path} in the browser.`, reason),
   // The status watch can miss a short turn, so the turns tell the end of a turn too.
   running: running => {
     followChat(running, true);
@@ -383,7 +389,7 @@ const historySearch = new HistorySearch(() => server, {
 });
 const diffPane = new DiffPane(() => server);
 // Copy path of the file menu joins this workspace and the relative path of the file.
-diffPane.workspace = session => selected?.id === session ? selected.workspace : '';
+diffPane.workspace = sessionWorkspace;
 const sideTerminal = new SideTerminal(() => server, terminalTheme);
 // The key bar below the session terminal.
 const terminalKeys = new KeyBar($('terminal-keys'), () => terminal);

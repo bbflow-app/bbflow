@@ -25,7 +25,7 @@ function fencedCode(code: string, info: string): string {
   return html;
 }
 
-// Only these links open, in a new tab. Other links, such as relative paths, show as text.
+// Only these links open in a new tab. Local chat can also ask the server to open HTML.
 // The markdown-it link check also keeps javascript:, vbscript:, file:, and most data:
 // links as Markdown source text.
 const linkProtocols = new Set(['http:', 'https:', 'mailto:']);
@@ -38,24 +38,49 @@ function opens(href: string): boolean {
   }
 }
 
+// The server accepts a clean relative path. It checks the file and each parent
+// folder for symlinks when the user clicks.
+function htmlPath(href: string, workspace: unknown): string {
+  if (typeof workspace !== 'string' || !workspace || /[?#]/.test(href)) return '';
+  let path: string;
+  try {
+    path = decodeURIComponent(href);
+  } catch {
+    return '';
+  }
+  if (!/\.html?$/i.test(path) || /[:\\\x00-\x1f]/.test(path) || path.startsWith('//')) return '';
+  if (path.startsWith('/')) {
+    const prefix = workspace.endsWith('/') ? workspace : workspace + '/';
+    if (!path.startsWith(prefix)) return '';
+    path = path.slice(prefix.length);
+  }
+  path = path.replace(/^\.\//, '');
+  return path.split('/').some(part => !part || part === '.' || part === '..') ? '' : path;
+}
+
 function links(state: StateCore): void {
   for (const block of state.tokens) {
     let open: Token | null = null;
     for (const token of block.children ?? []) {
       if (token.type === 'link_open') {
         const href = String(token.attrGet('href') ?? '');
-        if (opens(href)) {
+        if (opens(href) || (!state.env.filePreview && /^\/artifacts\/[a-f0-9]{32}$/.test(href))) {
           token.attrSet('target', '_blank');
           token.attrSet('rel', 'noopener noreferrer');
           open = null;
         } else {
-          token.tag = 'span';
-          token.attrs = [['class', 'md-link'], ['title', href]];
+          const file = htmlPath(href, state.env.workspace);
+          if (file && !state.env.local) state.env.remoteFile = true;
+          const path = state.env.local ? file : '';
+          token.tag = path ? 'button' : 'span';
+          token.attrs = path
+            ? [['type', 'button'], ['data-html-path', path], ['title', path]]
+            : [['class', 'md-link'], ['title', href]];
           open = token;
         }
       } else if (token.type === 'link_close' && open) {
         // Links do not nest, so the next close belongs to the open link.
-        token.tag = 'span';
+        token.tag = open.tag;
         open = null;
       }
     }
@@ -188,8 +213,11 @@ export async function previewMarkdown(body: HTMLElement, file: WorkspaceFile, re
   }
 }
 
-export function renderMarkdown(text: string): string {
-  return md.render(text);
+export function renderMarkdown(text: string, workspace = '', local = true): string {
+  const env = { workspace, local, remoteFile: false };
+  const html = md.render(text, env);
+  if (!env.remoteFile) return html;
+  return html + '<aside class="chat-note">HTML files open only on the host computer. Ask the agent for an HTML artifact to view it here.</aside>';
 }
 
 // Preview shows the current text of a Markdown file. It is not available for a deleted
