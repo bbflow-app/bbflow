@@ -71,12 +71,10 @@
     /* Brightness 58 uses different exposure settings for night and day. */
     .hero { --exposure:contrast(.992) brightness(1.112) }
     .view { z-index:-2; overflow:hidden; filter:var(--exposure) }
-    @media(min-width:761px) {
-      body:not(.sunny) .hero::before {
-        content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
-        background:linear-gradient(#101823ad,#10182389 38%,transparent 64%);
-        filter:var(--exposure);
-      }
+    body:not(.sunny) .hero::before {
+      content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
+      background:linear-gradient(#101823ad,#10182389 38%,transparent 64%);
+      filter:var(--exposure);
     }
     body.sunny { background:#82c0db linear-gradient(transparent 1px,var(--paper) 1px) }
     .sunny header,.sunny .hero { color:#102f46 }
@@ -114,6 +112,7 @@
     .install a { text-decoration: underline; text-underline-offset: 3px }
     .install .tag { margin-bottom: 18px }
     .install [role=status]:not(:empty) { display: block; margin-top: 8px }
+    .install .copied { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
 
     @media(min-width:761px) and (min-height:741px) {
       .hero .copy { padding-top:clamp(25px,4svh,62px) }
@@ -131,6 +130,8 @@
       .split { gap:4% }
     }
     @media(max-width:760px) {
+      body:not(.twilight) .hero::before { content:none }
+      body.twilight .hero::before { background:linear-gradient(#10182344,#10182388 60%,transparent 85%) }
       header { height:72px }
       .logo { width:94px }
       nav { gap:16px }
@@ -182,10 +183,17 @@
       .hero .lead { font-size:16px; margin-top:14px; line-height:1.4 }
       .actions { margin-top:16px }
     }
-    @media(max-width:760px) and (max-height:650px) {
+    @media(max-width:1000px) and (max-height:680px) {
+      header { height:56px }
+      .hero { margin-top:-56px; padding-top:56px }
       .hero .copy { padding-top:10px }
-      .hero .lead { margin-top:12px }
-      .actions { margin-top:16px }
+      h1 { font-size:min(11vw,8.5svh) }
+      .hero .lead { font-size:15px; margin-top:12px }
+      .actions { margin-top:14px }
+      .btn { padding:10px 12px }
+    }
+    @media(max-width:1000px) and (max-height:650px) and (orientation:landscape) {
+      .view { width:100%; left:0 }
     }
     @media(max-height:500px) and (orientation:landscape) {
       header { height:46px }
@@ -197,7 +205,6 @@
       .btn { padding:8px 14px }
     }
     @media(max-width:1000px) and (max-height:500px) and (orientation:landscape) {
-      .view { width:100%; left:0 }
       header { height:38px }
       .hero { margin-top:-38px; padding-top:38px }
       .hero .copy { padding-top:2svh }
@@ -327,18 +334,29 @@ bbflow ui</code><button aria-label="Copy startup commands">Copy</button></div>
   </nav></footer>
   <script>
     const install = document.getElementById('install');
-    for (const button of install.querySelectorAll('button')) {
-      const message = install.querySelector('[role=status]');
+    const message = install.querySelector('[role=status]');
+    const copyButtons = install.querySelectorAll('button');
+    let copyTimer, copyAttempt = 0;
+    function resetCopy() {
+      clearTimeout(copyTimer);
+      message.textContent = '';
+      message.classList.remove('copied');
+      for (const button of copyButtons) button.textContent = 'Copy';
+    }
+    for (const button of copyButtons) {
       const code = button.previousElementSibling;
-      let timer;
       button.onclick = async () => {
-        clearTimeout(timer);
-        message.textContent = '';
+        const attempt = ++copyAttempt;
+        resetCopy();
         try {
           await navigator.clipboard.writeText(code.textContent);
+          if (attempt !== copyAttempt) return;
           button.textContent = 'Copied';
-          timer = setTimeout(() => button.textContent = 'Copy', 2200);
+          message.classList.add('copied');
+          message.textContent = 'Copied';
+          copyTimer = setTimeout(resetCopy, 2200);
         } catch {
+          if (attempt !== copyAttempt) return;
           const range = document.createRange();
           range.selectNodeContents(code);
           const selection = window.getSelection();
@@ -363,7 +381,7 @@ bbflow ui</code><button aria-label="Copy startup commands">Copy</button></div>
     const beam = document.querySelector('#beam');
     const query = new URLSearchParams(location.search);
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-    const landscapePhone = matchMedia('(max-width:1000px) and (max-height:500px) and (orientation:landscape)');
+    const landscapePhone = matchMedia('(max-width:1000px) and (max-height:650px) and (orientation:landscape)');
     const debugTime = query.get('debug_time');
     const fixedHour = /^([01]\d|2[0-3])$/.test(debugTime) ? Number(debugTime) : null;
     let hour = fixedHour;
@@ -380,6 +398,7 @@ bbflow ui</code><button aria-label="Copy startup commands">Copy</button></div>
         if (!document.hidden) timer = setTimeout(updateClock, next - now);
       }
       document.body.classList.toggle('sunny', hour >= 6 && hour <= 18);
+      document.body.classList.toggle('twilight', hour === 5 || hour === 19);
       draw();
     }
 
