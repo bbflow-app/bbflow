@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mountPage, node } from './test/page.js';
-import { NotificationSettings } from './notifications.js';
+import { inputVisible, NotificationSettings } from './notifications.js';
 import type { RequestFor } from './gen/api.js';
 import type { call, ServerInfo } from './protocol.js';
 
@@ -97,4 +97,38 @@ test('an expired subscription does not leave the switch on or reuse the old endp
   assert.equal(toggle().getAttribute('aria-checked'), 'false');
   assert.ok(button().disabled);
   assert.ok(!subscribed());
+});
+
+test('only a visible prompt in a focused view counts as viewed', () => {
+  mountPage();
+  document.hasFocus = () => true;
+  const view = { live: true, buffer: { viewportY: 10, baseY: 10 } };
+  assert.equal(inputVisible(view), false);
+  Object.defineProperty(node('terminal'), 'offsetWidth', { value: 400 });
+  assert.equal(inputVisible(view), true);
+  assert.equal(inputVisible({ ...view, live: false }), false);
+  assert.equal(inputVisible({ live: true, buffer: undefined }), false);
+  view.buffer.viewportY = 9;
+  assert.equal(inputVisible(view), false);
+
+  const chat = node('chat-view');
+  chat.getBoundingClientRect = () => new window.DOMRect(0, 30, 400, 100);
+  assert.equal(inputVisible('chat'), false);
+  const card = document.createElement('div');
+  card.className = 'chat-permission';
+  chat.append(card);
+  card.getBoundingClientRect = () => new window.DOMRect(0, 130, 300, 60);
+  assert.equal(inputVisible('chat'), false);
+  card.getBoundingClientRect = () => new window.DOMRect(0, 100, 300, 60);
+  assert.equal(inputVisible('chat'), true);
+  const dialog = document.createElement('dialog');
+  document.body.append(dialog);
+  dialog.open = true;
+  assert.equal(inputVisible('chat'), false);
+  dialog.remove();
+  document.hasFocus = () => false;
+  assert.equal(inputVisible('chat'), false);
+  document.hasFocus = () => true;
+  Object.defineProperty(document, 'hidden', { value: true });
+  assert.equal(inputVisible('chat'), false);
 });

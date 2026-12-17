@@ -762,3 +762,20 @@ type fixtureFrame struct {
 	Data     []byte        `json:"data,omitempty"`
 	Size     protocol.Size `json:"size,omitempty"`
 }
+
+func TestScreenTail(t *testing.T) {
+	s := New(protocol.Size{Cols: 32, Rows: 4})
+	check := func(output string, limit int, want ...string) {
+		t.Helper()
+		if _, err := s.Apply(history.Event{Kind: "output", Data: []byte(output)}); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.ScreenTail(limit); !slices.Equal(got, want) {
+			t.Fatalf("tail = %q, want %q", got, want)
+		}
+	}
+	check("past\r\nfirst\r\n  \r\n  last  \r\n", 16, "first", "last")
+	check("", 1, "last")
+	check("\x1b[?1049h\x1b[Hchoice", 16, "choice")
+	check("\x1b[?1049l", 16, "first", "last")
+}

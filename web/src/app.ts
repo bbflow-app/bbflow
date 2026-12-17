@@ -12,6 +12,7 @@ import { fillToolMenu, modeTools, toolChoices } from './tool-menu.js';
 import { UsageDialog, usageTools } from './usage.js';
 import { ToolOptions, continueAction, defaultContinueTool, managedFolder, showToolChoices, terminalNote } from './continue.js';
 import { activityHint, endReasonText, exitReason, forkShows, hasTerminal, listStatus, live, sessionStarting, statusText, stopAsks, stopMembers, stopText, terminalsChanged, workspacePathShows } from './session-status.js';
+import { inputVisible } from './notifications.js';
 import type { EndReason } from './session-status.js';
 import { Watch } from './watch.js';
 import { Terminal } from '@xterm/xterm';
@@ -1026,18 +1027,11 @@ let viewedWait = '';
 function markInputViewed(): void {
   const session = selected?.id;
   const wait = session && waits[session];
-  if (!server || !session || !wait || viewedWait === wait || document.hidden || !document.hasFocus() || document.querySelector('dialog[open]')) return;
-  if (chatActive()) {
-    const pane = $('chat-view').getBoundingClientRect();
-    if (![...$('chat-view').querySelectorAll('.chat-permission')].some(item => {
-      const rect = item.getBoundingClientRect();
-      return rect.width && rect.bottom > pane.top && rect.top < pane.bottom;
-    })) return;
-  } else {
-    const buffer = terminal?.buffer.active;
-    if (!buffer || buffer.viewportY < buffer.baseY || !connection?.peer?.active || terminalPicker.shownRun ||
-        selected?.status !== 'waiting' || !$('terminal').offsetWidth) return;
-  }
+  if (!server || !session || !wait || viewedWait === wait) return;
+  if (!inputVisible(chatActive() ? 'chat' : {
+    buffer: terminal?.buffer.active,
+    live: !!connection?.peer?.active && !terminalPicker.shownRun && selected?.status === 'waiting',
+  })) return;
   viewedWait = wait;
   void call(server, { operation: 'input-viewed', session, wait }).catch(() => {
     if (viewedWait === wait) viewedWait = '';

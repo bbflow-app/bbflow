@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { endReasonText, exitReason, forkShows, hasTerminal, listStatus, listStatusLabel, listStatusText, live, statusIcon, statusText, stopAsks, stopMembers, stopShows, stopText, terminalsChanged, workspacePathShows } from './dist/session-status.js';
 
-test('only running and idle sessions are live', () => {
-  for (const status of ['running', 'idle']) assert.equal(live(status), true, status);
+test('running, waiting and idle sessions are live', () => {
+  for (const status of ['running', 'waiting', 'idle']) assert.equal(live(status), true, status);
   for (const status of ['draft', 'ended', '', undefined]) assert.equal(live(status), false, String(status));
 });
 
@@ -209,4 +209,13 @@ test('Copy workspace path shows only for a started session with an existing work
   assert.equal(workspacePathShows({ status: 'ended', workspace: '/wt', worktree: { state: 'removed' } }), false);
   assert.equal(workspacePathShows({ status: 'running', workspace: '' }), false);
   assert.equal(workspacePathShows(null), false);
+});
+
+test('waiting sessions name the input and ask before stopping', () => {
+  const chat = { preparation: { state: 'launched', chat: true } };
+  assert.equal(listStatusText('waiting', chat), 'Needs approval');
+  assert.equal(listStatusLabel('waiting', chat), 'needs approval');
+  assert.equal(listStatusText('waiting', {}), 'Needs input');
+  assert.equal(listStatusLabel('waiting', {}), 'needs input');
+  assert.equal(stopAsks([{ status: 'waiting' }], []), true);
 });

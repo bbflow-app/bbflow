@@ -1825,8 +1825,13 @@ It clears `waiting` when the request disappears or the run ends. See
 - In a built-in terminal, the server checks the last 16 nonempty rows of the active
   screen for selection markers, choices and keyboard hints. It ignores scrollback.
   It recognizes some English confirmation prompts in Claude Code, Codex,
-  Antigravity and Pi, including folder trust. Pi also uses selections for extension
-  prompts. Pi has no built-in approval for each tool call.
+  Antigravity and Pi, including folder trust. It also recognizes the selection
+  menu of Claude Code's `AskUserQuestion` tool and some Pi extension prompts.
+  Pi has no built-in approval for each tool call.
+- Codex can report a blocked state with OSC 7501. The other built-in tools tested
+  only queried that capability. The server checks the screen for all four tools.
+  This lets it clear a prompt even if a CLI exits without sending another report
+  and the shell stays open.
 - Terminal detection is an estimate. Changed wording, wrapping and custom prompts
   can hide a request. Similar output can look like one. Ordinary questions in a
   reply have no reliable signal. bbflow never answers a prompt based on this status.
@@ -4364,8 +4369,16 @@ echo of typed input stay quiet and keep the list order. A fixture uses the frame
 update notice of Claude Code. Web fixtures check the status text, the end reason, the
 toolbar actions of each state, and the reconnect of the watch.
 
-After a change of the status rules, start the installed Claude Code and Codex, and check
-that each shows `idle` while it waits at a question.
+Fixtures check the active screen without scrollback, prompt and editor rows for
+each built-in tool, overlapping ACP requests, and wait IDs in the status watch.
+Web fixtures check both waiting labels, the Home group and the stop dialog.
+
+After a change of the status rules, use the installed CLIs in synthetic folders.
+Check a command approval in Claude Code, Codex and Antigravity, an
+`AskUserQuestion` menu in Claude Code, and a confirmation from a Pi extension.
+Check that a recognized prompt shows `waiting` and an answer clears it.
+An ordinary question in a reply can still show `idle` after output stops.
+In an Antigravity ACP chat, check both **Allow once** and **Deny**.
 
 ### Checks of session titles
 
@@ -4432,7 +4445,14 @@ Server fixtures use a simulated push service. They check encrypted requests, the
 action, cancellation, subscription removal and error logs without subscription URLs.
 Storage fixtures check repeated opens, local port changes, remote access changes and
 access from SQL. Web fixtures check the switch, visibility, the iPhone setup hint and
-notification clicks.
+notification clicks. A simulated clock checks the input alert delay, repeated
+prompts and cancellation after a view, an answer or a stop. Web fixtures check
+focus, dialogs, terminal scroll position and the position of a permission card.
+
+After a change of input alerts, subscribe in a browser. Leave a real ACP
+permission and a terminal prompt unseen. Check for one alert each after
+10 seconds. Repeat with a focused view, an answer and a stop before the delay
+ends. Check that no alert arrives for those waits.
 
 ### Checks of chat sessions
 

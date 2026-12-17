@@ -2,6 +2,22 @@ import { render } from 'preact';
 import { element } from './dom.js';
 import { errorMessage, type call, type ServerInfo } from './protocol.js';
 
+type TerminalView = { live: boolean; buffer: { viewportY: number; baseY: number } | undefined };
+
+export function inputVisible(view: 'chat' | TerminalView): boolean {
+  if (document.hidden || !document.hasFocus() || document.querySelector('dialog[open]')) return false;
+  if (view !== 'chat') {
+    const { live, buffer } = view;
+    return live && !!buffer && buffer.viewportY >= buffer.baseY && !!element('terminal', HTMLElement).offsetWidth;
+  }
+  const chat = element('chat-view', HTMLElement);
+  const pane = chat.getBoundingClientRect();
+  return [...chat.querySelectorAll('.chat-permission')].some(item => {
+    const rect = item.getBoundingClientRect();
+    return rect.width && rect.bottom > pane.top && rect.top < pane.bottom;
+  });
+}
+
 function limitation(): string {
   const browser = window.navigator;
   const ios = /iPhone|iPad|iPod/.test(browser.userAgent) || (browser.platform === 'MacIntel' && browser.maxTouchPoints > 1);

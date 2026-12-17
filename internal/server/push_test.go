@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 )
 
 type pushTransport struct {
+	mu     sync.Mutex
 	err    error
 	status int
 	tokens []string
@@ -29,6 +31,8 @@ type pushTransport struct {
 
 func (p *pushTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	defer r.Body.Close()
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	if p.err != nil {
 		return nil, p.err
 	}

@@ -116,21 +116,21 @@ func (s *Server) sessionDetail(session history.Session) protocol.SessionDetail {
 	return protocol.SessionDetail{Session: session, Status: s.sessionStatus(session, time.Now())}
 }
 
-func (s *Server) liveStatuses(now time.Time) (map[history.SessionID]protocol.SessionStatus, map[string]string) {
+func (s *Server) liveStatuses(now time.Time) (map[history.SessionID]protocol.SessionStatus, map[history.SessionID]waitID) {
 	s.mu.Lock()
 	sessions := make([]*runningSession, 0, len(s.sessions))
 	for _, r := range s.sessions {
 		sessions = append(sessions, r)
 	}
 	s.mu.Unlock()
-	waits := make(map[string]string)
+	waits := make(map[history.SessionID]waitID)
 	statuses := make(map[history.SessionID]protocol.SessionStatus, len(sessions))
 	for _, r := range sessions {
 		r.mu.Lock()
 		if status := r.statusLocked(now); status != protocol.StatusEnded {
 			statuses[r.id] = status
 			if r.wait.id != "" {
-				waits[string(r.id)] = string(r.wait.id)
+				waits[r.id] = r.wait.id
 			}
 		}
 		r.mu.Unlock()
@@ -163,7 +163,7 @@ func (s *Server) watchStatus(ctx context.Context, conn *protocol.Conn) {
 	ticker := time.NewTicker(watchInterval)
 	defer ticker.Stop()
 	var sent map[history.SessionID]protocol.SessionStatus
-	var waits map[string]string
+	var waits map[history.SessionID]waitID
 	var titles int64
 	var pluginsRev int64
 	var shown protocol.Release
@@ -186,10 +186,14 @@ func (s *Server) watchStatus(ctx context.Context, conn *protocol.Conn) {
 	}
 }
 
-func statusEvent(values map[history.SessionID]protocol.SessionStatus, waits map[string]string, revision, plugins int64, release protocol.Release) *pb.Event {
+func statusEvent(values map[history.SessionID]protocol.SessionStatus, pending map[history.SessionID]waitID, revision, plugins int64, release protocol.Release) *pb.Event {
 	statuses := make(map[string]string, len(values))
 	for id, status := range values {
 		statuses[string(id)] = string(status)
+	}
+	waits := make(map[string]string, len(pending))
+	for id, wait := range pending {
+		waits[string(id)] = string(wait)
 	}
 	return &pb.Event{Body: &pb.Event_Statuses{Statuses: &pb.Statuses{Statuses: statuses, Waits: waits, Revision: revision, PluginsRevision: plugins, Release: bridge.ToRelease(release)}}}
 }

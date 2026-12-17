@@ -134,7 +134,8 @@ func terminalPrompt(tool plugin.ID, rows []string) bool {
 	switch tool {
 	case builtin.ClaudeID:
 		return strings.Contains(text, "❯ ") && strings.Contains(footer, "esc to cancel") &&
-			(strings.Contains(footer, "enter to confirm") || strings.Contains(text, "1. yes") || strings.Contains(footer, "tab to amend"))
+			(strings.Contains(footer, "enter to select") || strings.Contains(footer, "enter to confirm") ||
+				strings.Contains(text, "1. yes") || strings.Contains(footer, "tab to amend"))
 	case builtin.CodexID:
 		return strings.Contains(text, "› ") && strings.Contains(footer, "enter") && strings.Contains(footer, "esc") &&
 			(strings.Contains(text, "trust and continue") || strings.Contains(text, "yes, proceed") || strings.Contains(text, "yes, just this once"))
