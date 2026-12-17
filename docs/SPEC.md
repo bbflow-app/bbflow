@@ -644,10 +644,9 @@ Archived keeps its project groups.
 The user can resize and hide the sidebar. A reload resets both. On macOS, Command-B hides or shows the sidebar, and Ctrl+B stays
 available to terminal programs.
 
-The filter, session rows, and footer start 8 pixels from the left edge.
-Project names and top-level session titles align. Sub-session titles sit 16 pixels farther to the right.
-The rows leave 4 pixels before the scrollbar.
-The scrollbar track meets the right border. The resize area starts at that border and extends into the main area.
+The sidebar keeps the resize area clear of the session scrollbar.
+When the scrollbar takes no layout space, rows can extend past the right edge of the filter and footer.
+An overlay scrollbar can cover part of a row.
 
 The sidebar footer keeps **Project**, **Archived**, **Usage**, and **Settings** in
 one row below the scrolling list. Each button has an icon above its label. The visible
