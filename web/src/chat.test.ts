@@ -394,6 +394,21 @@ test('message controls float above a message at the bottom and stay open under t
   assert.ok(!user.hasAttribute('data-revealed'));
 });
 
+test('moving focus from an earlier copy button keeps the next message open', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { root, view } = fixture(t, { through: 2, more: false, turns: [
+    chatTurn({ message }), chatTurn({ ...turn(2), message }),
+  ] });
+  await view.refresh();
+  const [first, second] = root.querySelectorAll<HTMLButtonElement>('.chat-sent button');
+  first!.focus();
+  const next = second!.closest('.chat-user')!;
+  next.dispatchEvent(new window.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
+  t.mock.timers.tick(150);
+  first!.blur();
+  assert.ok(next.hasAttribute('data-revealed'));
+});
+
 test('chat shows the age of each message and updates it without polling the server', async t => {
   t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: Date.parse(at(30)) });
   const turns = [-3 * 86400, -3600, 0].map((seconds, i) => chatTurn({

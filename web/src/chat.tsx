@@ -493,7 +493,7 @@ function messageTaps(root: HTMLElement, signal: AbortSignal) {
     if (event.target instanceof Element && event.target.matches('.chat-sent button:focus-visible')) show(user(event.target));
   }, { signal });
   root.addEventListener('focusout', event => {
-    if (event.target instanceof Element && event.target.closest('.chat-sent')) show(null);
+    if (event.target instanceof Element && open?.contains(event.target) && event.target.closest('.chat-sent')) show(null);
   }, { signal });
   root.addEventListener('pointerleave', event => {
     if (event.pointerType === 'mouse') hover(null);
