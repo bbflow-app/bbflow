@@ -21,7 +21,7 @@
   --inset: #f8f9fc;
   --border: #d4dce7;
   --divider: #e2e7ed;
-  --hover: #edf2fb;
+  --hover: #e2e9f3;
   --selected: #dbe8fc;
   --selected-border: #b3c8e6;
   --chat-user-bg: #d2e4ff;
@@ -71,7 +71,7 @@
     --inset: light-dark(#f8f9fc, #212328);
     --border: light-dark(#d4dce7, #41454e);
     --divider: light-dark(#e2e7ed, #343740);
-    --hover: light-dark(#edf2fb, #343842);
+    --hover: light-dark(#e2e9f3, #343842);
     --selected: light-dark(#dbe8fc, #2a3a52);
     --selected-border: light-dark(#b3c8e6, #4d5d74);
     --chat-user-bg: light-dark(#d2e4ff, #2a3a52);
