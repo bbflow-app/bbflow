@@ -1180,6 +1180,7 @@ test('Queue saves and locks one message. Edit queued message restores the draft 
   assert.deepEqual(queue, [{ operation: 'chat-queue', session: 'one', run: 'turn-1', revision: saved[0]!.revision, queued: true }]);
   assert.equal(nodes.composer.classList.contains('expanded'), false);
   assert.equal(nodes['composer-status'].textContent, 'Queued');
+  assert.equal(nodes['composer-status'].classList.contains('sr-only'), true);
   assert.equal(label.textContent, 'Edit queued message');
   assert.equal(nodes['composer-text'].readOnly, true);
   assert.equal(nodes['composer-attach'].disabled, true);
@@ -1188,6 +1189,7 @@ test('Queue saves and locks one message. Edit queued message restores the draft 
   assert.equal(queue[1]!.queued, false);
   assert.equal(queue[1]!.revision, saved[0]!.revision + 1);
   assert.equal(nodes['composer-status'].textContent, 'Message saved');
+  assert.equal(nodes['composer-status'].classList.contains('sr-only'), false);
   assert.equal(label.textContent, 'Queue');
   assert.equal(nodes['composer-text'].readOnly, false);
   assert.equal(nodes['composer-text'].value, 'Review the tests');
@@ -1262,6 +1264,7 @@ test('a rejected save cannot queue the message that replaced it', async t => {
   assert.equal(nodes['composer-text'].value, 'Their message');
   assert.equal(nodes['composer-text'].readOnly, true);
   assert.match(nodes['composer-status'].textContent!, /Another view queued/);
+  assert.equal(nodes['composer-status'].classList.contains('sr-only'), false);
 });
 
 test('a start waits until the view applied the handoff offer, also for two reads', async t => {

@@ -82,14 +82,13 @@
 }
 .chat-mode #composer.waiting #composer-status:not(.form-error),
 .chat-mode #composer:is(.queued, .waiting) :is(#composer-menu-box, .send-keys) { display: none; }
-.chat-mode #composer.queued #composer-status:not(.form-error) { color: var(--primary); font-weight: 600; }
 .chat-mode #composer.queued #composer-submit { color: var(--text); border-color: var(--border); background: var(--raised); }
 .chat-mode #composer.queued #composer-submit:hover:enabled { background: var(--hover); }
 .chat-mode #composer-status { flex: none; }
 .chat-mode #composer:has(#composer-text:placeholder-shown) #composer-status.saved,
 .chat-mode #composer-status:empty { display: none; }
-.chat-mode #composer:not(.queued) #composer-actions:has(#composer-status:not(:empty,.saving,.saved), #composer-review:not([hidden])) { flex-wrap: wrap; }
-.chat-mode #composer:not(.queued) #composer-status:not(.saving,.saved,:empty) { order: 1; flex-basis: 100%; overflow-wrap: anywhere; max-height: 18cqh; overflow: auto; font-size: 13px; }
+.chat-mode #composer-actions:has(#composer-status:not(:empty,.saving,.saved,.sr-only), #composer-review:not([hidden])) { flex-wrap: wrap; }
+.chat-mode #composer-status:not(:empty,.saving,.saved,.sr-only) { order: 1; flex-basis: 100%; overflow-wrap: anywhere; max-height: 18cqh; overflow: auto; font-size: 13px; }
 
 #session-view:not(.chat-mode) > #composer { container-type: inline-size; }
 #session-view:not(.chat-mode) #composer-actions:has(#chat-choices:not([hidden])) {

@@ -2874,6 +2874,7 @@ and suggest asking for an [HTML artifact](#html-artifacts) once per reply.
   to check that output and any file changes before retrying.
 - **Queue** and the send shortcut save and queue one draft with text or files for the
   running turn. The editor shows the queued message in place of an editable draft.
+  Only screen readers announce **Queued**.
   The shortcut does nothing with an empty editor or a queued message. **Edit queued message**
   restores the draft for editing. Each transition saves a revision for all views.
 - The live turn holds the queued revision. The server keeps the draft and its files
