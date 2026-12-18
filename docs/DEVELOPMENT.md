@@ -256,14 +256,16 @@ The check has these limits:
 - A new version of Chrome can fail the check with no change of the UI. For example, it
   can write a value with a different keyword.
 
-When a record differs, the check also prints the Chrome version of the committed image
-and the Chrome version of the check. In the Checks workflow, the second version is the
-Chrome of the runner. When the check fails with no change of the UI, do these steps:
+The committed view records must match both local checks and the check on the macOS
+runner. When a record differs without a UI change, follow these steps:
 
-1. Compare the two Chrome versions.
-2. Capture the screenshots with a Chrome of the same major version as the runner.
-3. If you cannot get that version, change `viewRecord` in `scripts/screenshots.mjs` to
-   leave out the value. Then capture the screenshots again.
+1. Compare the two Chrome versions in the failure report. The first captured the
+   committed image. The second ran the check on the local Mac or the runner.
+2. If Chrome changed how it writes a value, capture the screenshots again with the
+   same major version as the failing check.
+3. If that version is unavailable or the checks disagree, omit only the
+   version-dependent value from `viewRecord` in `scripts/screenshots.mjs`.
+   Capture the screenshots again and rerun the local checks.
 
 The script stops Chrome and the demo instance, and removes its temporary folder, in
 these cases:
