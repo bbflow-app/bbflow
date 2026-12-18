@@ -478,6 +478,12 @@ On a local connection, click an HTML file link in a reply to open the file in
 your default browser. The file must be in the session workspace. See the
 [file menu limits](SPEC.md#file-menu).
 
+To see when you sent a message, hover over it or tap it on a touch screen.
+Click **Copy message** beside the time to copy the full message.
+To hide the controls, scroll, tap the message again, or tap outside it.
+You can leave long messages collapsed. The copy omits attachments and the
+prompts that bbflow shows separately.
+
 To copy a command or a block of text from an agent reply, click **Copy block** in
 the top right corner of the block. A check mark confirms the copy.
 

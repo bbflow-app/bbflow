@@ -87,6 +87,14 @@ export class ChatView {
     this.hide();
     this.controller = new AbortController();
     this.session = session;
+    messageTaps(this.root, this.controller.signal);
+    const clock = setInterval(() => {
+      for (const time of this.root.querySelectorAll<HTMLTimeElement>('.chat-sent time')) {
+        const label = sentTime(time.dateTime);
+        if (time.textContent !== label) time.textContent = label;
+      }
+    }, 30000);
+    this.controller.signal.addEventListener('abort', () => clearInterval(clock));
     this.height = this.root.clientHeight;
     this.problem = this.earlierProblem = '';
     this.target = '';
@@ -377,7 +385,11 @@ function AgentText({ text, progress, error, workspace }: { text: string; progres
   useLayoutEffect(() => {
     if (progress) return;
     for (const code of reply.current!.querySelectorAll('pre > code')) {
-      if (code.textContent) code.after(copyButton(code));
+      if (!code.textContent) continue;
+      const button = document.createElement('button');
+      // Omit the final line ending of the Markdown block. Keep other whitespace.
+      setupCopy(button, 'block', () => code.textContent!.replace(/\n$/, ''));
+      code.after(button);
     }
   }, [html, progress]);
   const style = progress ? 'chat-progress' : error ? 'chat-reply chat-reply-error' : 'chat-reply';
@@ -385,12 +397,12 @@ function AgentText({ text, progress, error, workspace }: { text: string; progres
     dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-function copyButton(code: Element): HTMLButtonElement {
-  const button = document.createElement('button');
+function setupCopy(button: HTMLButtonElement, kind: 'block' | 'message', text: () => string) {
+  const label = `Copy ${kind}`;
   button.type = 'button';
   button.className = 'chat-copy';
-  button.setAttribute('aria-label', 'Copy block');
-  button.dataset.tip = 'Copy block';
+  button.setAttribute('aria-label', label);
+  button.dataset.tip = label;
   button.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true">
     <g><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M13 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h1"/></g>
     <path d="m3 10 5 5 9-10"/>
@@ -398,13 +410,12 @@ function copyButton(code: Element): HTMLButtonElement {
   const status = button.querySelector('span')!;
   let timer: number;
   button.onclick = async () => {
-    // Omit the final line ending of the Markdown block. Keep other whitespace.
     try {
-      await window.navigator.clipboard.writeText(code.textContent!.replace(/\n$/, ''));
+      await window.navigator.clipboard.writeText(text());
       status.textContent = 'Copied';
       button.classList.add('copied');
     } catch {
-      status.textContent = 'Cannot copy block';
+      status.textContent = `Cannot copy ${kind}`;
       button.classList.remove('copied');
     }
     button.dataset.tip = status.textContent;
@@ -412,11 +423,10 @@ function copyButton(code: Element): HTMLButtonElement {
     window.clearTimeout(timer);
     timer = window.setTimeout(() => {
       button.classList.remove('tip-open', 'copied');
-      button.dataset.tip = 'Copy block';
+      button.dataset.tip = label;
       status.textContent = '';
     }, 1500);
   };
-  return button;
 }
 
 function TurnEnd({ turn }: { turn: ChatTurn }) {
@@ -429,19 +439,129 @@ function TurnEnd({ turn }: { turn: ChatTurn }) {
   </div>;
 }
 
+// Leave scrolling and text selection to the browser. Only a short tap toggles the controls.
+function messageTaps(root: HTMLElement, signal: AbortSignal) {
+  const tapDistance = 10;
+  let touchTop: number | undefined;
+  let open: HTMLElement | null = null;
+  let hoverTarget: HTMLElement | null = null;
+  let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+  const show = (message: HTMLElement | null, tapTop?: number) => {
+    clearTimeout(hoverTimer);
+    hoverTarget = message;
+    if (message === open) return;
+    open?.removeAttribute('data-revealed');
+    touchTop = tapTop;
+    open = message;
+    if (!message) return;
+    const controls = message.querySelector<HTMLElement>('.chat-sent')!;
+    const view = root.getBoundingClientRect(), box = message.getBoundingClientRect();
+    const height = controls.offsetHeight;
+    // A tall message can extend beyond both edges of the visible chat.
+    const below = box.bottom + 6;
+    const above = box.top - height - 6;
+    const top = below + height <= view.bottom ? below : above >= view.top ? above : view.bottom - height - 4;
+    controls.style.setProperty('--sent-top', `${top - box.top}px`);
+    message.setAttribute('data-revealed', '');
+  };
+  // Ignore a quick pass over a message. Allow time to reach the floating button.
+  const hover = (message: HTMLElement | null) => {
+    if (message === hoverTarget) return;
+    clearTimeout(hoverTimer);
+    hoverTarget = message;
+    if (message !== open) hoverTimer = setTimeout(() => show(message), message ? 150 : 200);
+  };
+  signal.addEventListener('abort', () => clearTimeout(hoverTimer));
+  const user = (target: EventTarget | null) => target instanceof Element ? target.closest<HTMLElement>('.chat-user') : null;
+  let press: { bubble: Element; start: PointerEvent; top: number; timer: number } | undefined;
+  const cancel = () => {
+    if (!press) return;
+    press.bubble.removeAttribute('data-pressed');
+    window.clearTimeout(press.timer);
+    press = undefined;
+  };
+  signal.addEventListener('abort', cancel);
+  root.addEventListener('scroll', () => {
+    // A tap can shift the transcript by a few pixels. Measure from the start
+    // of the tap so a slow scroll still dismisses the controls.
+    const top = press?.top ?? touchTop;
+    if (top !== undefined && Math.abs(root.scrollTop - top) <= tapDistance) return;
+    cancel();
+    show(null);
+  }, { signal });
+  root.addEventListener('focusin', event => {
+    if (event.target instanceof Element && event.target.matches('.chat-sent button:focus-visible')) show(user(event.target));
+  }, { signal });
+  root.addEventListener('focusout', event => {
+    if (event.target instanceof Element && event.target.closest('.chat-sent')) show(null);
+  }, { signal });
+  root.addEventListener('pointerleave', event => {
+    if (event.pointerType === 'mouse') hover(null);
+  }, { signal });
+  document.addEventListener('pointerdown', event => {
+    cancel();
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (!open?.contains(target) || target.closest('.chat-fold, details')) show(null);
+    if (event.pointerType !== 'touch' || !event.isPrimary || target.closest('button, details')) return;
+    const bubble = target.closest('.chat-bubble');
+    if (!bubble || !root.contains(bubble)) return;
+    bubble.setAttribute('data-pressed', '');
+    press = { bubble, start: event, top: root.scrollTop, timer: window.setTimeout(cancel, 450) };
+  }, { signal });
+  root.addEventListener('pointermove', event => {
+    if (event.pointerType === 'mouse') hover(user(event.target));
+    if (!press) return;
+    const { start } = press;
+    if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > tapDistance) cancel();
+  }, { signal });
+  root.addEventListener('pointercancel', cancel, { signal });
+  root.addEventListener('pointerup', event => {
+    if (!press || event.pointerId !== press.start.pointerId) return;
+    const { bubble, top } = press;
+    cancel();
+    if (window.getSelection()?.isCollapsed !== false) {
+      const message = user(bubble);
+      if (open === message) show(null);
+      else show(message, top);
+    }
+  }, { signal });
+}
+
+const relativeTime = new Intl.RelativeTimeFormat('en');
+
+function sentTime(created: string): string {
+  const minutes = Math.floor((Date.now() - Date.parse(created)) / 60000);
+  if (!Number.isFinite(minutes)) return '';
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return relativeTime.format(-minutes, 'minute');
+  if (minutes < 1440) return relativeTime.format(-Math.floor(minutes / 60), 'hour');
+  return relativeTime.format(-Math.floor(minutes / 1440), 'day');
+}
+
 function Message({ message, prompt, server, session }: {
   message: SentMessage; prompt: string | undefined; server: ServerInfo | null; session: string;
 }) {
   const rest = prompt ? message.text.slice(prompt.length).replace(/^\n+/, '') : message.text;
   const { search, operation, rest: text } = readContextPrompts(rest, server, session);
+  const copy = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (copy.current) setupCopy(copy.current, 'message', () => text);
+  }, [text]);
   return <div class="chat-user">
-    {!message.confirmed && <span class="badge unconfirmed"
-      title="bbflow did not get a receipt for this message. Check the output and file changes before sending again.">Not confirmed</span>}
-    {prompt && <details class="chat-handoff"><summary>Handoff prompt</summary><div>{prompt}</div></details>}
-    {search && <details class="chat-handoff"><summary>Search prompt</summary><div>{search.prompt}</div></details>}
-    {operation && <details class="chat-handoff"><summary>Operation prompt</summary><div>{operation}</div></details>}
-    {text && <MessageText text={text} />}
-    {message.attachments.map(file => <div key={file.id} class="chat-file">{file.name}</div>)}
+    <div class="chat-bubble">
+      {!message.confirmed && <span class="badge unconfirmed"
+        title="bbflow did not get a receipt for this message. Check the output and file changes before sending again.">Not confirmed</span>}
+      {prompt && <details class="chat-handoff"><summary>Handoff prompt</summary><div>{prompt}</div></details>}
+      {search && <details class="chat-handoff"><summary>Search prompt</summary><div>{search.prompt}</div></details>}
+      {operation && <details class="chat-handoff"><summary>Operation prompt</summary><div>{operation}</div></details>}
+      {text && <MessageText text={text} />}
+      {message.attachments.map(file => <div key={file.id} class="chat-file">{file.name}</div>)}
+    </div>
+    <div class="chat-sent">
+      <time dateTime={message.created}>{sentTime(message.created)}</time>
+      {text && <button ref={copy} />}
+    </div>
   </div>;
 }
 
