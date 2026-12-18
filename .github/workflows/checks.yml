@@ -1,18 +1,11 @@
 name: Checks
 
 on:
-  pull_request:
   push:
     branches: [main]
 
 permissions:
   contents: read
-
-# A new push to a pull request cancels the run for its earlier commit. Each push to main
-# has a run of its own.
-concurrency:
-  group: checks-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
 
 jobs:
   make:
@@ -37,15 +30,3 @@ jobs:
           node-version: '22'
       - run: npm --prefix web ci --ignore-scripts
       - run: make -k test race check web-check skill-check
-
-  # The "Protect main" ruleset requires this job. The job also runs after a failure,
-  # because a skipped job would pass that rule.
-  checks:
-    needs: make
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require each make job to pass
-        env:
-          RESULT: ${{ needs.make.result }}
-        run: test "$RESULT" = success

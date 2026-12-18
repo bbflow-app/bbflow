@@ -61,13 +61,16 @@ procedure, the simulated data, and the limits. Agents load it as a project skill
 
 ## Checks
 
+For the full local checks, [install the frontend dependencies](#build-and-run) and run
+this command from the repository root on a clean checkout of the commit under review.
+
 ```sh
-make test
-make check
-make race
-make web-check
-make skill-check
+GOFLAGS=-count=1 CI=true make -k test race check web-check skill-check
 ```
+
+`-count=1` makes Go run the tests even if another session cached a passing result.
+`CI=true` makes the [screenshot test](#screenshots) fail if it lacks a required program.
+With `-k`, a failed target does not stop independent targets. All targets must pass.
 
 | Command | Check |
 | --- | --- |
@@ -81,15 +84,9 @@ make skill-check
   also includes `web/src/*.test.ts`. These tests use the Node.js test runner and can
   use `happy-dom` to render components.
 - `make test`, `make check`, and `make race` build the frontend first.
-- The Checks workflow runs for each pull request and each push to `main`. Its `make`
-  job runs `make -k test race check web-check skill-check` on one macOS runner. With
-  `-k`, a failed target does not stop the other targets. See
-  `.github/workflows/checks.yml`.
-- The `checks` job of the workflow passes only when the `make` job passes. The "Protect
-  main" ruleset of the GitHub repository requires the `checks` job to pass before a pull
-  request can merge. It does not require the branch to be up to date with `main`. The
-  run for the push to `main` checks the merged commit instead.
-- A new push to a pull request cancels the run for its earlier commit.
+- The [Checks workflow](../.github/workflows/checks.yml) runs the same targets on
+  macOS after each push to `main`. GitHub runs no checks on pull requests. The
+  "Protect main" ruleset requires a pull request but no status checks.
 - The race detector needs CGO for tests. Deployment builds do not need CGO.
 - `make race` does not instrument `github.com/ncruces/go-sqlite3-wasm`, the Go
   translation of SQLite. The race detector does not see the memory accesses inside that
@@ -242,8 +239,8 @@ again.
   runs `make web-build` first.
 - To run only this check, run `make web-build`, then
   `go test -run TestScreenshots ./cmd/bbflow-demo`.
-- Without Node or Google Chrome, the test skips. In the Checks workflow, which sets
-  `CI`, the test fails instead.
+- If Node or Google Chrome is missing, the test fails when `CI` is set to a nonempty
+  value. Otherwise it skips.
 - `go test` reuses a passed result until a file of the repository or of the built
   frontend changes. Other files that Git ignores do not count. A new version of Chrome
   or Node does not count either. `make web-build` writes the built frontend again, so
@@ -353,6 +350,9 @@ The saved settings hold durable data of the CLI plugins. Follow these rules for 
   [Formats](SPEC.md#formats) for the effect on an earlier bbflow.
 
 ## Pull requests
+
+Follow the [local check requirements](../AGENTS.md#implementation-and-validation).
+Include the commit ID and your own check results in the PR description.
 
 Write the title and description of a pull request (PR) for reviewers and future
 maintainers who have not read the chat.

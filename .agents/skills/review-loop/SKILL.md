@@ -58,6 +58,17 @@ the first wait:
 If a sandbox or a permission rule prevents a command, tell the user which permission is
 necessary. Do not try to go around the limit.
 
+## Local checks
+
+Each role runs the [full local checks](../../../docs/DEVELOPMENT.md#checks) in its
+own checkout. Use only your own results for the exact commit in the round comment.
+If the commit changes, run the checks again. Also follow the
+[validation rules](../../../AGENTS.md#implementation-and-validation) for the change.
+
+Report your commands and results under `## Checks` in the round comment. Explain
+any failure or incomplete check. Do not post READY or LGTM until all required checks
+pass. If a local setup problem blocks the checks, resolve it or stop and tell the user.
+
 ## Round comments
 
 Both sessions usually post from the same GitHub account. Thus GitHub approvals are not

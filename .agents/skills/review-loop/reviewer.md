@@ -50,25 +50,12 @@ for context. If the PR does not explain a decision, that is a finding.
      `PREVIOUS` is not an ancestor of `HEAD`, review the full diff again.
    - **Every round:** compare the title and body with the full PR diff for `head`.
      Apply the rules for pull requests in `docs/DEVELOPMENT.md`. Check that the
-     description covers important fixes from earlier rounds and states the validation
-     that was done.
+     description covers important fixes from earlier rounds and reports passing
+     local checks by the implementer for `head`.
 5. Check the change.
-   - Wait for the checks of `head` to finish. A failed check is a finding. Cite the
-     failed job and the error from its log.
-
-     ```sh
-     gh pr checks PR --watch
-     ```
-
-   - If the command reports no checks, wait one minute and run it again. After 5
-     minutes with no checks, write a finding. GitHub does not run the workflow for a
-     PR with a merge conflict. Include the `mergeable` value of
-     `gh pr view PR --json mergeable` in the finding.
-
-   - Do not run the complete set of `make` checks locally. The Checks workflow runs
-     them. See "Checks" in `docs/DEVELOPMENT.md`.
-   - Run a local check only to confirm a finding or to test behavior that the workflow
-     does not test.
+   - Run the [local checks](SKILL.md#local-checks) independently on `head`.
+     Report a failed check as a finding. Cite the command and the error.
+   - Check `gh pr view PR --json mergeable`. Report a merge conflict as a finding.
    - For a runtime or UI change, use a temporary instance directory. Stop each server
      that you start.
 6. Write a finding for each change that the PR needs. Each finding is a request for a
@@ -123,7 +110,7 @@ Tool: <tool>. Model: <full model name or ID>. Reasoning effort: <effort>.
 
 ## Checks
 
-- Checks workflow for this commit: passed.
+- `GOFLAGS=-count=1 CI=true make -k test race check web-check skill-check`: passed.
 - `go test ./internal/server -run TestLaunch`: passed.
 - Manual: <what you did and what you saw>.
 - Not checked: <what you could not verify, and why>.
