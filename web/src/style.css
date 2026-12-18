@@ -125,6 +125,11 @@ button.primary:hover:not(:disabled) { background: var(--primary-hover); border-c
 button.danger { color: var(--danger); }
 button.text-button { padding: 4px 8px; border-color: transparent; background: transparent; font-size: 20px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (forced-colors: none) {
+  #chat-view:focus-visible, dialog:focus-visible, #diff-editor .cm-focused { outline: none; }
+  .sidebar-actions button:focus-visible { outline: none; text-decoration: underline 2px; text-underline-offset: 3px; }
+  #composer-menu-open:focus-visible { outline: none; background: var(--hover); color: var(--primary); }
+}
 input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
 input, textarea, select { width: 100%; border: 1px solid var(--border); background: var(--surface); border-radius: 7px; padding: 10px 11px; color: inherit; }
 /* A field shows the focus with the accent color of its border, in place of an outline.
