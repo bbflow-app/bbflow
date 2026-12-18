@@ -248,11 +248,12 @@
     /* Documentation */
     html.reading { --bar:76px; --offset:calc(var(--bar) + 36px); scroll-padding-top:var(--offset); scroll-behavior:auto }
     .reading header { position:sticky; top:0; height:var(--bar); background:var(--paper); border-bottom:1px solid var(--line) }
-    .reading header::before { content:""; position:absolute; inset:0 -6vw; background:var(--paper); z-index:-1 }
+    .reading header::before { content:""; position:absolute; inset:0 calc(-6% / .88); background:var(--paper); z-index:-1 }
     .reading header a[aria-current] { color:var(--accent) }
     #docs { display:grid; grid-template-columns:23% minmax(0,740px); gap:7%; padding-block:42px 96px }
     #docs aside { position:sticky; top:var(--offset); align-self:start; z-index:1; background:var(--paper) }
     #contents { display:none }
+    #contents:focus-visible, #topics a:focus-visible { outline-offset:-3px }
     #topics { display:block; overflow:auto; max-height:calc(100dvh - var(--offset) - 24px); scrollbar-width:thin }
     #topics .tag { margin:19px 0 6px 12px }
     #topics .tag:first-child { margin-top:0 }
@@ -286,7 +287,7 @@
     #screenshot { padding:0; border:0; background:none; overflow:visible }
     #screenshot::backdrop { background:#040a13e8 }
     #screenshot button { display:block; cursor:zoom-out }
-    #screenshot img { display:block; max-width:88vw; max-height:86dvh; border-radius:18px }
+    #screenshot img { display:block; max-width:88vw; max-height:min(86dvh, 100dvh - 88px); border-radius:18px }
     #screenshot span { position:absolute; right:0; bottom:100%; font-size:30px; line-height:1.3 }
     html:has(dialog[open]) { overflow:hidden }
     .guide details { border-bottom:1px solid var(--line); padding-block:18px }
@@ -297,14 +298,14 @@
       html.reading { --bar:62px; --offset:calc(var(--bar) + 72px) }
       #docs { display:block; padding-block:0 54px }
       #docs aside { top:var(--bar); border-bottom:1px solid var(--line); margin-bottom:28px }
-      #contents { display:flex; align-items:center; gap:12px; width:100%; height:48px; font-size:14px }
+      #contents { display:flex; align-items:center; gap:12px; width:calc(100% + 16px); margin-inline:-8px; padding-inline:8px; height:48px; font-size:14px }
       #contents span { margin-left:auto; color:var(--accent); white-space:nowrap; text-overflow:ellipsis; overflow:hidden; max-width:52% }
       #contents::after { content:""; width:7px; height:7px; border:solid var(--accent); border-width:0 1.5px 1.5px 0; transform:rotate(45deg); margin:0 4px 4px 0 }
       #contents[aria-expanded=true]::after { transform:rotate(225deg); margin-block:4px 0 }
       #contents[aria-expanded=false] + nav { display:none }
       #topics { position:absolute; inset:100% 0 auto; padding:14px 0; background:var(--paper); border-bottom:1px solid var(--line); box-shadow:0 22px 24px #080e1780; overscroll-behavior:contain }
       #topics a { padding-block:10px }
-      .guide { font-size:16px; clip-path:inset(var(--cut, 0px) -8px -8px) }
+      .guide { font-size:16px; clip-path:inset(var(--cut, -12px) -8px -8px) }
       .guide h3 { font-size:20px }
       .guide .command code { font-size:12px }
       .reading header nav { gap:12px; font-size:13px }
@@ -588,7 +589,7 @@ bbflow server restart</code></div>
           <li>Allow notifications when the browser asks. Select <strong>Test</strong> and check the device for a notification.</li>
           <li>Open a notification to return to the session. Connect Tailscale first on a remote device.</li>
         </ol>
-        <p>bbflow waits 10 seconds for a chat or terminal that needs input and 30 seconds for an unread chat result. A failed chat turn can trigger a notification. A stopped or interrupted turn does not. Viewing the request or result can cancel the notification across devices.</p>
+        <p>bbflow waits 10 seconds for a chat or terminal that needs input and 30 seconds for an unread chat result. A failed chat turn can trigger a notification. A stopped or interrupted turn does not. Viewing the request or result during the wait can cancel the pending notification across devices.</p>
         <p>To stop notifications, turn off the switch in the same app or browser profile at the same address. See <a href="#help">Help</a> for missing or duplicate notifications.</p>
       </section>
 
@@ -665,7 +666,7 @@ bbflow server restart</code></div>
         <h3>Enable a tool</h3>
         <p>Turn on the tools you use for new sessions. bbflow includes Codex, Claude Code, Antigravity and Pi. <strong>Shell</strong> starts a shell without an agent. <strong>Title only</strong> lists tools such as Apple that can name sessions.</p>
         <p>For <strong>NOT FOUND</strong>, click <strong>Edit</strong> and enter the full executable path in <strong>CLI path</strong>, for example <code>/opt/homebrew/bin/codex</code>. bbflow uses this path for launches and tool checks.</p>
-        <p>Under <strong>First message of a session</strong>, choose <strong>Pass in the startup command</strong> or <strong>Keep in the message editor</strong> to send manually. Some plugins offer <strong>Send at the prompt of the CLI</strong>. Typing in the terminal first cancels that automatic send.</p>
+        <p>To choose how a terminal starts, click <strong>Edit</strong> and look for <strong>First message of a session</strong>. Choose <strong>Pass in the startup command</strong> or <strong>Keep in the message editor</strong> to send manually. Some plugins offer <strong>Send at the prompt of the CLI</strong>. Typing in the terminal first cancels that automatic send.</p>
         <h3>Save a profile</h3>
         <ol>
           <li>Click <strong>＋ Add profile</strong>. Name it and choose the available <strong>Model</strong>, <strong>Thinking effort</strong> and <strong>Permissions</strong>. <strong>CLI default</strong> leaves that choice to the CLI.</li>
@@ -761,6 +762,7 @@ bbflow plugin add --enable ./plugin.json</code></div>
     <a href="https://github.com/bbflow-app/bbflow/blob/main/LICENSE">MIT License</a><a href="#docs">Docs</a><a href="https://github.com/bbflow-app/bbflow/releases">Releases</a>
   </nav></footer>
   <script>
+    const header = document.querySelector('header');
     const home = document.getElementById('home');
     const docs = document.getElementById('docs');
     const guide = docs.querySelector('.guide');
@@ -804,13 +806,16 @@ bbflow plugin add --enable ./plugin.json</code></div>
     let active;
     function showCurrentTopic() {
       if (docs.hidden) return;
-      // Safari draws scrolled text behind the iPhone status bar.
+      // Safari can report a stale sticky position after a jump. Use the bar heights to clip text below them.
       if (contents.offsetWidth) {
-        const cut = contents.getBoundingClientRect().bottom - guide.getBoundingClientRect().top;
-        guide.style.setProperty('--cut', Math.max(0, cut) + 'px');
+        const cut = header.offsetHeight + contents.offsetHeight - guide.getBoundingClientRect().top;
+        guide.style.setProperty('--cut', cut + 'px');
       }
-      const offset = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop);
-      const index = sections.findLastIndex(section => section.firstElementChild.getBoundingClientRect().top <= offset + 6);
+      const root = document.documentElement;
+      const offset = parseFloat(getComputedStyle(root).scrollPaddingTop);
+      const atBottom = scrollY + root.clientHeight >= root.scrollHeight - 2;
+      const index = atBottom ? sections.length - 1 :
+        sections.findLastIndex(section => section.firstElementChild.getBoundingClientRect().top <= offset + 6);
       const link = links[Math.max(0, index)];
       if (link === active) return;
       active?.removeAttribute('aria-current');
@@ -860,7 +865,7 @@ bbflow plugin add --enable ./plugin.json</code></div>
       docs.hidden = !reading;
       document.documentElement.classList.toggle('reading', reading);
       document.title = reading ? 'Docs — bbflow' : homeTitle;
-      const nav = document.querySelector('header nav');
+      const nav = header.querySelector('nav');
       nav.querySelector('[href="#top"]').hidden = !reading;
       nav.querySelector('[href="#features"]').hidden = reading;
       const docsLink = nav.querySelector('[href="#docs"]');
