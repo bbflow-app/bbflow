@@ -17,12 +17,18 @@ findings that are correct. Decline the others with a reason.
 
 ## Loop
 
-1. Make sure that the current branch is the PR branch.
+1. Make sure that the current branch is the PR branch and that your local head
+   matches the PR head.
 
    ```sh
-   gh pr view PR --json headRefName --jq .headRefName
+   gh pr view PR --json headRefName,headRefOid
    git branch --show-current
+   git rev-parse HEAD
    ```
+
+   Confirm that your [local checks](SKILL.md#local-checks) passed on this commit
+   before you opened the PR. If you lack results for this commit, run the checks
+   and update the PR description before you wait.
 
 2. Run the copy of the wait script with `fix`. See
    [SKILL.md](SKILL.md#wait-for-the-other-role).
@@ -49,8 +55,9 @@ findings that are correct. Decline the others with a reason.
    - **Decline** it when it is incorrect, out of scope, or against a decision of the
      user or a rule in `AGENTS.md`. Give the technical reason.
 4. Make the changes. Add or update tests and owner documents as `AGENTS.md` requires.
-5. Run the checks that apply to the change. Correct each failure before you continue.
-6. If you made changes, commit them. Do not push at this time.
+5. If you made changes, commit them. Do not push at this time.
+6. Run the [local checks](SKILL.md#local-checks) on the local head before you push
+   or post READY. If a check fails, fix the problem, commit the fix and check again.
 7. Read the published PR title and body. Compare them with the full diff against the
    target branch in every round, including rounds with no new commits. Correct stale
    text. If you have a commit to push, publish the corrected text first. Follow the
@@ -86,6 +93,5 @@ Tool: <tool>. Model: <full model name or ID>. Reasoning effort: <effort>.
 
 ## Checks
 
-- `make test`: passed.
-- `make web-check`: passed.
+- `GOFLAGS=-count=1 CI=true make -k test race check web-check skill-check`: passed.
 ```

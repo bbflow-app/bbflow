@@ -249,8 +249,12 @@ See [docs/GOAL.md](docs/GOAL.md).
 - State each addition explicitly, with the reason that it is necessary. Tell the user in
   the conversation, separate from the requested work. Also list it in the pull request
   (PR) description. See [Pull requests](docs/DEVELOPMENT.md#pull-requests).
-- Run the checks that apply to the changed behavior. For a documentation-only change,
-  check formatting, links, and consistency. Do not invent application tests.
+- The [full local checks](docs/DEVELOPMENT.md#checks) must pass on the PR head
+  before you open a PR or push an update. The reviewer must run them independently
+  on the same commit and confirm they pass before LGTM. This applies to every PR,
+  including documentation changes.
+- Also check the changed behavior. For a documentation-only change, check formatting,
+  links, and consistency. Do not invent application tests.
 - When you change or review the UI, use a browser to check layout and interactions
   that automated tests do not cover. Use the iOS Simulator for iOS-specific behavior,
   such as how the on-screen keyboard affects the layout. If another session is using
