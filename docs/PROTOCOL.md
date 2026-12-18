@@ -1312,9 +1312,14 @@ The UI serves static assets under `/assets/` and two files at the root.
 A UI that the instance serves uses its own local origin. A client that connects to an
 endpoint that it found elsewhere must also verify the expected instance identity.
 
-All HTTP routes enforce the Host check. Responses disable caching, MIME sniffing,
-embedding in frames, and external script loading. The UI uses text nodes for metadata
-and notices.
+All HTTP routes enforce the Host check. Responses disable MIME sniffing, embedding in
+frames, and external script loading. The UI uses text nodes for metadata and notices.
+
+The server sends `Cache-Control: no-store` except for the JavaScript and CSS bundles
+with a content hash in the file name. For these bundles, it sends
+`Cache-Control: private, max-age=31536000, immutable` and `Vary: Accept-Encoding`.
+It serves the gzip copy when the client accepts gzip. Each page load gets the current
+bundle URLs from the HTML.
 
 ## Protocol versions
 

@@ -1,17 +1,72 @@
 package webui
 
 import (
+	"bytes"
+	"compress/gzip"
 	"errors"
 	"fmt"
 	"image/color"
 	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
+
+func TestBundleEncodings(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(mux, func() (string, error) { return "system", nil })
+	get := func(path, accept string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Accept-Encoding", accept)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Length") != strconv.Itoa(rec.Body.Len()) {
+			t.Fatalf("%s: status %d, length %d, headers %v", path, rec.Code, rec.Body.Len(), rec.Header())
+		}
+		return rec
+	}
+	index, err := files.ReadFile("dist/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := regexp.MustCompile(`/assets/app-[0-9a-f]+[.](js|css)`).FindAllString(string(index), -1)
+	if len(paths) != 2 {
+		t.Fatalf("expected two bundles, got %v", paths)
+	}
+	for _, path := range paths {
+		plain := get(path, "gzip;q=0")
+		compressed := get(path, "br, gzip, deflate")
+		if plain.Header().Get("Content-Encoding") != "" || compressed.Header().Get("Content-Encoding") != "gzip" ||
+			compressed.Body.Len() >= plain.Body.Len() {
+			t.Fatalf("%s: incorrect encoding or size", path)
+		}
+		reader, err := gzip.NewReader(compressed.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(reader)
+		reader.Close()
+		if err != nil || !bytes.Equal(data, plain.Body.Bytes()) {
+			t.Fatalf("%s: gzip copy differs from the bundle: %v", path, err)
+		}
+	}
+}
+
+func TestAcceptsGzip(t *testing.T) {
+	for accept, want := range map[string]bool{
+		"": false, "br, deflate": false, "notgzip": false, "gzip;q=0": false,
+		"br, GZip; q=0.5": true, "*": true, "*;q=0": false, "*, gzip;q=0": false,
+	} {
+		if got := acceptsGzip(http.Header{"Accept-Encoding": {accept}}); got != want {
+			t.Errorf("Accept-Encoding %q: got %t, want %t", accept, got, want)
+		}
+	}
+}
 
 func TestPagePaths(t *testing.T) {
 	mux := http.NewServeMux()

@@ -1,7 +1,10 @@
 import { build } from 'esbuild';
 import { Resvg } from '@resvg/resvg-js';
-import { copyFile, cp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { copyFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { basename, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { bundledPackages, licenseNotices } from './licenses.mjs';
 
 const output = new URL('../internal/webui/dist/', import.meta.url);
@@ -13,9 +16,22 @@ const result = await build({
   target: 'es2022',
   minify: true,
   metafile: true,
+  write: false,
   outfile: fileURLToPath(new URL('assets/app.js', output)),
 });
-for (const file of ['index.html', 'push.js', 'manifest.webmanifest']) {
+// Both encodings share a URL. Only a change to the bundle changes its URL.
+await mkdir(new URL('assets/', output), { recursive: true });
+await mkdir(new URL('gzip/', output));
+let page = await readFile(new URL('index.html', import.meta.url), 'utf8');
+for (const file of result.outputFiles) {
+  const hash = createHash('sha256').update(file.contents).digest('hex').slice(0, 32);
+  const name = `app-${hash}${extname(file.path)}`;
+  await writeFile(new URL(`assets/${name}`, output), file.contents);
+  await writeFile(new URL(`gzip/${name}`, output), gzipSync(file.contents, { level: 9 }));
+  page = page.replace(`/assets/${basename(file.path)}`, `/assets/${name}`);
+}
+await writeFile(new URL('index.html', output), page);
+for (const file of ['push.js', 'manifest.webmanifest']) {
   await copyFile(new URL(file, import.meta.url), new URL(file, output));
 }
 await cp(new URL('src/tool-icons/', import.meta.url), new URL('assets/tool-icons/', output), { recursive: true });
