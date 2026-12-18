@@ -52,17 +52,36 @@ func Register(mux *http.ServeMux, appearance func() (string, error)) {
 		}
 		// Only the bundles with a content hash have a gzip copy.
 		compressed := "dist/gzip/" + path
-		if gz, err := fs.Stat(files, compressed); err == nil {
-			w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-			w.Header().Add("Vary", "Accept-Encoding")
-			if acceptsGzip(r.Header) {
+		if _, err := fs.Stat(files, compressed); err == nil {
+			gzip := acceptsGzip(r.Header)
+			if gzip {
 				name = compressed
-				w.Header().Set("Content-Encoding", "gzip")
-				w.Header().Set("Content-Length", strconv.FormatInt(gz.Size(), 10))
 			}
+			w = bundleWriter{ResponseWriter: w, gzip: gzip}
 		}
 		http.ServeFileFS(w, r, files, name)
 	})
+}
+
+// Let ServeFileFS check preconditions and set the length before adding the
+// bundle headers. A failed precondition has no bundle body.
+type bundleWriter struct {
+	http.ResponseWriter
+	gzip bool
+}
+
+func (w bundleWriter) WriteHeader(status int) {
+	switch status {
+	case http.StatusOK, http.StatusPartialContent, http.StatusNotModified:
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+		w.Header().Add("Vary", "Accept-Encoding")
+		if w.gzip && status != http.StatusNotModified {
+			w.Header().Set("Content-Encoding", "gzip")
+		}
+	default:
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	w.ResponseWriter.WriteHeader(status)
 }
 
 func acceptsGzip(header http.Header) bool {

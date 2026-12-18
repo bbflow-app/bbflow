@@ -17,6 +17,40 @@ import (
 	"testing"
 )
 
+func bundlePaths(t *testing.T) []string {
+	t.Helper()
+	index, err := files.ReadFile("dist/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := regexp.MustCompile(`/assets/app-[0-9a-f]+[.](js|css)`).FindAllString(string(index), -1)
+	if len(paths) != 2 {
+		t.Fatalf("expected two bundles, got %v", paths)
+	}
+	return paths
+}
+
+func TestBundlePreconditionFailed(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(mux, func() (string, error) { return "system", nil })
+	for _, path := range bundlePaths(t) {
+		for _, accept := range []string{"identity", "gzip"} {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req.Header.Set("Accept-Encoding", accept)
+			req.Header.Set("If-Match", `"no-match"`)
+			rec := httptest.NewRecorder()
+			rec.Header().Set("Cache-Control", "no-store")
+			mux.ServeHTTP(rec, req)
+			h := rec.Result().Header
+			length := h.Get("Content-Length")
+			if rec.Code != http.StatusPreconditionFailed || rec.Body.Len() != 0 ||
+				(length != "" && length != "0") || h.Get("Content-Encoding") != "" || h.Get("Cache-Control") != "no-store" {
+				t.Errorf("%s (%s): status %d, body %d bytes, headers %v", path, accept, rec.Code, rec.Body.Len(), h)
+			}
+		}
+	}
+}
+
 func TestBundleEncodings(t *testing.T) {
 	mux := http.NewServeMux()
 	Register(mux, func() (string, error) { return "system", nil })
@@ -30,15 +64,7 @@ func TestBundleEncodings(t *testing.T) {
 		}
 		return rec
 	}
-	index, err := files.ReadFile("dist/index.html")
-	if err != nil {
-		t.Fatal(err)
-	}
-	paths := regexp.MustCompile(`/assets/app-[0-9a-f]+[.](js|css)`).FindAllString(string(index), -1)
-	if len(paths) != 2 {
-		t.Fatalf("expected two bundles, got %v", paths)
-	}
-	for _, path := range paths {
+	for _, path := range bundlePaths(t) {
 		plain := get(path, "gzip;q=0")
 		compressed := get(path, "br, gzip, deflate")
 		if plain.Header().Get("Content-Encoding") != "" || compressed.Header().Get("Content-Encoding") != "gzip" ||
