@@ -762,7 +762,7 @@ function showPlaceholder(): void {
     if (preparation.writing) text = 'What would you like to work on?';
     else if (preparation.chatOn) text = 'Describe the task for the chat…';
     else if (preparation.delivery === 'argument') text = 'Describe the task, or leave it empty…';
-  } else if (continueShown() && !chatActive() && continueDelivery() === 'argument') {
+  } else if (continueShown() && !chatActive() && !composer.needsTask && continueDelivery() === 'argument') {
     text = 'First message for the new terminal, or leave it empty…';
   }
   const editor = element('composer-text', HTMLTextAreaElement);

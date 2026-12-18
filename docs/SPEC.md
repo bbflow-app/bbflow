@@ -2077,8 +2077,10 @@ A higher editor does not resize the session terminal. See
 [Terminal size](#terminal-size). The terminal area then shows a part of the rows, with
 the rules of the [on-screen keyboard](#on-screen-keyboard). **Fit to this view** counts
 the editor at its lowest height: two lines of text, no prompt blocks,
-no attached files, and one row of buttons. In the desktop terminal editor, prompt
-blocks and files scroll when they exceed a quarter of the window height.
+no attached files, and one row of buttons. In the inline terminal editor, prompt
+blocks and files scroll when they exceed a quarter of the visible viewport height.
+On a tablet, the terminal keys keep their space above the inline editor.
+The page scrolls if the editor and keys cannot fit above the on-screen keyboard.
 The [mobile layout](#mobile-layout) uses the
 same rules, with a [pop-up editor](#message-editor-in-the-mobile-layout) on a phone.
 
