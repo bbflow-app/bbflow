@@ -186,10 +186,10 @@ Keep `id="bbflow"` on the heading for existing links and `alt="bbflow"` on the i
 for screen readers. `web/logo.test.mjs` checks the heading, image dimensions, paths,
 and colors.
 
-`website/index.html` embeds the artwork so the site works as a single file.
-When the sources change, update these copies:
+`website/index.html` contains Home and Docs. Keep the favicon and screenshots in
+`website/images/`. Update the website artwork when its sources change.
 
-- Use `web/src/bbflow.svg` for the base64 favicon and the icon in the handoff example.
+- Use `web/src/bbflow.svg` for `website/images/favicon.svg` and the icon in the handoff example.
 - Use the paths from both wordmark files in `docs/images/` for the header and footer.
 - Copy the Claude Code and Codex icons from `web/src/tool-icons/claude.svg` and
   `web/src/tool-icons/codex.svg`.

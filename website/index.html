@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Gather sources with one agent and write with another. Keep the conversation in one place on your Mac.">
   <title>bbflow — Many agents, one workspace.</title>
-  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+CiAgPHN0eWxlPgogICAgQG1lZGlhIChwcmVmZXJzLWNvbG9yLXNjaGVtZTogZGFyaykgewogICAgICAubGV0dGVyIHsgZmlsbDogI2VmZWZmMSB9CiAgICAgIC5wcm9tcHQgeyBzdHJva2U6ICM2ZWU3YTggfQogICAgfQogIDwvc3R5bGU+CiAgPHBhdGggY2xhc3M9ImxldHRlciIgZmlsbD0iIzIzMmEzMCIgZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMi41IDYuOUExLjkgMS45IDAgMCAxIDYuMyA2LjlWMTIuOTc2QTcuNSA3LjUgMCAxIDEgNi4zIDI2LjAyNFYyN0g0QTEuNSAxLjUgMCAwIDEgMi41IDI1LjVaTTEzLjY1IDE5LjVBMy42NSAzLjY1IDAgMSAwIDYuMzUgMTkuNUEzLjY1IDMuNjUgMCAxIDAgMTMuNjUgMTkuNVoiLz4KICA8cGF0aCBjbGFzcz0icHJvbXB0IiBmaWxsPSJub25lIiBzdHJva2U9IiMyNzdhNTgiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBkPSJNMjEuNSAxM0wyOC4yIDE5LjVMMjEuNSAyNiIvPgo8L3N2Zz4K">
+  <link rel="icon" href="images/favicon.svg">
   <style>
     :root {
       color-scheme: dark;
@@ -78,8 +78,8 @@
     }
     /* Safari also uses the page background behind its toolbars. */
     body.sunny.harbor-visible { background:#82c0db linear-gradient(transparent 1px,var(--paper) 1px) }
-    .sunny header,.sunny .hero { color:#102f46 }
-    .sunny header .logo { color:#232a30; --prompt:#277a58 }
+    html:not(.reading) .sunny header,.sunny .hero { color:#102f46 }
+    html:not(.reading) .sunny header .logo { color:#232a30; --prompt:#277a58 }
     .sunny .hero { --exposure:contrast(.976) brightness(1.032); --accent:#12536a; --on-accent:#f4fbfa }
     .sunny .hero .lead { color:#17394e }
     .sunny .btn { background:#133e55 }
@@ -105,15 +105,15 @@
     .segment button:hover:not([aria-pressed=true]) { background:var(--line) }
     .install { max-width: 850px; margin-inline: auto }
     .install p { margin: 16px 0; color: var(--soft) }
-    .install .command { display: flex; align-items: center; gap: 16px; padding: 16px 20px; justify-content: space-between; border: 1px solid var(--line); border-radius: 10px; text-align: left; margin-top: 12px; background: color-mix(in srgb, var(--ink) 4%, transparent) }
+    .command { display: flex; align-items: center; gap: 16px; padding: 16px 20px; justify-content: space-between; border: 1px solid var(--line); border-radius: 10px; text-align: left; margin-top: 12px; background: color-mix(in srgb, var(--ink) 4%, transparent) }
     .command code { font: 14px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; color:var(--accent) }
     .command button { flex-shrink: 0; font: 600 13px var(--sans); padding: 9px 12px; border: 1px solid var(--line); border-radius: inherit }
     .command button:hover { background: var(--line) }
     .install .privacy { margin-top: 32px; font-size: 14px; line-height: 1.65 }
     .install a { text-decoration: underline; text-underline-offset: 3px }
     .install .tag { margin-bottom: 18px }
-    .install [role=status]:not(:empty) { display: block; margin-top: 8px }
-    .install .copied { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+    [role=status]:not(:empty) { display: block; margin-top: 8px }
+    .copied { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
 
     @media(min-width:761px) and (min-height:741px) {
       .hero .copy { padding-top:clamp(25px,4svh,62px) }
@@ -151,7 +151,7 @@
       .sample button { padding-inline:5px; font-size:13px }
       .sample .tag { font-size:9px }
       .grid { padding:40px 0 65px }
-      .install .command { padding:12px; gap:8px }
+      .command { padding:12px; gap:8px }
       .command code { font-size:12px }
       .command button { font-size:12px; padding:9px }
       footer { flex-direction:column; gap:20px }
@@ -220,6 +220,102 @@
       button,a { transition:color .18s, background .18s, transform .18s, filter .18s }
       .btn:hover { transform:translateY(-2px) }
     }
+
+    .devices { display:grid; grid-template-columns:1fr 1fr; gap:5%; margin-top:clamp(28px,3.1vw,46px) }
+    .devices h3 { display:flex; align-items:center; gap:12px; margin-bottom:19px; font-size:clamp(19px,1.8vw,27px) }
+    .devices svg { width:1.15em; flex:none; fill:none; stroke:var(--accent); stroke-linecap:round; stroke-linejoin:round; stroke-width:1.6 }
+    .devices img { display:block; width:100%; height:auto; border-radius:15px }
+    .devices p { margin-block:20px; font-size:clamp(16px,1.3vw,19px); color:var(--soft) }
+    .devices a { color:var(--accent); font-weight:600 }
+    @media(max-width:760px) {
+      .devices { grid-template-columns:1fr; gap:42px }
+      .devices p { margin-block:14px }
+    }
+    #commitment { align-items:start; grid-template-columns: 43% 1fr }
+    #commitment .lead { margin-top:20px; font-size:clamp(17px,1.35vw,20px); line-height:1.6; max-width:37ch }
+    #commitment .text-link { display:inline-block; color:var(--accent) }
+    .commitments { display:grid; gap:28px }
+    .commitments article { display:grid; grid-template-columns:26px 1fr; column-gap:16px; row-gap:8px }
+    .commitments svg { width:26px; stroke:var(--accent); stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; fill:none }
+    .commitments h3 { margin:0; font-size:clamp(20px,1.7vw,24px); line-height:1.2 }
+    .commitments p { grid-column:2; line-height:1.6; color:var(--soft) }
+    @media(max-width:900px) {
+      #commitment { grid-template-columns:1fr; gap:34px }
+      #commitment .lead { max-width:58ch }
+      .commitments article { column-gap:12px }
+    }
+
+    /* Documentation */
+    html.reading { --bar:76px; --offset:calc(var(--bar) + 36px); scroll-padding-top:var(--offset); scroll-behavior:auto }
+    .reading header { position:sticky; top:0; height:var(--bar); background:var(--paper); border-bottom:1px solid var(--line) }
+    .reading header::before { content:""; position:absolute; inset:0 -6vw; background:var(--paper); z-index:-1 }
+    .reading header a[aria-current] { color:var(--accent) }
+    #docs { display:grid; grid-template-columns:23% minmax(0,740px); gap:7%; padding-block:42px 96px }
+    #docs aside { position:sticky; top:var(--offset); align-self:start; z-index:1; background:var(--paper) }
+    #contents { display:none }
+    #topics { display:block; overflow:auto; max-height:calc(100dvh - var(--offset) - 24px); scrollbar-width:thin }
+    #topics .tag { margin:19px 0 6px 12px }
+    #topics .tag:first-child { margin-top:0 }
+    #topics a { display:block; padding:5px 12px; color:var(--soft); border-radius:6px; line-height:1.42 }
+    #topics a:hover { text-decoration:none; color:var(--ink); background:#ffffff08 }
+    #topics a[aria-current] { color:#c3eee2; background:#a0e4d51a }
+    .guide { color:var(--soft); font-size:17px; line-height:1.66; overflow-wrap:anywhere }
+    .guide section + section { margin-top:56px; border-top:1px solid var(--line); padding-top:46px; scroll-margin-top:-46px }
+    .guide :is(h1,h2,h3,strong,summary) { color:var(--ink) }
+    .guide h1 { font-size:clamp(40px,4.7vw,67px) }
+    .guide h2 { font-size:clamp(32px,3.2vw,44px) }
+    .guide h3 { margin:30px 0 10px; font-size:22px; line-height:1.25 }
+    .guide .intro { font-size:clamp(19px,1.65vw,23px); line-height:1.45; text-wrap:pretty }
+    .guide p,.guide ol,.guide ul { margin:14px 0 0 }
+    .guide ol,.guide ul { padding-left:1.45em }
+    .guide li { padding-left:.35em; margin-top:10px }
+    .guide li::marker { color:var(--accent); font-weight:600 }
+    .guide code { color:var(--accent); font: .88em/1.6 var(--mono) }
+    .guide a { color:var(--accent); text-decoration:underline; text-underline-offset:4px; text-decoration-color:#adcfcf80 }
+    .guide a:hover { color:var(--ink) }
+    .guide .anchor { color:inherit; text-decoration:none }
+    [tabindex="-1"]:focus { outline:none }
+    .guide .note { margin-top:22px; padding:14px 18px; background:#adcfcf0c; border-left:2px solid var(--accent); font-size:16px }
+    .guide .steps { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:34px 24px; list-style:none; padding:0; margin:28px 0; counter-reset:step }
+    .steps li { counter-increment:step; padding:0; margin:0 }
+    .steps button,.steps img { display:block; width:100%; border-radius:14px; cursor:zoom-in }
+    .steps img { aspect-ratio:284/216; object-fit:cover; object-position:bottom }
+    .steps h3 { display:flex; gap:10px; align-items:center; margin:16px 0 0; font-size:20px }
+    .steps h3::before { content:counter(step,decimal-leading-zero); color:var(--accent); font:600 14px var(--mono) }
+    .steps p { margin-top:8px; font-size:16px; line-height:1.5 }
+    #screenshot { padding:0; border:0; background:none; overflow:visible }
+    #screenshot::backdrop { background:#040a13e8 }
+    #screenshot button { display:block; cursor:zoom-out }
+    #screenshot img { display:block; max-width:88vw; max-height:86dvh; border-radius:18px }
+    #screenshot span { position:absolute; right:0; bottom:100%; font-size:30px; line-height:1.3 }
+    html:has(dialog[open]) { overflow:hidden }
+    .guide details { border-bottom:1px solid var(--line); padding-block:18px }
+    .guide details:first-of-type { margin-top:12px }
+    .guide summary { font-weight:550; cursor:pointer }
+    .guide summary::marker { color:var(--accent) }
+    @media(max-width:850px) {
+      html.reading { --bar:62px; --offset:calc(var(--bar) + 72px) }
+      #docs { display:block; padding-block:0 54px }
+      #docs aside { top:var(--bar); border-bottom:1px solid var(--line); margin-bottom:28px }
+      #contents { display:flex; align-items:center; gap:12px; width:100%; height:48px; font-size:14px }
+      #contents span { margin-left:auto; color:var(--accent); white-space:nowrap; text-overflow:ellipsis; overflow:hidden; max-width:52% }
+      #contents::after { content:""; width:7px; height:7px; border:solid var(--accent); border-width:0 1.5px 1.5px 0; transform:rotate(45deg); margin:0 4px 4px 0 }
+      #contents[aria-expanded=true]::after { transform:rotate(225deg); margin-block:4px 0 }
+      #contents[aria-expanded=false] + nav { display:none }
+      #topics { position:absolute; inset:100% 0 auto; padding:14px 0; background:var(--paper); border-bottom:1px solid var(--line); box-shadow:0 22px 24px #080e1780; overscroll-behavior:contain }
+      #topics a { padding-block:10px }
+      .guide { font-size:16px; clip-path:inset(var(--cut, 0px) 0 0) }
+      .guide h3 { font-size:20px }
+      .guide .command code { font-size:12px }
+      .reading header nav { gap:12px; font-size:13px }
+      .reading header .logo { width:clamp(68px,23vw,94px) }
+    }
+    @media(max-width:600px) {
+      .guide .steps { grid-template-columns:1fr }
+      .steps li { display:flex; flex-direction:column; gap:13px }
+      .steps h3 { order:-1; margin:0 }
+      .steps p { margin:0 }
+    }
   </style>
 </head>
 <body>
@@ -241,12 +337,13 @@
       </g>
     </svg></a>
     <nav aria-label="Main">
+      <a href="#top" hidden>Home</a>
       <a class="optional" href="#features">Features</a>
-      <a href="https://github.com/bbflow-app/bbflow/blob/main/docs/GUIDE.md">Docs</a>
+      <a href="#docs">Docs</a>
       <a href="https://github.com/bbflow-app/bbflow">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
-  <main>
+  <main id="home">
     <section class="hero">
       <div class="copy wrap">
         <h1>Many agents, <span>one workspace.</span></h1>
@@ -266,7 +363,7 @@
         <div class="tag">Agent handoff</div>
         <h2>From research to a first draft.</h2>
         <p class="lead">Use one agent to gather notes and another to write. When the first terminal ends, choose the next agent. The handoff prompt tells it where to read the earlier conversation.</p>
-        <a class="text-link" href="https://github.com/bbflow-app/bbflow/blob/main/docs/GUIDE.md#continue-with-a-different-agent">How handoff works ↗</a>
+        <a class="text-link" href="#handoff">How handoff works →</a>
       </div>
       <div class="sample">
         <div class="bar">Weekend field guide <span class="tag">Example</span></div>
@@ -323,20 +420,467 @@
         <div class="command"><code>bbflow server start
 bbflow ui</code><button aria-label="Copy startup commands">Copy</button></div>
         <span role="status"></span>
-        <p>If needed, add <code>~/.local/bin</code> to your <code>PATH</code>. <a href="https://github.com/bbflow-app/bbflow/blob/main/docs/GUIDE.md#add-your-tools">Set up your tools ↗</a></p>
-        <p class="privacy">bbflow stores history on your Mac and collects no telemetry. It records terminal input and output, including secrets, without redaction or encryption. Your agents may send data to their providers. <a href="https://github.com/bbflow-app/bbflow#privacy">Privacy details</a></p>
+        <p>If needed, add <code>~/.local/bin</code> to your <code>PATH</code>. <a href="#tools">Set up your tools →</a></p>
+        <p class="privacy">bbflow records terminal input and output, including secrets. It does not redact or encrypt these recordings. <a href="#commitment">Privacy commitment ↓</a></p>
+      </div>
+    </section>
+    <section class="wrap rule band" id="app-setup">
+      <h2>Keep bbflow handy.</h2>
+      <div class="devices">
+        <article>
+          <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v14H3zM1 21h22"/></svg>Add to the Mac Dock</h3>
+          <img width="1130" height="480" loading="lazy" alt="bbflow in the Mac Dock below a chat" src="images/mac-dock.jpg">
+          <p>Install bbflow with Chrome and turn on notifications on your Mac.</p>
+          <a class="text-link" href="#mac">Set up on Mac →</a>
+        </article>
+        <article>
+          <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 19h2"/></svg>Add to the iPhone Home Screen</h3>
+          <img width="1130" height="480" loading="lazy" alt="Safari, Messages, and bbflow in the iPhone Dock" src="images/iphone-dock.jpg">
+          <p>Add bbflow with Safari and turn on notifications on your iPhone.</p>
+          <a class="text-link" href="#iphone">Set up on iPhone →</a>
+        </article>
+      </div>
+    </section>
+    <section id="commitment" class="wrap rule band split" aria-labelledby="privacy-title">
+      <div>
+        <h2 id="privacy-title">Privacy commitment</h2>
+        <p class="lead">bbflow is open source and runs on your Mac. The agent tools you choose may send your prompts and code to their providers.</p>
+        <a class="text-link" href="#privacy">Privacy details →</a>
+      </div>
+      <div class="commitments">
+        <article>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3.5 5.5V11c0 4.5 3.7 8.6 8.5 11 4.8-2.4 8.5-6.5 8.5-11V5.5Z M8.5 11.8l2.4 2.4 4.9-5"/></svg>
+          <h3>No telemetry</h3>
+          <p>bbflow collects no usage analytics and sends no crash reports.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3.5" width="20" height="14" rx="2"/><path d="M12 17.5V21 M7.5 21h9"/></svg>
+          <h3>Local session history</h3>
+          <p>bbflow stores your session history on your Mac and does not sync it to the cloud.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9a7 7 0 0 1 14 0c0 5 2 5 2 8H3c0-3 2-3 2-8ZM10 20a2.3 2.3 0 0 0 4 0"/></svg>
+          <h3>No prompts in notifications</h3>
+          <p>bbflow encrypts the status and session link. Push notifications exclude session titles, prompts, and replies.</p>
+        </article>
       </div>
     </section>
   </main>
+  <main id="docs" class="wrap" hidden>
+    <aside>
+      <button id="contents" aria-expanded="false" aria-controls="topics">On this page <span></span></button>
+      <nav id="topics" aria-label="Documentation"></nav>
+    </aside>
+    <article class="guide">
+      <section id="get-started" data-group="Setup">
+        <h1>Get started</h1>
+        <p class="intro">Run bbflow on your Mac and open the same workspace on your iPhone.</p>
+        <h3>1. Install bbflow on an Apple Silicon Mac</h3>
+        <p>Open Terminal and run the installer. If your shell can’t find <code>bbflow</code>, add <code>~/.local/bin</code> to your <code>PATH</code>.</p>
+        <div id="install-command"></div>
+        <h3>2. Start the server and open the workspace</h3>
+        <div id="start-command"></div>
+        <p>The server runs in the background. To reopen the workspace, click the bbflow icon in the Mac menu bar and choose <strong>Open UI</strong>.</p>
+        <h3>3. Start your first session</h3>
+        <ol>
+          <li>Install an agent CLI and sign in to it in Terminal. In bbflow, open <a href="#tools">Settings → Tools &amp; profiles</a> and turn on the tool.</li>
+          <li>Click <strong>Project</strong> at the bottom of the sidebar. Enter an existing folder in <strong>Folder</strong> and click <strong>Add project</strong>.</li>
+          <li>Click <strong>＋</strong> beside the project. Enter a message, such as “What does this project do?” Click <strong>Next</strong>.</li>
+          <li>Choose <strong>Chat</strong> or <strong>Terminal</strong>, check the tool and permissions, then click <strong>Start chat</strong> or <strong>Start terminal</strong>.</li>
+        </ol>
+        <p class="note">bbflow records terminal input and output, including secrets. Read the <a href="#privacy">privacy commitment</a> before you enter sensitive data.</p>
+      </section>
+
+      <section id="mac">
+        <h2>Set up on Mac</h2>
+        <p>Install your workspace as a Chrome app so you can launch it from the Dock and receive notifications on your Mac.</p>
+        <ol>
+          <li><a href="#get-started">Start bbflow</a>. Open your workspace in Chrome. Run <code>bbflow ui</code> to find its address. If it opens in another browser, copy the URL to Chrome.</li>
+          <li>In Chrome, choose <strong>⋮ → Cast, save, and share → Install page as app…</strong>. Confirm the name <strong>bbflow</strong> and click <strong>Install</strong>.</li>
+          <li>With the app open, Control-click its Dock icon and choose <strong>Options → Keep in Dock</strong>.</li>
+          <li>In the app, open <strong>Settings → General</strong>. Turn on <a href="#notifications">Chat notifications</a>, allow notifications and click <strong>Test</strong>.</li>
+        </ol>
+        <p>Use the same server address each time. Set a fixed <a href="#server">port</a> and check the address after each restart.</p>
+        <p><a href="https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DDesktop&amp;hl=en">Chrome web app help ↗</a></p>
+      </section>
+
+      <section id="iphone">
+        <h2>Set up on iPhone</h2>
+        <p>Set up <a href="#remote">remote access</a> on your Mac first. Connect Tailscale on your iPhone and open your own HTTPS address in Safari. The screenshots use <code>https://my-mac.example.ts.net/</code>.</p>
+        <p>For notifications, use iOS 16.4 or later and open bbflow from the Home Screen. Tap any screenshot to enlarge it.</p>
+        <ol class="steps">
+          <li>
+            <button><img loading="lazy" style="object-position:50% 100%" alt="Page Menu on the left of the Safari address bar" src="images/iphone-page-menu.jpg"></button>
+            <h3>Page Menu</h3>
+            <p>Tap the menu on the left of the address bar. If you see <strong>Share</strong>, tap it and go to step 3.</p>
+          </li>
+          <li>
+            <button><img loading="lazy" style="object-position:50% 53%" alt="Share near the top of the page menu" src="images/iphone-share.jpg"></button>
+            <h3>Share</h3>
+            <p>Tap <strong>Share</strong> near the top of the page menu.</p>
+          </li>
+          <li>
+            <button><img loading="lazy" style="object-position:50% 100%" alt="Down arrow in the bottom row of the share sheet" src="images/iphone-view-more.jpg"></button>
+            <h3>View More</h3>
+            <p>If the actions are hidden, tap the down arrow in the bottom row. <strong>More</strong> in the row above shows other apps.</p>
+          </li>
+          <li>
+            <button><img loading="lazy" style="object-position:50% 72%" alt="Add to Home Screen in the list of actions" src="images/iphone-add-to-home-screen.jpg"></button>
+            <h3>Add to Home Screen</h3>
+            <p>Scroll down and tap <strong>Add to Home Screen</strong>. If it’s missing, check <strong>Edit Actions</strong> at the bottom.</p>
+          </li>
+          <li>
+            <button><img loading="lazy" style="object-position:50% 9%" alt="Open as Web App switch and Add button" src="images/iphone-confirm.jpg"></button>
+            <h3>Confirm and add</h3>
+            <p>Leave <strong>Open as Web App</strong> on if it appears. Tap <strong>Add</strong> in the upper right.</p>
+          </li>
+          <li>
+            <button><img loading="lazy" alt="bbflow beside Messages in the iPhone Dock" src="images/iphone-open-bbflow.jpg"></button>
+            <h3>Open bbflow</h3>
+            <p>Tap <strong>bbflow</strong> on your Home Screen. To keep it in the Dock, touch and hold the icon, then drag it there.</p>
+          </li>
+        </ol>
+        <p>In the Home Screen app, open <strong>Settings → General</strong>. Turn on <a href="#notifications">Chat notifications</a>, tap <strong>Allow</strong>, then tap <strong>Test</strong>.</p>
+        <p><a href="https://support.apple.com/guide/iphone/turn-a-website-into-an-app-iph42ab2f3a7/ios">Apple’s Home Screen guide ↗</a></p>
+      </section>
+
+      <section id="remote">
+        <h2>Remote access</h2>
+        <p>Use <a href="https://tailscale.com/docs/reference/tailscale-cli/serve">Tailscale Serve</a> to reach the server on your Mac from another device. Install Tailscale and sign in with the same account on both devices.</p>
+        <p class="note">Remote access starts off. When you turn it on, devices signed in as you can run commands on your Mac as you. Use HTTPS Serve only. Never use Funnel or a TCP forwarder.</p>
+        <h3>1. Choose a fixed port on your Mac</h3>
+        <p>Finish any active work first. A restart ends all sessions on this server. These examples use port <code>50000</code>.</p>
+        <div class="command"><code>bbflow settings set port 50000
+bbflow server restart</code></div>
+        <p>Check that the URL printed by the server uses port <code>50000</code>. If that port is busy, bbflow may use another one. Resolve the conflict before you continue.</p>
+        <h3>2. Check existing Serve addresses</h3>
+        <div class="command"><code>tailscale serve status</code></div>
+        <p>If Terminal can’t find <code>tailscale</code>, use <code>/Applications/Tailscale.app/Contents/MacOS/Tailscale</code> in its place.</p>
+        <p>Reserve a separate HTTPS port for bbflow. Another app on the same host and HTTPS port can access your workspace. Never share the address through different paths.</p>
+        <h3>3. Create the HTTPS address</h3>
+        <p>If the default HTTPS port (443) is free, run this command.</p>
+        <div class="command"><code>tailscale serve --bg 50000</code></div>
+        <p>If another app uses 443, choose a free port instead, for example <code>tailscale serve --bg --https=8443 50000</code>. If Tailscale asks you to enable Serve, follow its link and run the command again.</p>
+        <h3>4. Allow your account in bbflow</h3>
+        <p>On your Mac, open <strong>Settings → Server → Remote access</strong>.</p>
+        <ul>
+          <li>In <strong>Tailscale host name</strong>, enter the host from the printed address, such as <code>my-mac.example.ts.net</code>. Include a nonstandard port, such as <code>:8443</code>. Omit <code>https://</code> and the trailing slash.</li>
+          <li>In <strong>Tailscale login</strong>, enter the login from the Tailscale menu, such as <code>user@example.com</code>.</li>
+          <li>Press Enter or leave each field to save it. Turn on the <strong>Remote access</strong> switch.</li>
+        </ul>
+        <h3>5. Connect your other device</h3>
+        <p>Connect Tailscale and open the full HTTPS address on the other device. The first request can take about 30 seconds while Tailscale gets the certificate. On an iPhone, continue with <a href="#iphone">Add to Home Screen</a>.</p>
+        <h3>Disconnect or change ports</h3>
+        <p>Turn off <strong>Remote access</strong> to disconnect remote views immediately. bbflow keeps your host and login. Only Tailscale can remove the Serve address.</p>
+        <p>Serve keeps forwarding even when bbflow stops. Check the port after every restart. Before changing or releasing the port, remove the forwarding rule so it can’t expose another app.</p>
+        <p>For the default HTTPS address, run the command below. Replace <code>443</code> with your HTTPS port if you chose another one.</p>
+        <div class="command"><code>tailscale serve --https=443 off</code></div>
+      </section>
+
+      <section id="notifications">
+        <h2>Notifications</h2>
+        <p>Turn on alerts separately for each device, browser profile and workspace address. On iPhone, use the <a href="#iphone">Home Screen app</a>.</p>
+        <ol>
+          <li>Open <strong>Settings → General</strong> and turn on <strong>Chat notifications</strong>.</li>
+          <li>Allow notifications when the browser asks. Select <strong>Test</strong> and check the device for an alert.</li>
+          <li>Open a notification to return to the session. Connect Tailscale first on a remote device.</li>
+        </ol>
+        <p>bbflow waits 10 seconds for a chat or terminal that needs input and 30 seconds for an unread chat result. A failed chat turn can trigger an alert. A stopped or interrupted turn does not. Viewing the request or result can cancel the alert across devices.</p>
+        <p>To stop alerts, turn off the switch in the same app or browser profile at the same address. See <a href="#help">Help</a> for missing or duplicate alerts.</p>
+      </section>
+
+      <section id="projects" data-group="User guide">
+        <h2>Projects &amp; sessions</h2>
+        <p>A project points to an existing folder on your Mac. Each session has its own conversation. Sessions in the same folder share file changes.</p>
+        <h3>Manage a project</h3>
+        <p>Use <strong>Project</strong> in the sidebar to add a folder. Leave the name empty to use the folder name. Open <strong>⋯</strong> beside the project to edit, reorder or remove it.</p>
+        <p>Changing the folder affects new drafts. Existing sessions and drafts keep their paths. <strong>Remove project</strong> moves sessions to <strong>Standalone</strong> and keeps files, running processes and history.</p>
+        <h3>Choose a workspace</h3>
+        <p>Click <strong>＋</strong> beside a project, write your message and click <strong>Next</strong>. Choose a mode, tool and <a href="#tools">profile</a>. Check required fields and <strong>Command preview</strong>. bbflow records launch values, so leave secrets out.</p>
+        <p>For a separate Git checkout, select <strong>Use worktree</strong>. Choose the starting branch or commit in <strong>from</strong> and a new branch name in <strong>branch</strong>. Only committed files carry over.</p>
+        <h3>Find active work</h3>
+        <p>Open <strong>Home</strong> to see active chats, recent output and sessions waiting for input. A quiet terminal may still be working. In the sidebar, open <strong>⋯ → Pin</strong> to keep a top-level draft or session above your projects.</p>
+        <p>Closing the tab leaves the session running. Choose <strong>⋯ → Stop session</strong> to end it. <strong>Stop family</strong> also stops its sub-sessions.</p>
+      </section>
+
+      <section id="chat">
+        <h2>Chat &amp; terminal</h2>
+        <p>Choose <strong>Chat</strong> for a conversation with replies and tool activity. Choose <strong>Terminal</strong> to work directly with the interactive CLI.</p>
+        <h3>Send and queue messages</h3>
+        <p>In chat, write a message and click <strong>Send</strong>. Use <strong>＋ → Attach files…</strong>, paste files or drop them into the editor. Review permission requests as they appear.</p>
+        <p>While a turn runs, click <strong>Queue</strong> to schedule one follow-up. Use <strong>Edit queued message</strong> to change it. bbflow sends it after a successful turn, even if you close the tab.</p>
+        <p><strong>Stop</strong> interrupts a turn. File changes remain. If delivery is uncertain, check the output and changed files before sending again.</p>
+        <h3>Use a terminal</h3>
+        <p>Type directly in the terminal or use the editor and click <strong>Send</strong>. On a phone, tap <strong>✎</strong> to open the editor. Use the key row for arrows, Tab and Esc. Tap Ctrl, then type a letter for a shortcut.</p>
+        <p>Choose <strong>⋯ → Fit to this view</strong> after switching screens. Open <strong>Show messages</strong> to revisit messages from the editor. <strong>Latest output</strong> returns to the end.</p>
+        <h3>Review files</h3>
+        <p>In <strong>Changes</strong>, use <strong>Base</strong> to compare against a branch or commit. Choose <strong>Split</strong> for a side-by-side diff. Widen the pane if it stays on <strong>Unified</strong>.</p>
+        <p><strong>Show shell</strong> opens a separate shell in the workspace. bbflow excludes this shell from recordings, search and handoffs.</p>
+      </section>
+
+      <section id="handoff">
+        <h2>Handoffs &amp; forks</h2>
+        <p>Switch agents to continue in one session, or fork to explore another approach in a separate session.</p>
+        <h3>Continue with another agent</h3>
+        <ol>
+          <li>Wait for the chat turn or terminal to end. Click the tool name beside <strong>＋</strong> in the editor. On a phone, tap <strong>✎</strong> to open the terminal editor.</li>
+          <li>Choose the new tool, check its permissions and click <strong>Done</strong>. Review <strong>Handoff prompt</strong>. It tells the new agent how to read earlier work. Remove it with <strong>×</strong> to skip the handoff.</li>
+          <li>Add your request. Click <strong>Send</strong> in chat or <strong>Start new terminal</strong> in a terminal session. If the prompt stays in the editor, wait for the agent and click <strong>Send</strong>.</li>
+        </ol>
+        <h3>Fork a session</h3>
+        <p>Choose <strong>⋯ → Fork session</strong>, then <strong>Next</strong>. Choose a mode and tool. Under <strong>Workspace</strong>, choose <strong>Source workspace</strong> to share files or <strong>New worktree</strong> for a separate checkout. Review the prompt before starting.</p>
+        <p>A fork inherits earlier history up to the fork point. Later messages stay separate. History cannot restore a running process or an earlier version of your files.</p>
+      </section>
+
+      <section id="history">
+        <h2>Search &amp; usage</h2>
+        <h3>Find a message or terminal output</h3>
+        <p>Use <strong>Filter names and folders</strong> for names and paths. To search content, click <strong>Search history</strong> or press Command+Shift+F. Choose <strong>This session</strong>, a project or <strong>All sessions</strong>. Click <strong>Show in chat</strong> or <strong>Show in terminal</strong> on a result.</p>
+        <p>To ask an agent, choose <strong>＋ → Search prompt</strong> or <strong>⋯ → Smart search</strong> on a project. Check the scope before sending. <strong>All projects</strong> includes private history from other projects and standalone sessions.</p>
+        <h3>Check account limits</h3>
+        <p>Click <strong>Usage</strong> beside <strong>Settings</strong> to see remaining limits and reset times. Choose <strong>Check now</strong> to refresh. The sidebar shows <strong>Usage</strong> only when an enabled tool supports it.</p>
+      </section>
+
+      <section id="general" data-group="Settings">
+        <h2>General</h2>
+        <p>Open <strong>Settings</strong> at the bottom of the sidebar and select <strong>General</strong>.</p>
+        <h3>Appearance and notifications</h3>
+        <p>Choose <strong>System</strong> to follow your device or select <strong>Light</strong> or <strong>Dark</strong>. <a href="#notifications">Chat notifications</a> controls alerts for this browser or Home Screen app.</p>
+        <h3>New sessions</h3>
+        <p>Choose a <strong>Default tool</strong> from your enabled tools. Turn on <strong>Use worktree</strong> to start sessions in separate Git checkouts by default. Set <strong>Starting branch or commit</strong> to a branch or commit, such as <code>HEAD</code>. Worktrees exclude uncommitted changes.</p>
+        <h3>Automatic titles</h3>
+        <p>Under <strong>New sessions</strong>, choose a title tool, read where it sends your message and select a model and thinking effort if available. Click <strong>Save and test</strong>. bbflow saves the choice only after a successful test with a sample message.</p>
+        <p><strong>Test</strong> retries the saved tool. <strong>Cancel</strong> restores the saved choice. Choose <strong>None</strong> to turn titles off. A name you enter takes priority.</p>
+        <h3>Updates</h3>
+        <p>The <strong>Updates</strong> card shows the version and instance directory. <strong>Check for updates daily</strong> checks at startup and once a day. <strong>Check now</strong> also checks plugins that offer updates.</p>
+        <p>Choose <strong>Update…</strong> to download a release or <strong>Restart…</strong> if the executable already has it. Review the sessions that will stop before confirming. To update a plugin, click <strong>Update…</strong> in its row and confirm the version.</p>
+      </section>
+
+      <section id="tools">
+        <h2>Tools &amp; profiles</h2>
+        <p>Install the CLI and sign in to it in Terminal. Open <strong>Settings → Tools &amp; profiles</strong>. Select a tool or use <strong>Jump to tool</strong> on a phone.</p>
+        <h3>Enable a tool</h3>
+        <p>Turn on the tools you use for new sessions. bbflow includes Codex, Claude Code, Antigravity and Pi. <strong>Shell</strong> starts a shell without an agent. <strong>Title only</strong> lists tools such as Apple that can name sessions.</p>
+        <p>For <strong>NOT FOUND</strong>, click <strong>Edit</strong> and enter the full executable path in <strong>CLI path</strong>, for example <code>/opt/homebrew/bin/codex</code>. bbflow uses this path for launches and tool checks.</p>
+        <p>Under <strong>First message of a session</strong>, choose <strong>Pass in the startup command</strong> or <strong>Keep in the message editor</strong> to send manually. Some plugins offer <strong>Send at the prompt of the CLI</strong>. Typing in the terminal first cancels that automatic send.</p>
+        <h3>Save a profile</h3>
+        <ol>
+          <li>Click <strong>＋ Add profile</strong>. Name it and choose the available <strong>Model</strong>, <strong>Thinking effort</strong> and <strong>Permissions</strong>. <strong>CLI default</strong> leaves that choice to the CLI.</li>
+          <li>Use <strong>Refresh list</strong> or <strong>Other…</strong> for a missing model. Check the command preview. Some permission modes let the tool act without asking.</li>
+          <li>Click <strong>Add profile</strong>. Choose it under <strong>Default profile</strong> to use it for new sessions with this tool.</li>
+        </ol>
+        <p>Click a profile to edit it. Use <strong>⋯</strong> to reorder or remove it. Review the selected profile in the draft before you start.</p>
+        <h3>Add a CLI plugin</h3>
+        <p>Review the commands in the manifest. Only install plugins you trust. Run these commands with the path to your file, then reopen <strong>Tools &amp; profiles</strong>.</p>
+        <div class="command"><code>bbflow plugin validate ./plugin.json
+bbflow plugin add --enable ./plugin.json</code></div>
+        <p>Omit <code>--enable</code> for a title-only plugin or to leave the tool off. The <strong>PLUGIN</strong> badge identifies external tools.</p>
+      </section>
+
+      <section id="prompts">
+        <h2>Prompts</h2>
+        <p>Save text you reuse across sessions in <strong>Settings → Prompts</strong>.</p>
+        <ol>
+          <li>Select <strong>Top level</strong> or choose <strong>＋ Add group</strong> and name the group.</li>
+          <li>Click <strong>＋ Add prompt</strong>. Enter a name and the text, then click <strong>Add prompt</strong>.</li>
+          <li>In the message editor, place the cursor or select text. Click <strong>＋</strong> and choose the prompt to insert it. Edit the message before you send it.</li>
+        </ol>
+        <p>Use <strong>＋ → Manage prompts…</strong> to return to Settings. Click a name to edit it or use <strong>⋯</strong> to reorder or remove items. When removing a group, choose whether to keep its prompts.</p>
+      </section>
+
+      <section id="server">
+        <h2>Server</h2>
+        <p>In <strong>Settings → Server</strong>, leave <strong>Port</strong> empty for automatic selection or enter a fixed port. Changes take effect after a restart, which ends active sessions. Check the actual port in the startup URL.</p>
+        <p>The <strong>Remote access</strong> card stores your <strong>Tailscale host name</strong> and <strong>Tailscale login</strong>. Press Enter to save a field or Esc to discard an edit. The switch controls access separately. Follow <a href="#remote">Remote access</a> to set up or remove forwarding.</p>
+      </section>
+
+      <section id="help" data-group="Support">
+        <h2>Help</h2>
+        <h3>The workspace won’t open</h3>
+        <p>Run <code>bbflow server start</code>, then <code>bbflow ui</code>. Compare the URL with your saved shortcut. If the port changed, open the current address and update the shortcut.</p>
+        <h3>An agent is missing</h3>
+        <p>Check its switch and <a href="#tools">CLI path</a>. Sign in to the CLI in Terminal. After a change to <code>PATH</code>, finish active sessions and restart the server from a shell with the new environment.</p>
+        <h3>The phone can’t connect</h3>
+        <p>Keep the Mac awake and the server running. Check the Tailscale login on both devices. Compare <code>tailscale serve status</code> with the current server port and <a href="#remote">Remote access</a> settings. Check the HTTPS port in the address.</p>
+        <h3>Alerts are missing or arrive twice</h3>
+        <p>Check notification permissions and Focus on the device. Try <strong>Test</strong> from the installed app. If the address changed, enable notifications there. Turn off subscriptions at other local addresses to avoid duplicates.</p>
+      </section>
+
+      <section id="faq">
+        <h2>FAQ</h2>
+        <details>
+          <summary>Can I close the browser while an agent works?</summary>
+          <p>Yes. The server keeps the session running. <strong>Quit bbflow</strong> in the Mac menu bar stops the server and its sessions.</p>
+        </details>
+        <details>
+          <summary>Do I need to install the app on every device?</summary>
+          <p>You can open the workspace in a browser. On iPhone, add bbflow to the Home Screen to receive notifications. Your agents still run on the Mac.</p>
+        </details>
+        <details>
+          <summary>Does each session get its own files?</summary>
+          <p>Sessions in the same folder share changes. Select <strong>Use worktree</strong> for a separate Git checkout. Commit changes first if the new checkout needs them.</p>
+        </details>
+        <details>
+          <summary>Can I restore a live session from history?</summary>
+          <p>No. You can read the recording or <a href="#handoff">continue with a handoff</a>. The recording cannot restart the original process or recover earlier files.</p>
+        </details>
+        <details>
+          <summary>Can I back up the database while bbflow runs?</summary>
+          <p>bbflow has no built-in backup or restore. Copying <code>history.sqlite</code> alone while the server runs can miss committed data.</p>
+        </details>
+      </section>
+
+      <section id="privacy">
+        <h2>Privacy commitment</h2>
+        <p class="intro">bbflow keeps your session history on your Mac. It collects no usage analytics, sends no crash reports and has no cloud storage.</p>
+        <h3>What stays on your Mac</h3>
+        <p>The installed release stores history, drafts, attachments and settings in <code>~/.bbflow/history.sqlite</code>. Workspace files and agent credentials live outside this database.</p>
+        <p class="note">bbflow records all session terminal input and output, including secrets you type. It does not redact or encrypt these recordings.</p>
+        <p>The server listens on loopback without an authentication token. Other processes running as you can access it. <a href="#remote">Remote access</a> starts off and lets devices signed in to your Tailscale account act as you when enabled.</p>
+        <h3>What can leave your Mac</h3>
+        <ul>
+          <li><strong>Agent tools and plugins.</strong> Your tools can send prompts, code and other data to their providers. Review the tools and permissions you choose.</li>
+          <li><strong>Automatic titles.</strong> This setting starts off. For an unnamed session, the title tool can receive the first message you send from the editor. Check the note under <a href="#general">Automatic titles</a> before enabling it.</li>
+          <li><strong>Notifications.</strong> If you subscribe, bbflow sends an encrypted status and session path through the browser’s push service. It excludes session titles, prompts and replies.</li>
+          <li><strong>Updates.</strong> bbflow asks GitHub for the latest release without sending history or settings. It also runs update checks from plugins. You can turn off daily checks in <a href="#general">General</a>.</li>
+          <li><strong>Usage.</strong> bbflow asks each supported CLI for your account limits. It adds no session history to the request.</li>
+        </ul>
+      </section>
+    </article>
+    <dialog id="screenshot" aria-label="iPhone setup screenshot">
+      <button aria-label="Close screenshot"><img alt=""><span aria-hidden="true">×</span></button>
+    </dialog>
+  </main>
+
   <footer class="wrap"><a href="#top" aria-label="bbflow"><svg class="logo" viewBox="0 -4 137 40" aria-hidden="true">
         <use href="#wordmark"/>
       </svg></a><nav aria-label="Footer">
-    <a href="https://github.com/bbflow-app/bbflow/blob/main/LICENSE">MIT License</a><a href="https://github.com/bbflow-app/bbflow/blob/main/docs/GUIDE.md">Docs</a><a href="https://github.com/bbflow-app/bbflow/releases">Releases</a>
+    <a href="https://github.com/bbflow-app/bbflow/blob/main/LICENSE">MIT License</a><a href="#docs">Docs</a><a href="https://github.com/bbflow-app/bbflow/releases">Releases</a>
   </nav></footer>
   <script>
-    const install = document.getElementById('install');
-    const message = install.querySelector('[role=status]');
-    const copyButtons = install.querySelectorAll('button');
+    const home = document.getElementById('home');
+    const docs = document.getElementById('docs');
+    const guide = docs.querySelector('.guide');
+    const homeTitle = document.title;
+    const contents = document.getElementById('contents');
+    const topics = document.getElementById('topics');
+    const sections = [...docs.querySelectorAll('section')];
+    const screenshot = document.getElementById('screenshot');
+
+    // Use the same install and startup commands in both views.
+    const commands = home.querySelectorAll('.command');
+    document.getElementById('install-command').replaceWith(commands[0].cloneNode(true));
+    document.getElementById('start-command').replaceWith(commands[1].cloneNode(true));
+    for (const command of docs.querySelectorAll('.command')) {
+      if (command.querySelector('button')) continue;
+      const button = document.createElement('button');
+      button.textContent = 'Copy';
+      button.setAttribute('aria-label', 'Copy command');
+      command.append(button);
+    }
+
+    // Build the table of contents from the guide headings.
+    const links = sections.map(section => {
+      if (section.dataset.group) {
+        const group = document.createElement('div');
+        group.className = 'tag';
+        group.textContent = section.dataset.group;
+        topics.append(group);
+      }
+      const heading = section.firstElementChild;
+      const link = document.createElement('a');
+      link.href = '#' + section.id;
+      link.textContent = heading.textContent;
+      topics.append(link);
+      const anchor = link.cloneNode(true);
+      anchor.className = 'anchor';
+      heading.replaceChildren(anchor);
+      return link;
+    });
+
+    let active;
+    function showCurrentTopic() {
+      if (docs.hidden) return;
+      // Safari draws scrolled text behind the iPhone status bar.
+      if (contents.offsetWidth) {
+        const cut = contents.getBoundingClientRect().bottom - guide.getBoundingClientRect().top;
+        guide.style.setProperty('--cut', Math.max(0, cut) + 'px');
+      }
+      const offset = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop);
+      const index = sections.findLastIndex(section => section.firstElementChild.getBoundingClientRect().top <= offset + 6);
+      const link = links[Math.max(0, index)];
+      if (link === active) return;
+      active?.removeAttribute('aria-current');
+      active = link;
+      active.setAttribute('aria-current', 'location');
+      contents.querySelector('span').textContent = link.textContent;
+      if (!contents.offsetWidth) revealTopic();
+    }
+    function revealTopic() {
+      const top = active.offsetTop - topics.offsetTop;
+      if (top < topics.scrollTop || top + active.offsetHeight > topics.scrollTop + topics.clientHeight) {
+        topics.scrollTop = top - topics.clientHeight / 2;
+      }
+    }
+    contents.onclick = () => {
+      const open = contents.getAttribute('aria-expanded') === 'false';
+      contents.setAttribute('aria-expanded', open);
+      if (open) revealTopic();
+    };
+    document.addEventListener('click', event => {
+      if (!contents.contains(event.target)) contents.setAttribute('aria-expanded', 'false');
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && contents.getAttribute('aria-expanded') === 'true') {
+        contents.setAttribute('aria-expanded', 'false');
+        contents.focus();
+      }
+    });
+
+    for (const button of docs.querySelectorAll('.steps button')) {
+      const photo = button.querySelector('img');
+      button.setAttribute('aria-label', 'Enlarge screenshot of ' + photo.alt);
+      button.onclick = () => {
+        const image = screenshot.querySelector('img');
+        image.src = photo.src;
+        image.alt = photo.alt;
+        screenshot.showModal();
+      };
+    }
+    screenshot.onclick = () => screenshot.close();
+
+    function showPage() {
+      const target = document.getElementById(location.hash.slice(1));
+      const reading = docs.contains(target);
+      const changed = docs.hidden === reading;
+      home.hidden = reading;
+      docs.hidden = !reading;
+      document.documentElement.classList.toggle('reading', reading);
+      document.title = reading ? 'Docs — bbflow' : homeTitle;
+      const nav = document.querySelector('header nav');
+      nav.querySelector('[href="#top"]').hidden = !reading;
+      nav.querySelector('[href="#features"]').hidden = reading;
+      const docsLink = nav.querySelector('[href="#docs"]');
+      if (reading) docsLink.setAttribute('aria-current', 'page');
+      else docsLink.removeAttribute('aria-current');
+      contents.setAttribute('aria-expanded', 'false');
+      if (screenshot.open) screenshot.close();
+      // The browser cannot scroll to a fragment while its view is hidden.
+      if (changed && target) {
+        target.scrollIntoView({behavior:'instant'});
+        target.tabIndex = -1;
+        target.focus({preventScroll:true});
+      }
+      showCurrentTopic();
+    }
+    // Show the destination before the browser restores its scroll position on Back.
+    window.addEventListener('popstate', showPage);
+    window.addEventListener('hashchange', showPage);
+    window.addEventListener('scroll', showCurrentTopic, {passive:true});
+    window.addEventListener('resize', showCurrentTopic);
+    showPage();
+    const message = document.querySelector('[role=status]');
+    const copyButtons = document.querySelectorAll('.command button');
     let copyTimer, copyAttempt = 0;
     function resetCopy() {
       clearTimeout(copyTimer);
@@ -349,6 +893,7 @@ bbflow ui</code><button aria-label="Copy startup commands">Copy</button></div>
       button.onclick = async () => {
         const attempt = ++copyAttempt;
         resetCopy();
+        button.parentElement.after(message);
         try {
           await navigator.clipboard.writeText(code.textContent);
           if (attempt !== copyAttempt) return;
