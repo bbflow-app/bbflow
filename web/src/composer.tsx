@@ -698,6 +698,7 @@ export class Composer {
   private message(text: string, error = false): void {
     this.status.textContent = text;
     this.status.classList.toggle('form-error', error);
+    this.status.classList.toggle('sr-only', !error && text === 'Queued');
     this.status.classList.toggle('saved', text === 'Draft saved' || text === 'Message saved');
     this.status.classList.toggle('saving', text === 'Saving draft…');
   }
