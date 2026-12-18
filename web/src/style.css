@@ -25,7 +25,7 @@
   --selected: #dbe8fc;
   --selected-border: #b3c8e6;
   --chat-user-bg: #d2e4ff;
-  --accent: #5284d6;
+  --accent: #4f7fce;
   --primary: #235cc1;
   --primary-hover: #1d4dbf;
   --primary-text: #fff;
@@ -33,7 +33,7 @@
   --running: #118252;
   --danger: #a24139;
   --danger-surface: #fbeceb;
-  --positive: #2f7a4f;
+  --positive: #2c744b;
   --warning: #87591c;
   --warning-text: #755823;
   --warning-surface: #fff5dd;
@@ -75,7 +75,7 @@
     --selected: light-dark(#dbe8fc, #2a3a52);
     --selected-border: light-dark(#b3c8e6, #4d5d74);
     --chat-user-bg: light-dark(#d2e4ff, #2a3a52);
-    --accent: light-dark(#5284d6, #80b1f6);
+    --accent: light-dark(#4f7fce, #80b1f6);
     --primary: light-dark(#235cc1, #97c1fa);
     --primary-hover: light-dark(#1d4dbf, #b4ceff);
     --primary-text: light-dark(#fff, #122540);
@@ -83,7 +83,7 @@
     --running: light-dark(#118252, #61d6a2);
     --danger: light-dark(#a24139, #f2a49d);
     --danger-surface: light-dark(#fbeceb, #3a2426);
-    --positive: light-dark(#2f7a4f, #7ee787);
+    --positive: light-dark(#2c744b, #7ee787);
     --warning: light-dark(#87591c, #edc381);
     --warning-text: light-dark(#755823, #f0d098);
     --warning-surface: light-dark(#fff5dd, #3b3020);
