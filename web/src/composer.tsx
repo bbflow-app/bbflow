@@ -147,8 +147,7 @@ export class Composer {
   private readonly reading = { Handoff: false, Search: false, Operation: false };
   private search: { project: string; prompt: string } | undefined;
   private operation = '';
-  // Only a new draft can attach a context prompt. A standalone draft has no project.
-  private draftProject: string | undefined;
+  private project = '';
   // held counts the reads of the handoff offer that the view has not applied yet. A start
   // then waits, so that it does not go out without the prompt.
   private held = 0;
@@ -538,14 +537,14 @@ export class Composer {
 
   private searchLabel(id: string): string {
     if (!id) return 'All projects';
-    return id === this.draftProject ? this.host.projectName?.(id) || id : 'Removed project';
+    return id === this.project ? this.host.projectName?.(id) || id : 'Removed project';
   }
 
-  addSearch(project = this.draftProject): string | undefined {
+  addSearch(project = this.project): string | undefined {
     const problem = this.insertBlocked();
     if (problem) return problem;
     const server = this.host.server();
-    if (!server || project === undefined || this.draftProject === undefined) return 'Open a new draft to add a search prompt.';
+    if (!server) return 'The server is unavailable. Reload this page.';
     const prompt = searchPrompt(server, this.session, project);
     if (encoder.encode(this.messageText(prompt, this.operation)).length > 64 * 1024) {
       return 'The search prompt does not fit in this message. The message limit is 64 KiB.';
@@ -559,7 +558,7 @@ export class Composer {
     const problem = this.insertBlocked();
     if (problem) return problem;
     const server = this.host.server();
-    if (!server || this.draftProject === undefined) return 'Open a new draft to add an operation prompt.';
+    if (!server) return 'The server is unavailable. Reload this page.';
     const prompt = operationPrompt(server, this.session);
     if (encoder.encode(this.messageText(this.search?.prompt, prompt)).length > 64 * 1024) {
       return 'The operation prompt does not fit in this message. The message limit is 64 KiB.';
@@ -665,13 +664,10 @@ export class Composer {
     this.text.focus();
   }
 
-  // A failed start reopens the draft in the same editor. Project changes
-  // update the scope menu without rewriting the user's saved search.
-  setDraftProject(project: string | undefined): void {
-    const wasDraft = this.draftProject !== undefined;
-    this.draftProject = project;
-    if (wasDraft !== (project !== undefined)) this.showText();
-    else if (this.search) this.renderFiles();
+  // Update the scope menu without rewriting the user's saved search.
+  setProject(project: string): void {
+    this.project = project;
+    if (this.search) this.renderFiles();
   }
 
   // Keep exact prompt blocks outside the editor and preserve the cursor on refresh.
@@ -680,8 +676,7 @@ export class Composer {
     const rest = handoffRest(text, this.prompt);
     this.block = rest !== undefined;
     if (!this.block) this.reading.Handoff = false;
-    const server = this.draftProject === undefined ? null : this.host.server();
-    const { search, operation, rest: shown } = readContextPrompts(rest ?? text, server, this.session);
+    const { search, operation, rest: shown } = readContextPrompts(rest ?? text, this.host.server(), this.session);
     this.search = search;
     this.operation = operation;
     if (!search) this.reading.Search = false;
@@ -760,7 +755,7 @@ export class Composer {
 
   // A draft form loads the message with its settings. For other sessions the first
   // update from the watch loads the editor.
-  async select(session: string, initial?: ComposerState, current?: () => boolean, project?: string): Promise<void> {
+  async select(session: string, initial?: ComposerState, current?: () => boolean, project = ''): Promise<void> {
     this.upload?.abort();
     this.upload = undefined;
     this.copying = '';
@@ -770,7 +765,7 @@ export class Composer {
     this.watch?.close();
     this.watch = null;
     this.session = session;
-    this.draftProject = project;
+    this.project = project;
     this.operation = '';
     this.search = undefined;
     this.starting = this.launching = false;
@@ -863,7 +858,7 @@ export class Composer {
 
   private promptBlock(kind: keyof typeof this.reading, text: string) {
     const search = kind === 'Search' && this.search;
-    const project = this.search?.project || this.draftProject;
+    const project = this.search?.project || this.project;
     return <>
       <span class={`composer-file composer-handoff${search ? ' composer-search' : ''}`}>
         <button type="button" aria-expanded={this.reading[kind]} disabled={this.filesOff}
@@ -873,7 +868,7 @@ export class Composer {
             const problem = this.addSearch(event.currentTarget.value);
             if (problem) { this.problem(problem); this.renderFiles(); }
           }}>
-          {project && <option value={project} disabled={project !== this.draftProject}>{this.searchLabel(project)}</option>}
+          {project && <option value={project} disabled={project !== this.project}>{this.searchLabel(project)}</option>}
           <option value="">All projects</option>
         </select>}
         <button type="button" disabled={this.filesOff} aria-label={`Remove the ${kind.toLowerCase()} prompt`}

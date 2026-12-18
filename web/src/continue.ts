@@ -62,10 +62,11 @@ export function managedFolder(dataDir: string, workspace: string): boolean {
 }
 
 // A normal startup argument needs no extra instruction.
-export function terminalNote(type: string, delivery: Tool['firstMessage'], filled: boolean, managed: boolean): string {
+export function terminalNote(type: string, delivery: Tool['firstMessage'], filled: boolean, managed: boolean, needsTask = false): string {
   const plugin = getPlugin(type);
   const notes = [];
-  if (filled && delivery === 'manual') notes.push('Message stays in the editor.');
+  if (needsTask) notes.push('Write a message or attach a file to start a new terminal.');
+  else if (filled && delivery === 'manual') notes.push('Message stays in the editor.');
   else if (filled && plugin?.messageStep) notes.push('bbflow waits for the CLI prompt before sending the message.');
   if (managed && plugin?.origin === 'builtin' && plugin.id === 'agy') {
     notes.push(`${plugin.name} will trust this folder for this session.`);

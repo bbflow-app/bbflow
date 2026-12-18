@@ -752,7 +752,6 @@ test('a start with a message that fails turns the text on again, with its saved 
 test('a search prompt keeps the question, survives a reload and changes scope without sending', async t => {
   const { composer, nodes, saved, writes } = await fixture(t, async () => {}, { projectName: () => 'Orbit API' });
   const files = nodes['composer-files'];
-  assert.ok(composer.addSearch(), 'a running session cannot add a search prompt');
   await composer.select('one', pushed(1, 'Why?').composer, undefined, 'ab12');
   assert.equal(composer.addSearch(), undefined);
   await composer.flush();
@@ -779,7 +778,6 @@ test('a search prompt keeps the question, survives a reload and changes scope wi
 
 test('operation and search keep the task and scope when added, reloaded or removed', async t => {
   const { composer, nodes, saved, writes } = await fixture(t, async () => {});
-  assert.ok(composer.addOperation());
   await composer.select('one', pushed(1, 'Review.').composer, undefined, 'ab12');
   assert.equal(composer.addOperation(), undefined);
   assert.equal(composer.addSearch(), undefined);
@@ -834,9 +832,9 @@ test('an open draft follows project changes without widening a saved search', as
   const scope = () => nodes['composer-files'].querySelector('select')!;
   assert.equal(scope().selectedOptions[0]!.textContent, name);
   name = 'Tide';
-  composer.setDraftProject('ab12');
+  composer.setProject('ab12');
   assert.equal(scope().selectedOptions[0]!.textContent, name);
-  composer.setDraftProject('');
+  composer.setProject('');
   assert.equal(scope().selectedOptions[0]!.textContent, 'Removed project');
   assert.ok(scope().selectedOptions[0]!.disabled);
   await composer.flush();
@@ -849,32 +847,26 @@ test('an open draft follows project changes without widening a saved search', as
   assert.equal(saved.at(-1)?.text, searchPrompt(server, 'one', '') + '\n\nWhy?');
 });
 
-test('a failed start restores the prompt and scope in the same editor', async t => {
-  const { composer, nodes, saved } = await fixture(t, async () => {});
-  const text = operationPrompt(server, 'one') + '\n\nReview.';
-  await composer.select('one', pushed(1, text).composer, undefined, 'ab12');
-  composer.setDraftProject(undefined);
-  assert.ok(composer.holds('one'));
-  composer.setDraftProject('ab12');
-  assert.ok(composer.hasOperation);
-  assert.equal(nodes['composer-text'].value, 'Review.');
+test('a terminal keeps unsent prompts across a reload and clears them after sending', async t => {
+  const { composer, nodes, saved, writes } = await fixture(t, async () => {});
+  composer.setProject('ab12');
+  assert.equal(composer.addOperation(), undefined);
   assert.equal(composer.addSearch(), undefined);
+  assert.ok(nodes['composer-submit'].disabled);
+  type(nodes, 'Review.');
   await composer.flush();
-  assert.equal(saved.at(-1)?.text, searchPrompt(server, 'one', 'ab12') + '\n\n' + text);
-});
-
-test('leaving a draft shows unsent context as text before and after a reload', async t => {
-  const { composer, nodes } = await fixture(t, async () => {});
-  const text = operationPrompt(server, 'one') + '\n\nReview.';
-  const state = pushed(1, text).composer;
-  await composer.select('one', state, undefined, 'ab12');
-  assert.ok(composer.hasOperation);
-  composer.setDraftProject(undefined);
-  assert.equal(nodes['composer-text'].value, text);
-  assert.ok(!composer.hasOperation && composer.addOperation());
-  await composer.select('one', state);
-  assert.equal(nodes['composer-text'].value, text);
-  assert.ok(!composer.hasOperation);
+  const text = [searchPrompt(server, 'one', 'ab12'), operationPrompt(server, 'one'), 'Review.'].join('\n\n');
+  assert.equal(saved.at(-1)!.text, text);
+  assert.deepEqual(writes, []);
+  await composer.select('one', { draft: saved.at(-1)!, attachments: [] }, undefined, 'ab12');
+  assert.ok(composer.hasSearch && composer.hasOperation);
+  assert.equal(nodes['composer-text'].value, 'Review.');
+  assert.equal(nodes['composer-files'].querySelector('select')!.value, 'ab12');
+  await submit(nodes);
+  assert.equal(writes.length, 1);
+  assert.equal(saved.at(-2)!.text, text);
+  assert.ok(!composer.hasSearch && !composer.hasOperation);
+  assert.equal(nodes['composer-text'].value, '');
 });
 
 test('an operation prompt alone cannot start a terminal', async t => {
@@ -1158,6 +1150,22 @@ const working: Host = {
   turn: () => 'turn-1',
   draft: () => ({ ready: true, delivery: 'argument', label: 'Send', target: 'the next turn', chat: 'continue' }),
 };
+
+test('a chat follow-up preserves its prompts while queued and locks edits', async t => {
+  const { composer, nodes, saved } = await fixture(t, async () => {}, working);
+  assert.equal(composer.addSearch(), undefined);
+  assert.ok(nodes['composer-submit'].disabled);
+  type(nodes, 'Why?');
+  await submit(nodes);
+  assert.equal(saved[0]!.text, searchPrompt(server, 'one', '') + '\n\nWhy?');
+  assert.ok(composer.hasSearch);
+  assert.ok(nodes['composer-files'].querySelector('select')!.disabled);
+  assert.equal(composer.addOperation(), 'Choose Edit queued message first.');
+  await submit(nodes);
+  assert.equal(composer.addOperation(), undefined);
+  await composer.flush();
+  assert.equal(saved.at(-1)!.text, [searchPrompt(server, 'one', ''), operationPrompt(server, 'one'), 'Why?'].join('\n\n'));
+});
 
 test('Queue saves and locks one message. Edit queued message restores the draft for editing', async t => {
   const { composer, nodes, saved, queue } = await fixture(t, () => Promise.resolve(), working);

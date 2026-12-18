@@ -223,7 +223,7 @@ const composer = new Composer({
   controls: (text, files, waiting) => {
     const turn = chatView.current;
     if (turn) $('chat-elapsed').textContent = waiting ? `Starting ${turn.tool}…` : workingTime(turn.started, Date.now());
-    const writing = selected?.status === 'draft' && preparation.writing;
+    const writing = selected?.id && (selected.status !== 'draft' || preparation.writing);
     $('search-prompt-open').hidden = !writing || composer.hasSearch;
     $('operation-prompt-open').hidden = !writing || composer.hasOperation;
     $('operation-prompt-open').disabled = $('search-prompt-open').disabled = busy || !!composer.insertBlocked();
@@ -235,7 +235,7 @@ const composer = new Composer({
     const note = $('continue-note');
     const terminal = continueReady && continueShown() && !chatActive() && !continueStarting && !continueProblem();
     const hint = terminal ? terminalNote(continueTool()?.type ?? '', continueDelivery(), !!text.trim() || files > 0,
-      !!selected?.worktree || managedFolder(server?.dataDir ?? '', selected?.workspace ?? '')) : '';
+      !!selected?.worktree || managedFolder(server?.dataDir ?? '', selected?.workspace ?? ''), composer.needsTask) : '';
     note.hidden = !hint;
     note.textContent = hint;
   },
@@ -757,12 +757,12 @@ function hint(text = '', kind: '' | 'error' | 'info' = '') {
 // live terminal.
 function showPlaceholder(): void {
   let text = 'Write a message…';
-  if (selected?.status === 'draft' && preparation.visible) {
-    if (composer.hasSearch) text = 'What would you like to find in your session history?';
-    else if (preparation.writing) text = 'What would you like to work on?';
+  if (composer.hasSearch) text = 'What would you like to find in your session history?';
+  else if (selected?.status === 'draft' && preparation.visible) {
+    if (preparation.writing) text = 'What would you like to work on?';
     else if (preparation.chatOn) text = 'Describe the task for the chat…';
     else if (preparation.delivery === 'argument') text = 'Describe the task, or leave it empty…';
-  } else if (continueShown() && !chatActive() && continueDelivery() === 'argument') {
+  } else if (continueShown() && !chatActive() && !composer.needsTask && continueDelivery() === 'argument') {
     text = 'First message for the new terminal, or leave it empty…';
   }
   const editor = element('composer-text', HTMLTextAreaElement);
@@ -1142,7 +1142,7 @@ async function refreshSessions(selectedId = selected?.id) {
       selected.archived = detail.archived;
       selected.pinned = detail.pinned;
       selected.projectId = detail.projectId;
-      if (preparation.visible && composer.holds(detail.id)) composer.setDraftProject(detail.projectId);
+      if (composer.holds(detail.id)) composer.setProject(detail.projectId);
       // A second view can still show setup when the first chat turn starts.
       // Open that chat so the shared editor has Queue and Stop.
       if (!busy && !opening && !settingsView.visible && preparation.visible && detail.preparation?.chat && detail.run && !preparation.unsaved) {
@@ -1428,7 +1428,7 @@ function settleOpen(open: number): void {
       // one, because its start writes the handoff folder.
       if (session?.id) {
         const id = session.id;
-        await settleHandoff(id, Promise.all([terminalsLoad, loadDraft(id), preparation.visible && !session.forkSource ? undefined : loadHandoff(id)]).then(() => {}));
+        await settleHandoff(id, Promise.all([terminalsLoad, loadDraft(id, session.projectId), preparation.visible && !session.forkSource ? undefined : loadHandoff(id)]).then(() => {}));
       }
     } catch (error) {
       if (open === opens) toasts.show(failed('load the draft of', session), errorMessage(error));
@@ -1521,8 +1521,8 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
   showWorkspace(session.workspace, session.worktree);
   replacePath(sessionURL(session.id ?? ''));
   $('terminal-pane').hidden = preparing;
+  composer.setProject(session.projectId ?? '');
   if (preparing && session.id) {
-    composer.setDraftProject(session.projectId ?? '');
     renderSessions();
     settleOpen(open);
     return;
@@ -1531,7 +1531,6 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
   statusBadge('Connecting');
   await preparation.close();
   current(open);
-  composer.setDraftProject(undefined);
   if (session.preparation?.chat && session.id) {
     showChatSession(session.id, open, !!started);
     return;
@@ -1727,9 +1726,9 @@ function clearTerminal(): void {
 }
 
 // Load the draft of the session into the message editor, unless the editor has it.
-async function loadDraft(id: string): Promise<void> {
+async function loadDraft(id: string, project: string | undefined): Promise<void> {
   if (composer.holds(id)) return;
-  await composer.select(id);
+  await composer.select(id, undefined, undefined, project);
   if (handoff?.session === id) composer.handoff(id, handoff.info.prompt);
 }
 
@@ -2079,18 +2078,18 @@ async function startContinue(message: number): Promise<void> {
   }
 }
 
-function addSearchPrompt(session: string): void {
-  if (selected?.id !== session || !preparation.writing || !composer.holds(session)) {
-    composer.problem('Open a new draft to add a search prompt.');
-    return;
-  }
-  if (!preparation.chatAvailable) {
+function addContextPrompt(session: string, kind: 'Search' | 'Operation'): void {
+  if (selected?.id !== session || !composer.holds(session)) return;
+  const draft = selected.status === 'draft';
+  if (draft && !preparation.writing) return;
+  const selectChat = draft && kind === 'Search';
+  if (selectChat && !preparation.chatAvailable) {
     composer.problem('Turn on a tool with a chat mode in Settings to use Smart search.');
     return;
   }
-  const problem = composer.addSearch();
+  const problem = kind === 'Search' ? composer.addSearch() : composer.addOperation();
   if (problem) { composer.problem(problem); return; }
-  preparation.selectChat();
+  if (selectChat) preparation.selectChat();
   composer.focus();
 }
 
@@ -2113,7 +2112,7 @@ async function newDraft(project: Project, search = false): Promise<void> {
       const problem = composer.insert(entry.value);
       if (problem) throw new Error(problem);
     } else if (document.activeElement === entry) composer.focus();
-    if (search) addSearchPrompt(session.id);
+    if (search) addContextPrompt(session.id, 'Search');
   } catch (error) {
     if (!entry.value) throw error;
     dialogs.show({ kind: 'unsaved-message', project: project.name, text: entry.value }, errorMessage(error));
@@ -2536,13 +2535,10 @@ async function initialize() {
   };
   $('reconnect').onclick = () => action(async () => { if (selected) await openSession(selected); }, failed('reconnect to', selected), true);
   $('search-prompt-open').onclick = () => {
-    if (selected?.id) addSearchPrompt(selected.id);
+    if (selected?.id) addContextPrompt(selected.id, 'Search');
   };
   $('operation-prompt-open').onclick = () => {
-    if (!selected?.id || selected.status !== 'draft' || !preparation.writing || !composer.holds(selected.id)) return;
-    const problem = composer.addOperation();
-    if (problem) composer.problem(problem);
-    else composer.focus();
+    if (selected?.id) addContextPrompt(selected.id, 'Operation');
   };
   $('handoff-open').onclick = () => action(async () => {
     if (!selected?.id) return;

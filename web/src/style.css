@@ -564,6 +564,7 @@ button.chat-info { font-variant-numeric: tabular-nums; }
 .chat-commands button.selected, .chat-commands button:hover { background: var(--selected); }
 .chat-commands button span { color: var(--text-muted); font-size: 12px; }
 #composer-files { display: flex; flex-wrap: wrap; gap: 6px; }
+#session-view:not(.chat-mode) > #composer #composer-files { max-height: calc(var(--viewport-height, 100dvh) * .25); overflow-y: auto; }
 #composer-files:empty { display: none; }
 .composer-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 1px solid var(--border); border-radius: 6px; padding-left: 9px; background: var(--inset); font-size: 11px; }
 .composer-file > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1257,6 +1258,12 @@ button.chat-copy { flex: none; display: flex; margin: 6px; padding: 8px; color: 
 :root.keyboard :is(#view-switch, .view-heading) { display: none; }
 :root.keyboard :is(#page-row, #session-view, #terminal-pane) { min-height: 0; }
 :root.keyboard #composer-menu { max-height: calc(var(--viewport-height) * .55); }
+/* Keep the keys and footer above the inline editor. Only the terminal screen
+   can shrink to zero when the keyboard leaves little space. */
+@media (pointer: coarse) and (width > 700px) {
+  :root.keyboard #session-view:not(.chat-mode) #terminal-pane { min-height: min-content; }
+  :root.keyboard #session-view:not(.chat-mode) #terminal-stack { contain: size; overflow: clip; }
+}
 /* The message editor gives its space to the session terminal while the terminal has
    the focus. Thus the user sees more rows above the keyboard while the user types
    there. A key of the key bar keeps the focus in the terminal. The last button of the
