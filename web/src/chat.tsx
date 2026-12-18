@@ -1,7 +1,7 @@
 import { Fragment, render } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ChatNav } from './chat-nav.js';
-import { localPage } from './dom.js';
+import { element, localPage } from './dom.js';
 import { renderMarkdown } from './markdown.js';
 import { readContextPrompts } from './context-prompts.js';
 import { call, ConnectionError, errorMessage, retryLimit } from './protocol.js';
@@ -441,6 +441,7 @@ function TurnEnd({ turn }: { turn: ChatTurn }) {
 
 // Leave scrolling and text selection to the browser. Only a short tap toggles the controls.
 function messageTaps(root: HTMLElement, signal: AbortSignal) {
+  const nav = element('chat-nav', HTMLElement);
   const tapDistance = 10;
   let touchTop: number | undefined;
   let open: HTMLElement | null = null;
@@ -449,8 +450,7 @@ function messageTaps(root: HTMLElement, signal: AbortSignal) {
   const show = (message: HTMLElement | null, tapTop?: number) => {
     clearTimeout(hoverTimer);
     hoverTarget = message;
-    if (message === open) return;
-    open?.removeAttribute('data-revealed');
+    if (message !== open) open?.removeAttribute('data-revealed');
     touchTop = tapTop;
     open = message;
     if (!message) return;
@@ -461,15 +461,23 @@ function messageTaps(root: HTMLElement, signal: AbortSignal) {
     const below = box.bottom + 6;
     const above = box.top - height - 6;
     const top = below + height <= view.bottom ? below : above >= view.top ? above : view.bottom - height - 4;
+    // Leave both buttons reachable when the edge tab is beside the controls.
+    const tab = nav.getBoundingClientRect();
+    const beside = tab.width && top + height + tapDistance > tab.top && top - tapDistance < tab.bottom;
+    controls.style.right = beside ? `${Math.max(0, box.right - tab.left + 6)}px` : '';
     controls.style.setProperty('--sent-top', `${top - box.top}px`);
     message.setAttribute('data-revealed', '');
+  };
+  const focused = () => {
+    const button = document.activeElement;
+    return button?.matches('.chat-sent button:focus-visible') ? button.closest<HTMLElement>('.chat-user') : null;
   };
   // Ignore a quick pass over a message. Allow time to reach the floating button.
   const hover = (message: HTMLElement | null) => {
     if (message === hoverTarget) return;
     clearTimeout(hoverTimer);
     hoverTarget = message;
-    if (message !== open) hoverTimer = setTimeout(() => show(message), message ? 150 : 200);
+    if (message !== open) hoverTimer = setTimeout(() => show(message ?? focused()), message ? 150 : 200);
   };
   signal.addEventListener('abort', () => clearTimeout(hoverTimer));
   const user = (target: EventTarget | null) => target instanceof Element ? target.closest<HTMLElement>('.chat-user') : null;
@@ -487,7 +495,8 @@ function messageTaps(root: HTMLElement, signal: AbortSignal) {
     const top = press?.top ?? touchTop;
     if (top !== undefined && Math.abs(root.scrollTop - top) <= tapDistance) return;
     cancel();
-    show(null);
+    // Tab can scroll the focused button into view after focusin. Measure it again.
+    show(focused());
   }, { signal });
   root.addEventListener('focusin', event => {
     if (event.target instanceof Element && event.target.matches('.chat-sent button:focus-visible')) show(user(event.target));
@@ -503,7 +512,7 @@ function messageTaps(root: HTMLElement, signal: AbortSignal) {
     const target = event.target;
     if (!(target instanceof Element)) return;
     if (!open?.contains(target) || target.closest('.chat-fold, details')) show(null);
-    if (event.pointerType !== 'touch' || !event.isPrimary || target.closest('button, details')) return;
+    if (!event.isPrimary || (event.pointerType !== 'touch' && event.pointerType !== 'pen') || target.closest('button, details')) return;
     const bubble = target.closest('.chat-bubble');
     if (!bubble || !root.contains(bubble)) return;
     bubble.setAttribute('data-pressed', '');

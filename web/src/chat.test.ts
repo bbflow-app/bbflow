@@ -394,6 +394,45 @@ test('message controls float above a message at the bottom and stay open under t
   assert.ok(!user.hasAttribute('data-revealed'));
 });
 
+test('a pen tap keeps Copy message clear of the navigation tab', async t => {
+  const { root, view } = fixture(t, { through: 1, more: false, turns: [chatTurn({ message })] });
+  await view.refresh();
+  const user = root.querySelector<HTMLElement>('.chat-user')!;
+  const controls = user.querySelector<HTMLElement>('.chat-sent')!;
+  const bubble = user.querySelector('.chat-bubble')!;
+  root.getBoundingClientRect = () => new window.DOMRect(0, 0, 390, 600);
+  user.getBoundingClientRect = () => new window.DOMRect(74, 437, 300, 48);
+  node('chat-nav').getBoundingClientRect = () => new window.DOMRect(345, 490, 45, 46);
+  Object.defineProperty(controls, 'offsetHeight', { value: 44 });
+  for (const type of ['pointerdown', 'pointerup']) {
+    bubble.dispatchEvent(new window.PointerEvent(type, { bubbles: true, pointerType: 'pen', isPrimary: true }));
+  }
+  assert.ok(user.hasAttribute('data-revealed'));
+  assert.equal(controls.style.right, '35px');
+});
+
+test('keyboard focus keeps Copy message visible and repositions it after scrolling', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { root, view } = fixture(t, { through: 1, more: false, turns: [chatTurn({ message })] });
+  await view.refresh();
+  const user = root.querySelector<HTMLElement>('.chat-user')!;
+  const controls = user.querySelector<HTMLElement>('.chat-sent')!;
+  const button = controls.querySelector('button')!;
+  root.getBoundingClientRect = () => new window.DOMRect(0, 0, 390, 500);
+  user.getBoundingClientRect = () => new window.DOMRect(50, 600 - root.scrollTop, 300, 48);
+  Object.defineProperty(controls, 'offsetHeight', { value: 32 });
+  button.focus();
+  assert.equal(controls.style.getPropertyValue('--sent-top'), '-38px');
+  root.scrollTop = 400;
+  root.dispatchEvent(new window.Event('scroll'));
+  root.dispatchEvent(new window.PointerEvent('pointermove', { pointerType: 'mouse' }));
+  t.mock.timers.tick(300);
+  assert.ok(user.hasAttribute('data-revealed'));
+  assert.equal(controls.style.getPropertyValue('--sent-top'), '54px');
+  button.blur();
+  assert.ok(!user.hasAttribute('data-revealed'));
+});
+
 test('moving focus from an earlier copy button keeps the next message open', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { root, view } = fixture(t, { through: 2, more: false, turns: [
