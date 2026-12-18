@@ -98,6 +98,10 @@ func (s *printState) finish(turn *protocol.ChatTurn) {
 		}
 		summary += " · $" + price + " " + label
 	}
+	turn.Steps = append(turn.Steps, protocol.ChatStep{Kind: protocol.ChatText, Name: "Usage", Text: summary, Output: u.breakdown()})
+}
+
+func (u turnUsage) breakdown() string {
 	details := fmt.Sprintf("%d input · %d output", u.input, u.output)
 	if u.read > 0 {
 		details += fmt.Sprintf(" · %d cache read", u.read)
@@ -108,7 +112,7 @@ func (s *printState) finish(turn *protocol.ChatTurn) {
 	if u.reasoning > 0 {
 		details += fmt.Sprintf(" · %d reasoning", u.reasoning)
 	}
-	turn.Steps = append(turn.Steps, protocol.ChatStep{Kind: protocol.ChatText, Name: "Usage", Text: summary, Output: details})
+	return details
 }
 
 type planEntry struct {

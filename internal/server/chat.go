@@ -179,13 +179,16 @@ pages:
 	}
 	slices.Reverse(page.Turns)
 	page.More = number > 0
+	if err := s.pageUsage(ctx, sid, page.Turns); err != nil {
+		return protocol.ChatTurns{}, err
+	}
 	return page, nil
 }
 
 // addTurn keeps the newest turn even when it fills the page by itself.
 func addTurn(page *protocol.ChatTurns, size *int, turn protocol.ChatTurn) bool {
 	turn = fitTurn(turn)
-	n := jsonSize(turn)
+	n := turnSize(turn)
 	if len(page.Turns) > 0 && *size+n > chatPageSize {
 		return false
 	}
@@ -254,12 +257,12 @@ func fitTurn(turn protocol.ChatTurn) protocol.ChatTurn {
 		turn.Denials = denials
 	}
 	// Drop the steps by their own size first, then check the whole turn.
-	for size := jsonSize(turn); size > chatTurnSize && len(turn.Steps) > 0; {
+	for size := turnSize(turn); size > chatTurnSize && len(turn.Steps) > 0; {
 		size -= jsonSize(turn.Steps[0]) + 1
 		turn.Steps = turn.Steps[1:]
 		turn.Omitted++
 	}
-	for jsonSize(turn) > chatTurnSize && len(turn.Steps) > 0 {
+	for turnSize(turn) > chatTurnSize && len(turn.Steps) > 0 {
 		turn.Steps = turn.Steps[1:]
 		turn.Omitted++
 	}

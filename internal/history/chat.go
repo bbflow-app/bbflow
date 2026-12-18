@@ -1,6 +1,7 @@
 package history
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -309,6 +310,35 @@ func (s *Store) SaveChatResult(run RunRecord, r ChatResult, rows []LoggedRow) er
 		}
 		return s.writeRowsTx(tx, run.ID, true, 0, rows, true)
 	})
+}
+
+// EarlierChatUsage walks cached reports newest first without loading replies or
+// replaying recordings. A missing or stale report leaves a gap in the counts.
+func (s *Store) EarlierChatUsage(ctx context.Context, sid SessionID, before RunID, visit func(string, NativeSessionID, ChatStep) bool) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT coalesce(t.tool_id,''),coalesce(t.native_session_id,''),
+ coalesce(s.text,''),coalesce(s.output,'')
+ FROM runs LEFT JOIN chat_turns t ON t.run_id=runs.id
+ AND t.parser_version=? AND t.parsed_through_seq=`+lastSeqSQL+`
+ LEFT JOIN chat_steps s ON s.run_id=runs.id AND s.kind='text' AND s.name='Usage'
+ AND s.position=(SELECT max(position) FROM chat_steps WHERE run_id=runs.id)
+ WHERE runs.session_id=? AND runs.rowid<(SELECT rowid FROM runs WHERE id=?)
+ ORDER BY runs.rowid DESC`, ChatParserVersion, sid, before)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tool string
+		var native NativeSessionID
+		var step ChatStep
+		if err := rows.Scan(&tool, &native, &step.Text, &step.Output); err != nil {
+			return err
+		}
+		if !visit(tool, native, step) {
+			break
+		}
+	}
+	return rows.Err()
 }
 
 // ChatResume reads only the identity and freshness of the latest candidate.
