@@ -2,12 +2,15 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -129,7 +132,8 @@ func TestEmbeddedWebUI(t *testing.T) {
 	port := startTestServer(t, t.TempDir())
 	address := "127.0.0.1:" + port
 	client := &http.Client{Timeout: 3 * time.Second}
-	for _, path := range []string{"/", "/manifest.webmanifest", "/push.js", "/assets/app.js", "/assets/app.css", "/assets/favicon.svg", "/assets/apple-touch-icon.png", "/assets/menubar.png", "/assets/licenses.txt", "/client-config"} {
+	get := func(path, cache string) ([]byte, *http.Response) {
+		t.Helper()
 		response, err := client.Get("http://" + address + path)
 		if err != nil {
 			t.Fatal(err)
@@ -139,17 +143,38 @@ func TestEmbeddedWebUI(t *testing.T) {
 		if err != nil || response.StatusCode != http.StatusOK || len(data) == 0 {
 			t.Fatalf("asset %s: %d %v", path, response.StatusCode, err)
 		}
-		if response.Header.Get("Cache-Control") != "no-store" || response.Header.Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(response.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
+		if response.Header.Get("Cache-Control") != cache || response.Header.Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(response.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 			t.Fatalf("missing browser protections: %v", response.Header)
 		}
+		return data, response
+	}
+	page, _ := get("/", "no-store")
+	protected := []string{"/", "/client-config"}
+	for ext, contentType := range map[string]string{"css": "text/css", "js": "text/javascript"} {
+		path := regexp.MustCompile(`/assets/app-[0-9a-f]{32}\.` + ext).FindString(string(page))
+		if path == "" {
+			t.Fatalf("missing %s bundle URL", ext)
+		}
+		protected = append(protected, path)
+		data, response := get(path, "private, max-age=31536000, immutable")
+		sum := sha256.Sum256(data)
+		if path != fmt.Sprintf("/assets/app-%x.%s", sum[:16], ext) {
+			t.Errorf("%s does not match the content hash", path)
+		}
+		if !response.Uncompressed || response.Header.Get("Vary") != "Accept-Encoding" || !strings.HasPrefix(response.Header.Get("Content-Type"), contentType) {
+			t.Errorf("%s: expected gzip and %s, got %v", path, contentType, response.Header)
+		}
+		if ext == "js" && !bytes.Contains(data, []byte(protocol.Version)) {
+			t.Fatal("browser protocol differs from server")
+		}
+	}
+	for _, path := range []string{"/manifest.webmanifest", "/push.js", "/assets/favicon.svg", "/assets/apple-touch-icon.png", "/assets/menubar.png", "/assets/licenses.txt", "/client-config"} {
+		data, response := get(path, "no-store")
 		if path == "/manifest.webmanifest" && (!strings.Contains(response.Header.Get("Content-Type"), "application/manifest+json") || !json.Valid(data)) {
 			t.Fatal("invalid web app manifest")
 		}
 		if path == "/push.js" && !strings.Contains(response.Header.Get("Content-Type"), "javascript") {
 			t.Fatal("invalid service worker type")
-		}
-		if path == "/assets/app.js" && (!strings.Contains(string(data), protocol.Version) || !strings.Contains(response.Header.Get("Content-Type"), "javascript")) {
-			t.Fatal("browser protocol or MIME type differs from server")
 		}
 		if path == "/assets/licenses.txt" {
 			for _, notice := range []string{"Copyright (c) 2026 yunsong", "@xterm/xterm", "The Gorilla WebSocket Authors", "The Go Authors", "The Ebitengine Authors", "Apache License"} {
@@ -165,7 +190,7 @@ func TestEmbeddedWebUI(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"/", "/client-config", "/assets/app.js"} {
+	for _, path := range protected {
 		request, _ := http.NewRequest("GET", "http://"+address+path, nil)
 		request.Host = "foreign.example:" + port
 		response, err := client.Do(request)

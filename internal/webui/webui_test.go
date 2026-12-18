@@ -1,17 +1,98 @@
 package webui
 
 import (
+	"bytes"
+	"compress/gzip"
 	"errors"
 	"fmt"
 	"image/color"
 	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
+
+func bundlePaths(t *testing.T) []string {
+	t.Helper()
+	index, err := files.ReadFile("dist/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := regexp.MustCompile(`/assets/app-[0-9a-f]+[.](js|css)`).FindAllString(string(index), -1)
+	if len(paths) != 2 {
+		t.Fatalf("expected two bundles, got %v", paths)
+	}
+	return paths
+}
+
+func TestBundlePreconditionFailed(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(mux, func() (string, error) { return "system", nil })
+	for _, path := range bundlePaths(t) {
+		for _, accept := range []string{"identity", "gzip"} {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req.Header.Set("Accept-Encoding", accept)
+			req.Header.Set("If-Match", `"no-match"`)
+			rec := httptest.NewRecorder()
+			rec.Header().Set("Cache-Control", "no-store")
+			mux.ServeHTTP(rec, req)
+			h := rec.Result().Header
+			length := h.Get("Content-Length")
+			if rec.Code != http.StatusPreconditionFailed || rec.Body.Len() != 0 ||
+				(length != "" && length != "0") || h.Get("Content-Encoding") != "" || h.Get("Cache-Control") != "no-store" {
+				t.Errorf("%s (%s): status %d, body %d bytes, headers %v", path, accept, rec.Code, rec.Body.Len(), h)
+			}
+		}
+	}
+}
+
+func TestBundleEncodings(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(mux, func() (string, error) { return "system", nil })
+	get := func(path, accept string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Accept-Encoding", accept)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Length") != strconv.Itoa(rec.Body.Len()) {
+			t.Fatalf("%s: status %d, length %d, headers %v", path, rec.Code, rec.Body.Len(), rec.Header())
+		}
+		return rec
+	}
+	for _, path := range bundlePaths(t) {
+		plain := get(path, "gzip;q=0")
+		compressed := get(path, "br, gzip, deflate")
+		if plain.Header().Get("Content-Encoding") != "" || compressed.Header().Get("Content-Encoding") != "gzip" ||
+			compressed.Body.Len() >= plain.Body.Len() {
+			t.Fatalf("%s: incorrect encoding or size", path)
+		}
+		reader, err := gzip.NewReader(compressed.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(reader)
+		reader.Close()
+		if err != nil || !bytes.Equal(data, plain.Body.Bytes()) {
+			t.Fatalf("%s: gzip copy differs from the bundle: %v", path, err)
+		}
+	}
+}
+
+func TestAcceptsGzip(t *testing.T) {
+	for accept, want := range map[string]bool{
+		"": false, "br, deflate": false, "notgzip": false, "gzip;q=0": false,
+		"br, GZip; q=0.5": true, "*": true, "*;q=0": false, "*, gzip;q=0": false,
+	} {
+		if got := acceptsGzip(http.Header{"Accept-Encoding": {accept}}); got != want {
+			t.Errorf("Accept-Encoding %q: got %t, want %t", accept, got, want)
+		}
+	}
+}
 
 func TestPagePaths(t *testing.T) {
 	mux := http.NewServeMux()

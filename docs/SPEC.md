@@ -139,6 +139,11 @@ also embeds `/assets/licenses.txt`. It holds the licenses of bbflow, Go, and the
 runtime packages, and the license and notice files of the Go modules that `go.mod`
 requires. It includes the Apache-2.0 text that the notice of goffi refers to.
 
+The build names each JavaScript and CSS bundle with the first 128 bits of the SHA-256
+hash of its uncompressed bytes. It writes the names into the HTML and embeds a gzip
+copy of each bundle. See [Client configuration](PROTOCOL.md#client-configuration)
+for the cache rules.
+
 `cmd/bbflow-demo`, the tool of the demo-instance project skill, restarts only an
 instance that it seeded. Releases do not include it. See
 [DEVELOPMENT.md](DEVELOPMENT.md) for the build, check, and release commands.
