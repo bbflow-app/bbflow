@@ -15,16 +15,17 @@
   --accent-text: var(--primary);
   --link: var(--primary);
   --workspace: #f5f7fa;
-  --sidebar: #f6f8fc;
+  --sidebar: #edf1f7;
   --surface: #fff;
   --raised: #fff;
   --inset: #f8f9fc;
   --border: #d4dce7;
   --divider: #e2e7ed;
-  --hover: #edf2fb;
-  --selected: #e9f1ff;
+  --hover: #e2e9f3;
+  --selected: #dbe8fc;
   --selected-border: #b3c8e6;
-  --accent: #5284d6;
+  --chat-user-bg: #d2e4ff;
+  --accent: #4f7fce;
   --primary: #235cc1;
   --primary-hover: #1d4dbf;
   --primary-text: #fff;
@@ -32,7 +33,7 @@
   --running: #118252;
   --danger: #a24139;
   --danger-surface: #fbeceb;
-  --positive: #2f7a4f;
+  --positive: #2c744b;
   --warning: #87591c;
   --warning-text: #755823;
   --warning-surface: #fff5dd;
@@ -64,16 +65,17 @@
     --text: light-dark(#192332, #f0f1f5);
     --text-muted: light-dark(#566579, #b0b6c2);
     --workspace: light-dark(#f5f7fa, #1b1c20);
-    --sidebar: light-dark(#f6f8fc, #141a25);
+    --sidebar: light-dark(#edf1f7, #141a25);
     --surface: light-dark(#fff, #282a2f);
     --raised: light-dark(#fff, #2b2e35);
     --inset: light-dark(#f8f9fc, #212328);
     --border: light-dark(#d4dce7, #41454e);
     --divider: light-dark(#e2e7ed, #343740);
-    --hover: light-dark(#edf2fb, #343842);
-    --selected: light-dark(#e9f1ff, #2a3a52);
+    --hover: light-dark(#e2e9f3, #343842);
+    --selected: light-dark(#dbe8fc, #2a3a52);
     --selected-border: light-dark(#b3c8e6, #4d5d74);
-    --accent: light-dark(#5284d6, #80b1f6);
+    --chat-user-bg: light-dark(#d2e4ff, #2a3a52);
+    --accent: light-dark(#4f7fce, #80b1f6);
     --primary: light-dark(#235cc1, #97c1fa);
     --primary-hover: light-dark(#1d4dbf, #b4ceff);
     --primary-text: light-dark(#fff, #122540);
@@ -81,7 +83,7 @@
     --running: light-dark(#118252, #61d6a2);
     --danger: light-dark(#a24139, #f2a49d);
     --danger-surface: light-dark(#fbeceb, #3a2426);
-    --positive: light-dark(#2f7a4f, #7ee787);
+    --positive: light-dark(#2c744b, #7ee787);
     --warning: light-dark(#87591c, #edc381);
     --warning-text: light-dark(#755823, #f0d098);
     --warning-surface: light-dark(#fff5dd, #3b3020);
@@ -365,7 +367,7 @@ h1 { margin: 0; font-size: 18px; font-weight: 600; overflow: hidden; text-overfl
 .chat-user { position: relative; align-self: end; max-width: 86%; }
 .chat-bubble { position: relative; isolation: isolate; padding: 11px 15px; font-size: 15px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Keep the text in place while the background responds to a press. */
-.chat-bubble::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 15px 15px 4px 15px; background: var(--selected); }
+.chat-bubble::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 15px 15px 4px 15px; background: var(--chat-user-bg); }
 .chat-user .badge.unconfirmed { display: inline-block; margin-bottom: 6px; white-space: nowrap; }
 .chat-sent {
   position: absolute; z-index: 3; right: 0; top: 0; display: flex; align-items: center; width: max-content;
@@ -380,7 +382,7 @@ h1 { margin: 0; font-size: 18px; font-weight: 600; overflow: hidden; text-overfl
 @media (hover: hover) {
   .chat-sent::before { content: ""; position: absolute; inset: -6px 0; }
 }
-.chat-bubble[data-pressed]::before { background: color-mix(in srgb, var(--selected) 89%, var(--text)); }
+.chat-bubble[data-pressed]::before { background: color-mix(in srgb, var(--chat-user-bg) 89%, var(--text)); }
 @media (prefers-reduced-motion: no-preference) {
   .chat-bubble::before { transition: inset .15s ease-out, background-color .15s; }
   .chat-bubble[data-pressed]::before { inset: 2px; transition-duration: .06s; }
