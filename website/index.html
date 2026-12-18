@@ -304,7 +304,7 @@
       #contents[aria-expanded=false] + nav { display:none }
       #topics { position:absolute; inset:100% 0 auto; padding:14px 0; background:var(--paper); border-bottom:1px solid var(--line); box-shadow:0 22px 24px #080e1780; overscroll-behavior:contain }
       #topics a { padding-block:10px }
-      .guide { font-size:16px; clip-path:inset(var(--cut, 0px) 0 0) }
+      .guide { font-size:16px; clip-path:inset(var(--cut, 0px) -8px -8px) }
       .guide h3 { font-size:20px }
       .guide .command code { font-size:12px }
       .reading header nav { gap:12px; font-size:13px }
@@ -474,29 +474,32 @@ bbflow ui</code><button aria-label="Copy startup commands">Copy</button></div>
     <article class="guide">
       <section id="get-started" data-group="Setup">
         <h1>Get started</h1>
-        <p class="intro">Run bbflow on your Mac and open the same workspace on your iPhone.</p>
+        <p class="intro">Run bbflow on your Mac and open the same sessions on your iPhone.</p>
         <h3>1. Install bbflow on an Apple Silicon Mac</h3>
         <p>Open Terminal and run the installer. If your shell can’t find <code>bbflow</code>, add <code>~/.local/bin</code> to your <code>PATH</code>.</p>
         <div id="install-command"></div>
-        <h3>2. Start the server and open the workspace</h3>
+        <h3>2. Start the server and open the web UI</h3>
         <div id="start-command"></div>
-        <p>The server runs in the background. To reopen the workspace, click the bbflow icon in the Mac menu bar and choose <strong>Open UI</strong>.</p>
+        <p>The server runs in the background. To reopen the web UI, click the bbflow icon in the Mac menu bar and choose <strong>Open UI</strong>.</p>
         <h3>3. Start your first session</h3>
         <ol>
           <li>Install an agent CLI and sign in to it in Terminal. In bbflow, open <a href="#tools">Settings → Tools &amp; profiles</a> and turn on the tool.</li>
           <li>Click <strong>Project</strong> at the bottom of the sidebar. Enter an existing folder in <strong>Folder</strong> and click <strong>Add project</strong>.</li>
           <li>Click <strong>＋</strong> beside the project. Enter a message, such as “What does this project do?” Click <strong>Next</strong>.</li>
-          <li>Choose <strong>Chat</strong> or <strong>Terminal</strong>, check the tool and permissions, then click <strong>Start chat</strong> or <strong>Start terminal</strong>.</li>
+          <li>Choose <strong>Chat</strong> or <strong>Terminal</strong> and check the tool and permissions.</li>
+          <li>For a Git folder, bbflow selects <strong>Use worktree</strong> by default on a new installation. Clear it to work in the project folder with your uncommitted changes.</li>
+          <li>Click <strong>Start chat</strong> or <strong>Start terminal</strong>.</li>
         </ol>
         <p class="note">bbflow records terminal input and output, including secrets. Read the <a href="#privacy">privacy commitment</a> before you enter sensitive data.</p>
       </section>
 
       <section id="mac">
         <h2>Set up on Mac</h2>
-        <p>Install your workspace as a Chrome app so you can launch it from the Dock and receive notifications on your Mac.</p>
+        <p>Install bbflow as a Chrome app so you can launch it from the Dock and receive notifications on your Mac.</p>
         <ol>
-          <li><a href="#get-started">Start bbflow</a>. Open your workspace in Chrome. Run <code>bbflow ui</code> to find its address. If it opens in another browser, copy the URL to Chrome.</li>
-          <li>In Chrome, choose <strong>⋮ → Cast, save, and share → Install page as app…</strong>. Confirm the name <strong>bbflow</strong> and click <strong>Install</strong>.</li>
+          <li><a href="#get-started">Start bbflow</a>. Run <code>bbflow ui</code> to open the web UI. If it opens in another browser, copy the URL to Chrome.</li>
+          <li>In Chrome, click <strong>Install bbflow</strong> in the address bar or choose <strong>⋮ → Cast, save, and share → Install bbflow…</strong>.</li>
+          <li>Check the app name and address. Click <strong>Next</strong> if it appears, then click <strong>Install</strong>.</li>
           <li>With the app open, Control-click its Dock icon and choose <strong>Options → Keep in Dock</strong>.</li>
           <li>In the app, open <strong>Settings → General</strong>. Turn on <a href="#notifications">Chat notifications</a>, allow notifications and click <strong>Test</strong>.</li>
         </ol>
@@ -556,7 +559,7 @@ bbflow server restart</code></div>
         <h3>2. Check existing Serve addresses</h3>
         <div class="command"><code>tailscale serve status</code></div>
         <p>If Terminal can’t find <code>tailscale</code>, use <code>/Applications/Tailscale.app/Contents/MacOS/Tailscale</code> in its place.</p>
-        <p>Reserve a separate HTTPS port for bbflow. Another app on the same host and HTTPS port can access your workspace. Never share the address through different paths.</p>
+        <p>Reserve a separate HTTPS port for bbflow. Another app on the same host and HTTPS port can access the bbflow web UI. Never share the address through different paths.</p>
         <h3>3. Create the HTTPS address</h3>
         <p>If the default HTTPS port (443) is free, run this command.</p>
         <div class="command"><code>tailscale serve --bg 50000</code></div>
@@ -579,14 +582,14 @@ bbflow server restart</code></div>
 
       <section id="notifications">
         <h2>Notifications</h2>
-        <p>Turn on alerts separately for each device, browser profile and workspace address. On iPhone, use the <a href="#iphone">Home Screen app</a>.</p>
+        <p>Turn on notifications separately for each device, browser profile and bbflow address. On iPhone, use the <a href="#iphone">Home Screen app</a>.</p>
         <ol>
           <li>Open <strong>Settings → General</strong> and turn on <strong>Chat notifications</strong>.</li>
-          <li>Allow notifications when the browser asks. Select <strong>Test</strong> and check the device for an alert.</li>
+          <li>Allow notifications when the browser asks. Select <strong>Test</strong> and check the device for a notification.</li>
           <li>Open a notification to return to the session. Connect Tailscale first on a remote device.</li>
         </ol>
-        <p>bbflow waits 10 seconds for a chat or terminal that needs input and 30 seconds for an unread chat result. A failed chat turn can trigger an alert. A stopped or interrupted turn does not. Viewing the request or result can cancel the alert across devices.</p>
-        <p>To stop alerts, turn off the switch in the same app or browser profile at the same address. See <a href="#help">Help</a> for missing or duplicate alerts.</p>
+        <p>bbflow waits 10 seconds for a chat or terminal that needs input and 30 seconds for an unread chat result. A failed chat turn can trigger a notification. A stopped or interrupted turn does not. Viewing the request or result can cancel the notification across devices.</p>
+        <p>To stop notifications, turn off the switch in the same app or browser profile at the same address. See <a href="#help">Help</a> for missing or duplicate notifications.</p>
       </section>
 
       <section id="projects" data-group="User guide">
@@ -597,9 +600,9 @@ bbflow server restart</code></div>
         <p>Changing the folder affects new drafts. Existing sessions and drafts keep their paths. <strong>Remove project</strong> moves sessions to <strong>Standalone</strong> and keeps files, running processes and history.</p>
         <h3>Choose a workspace</h3>
         <p>Click <strong>＋</strong> beside a project, write your message and click <strong>Next</strong>. Choose a mode, tool and <a href="#tools">profile</a>. Check required fields and <strong>Command preview</strong>. bbflow records launch values, so leave secrets out.</p>
-        <p>For a separate Git checkout, select <strong>Use worktree</strong>. Choose the starting branch or commit in <strong>from</strong> and a new branch name in <strong>branch</strong>. Only committed files carry over.</p>
+        <p>On a new installation, <strong>Use worktree</strong> starts on for Git folders. Clear it to work in the project folder. Leave it on for a separate checkout. Choose the starting branch or commit in <strong>from</strong> and a new branch name in <strong>branch</strong>. Only committed files carry over.</p>
         <h3>Find active work</h3>
-        <p>Open <strong>Home</strong> to see active chats, recent output and sessions waiting for input. A quiet terminal may still be working. In the sidebar, open <strong>⋯ → Pin</strong> to keep a top-level draft or session above your projects.</p>
+        <p>Click the bbflow name in the sidebar to open Home. It shows active chats, recent output and sessions waiting for input. A quiet terminal may still be working. In the sidebar, open <strong>⋯ → Pin</strong> to keep a top-level draft or session above your projects.</p>
         <p>Closing the tab leaves the session running. Choose <strong>⋯ → Stop session</strong> to end it. <strong>Stop family</strong> also stops its sub-sessions.</p>
       </section>
 
@@ -645,9 +648,9 @@ bbflow server restart</code></div>
         <h2>General</h2>
         <p>Open <strong>Settings</strong> at the bottom of the sidebar and select <strong>General</strong>.</p>
         <h3>Appearance and notifications</h3>
-        <p>Choose <strong>System</strong> to follow your device or select <strong>Light</strong> or <strong>Dark</strong>. <a href="#notifications">Chat notifications</a> controls alerts for this browser or Home Screen app.</p>
+        <p>Choose <strong>System</strong> to follow your device or select <strong>Light</strong> or <strong>Dark</strong>. <a href="#notifications">Chat notifications</a> controls notifications for this browser or Home Screen app.</p>
         <h3>New sessions</h3>
-        <p>Choose a <strong>Default tool</strong> from your enabled tools. Turn on <strong>Use worktree</strong> to start sessions in separate Git checkouts by default. Set <strong>Starting branch or commit</strong> to a branch or commit, such as <code>HEAD</code>. Worktrees exclude uncommitted changes.</p>
+        <p>Choose a <strong>Default tool</strong> from your enabled tools. <strong>Use worktree</strong> starts on for new installations. Turn it off to start Git sessions in the project folder by default. Set <strong>Starting branch or commit</strong> to a branch or commit, such as <code>HEAD</code>. Worktrees exclude uncommitted changes.</p>
         <h3>Automatic titles</h3>
         <p>Under <strong>New sessions</strong>, choose a title tool, read where it sends your message and select a model and thinking effort if available. Click <strong>Save and test</strong>. bbflow saves the choice only after a successful test with a sample message.</p>
         <p><strong>Test</strong> retries the saved tool. <strong>Cancel</strong> restores the saved choice. Choose <strong>None</strong> to turn titles off. A name you enter takes priority.</p>
@@ -696,13 +699,13 @@ bbflow plugin add --enable ./plugin.json</code></div>
 
       <section id="help" data-group="Support">
         <h2>Help</h2>
-        <h3>The workspace won’t open</h3>
+        <h3>The web UI won’t open</h3>
         <p>Run <code>bbflow server start</code>, then <code>bbflow ui</code>. Compare the URL with your saved shortcut. If the port changed, open the current address and update the shortcut.</p>
         <h3>An agent is missing</h3>
         <p>Check its switch and <a href="#tools">CLI path</a>. Sign in to the CLI in Terminal. After a change to <code>PATH</code>, finish active sessions and restart the server from a shell with the new environment.</p>
         <h3>The phone can’t connect</h3>
         <p>Keep the Mac awake and the server running. Check the Tailscale login on both devices. Compare <code>tailscale serve status</code> with the current server port and <a href="#remote">Remote access</a> settings. Check the HTTPS port in the address.</p>
-        <h3>Alerts are missing or arrive twice</h3>
+        <h3>Notifications are missing or arrive twice</h3>
         <p>Check notification permissions and Focus on the device. Try <strong>Test</strong> from the installed app. If the address changed, enable notifications there. Turn off subscriptions at other local addresses to avoid duplicates.</p>
       </section>
 
@@ -714,11 +717,11 @@ bbflow plugin add --enable ./plugin.json</code></div>
         </details>
         <details>
           <summary>Do I need to install the app on every device?</summary>
-          <p>You can open the workspace in a browser. On iPhone, add bbflow to the Home Screen to receive notifications. Your agents still run on the Mac.</p>
+          <p>You can open bbflow in a browser. On iPhone, add bbflow to the Home Screen to receive notifications. Your agents still run on the Mac.</p>
         </details>
         <details>
           <summary>Does each session get its own files?</summary>
-          <p>Sessions in the same folder share changes. Select <strong>Use worktree</strong> for a separate Git checkout. Commit changes first if the new checkout needs them.</p>
+          <p>New installations use separate worktrees for Git folders by default. A new worktree includes only committed files. Clear <strong>Use worktree</strong> to share the project folder and its uncommitted changes.</p>
         </details>
         <details>
           <summary>Can I restore a live session from history?</summary>
@@ -817,7 +820,7 @@ bbflow plugin add --enable ./plugin.json</code></div>
       if (!contents.offsetWidth) revealTopic();
     }
     function revealTopic() {
-      const top = active.offsetTop - topics.offsetTop;
+      const top = active.getBoundingClientRect().top - topics.getBoundingClientRect().top + topics.scrollTop;
       if (top < topics.scrollTop || top + active.offsetHeight > topics.scrollTop + topics.clientHeight) {
         topics.scrollTop = top - topics.clientHeight / 2;
       }
