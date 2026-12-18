@@ -919,8 +919,6 @@ test('the summary shows only the count and Details keeps exact usage for print a
       ['Turn tokens', '12,400', 'Input', '12,000', 'Output', '400', 'Cache read', '100', 'Reasoning', '30', 'Thread tokens', '24,000,000']],
     ['', null, '12400 thread tokens', '12000 input · 400 output · 100 cache read · 30 reasoning',
       ['Thread tokens', '12,400', 'Input', '12,000', 'Output', '400', 'Cache read', '100', 'Reasoning', '30']],
-    ['1.5k', '1.5k turn tokens', '1450 tokens · $0.012 reported · 23450 thread tokens', '1400 input · 50 output · 120 cache write',
-      ['Turn tokens', '1,450', 'Input', '1,400', 'Output', '50', 'Cache write', '120', 'Cost', '$0.012 reported', 'Thread tokens', '23,450']],
     ['99', '99 turn tokens', '99 tokens · $0.001 estimated', '79 input · 20 output',
       ['Turn tokens', '99', 'Input', '79', 'Output', '20', 'Cost', '$0.001 estimated']],
     ['1.2k', '1.2k turn tokens', '1234 tokens (1200 input, 34 output) · 3000 of 10000 context tokens', '',
@@ -944,5 +942,25 @@ test('the summary shows only the count and Details keeps exact usage for print a
     const visible = root.querySelectorAll('.chat-details:not([hidden])');
     assert.equal(visible.length, 1);
     assert.deepEqual([...visible[0]!.children].map(el => el.textContent), ['Tool', 'Codex', ...fields]);
+  }
+});
+
+test('Claude Code reports cost for the thread even when the token total is missing', async t => {
+  const turns = ['', ' · 23450 thread tokens'].map((suffix, i) => chatTurn({
+    ...turn(i + 1), tool: 'Claude Code', toolType: 'claude', toolId: 'builtin-claude', durationMs: 0,
+    steps: [{ kind: 'text', name: 'Usage', text: '1450 tokens · $0.012 reported' + suffix,
+      output: '1400 input · 50 output · 120 cache write' }],
+  }));
+  const { root } = fixture(t, { turns, through: 2, more: false });
+  await Promise.resolve();
+  const details = root.querySelectorAll('.chat-details');
+  assert.equal(details.length, 2);
+  for (const [i, panel] of details.entries()) {
+    assert.deepEqual([...panel.children].map(el => el.textContent), [
+      'Tool', 'Claude Code', 'Turn tokens', '1,450', 'Input', '1,400', 'Output', '50', 'Cache write', '120',
+      ...(i ? ['Thread tokens', '23,450'] : []), 'Thread cost', '$0.012 reported',
+    ]);
+    assert.deepEqual([...panel.querySelectorAll('.chat-total')].map(el => el.textContent),
+      ['Turn tokens', i ? 'Thread tokens' : 'Thread cost']);
   }
 });

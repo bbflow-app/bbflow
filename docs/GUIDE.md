@@ -421,7 +421,8 @@ no terminal. Codex, Claude Code, Antigravity, and Pi have chat.
    cached input. **Thread tokens** shows the total through that turn when available.
    If bbflow cannot determine the turn count for Codex, it shows only the icon
    below the reply. The panel also shows the tool, model, thinking effort,
-   permissions, time, and cost when available. A cost can differ from your bill.
+   permissions, time, and cost when available. **Thread cost** shows the total
+   that Claude Code reports through that turn. A cost can differ from your bill.
 
 While the agent works, the editor shows the current tool and its choices.
 After the turn ends, click the tool name beside **＋** to change the next turn.

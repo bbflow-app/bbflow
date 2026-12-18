@@ -97,24 +97,53 @@ func differentThread(turn protocol.ChatTurn, tool string, native history.NativeS
 // reports, sum the earlier turns of the same native session.
 func (s *Server) usageBefore(ctx context.Context, sid history.SessionID, turn protocol.ChatTurn, thread bool) (turnUsage, bool, error) {
 	var prev turnUsage
-	known := true
-	err := s.store.EarlierChatUsage(ctx, sid, turn.Run, func(tool string, native history.NativeSessionID, step history.ChatStep) bool {
-		if differentThread(turn, tool, native) {
-			return false
+	before, limit := turn.Run, 16
+	if thread {
+		limit = 1
+	}
+	for {
+		batch, err := s.store.EarlierChatUsage(ctx, sid, before, limit)
+		if err != nil {
+			return prev, false, err
 		}
-		u, ok := reportedUsage(step)
-		if !ok || tool == "" || turn.ToolID != tool || native == "" || turn.Native != native || u.thread != thread {
-			known = false
-			return false
+		for _, earlier := range batch {
+			if earlier.Tool != turn.ToolID || earlier.Tool == "" {
+				return prev, earlier.Tool != "" && turn.ToolID != "", nil
+			}
+			if !earlier.Fresh {
+				run, err := s.store.RunRecord(sid, earlier.Run)
+				if err != nil {
+					return prev, false, err
+				}
+				var replay protocol.ChatTurn
+				if err := s.readResult(ctx, run, nil, &replay); err != nil {
+					return prev, false, err
+				}
+				earlier.Native = replay.Native
+				earlier.Step = protocol.ChatStep{}
+				if step := printUsage(replay); step != nil {
+					earlier.Step = *step
+				}
+			}
+			if differentThread(turn, earlier.Tool, earlier.Native) {
+				return prev, true, nil
+			}
+			u, ok := reportedUsage(earlier.Step)
+			if !ok || turn.Native == "" || earlier.Native == "" || u.thread != thread {
+				return prev, false, nil
+			}
+			if thread {
+				return u, true, nil
+			}
+			if !prev.add(u) {
+				return prev, false, nil
+			}
+			before = earlier.Run
 		}
-		if thread {
-			prev = u
-			return false
+		if len(batch) < limit {
+			return prev, true, nil
 		}
-		known = prev.add(u)
-		return known
-	})
-	return prev, known, err
+	}
 }
 
 func (s *Server) pageUsage(ctx context.Context, sid history.SessionID, turns []protocol.ChatTurn) error {

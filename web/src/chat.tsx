@@ -588,8 +588,10 @@ function tokenCount(value: string, scope: 'turn' | 'context') {
 }
 
 // The server puts ACP counts in the summary and print mode counts in the breakdown.
-function usageDetails(step?: ChatStep) {
-  const rows: [string, string][] = [];
+function usageDetails(turn: ChatTurn) {
+  const step = turn.steps.find(step => step.kind === 'text' && step.name === 'Usage');
+  const threadCost = turn.toolType === 'claude' || turn.toolId === 'builtin-claude';
+  const rows: [string, string, boolean?][] = [];
   let cost = '';
   let thread = '';
   let tokens: ReturnType<typeof tokenCount> | undefined;
@@ -616,12 +618,13 @@ function usageDetails(step?: ChatStep) {
       rows.push(['Usage', part]);
     }
   }
-  if (cost) rows.push(['Cost', cost]);
+  if (cost && !threadCost) rows.push(['Cost', cost]);
   if (thread) {
-    const row: [string, string] = ['Thread tokens', thread];
+    const row: [string, string, boolean] = ['Thread tokens', thread, true];
     if (tokens) rows.push(row);
     else rows.unshift(row);
   }
+  if (cost && threadCost) rows.push(['Thread cost', cost, !thread]);
   return { rows, tokens };
 }
 
@@ -631,7 +634,7 @@ function Details({ turn, permission, open, toggle }: { turn: ChatTurn; permissio
     ['Permissions', permission], ['Time', turn.durationMs ? seconds(turn.durationMs) : ''],
   ];
   const rows = all.filter(([, value]) => value);
-  const { rows: usage, tokens } = usageDetails(turn.steps.find(step => step.kind === 'text' && step.name === 'Usage'));
+  const { rows: usage, tokens } = usageDetails(turn);
   if (!rows.length && !usage.length) return null;
   return <div class="chat-meta">
     <button type="button" class="chat-info" aria-label="Details" aria-description={tokens?.description} aria-expanded={open} onClick={toggle}>
@@ -642,8 +645,8 @@ function Details({ turn, permission, open, toggle }: { turn: ChatTurn; permissio
     </button>
     <dl class="chat-details" hidden={!open}>
       {rows.map(([name, value]) => <Fragment key={name}><dt>{name}</dt><dd>{value}</dd></Fragment>)}
-      {usage.map(([name, value], i) => <Fragment key={name}>
-        <dt class={i === 0 || name === 'Thread tokens' ? 'chat-total' : ''}>{name}</dt><dd>{value}</dd>
+      {usage.map(([name, value, divider], i) => <Fragment key={name}>
+        <dt class={i === 0 || divider ? 'chat-total' : ''}>{name}</dt><dd>{value}</dd>
       </Fragment>)}
     </dl>
   </div>;

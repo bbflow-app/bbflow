@@ -18,8 +18,7 @@ func TestChatUsageAcrossPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var through int64
-	add := func(tool string, lines ...string) protocol.ChatTurn {
+	record := func(tool string, lines ...string) int64 {
 		t.Helper()
 		run, err := s.store.NewChatRun(se.ID, history.ChatPrint, tool, tool, history.Choices{})
 		if err != nil {
@@ -34,6 +33,16 @@ func TestChatUsageAcrossPages(t *testing.T) {
 		if err := s.store.SaveRun(run); err != nil {
 			t.Fatal(err)
 		}
+		record, err := s.store.RunRecord(se.ID, run.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return record.Last
+	}
+	var through int64
+	add := func(tool string, lines ...string) protocol.ChatTurn {
+		t.Helper()
+		record(tool, lines...)
 		page, err := s.chatTurnPage(t.Context(), se.ID, "", through)
 		if err != nil || len(page.Turns) != 1 {
 			t.Fatal(page, err)
@@ -97,5 +106,18 @@ func TestChatUsageAcrossPages(t *testing.T) {
 	}
 	for _, turn := range all {
 		check(turn)
+	}
+
+	// Request only the latest turn before any earlier report has been parsed.
+	// The Claude Code example crosses a batch boundary.
+	through = record("codex", thread, first)
+	if step := printUsage(add("codex", thread, second)); step == nil || step.Text != want[1] {
+		t.Fatalf("uncached Codex baseline: %+v", step)
+	}
+	for range 17 {
+		through = record("claude", claude)
+	}
+	if step := printUsage(add("claude", claude)); step == nil || step.Text != "65 tokens · $0.01 reported · 1170 thread tokens" {
+		t.Fatalf("uncached Claude Code total: %+v", step)
 	}
 }
