@@ -67,6 +67,9 @@ func TestChatUsageAcrossPages(t *testing.T) {
 		add("claude", claude),
 		add("claude", `{"type":"result","session_id":"two"}`),
 		add("claude", claude),
+		// Legacy turns can lack a tool ID. Never subtract across that gap.
+		add("", thread, first),
+		add("codex", `{"type":"thread.started","thread_id":"three"}`, second),
 	}
 	want := []string{
 		"12400 tokens · 12400 thread tokens",
@@ -76,11 +79,13 @@ func TestChatUsageAcrossPages(t *testing.T) {
 		"",
 		"13550 thread tokens",
 		"12400 tokens · 12400 thread tokens",
-		"65 tokens · $0.01 reported · 65 thread tokens",
-		"65 tokens · $0.01 reported · 130 thread tokens",
-		"65 tokens · $0.01 reported · 195 thread tokens",
+		"65 tokens · thread cost $0.01 reported · 65 thread tokens",
+		"65 tokens · thread cost $0.01 reported · 130 thread tokens",
+		"65 tokens · thread cost $0.01 reported · 195 thread tokens",
 		"",
-		"65 tokens · $0.01 reported",
+		"65 tokens · thread cost $0.01 reported",
+		"12400 thread tokens",
+		"13550 thread tokens",
 	}
 	check := func(turn protocol.ChatTurn) {
 		t.Helper()
@@ -117,7 +122,7 @@ func TestChatUsageAcrossPages(t *testing.T) {
 	for range 17 {
 		through = record("claude", claude)
 	}
-	if step := printUsage(add("claude", claude)); step == nil || step.Text != "65 tokens · $0.01 reported · 1170 thread tokens" {
+	if step := printUsage(add("claude", claude)); step == nil || step.Text != "65 tokens · thread cost $0.01 reported · 1170 thread tokens" {
 		t.Fatalf("uncached Claude Code total: %+v", step)
 	}
 }

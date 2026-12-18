@@ -945,10 +945,12 @@ test('the summary shows only the count and Details keeps exact usage for print a
   }
 });
 
-test('Claude Code reports cost for the thread even when the token total is missing', async t => {
+test('Claude Code and wrappers show thread cost with or without a thread count', async t => {
   const turns = ['', ' · 23450 thread tokens'].map((suffix, i) => chatTurn({
-    ...turn(i + 1), tool: 'Claude Code', toolType: 'claude', toolId: 'builtin-claude', durationMs: 0,
-    steps: [{ kind: 'text', name: 'Usage', text: '1450 tokens · $0.012 reported' + suffix,
+    ...turn(i + 1), durationMs: 0,
+    ...(i ? { tool: 'Wrapper', toolType: 'demo/wrapper', toolId: 'plugin-wrapper' }
+      : { tool: 'Claude Code', toolType: 'claude', toolId: 'builtin-claude' }),
+    steps: [{ kind: 'text', name: 'Usage', text: '1450 tokens · thread cost $0.012 reported' + suffix,
       output: '1400 input · 50 output · 120 cache write' }],
   }));
   const { root } = fixture(t, { turns, through: 2, more: false });
@@ -957,7 +959,7 @@ test('Claude Code reports cost for the thread even when the token total is missi
   assert.equal(details.length, 2);
   for (const [i, panel] of details.entries()) {
     assert.deepEqual([...panel.children].map(el => el.textContent), [
-      'Tool', 'Claude Code', 'Turn tokens', '1,450', 'Input', '1,400', 'Output', '50', 'Cache write', '120',
+      'Tool', i ? 'Wrapper' : 'Claude Code', 'Turn tokens', '1,450', 'Input', '1,400', 'Output', '50', 'Cache write', '120',
       ...(i ? ['Thread tokens', '23,450'] : []), 'Thread cost', '$0.012 reported',
     ]);
     assert.deepEqual([...panel.querySelectorAll('.chat-total')].map(el => el.textContent),

@@ -170,7 +170,7 @@ func (s *Server) pageUsage(ctx context.Context, sid history.SessionID, turns []p
 			last := turns[i-1]
 			if differentThread(turn, last.ToolID, last.Native) {
 				prev, known = turnUsage{}, true
-			} else if turn.ToolID == "" || turn.Native == "" || last.Native == "" || prev.thread != u.thread {
+			} else if turn.ToolID == "" || last.ToolID == "" || turn.Native == "" || last.Native == "" || prev.thread != u.thread {
 				known = false
 			}
 		}

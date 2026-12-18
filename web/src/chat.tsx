@@ -588,9 +588,8 @@ function tokenCount(value: string, scope: 'turn' | 'context') {
 }
 
 // The server puts ACP counts in the summary and print mode counts in the breakdown.
-function usageDetails(turn: ChatTurn) {
-  const step = turn.steps.find(step => step.kind === 'text' && step.name === 'Usage');
-  const threadCost = turn.toolType === 'claude' || turn.toolId === 'builtin-claude';
+function usageDetails(step?: ChatStep) {
+  let threadCost = '';
   const rows: [string, string, boolean?][] = [];
   let cost = '';
   let thread = '';
@@ -612,19 +611,21 @@ function usageDetails(turn: ChatTurn) {
     } else if (count) {
       const name = count[2]!;
       rows.push([name.charAt(0).toUpperCase() + name.slice(1), exactTokens.format(Number(count[1]))]);
+    } else if (part.startsWith('thread cost $')) {
+      threadCost = part.slice('thread cost '.length);
     } else if (part.startsWith('$')) {
       cost = part;
     } else if (part) {
       rows.push(['Usage', part]);
     }
   }
-  if (cost && !threadCost) rows.push(['Cost', cost]);
+  if (cost) rows.push(['Cost', cost]);
   if (thread) {
     const row: [string, string, boolean] = ['Thread tokens', thread, true];
     if (tokens) rows.push(row);
     else rows.unshift(row);
   }
-  if (cost && threadCost) rows.push(['Thread cost', cost, !thread]);
+  if (threadCost) rows.push(['Thread cost', threadCost, !thread]);
   return { rows, tokens };
 }
 
@@ -634,7 +635,7 @@ function Details({ turn, permission, open, toggle }: { turn: ChatTurn; permissio
     ['Permissions', permission], ['Time', turn.durationMs ? seconds(turn.durationMs) : ''],
   ];
   const rows = all.filter(([, value]) => value);
-  const { rows: usage, tokens } = usageDetails(turn);
+  const { rows: usage, tokens } = usageDetails(turn.steps.find(step => step.kind === 'text' && step.name === 'Usage'));
   if (!rows.length && !usage.length) return null;
   return <div class="chat-meta">
     <button type="button" class="chat-info" aria-label="Details" aria-description={tokens?.description} aria-expanded={open} onClick={toggle}>

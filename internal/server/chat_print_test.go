@@ -16,7 +16,7 @@ func TestPrintStreams(t *testing.T) {
 		{"Claude", `{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}}`,
 			`{"type":"assistant","message":{"content":[{"type":"text","text":"HiHi"}]}}`,
 			`{"type":"result","result":"HiHi","usage":{"input_tokens":2,"output_tokens":6,"cache_read_input_tokens":10,"cache_creation_input_tokens":4,"output_tokens_details":{"thinking_tokens":3}},"total_cost_usd":0.012}`,
-			"22 tokens · $0.012 reported", "16 input · 6 output · 10 cache read · 4 cache write · 3 reasoning"},
+			"22 tokens · thread cost $0.012 reported", "16 input · 6 output · 10 cache read · 4 cache write · 3 reasoning"},
 		{"Pi", `{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"Hi"}}`,
 			`{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"HiHi"}],"usage":{"input":3,"output":2,"cacheRead":7,"cacheWrite":1,"cost":{"total":0.00004}}}}`,
 			`{"type":"agent_end","messages":[]}`, "13 tokens · $0.00004 estimated", "11 input · 2 output · 7 cache read · 1 cache write"},

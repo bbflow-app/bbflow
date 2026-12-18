@@ -2702,15 +2702,16 @@ lines stay the original record, and a turn is derived content.
 - Token counts come from the CLI. Claude Code reports turn usage. Pi adds the usage
   of the assistant messages. Codex reports cumulative thread usage. Input includes
   cached tokens and output includes reasoning. A reported cost comes from the CLI.
-  Claude Code reports cost for the native session. Pi reports turn cost and can
-  mark it as an estimate. bbflow does not calculate prices.
+  The server treats `total_cost_usd` in a Claude Code result as the cost of the
+  native session, including when a plugin wraps Claude Code. Pi reports turn
+  cost and can mark it as an estimate. bbflow does not calculate prices.
 - The server derives counts for print mode when it reads a page. For Codex it
   subtracts the preceding report from the current report, including the breakdown.
   For per-turn reports it adds the counts through each turn. A change of tool or
   native session starts a new total. When a page starts within a thread, the
   server reads earlier usage steps and replays missing or stale results as
   needed. It omits a derived count if a required report is unavailable or
-  if the counters decrease.
+  if the counters decrease. It never combines reports across an unknown tool ID.
 - The latest completed Claude Code turn can offer `/context` and `/usage` from the
   `slash_commands` list in its first stdout event. Selection only edits the draft.
 - A tool step has the times when the server recorded the line that started the call and
