@@ -25,7 +25,7 @@ func (p *printState) delta(text string) {
 type turnUsage struct {
 	input, output, read, write, reasoning int64
 	cost                                  float64
-	estimate, thread                      bool
+	estimate, thread, threadCost          bool
 }
 
 // Claude reports uncached input. Codex includes cache hits in its input
@@ -48,6 +48,7 @@ func (u *turnUsage) result(data json.RawMessage, claude bool, cost float64) {
 	}
 	*u = turnUsage{thread: !claude, input: x.Input, output: x.Output, read: x.Cached, write: x.Written, reasoning: x.Reasoning}
 	if claude {
+		u.threadCost = true
 		u.input += x.Read + x.Created
 		u.read, u.write, u.reasoning, u.cost = x.Read, x.Created, x.Details.Thinking, cost
 	}
@@ -96,8 +97,16 @@ func (s *printState) finish(turn *protocol.ChatTurn) {
 		if price == "0" {
 			price = "<0.000001"
 		}
-		summary += " · $" + price + " " + label
+		summary += " · "
+		if u.threadCost {
+			summary += "thread cost "
+		}
+		summary += "$" + price + " " + label
 	}
+	turn.Steps = append(turn.Steps, protocol.ChatStep{Kind: protocol.ChatText, Name: "Usage", Text: summary, Output: u.breakdown()})
+}
+
+func (u turnUsage) breakdown() string {
 	details := fmt.Sprintf("%d input · %d output", u.input, u.output)
 	if u.read > 0 {
 		details += fmt.Sprintf(" · %d cache read", u.read)
@@ -108,7 +117,7 @@ func (s *printState) finish(turn *protocol.ChatTurn) {
 	if u.reasoning > 0 {
 		details += fmt.Sprintf(" · %d reasoning", u.reasoning)
 	}
-	turn.Steps = append(turn.Steps, protocol.ChatStep{Kind: protocol.ChatText, Name: "Usage", Text: summary, Output: details})
+	return details
 }
 
 type planEntry struct {

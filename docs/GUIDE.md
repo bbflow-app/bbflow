@@ -416,10 +416,13 @@ no terminal. Codex, Claude Code, Antigravity, and Pi have chat.
 3. Click a group such as **3 tool calls · Read, Edit, Bash** to see the calls and
    thoughts between messages. Running calls stay visible when you close the group.
    The time of a call appears in bold after 5 seconds.
-4. After the turn ends, click the usage icon or token count below the reply
-   to open **Details**. The panel shows the tool, model, thinking effort,
-   permissions, time, exact token counts, and cost when available. Codex shows
-   the thread total. A cost can differ from your bill.
+4. After the turn ends, the count below the reply shows tokens for that turn.
+   Click the count or the usage icon to open **Details**. **Turn tokens** includes
+   cached input. **Thread tokens** shows the total through that turn when available.
+   If bbflow cannot determine the turn count for Codex, it shows only the icon
+   below the reply. The panel also shows the tool, model, thinking effort,
+   permissions, time, and cost when available. **Thread cost** shows the total
+   that Claude Code reports through that turn. A cost can differ from your bill.
 
 While the agent works, the editor shows the current tool and its choices.
 After the turn ends, click the tool name beside **＋** to change the next turn.

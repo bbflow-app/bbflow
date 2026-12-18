@@ -582,15 +582,17 @@ function ToolSwitch({ turn, prompt }: { turn: ChatTurn; prompt: string | undefin
 const exactTokens = new Intl.NumberFormat('en');
 const compactTokens = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 
-function tokenCount(value: string, scope = '') {
+function tokenCount(value: string, scope: 'turn' | 'context') {
   const count = compactTokens.format(Number(value)).replace('K', 'k');
-  return { count, description: `${count}${scope} ${value === '1' ? 'token' : 'tokens'}` };
+  return { count, description: `${count} ${scope} ${value === '1' ? 'token' : 'tokens'}` };
 }
 
 // The server puts ACP counts in the summary and print mode counts in the breakdown.
 function usageDetails(step?: ChatStep) {
-  const rows: [string, string][] = [];
+  let threadCost = '';
+  const rows: [string, string, boolean?][] = [];
   let cost = '';
+  let thread = '';
   let tokens: ReturnType<typeof tokenCount> | undefined;
   if (!step) return { rows, tokens };
   const summary = step.text?.replace(/ \((\d+) input, (\d+) output\)/, ' · $1 input · $2 output');
@@ -598,15 +600,19 @@ function usageDetails(step?: ChatStep) {
     const total = /^(\d+)( thread)? tokens$/.exec(part);
     const context = /^(\d+) of (\d+) context tokens$/.exec(part);
     const count = /^(\d+) (input|output|cache read|cache write|reasoning)$/.exec(part);
-    if (total) {
-      tokens = tokenCount(total[1]!, total[2]);
-      rows.push([total[2] ? 'Thread tokens' : 'Tokens', exactTokens.format(Number(total[1]))]);
+    if (total?.[2]) {
+      thread = exactTokens.format(Number(total[1]));
+    } else if (total) {
+      tokens = tokenCount(total[1]!, 'turn');
+      rows.push(['Turn tokens', exactTokens.format(Number(total[1]))]);
     } else if (context) {
-      tokens ??= tokenCount(context[1]!, ' context');
+      tokens ??= tokenCount(context[1]!, 'context');
       rows.push(['Context tokens', `${exactTokens.format(Number(context[1]))} of ${exactTokens.format(Number(context[2]))}`]);
     } else if (count) {
       const name = count[2]!;
       rows.push([name.charAt(0).toUpperCase() + name.slice(1), exactTokens.format(Number(count[1]))]);
+    } else if (part.startsWith('thread cost $')) {
+      threadCost = part.slice('thread cost '.length);
     } else if (part.startsWith('$')) {
       cost = part;
     } else if (part) {
@@ -614,6 +620,12 @@ function usageDetails(step?: ChatStep) {
     }
   }
   if (cost) rows.push(['Cost', cost]);
+  if (thread) {
+    const row: [string, string, boolean] = ['Thread tokens', thread, true];
+    if (tokens) rows.push(row);
+    else rows.unshift(row);
+  }
+  if (threadCost) rows.push(['Thread cost', threadCost, !thread]);
   return { rows, tokens };
 }
 
@@ -634,8 +646,8 @@ function Details({ turn, permission, open, toggle }: { turn: ChatTurn; permissio
     </button>
     <dl class="chat-details" hidden={!open}>
       {rows.map(([name, value]) => <Fragment key={name}><dt>{name}</dt><dd>{value}</dd></Fragment>)}
-      {usage.map(([name, value], i) => <Fragment key={name}>
-        <dt class={i === 0 ? 'chat-total' : ''}>{name}</dt><dd>{value}</dd>
+      {usage.map(([name, value, divider], i) => <Fragment key={name}>
+        <dt class={i === 0 || divider ? 'chat-total' : ''}>{name}</dt><dd>{value}</dd>
       </Fragment>)}
     </dl>
   </div>;

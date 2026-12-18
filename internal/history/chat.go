@@ -1,6 +1,7 @@
 package history
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -46,7 +47,7 @@ const (
 	ChatPrint ChatProtocol = "print"
 	ChatACP   ChatProtocol = "acp"
 	// Bump this when the parser changes the derived result.
-	ChatParserVersion = 3
+	ChatParserVersion = 4
 )
 
 // NewChatRun records the launch choices even if the process fails before its start event.
@@ -309,6 +310,42 @@ func (s *Store) SaveChatResult(run RunRecord, r ChatResult, rows []LoggedRow) er
 		}
 		return s.writeRowsTx(tx, run.ID, true, 0, rows, true)
 	})
+}
+
+// ChatUsage holds the launch identity and the last usage step of a turn.
+// Fresh distinguishes a turn without usage from a recording that needs a replay.
+type ChatUsage struct {
+	Run    RunID
+	Tool   string
+	Native NativeSessionID
+	Step   ChatStep
+	Fresh  bool
+}
+
+// EarlierChatUsage reads newest first. Close the read before a caller
+// replays a stale recording and saves the result.
+func (s *Store) EarlierChatUsage(ctx context.Context, sid SessionID, before RunID, limit int) ([]ChatUsage, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT runs.id,coalesce(t.tool_id,''),coalesce(t.native_session_id,''),
+ coalesce(t.parser_version=? AND t.parsed_through_seq=`+lastSeqSQL+`,0),
+ coalesce(s.text,''),coalesce(s.output,'')
+ FROM runs LEFT JOIN chat_turns t ON t.run_id=runs.id
+ LEFT JOIN chat_steps s ON s.run_id=runs.id AND s.kind='text' AND s.name='Usage'
+ AND s.position=(SELECT max(position) FROM chat_steps WHERE run_id=runs.id)
+ WHERE runs.session_id=? AND runs.rowid<(SELECT rowid FROM runs WHERE id=?)
+ ORDER BY runs.rowid DESC LIMIT ?`, ChatParserVersion, sid, before, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var batch []ChatUsage
+	for rows.Next() {
+		var u ChatUsage
+		if err := rows.Scan(&u.Run, &u.Tool, &u.Native, &u.Fresh, &u.Step.Text, &u.Step.Output); err != nil {
+			return nil, err
+		}
+		batch = append(batch, u)
+	}
+	return batch, rows.Err()
 }
 
 // ChatResume reads only the identity and freshness of the latest candidate.

@@ -403,7 +403,7 @@ test('progress stays visible between independent groups and uses the reply Markd
   const info = root.querySelector<HTMLButtonElement>('.chat-info')!;
   assert.equal(info.firstElementChild?.localName, 'svg');
   assert.equal(info.textContent, '40');
-  assert.equal(info.getAttribute('aria-description'), '40 tokens');
+  assert.equal(info.getAttribute('aria-description'), '40 turn tokens');
   assert.equal(info.getAttribute('aria-label'), 'Details');
   info.click();
   assert.equal(info.getAttribute('aria-expanded'), 'true');
@@ -915,16 +915,16 @@ test('a final reply replaces partial text and exposes the token breakdown and to
 
 test('the summary shows only the count and Details keeps exact usage for print and ACP turns', async t => {
   const cases = [
-    ['12.4k', '12.4k thread tokens', '12400 thread tokens', '12000 input · 400 output · 100 cache read · 30 reasoning',
+    ['12.4k', '12.4k turn tokens', '12400 tokens · 24000000 thread tokens', '12000 input · 400 output · 100 cache read · 30 reasoning',
+      ['Turn tokens', '12,400', 'Input', '12,000', 'Output', '400', 'Cache read', '100', 'Reasoning', '30', 'Thread tokens', '24,000,000']],
+    ['', null, '12400 thread tokens', '12000 input · 400 output · 100 cache read · 30 reasoning',
       ['Thread tokens', '12,400', 'Input', '12,000', 'Output', '400', 'Cache read', '100', 'Reasoning', '30']],
-    ['1.5k', '1.5k tokens', '1450 tokens · $0.012 reported', '1400 input · 50 output · 120 cache write',
-      ['Tokens', '1,450', 'Input', '1,400', 'Output', '50', 'Cache write', '120', 'Cost', '$0.012 reported']],
-    ['99', '99 tokens', '99 tokens · $0.001 estimated', '79 input · 20 output',
-      ['Tokens', '99', 'Input', '79', 'Output', '20', 'Cost', '$0.001 estimated']],
-    ['1.2k', '1.2k tokens', '1234 tokens (1200 input, 34 output) · 3000 of 10000 context tokens', '',
-      ['Tokens', '1,234', 'Input', '1,200', 'Output', '34', 'Context tokens', '3,000 of 10,000']],
+    ['99', '99 turn tokens', '99 tokens · $0.001 estimated', '79 input · 20 output',
+      ['Turn tokens', '99', 'Input', '79', 'Output', '20', 'Cost', '$0.001 estimated']],
+    ['1.2k', '1.2k turn tokens', '1234 tokens (1200 input, 34 output) · 3000 of 10000 context tokens', '',
+      ['Turn tokens', '1,234', 'Input', '1,200', 'Output', '34', 'Context tokens', '3,000 of 10,000']],
     ['3k', '3k context tokens', '3000 of 10000 context tokens', '', ['Context tokens', '3,000 of 10,000']],
-    ['1', '1 token', '1 tokens', '', ['Tokens', '1']],
+    ['1', '1 turn token', '1 tokens', '', ['Turn tokens', '1']],
   ] as const;
   const turns = cases.map(([, , text, output], i) => chatTurn({ ...turn(i + 1), durationMs: 0,
     steps: [{ kind: 'text', name: 'Usage', text, output }] }));
@@ -942,5 +942,27 @@ test('the summary shows only the count and Details keeps exact usage for print a
     const visible = root.querySelectorAll('.chat-details:not([hidden])');
     assert.equal(visible.length, 1);
     assert.deepEqual([...visible[0]!.children].map(el => el.textContent), ['Tool', 'Codex', ...fields]);
+  }
+});
+
+test('Claude Code and wrappers show thread cost with or without a thread count', async t => {
+  const turns = ['', ' · 23450 thread tokens'].map((suffix, i) => chatTurn({
+    ...turn(i + 1), durationMs: 0,
+    ...(i ? { tool: 'Wrapper', toolType: 'demo/wrapper', toolId: 'plugin-wrapper' }
+      : { tool: 'Claude Code', toolType: 'claude', toolId: 'builtin-claude' }),
+    steps: [{ kind: 'text', name: 'Usage', text: '1450 tokens · thread cost $0.012 reported' + suffix,
+      output: '1400 input · 50 output · 120 cache write' }],
+  }));
+  const { root } = fixture(t, { turns, through: 2, more: false });
+  await Promise.resolve();
+  const details = root.querySelectorAll('.chat-details');
+  assert.equal(details.length, 2);
+  for (const [i, panel] of details.entries()) {
+    assert.deepEqual([...panel.children].map(el => el.textContent), [
+      'Tool', i ? 'Wrapper' : 'Claude Code', 'Turn tokens', '1,450', 'Input', '1,400', 'Output', '50', 'Cache write', '120',
+      ...(i ? ['Thread tokens', '23,450'] : []), 'Thread cost', '$0.012 reported',
+    ]);
+    assert.deepEqual([...panel.querySelectorAll('.chat-total')].map(el => el.textContent),
+      ['Turn tokens', i ? 'Thread tokens' : 'Thread cost']);
   }
 });

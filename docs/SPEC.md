@@ -2702,7 +2702,16 @@ lines stay the original record, and a turn is derived content.
 - Token counts come from the CLI. Claude Code reports turn usage. Pi adds the usage
   of the assistant messages. Codex reports cumulative thread usage. Input includes
   cached tokens and output includes reasoning. A reported cost comes from the CLI.
-  Pi can mark a cost as an estimate. bbflow does not calculate prices.
+  The server treats `total_cost_usd` in a Claude Code result as the cost of the
+  native session, including when a plugin wraps Claude Code. Pi reports turn
+  cost and can mark it as an estimate. bbflow does not calculate prices.
+- The server derives counts for print mode when it reads a page. For Codex it
+  subtracts the preceding report from the current report, including the breakdown.
+  For per-turn reports it adds the counts through each turn. A change of tool or
+  native session starts a new total. When a page starts within a thread, the
+  server reads earlier usage steps and replays missing or stale results as
+  needed. It omits a derived count if a required report is unavailable or
+  if the counters decrease. It never combines reports across an unknown tool ID.
 - The latest completed Claude Code turn can offer `/context` and `/usage` from the
   `slash_commands` list in its first stdout event. Selection only edits the draft.
 - A tool step has the times when the server recorded the line that started the call and
@@ -2815,12 +2824,14 @@ and suggest asking for an [HTML artifact](#html-artifacts) once per reply.
   On touch screens, group and call buttons are at least 44 CSS pixels high.
 - Progress messages, tool groups, and replies use the full width of the turn.
 - A left-aligned **Details** button ends each finished turn. It shows the usage
-  icon alone or with a compact token count. It uses the context count only when
-  the agent supplies no total. Its accessible description identifies thread
-  and context counts.
-  The panel shows the tool, model, thinking effort, permissions, time, exact token
-  counts, a breakdown, and cost when available. It opens above or
-  below the button without scrolling the chat. A tall panel scrolls separately.
+  icon alone or with a compact count for that turn. It uses the context count
+  only when the agent supplies no total. Its accessible description identifies
+  turn and context counts.
+  The panel shows the tool, model, thinking effort, permissions, time, exact turn
+  and thread counts, a breakdown, and cost when available. The breakdown covers
+  the turn when its count is available. Otherwise it covers the reported total.
+  The panel opens above or below the button without scrolling the chat.
+  A tall panel scrolls separately.
   A click outside the panel or Escape closes it.
 - The view reads the latest turns that fit in one reply of
   [`chat-turns`](PROTOCOL.md#chat-turns). **Earlier turns** at the top reads the turns
