@@ -126,7 +126,11 @@ button.danger { color: var(--danger); }
 button.text-button { padding: 4px 8px; border-color: transparent; background: transparent; font-size: 20px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (forced-colors: none) {
-  #chat-view:focus-visible, dialog:focus-visible, #diff-editor .cm-focused { outline: none; }
+  dialog:focus-visible, #diff-editor .cm-focused { outline: none; }
+  #chat-view:focus-visible {
+    outline: none;
+    background: var(--workspace) linear-gradient(var(--accent), var(--accent)) left center / 3px 32px no-repeat;
+  }
   .sidebar-actions button:focus-visible { outline: none; text-decoration: underline 2px; text-underline-offset: 3px; }
   #composer-menu-open:focus-visible { outline: none; background: var(--hover); color: var(--primary); }
 }
