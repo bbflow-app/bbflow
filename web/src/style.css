@@ -372,6 +372,7 @@ h1 { margin: 0; font-size: 18px; font-weight: 600; overflow: hidden; text-overfl
   padding: 0 2px 0 14px; min-height: 32px; gap: 4px; border-radius: 24px;
   background: var(--raised); box-shadow: 0 2px 10px var(--shadow-overlay), inset 0 0 0 1px var(--border);
   color: var(--text-muted); font-size: 12px; opacity: 0; pointer-events: none;
+  -webkit-user-select: none; user-select: none;
 }
 .chat-sent:not(:has(button)) { padding-right: 14px; }
 .chat-user[data-revealed] .chat-sent { top: var(--sent-top); opacity: 1; pointer-events: auto; }
@@ -385,16 +386,17 @@ h1 { margin: 0; font-size: 18px; font-weight: 600; overflow: hidden; text-overfl
   .chat-bubble[data-pressed]::before { inset: 2px; transition-duration: .06s; }
   .chat-user[data-revealed] .chat-sent { transition: opacity .12s; }
 }
-.chat-sent > button.chat-copy { margin: 0; padding: 7px; border-radius: 50%; outline-offset: -2px; }
+.chat-sent > button.chat-copy { margin: 0; padding: 7px; border-radius: 24px; outline-offset: -2px; }
 .chat-sent .chat-copy svg { width: 16px; height: 16px; }
 .chat-sent > button.chat-copy:hover:not(:disabled) { border-color: transparent; }
 .chat-sent > .chat-copy::after { display: none; }
+.chat-sent:has(.tip-open) { padding: 0; }
 .chat-sent:has(.tip-open) time { display: none; }
 .chat-sent .tip-open .sr-only { position: static; width: auto; height: auto; margin: 0; order: -1; clip-path: none; }
-.chat-sent > button.tip-open { align-items: center; gap: 12px; padding-left: 0; background: transparent; font-weight: 500; }
+.chat-sent > button.tip-open { align-items: center; gap: 12px; padding: 7px 9px 7px 14px; background: transparent; font-weight: 500; }
 @media (any-pointer: coarse) {
   .chat-sent > button.chat-copy { padding: 13px; }
-  .chat-sent > button.tip-open { padding-left: 0; }
+  .chat-sent > button.tip-open { padding: 13px 15px 13px 14px; }
 }
 .chat-text.folded { overflow: clip; mask-image: linear-gradient(to bottom, #000 calc(100% - 2lh), #0005); }
 button.chat-fold { display: flex; align-items: center; gap: 5px; margin: 4px 0 -4px -6px; padding: 5px 8px 5px 6px; border: none; background: transparent; color: var(--link); font-size: 13px; font-weight: 500; overflow-anchor: none; }

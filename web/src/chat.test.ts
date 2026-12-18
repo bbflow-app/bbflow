@@ -404,11 +404,57 @@ test('a pen tap keeps Copy message clear of the navigation tab', async t => {
   user.getBoundingClientRect = () => new window.DOMRect(74, 437, 300, 48);
   node('chat-nav').getBoundingClientRect = () => new window.DOMRect(345, 490, 45, 46);
   Object.defineProperty(controls, 'offsetHeight', { value: 44 });
-  for (const type of ['pointerdown', 'pointerup']) {
+  const pen = (type: string) =>
     bubble.dispatchEvent(new window.PointerEvent(type, { bubbles: true, pointerType: 'pen', isPrimary: true }));
-  }
+  pen('pointerdown');
+  pen('pointerup');
   assert.ok(user.hasAttribute('data-revealed'));
   assert.equal(controls.style.right, '35px');
+  const copy = controls.querySelector('button')!;
+  copy.focus();
+  pen('pointerdown');
+  copy.blur();
+  pen('pointerup');
+  assert.ok(!user.hasAttribute('data-revealed'));
+});
+
+test('open controls follow the viewport, navigation size and Stop button', async t => {
+  const { root, view } = fixture(t, page([], false), { through: 1, more: false, turns: [chatTurn({ message })] });
+  await view.refresh();
+  const Observer = globalThis.ResizeObserver;
+  let resize!: () => void;
+  globalThis.ResizeObserver = class extends Observer {
+    constructor(private callback: ResizeObserverCallback) { super(callback); }
+    override observe(target: Element) {
+      if (target.id === 'chat-working') resize = () => this.callback([], this);
+    }
+  };
+  t.after(() => { globalThis.ResizeObserver = Observer; });
+  view.show('next');
+  await view.refresh();
+  const user = root.querySelector<HTMLElement>('.chat-user')!;
+  const controls = user.querySelector<HTMLElement>('.chat-sent')!;
+  const nav = node('chat-nav');
+  Object.defineProperties(controls, { offsetHeight: { value: 44 }, offsetWidth: { value: 150 } });
+  root.getBoundingClientRect = () => new window.DOMRect(12, 0, 308, 400);
+  user.getBoundingClientRect = () => new window.DOMRect(104, 130, 200, 48);
+  nav.getBoundingClientRect = () => new window.DOMRect(275, 310, 45, 46);
+  controls.querySelector('button')!.focus();
+  assert.equal(controls.style.right, '');
+  root.getBoundingClientRect = () => new window.DOMRect(12, 0, 308, 232);
+  nav.getBoundingClientRect = () => new window.DOMRect(275, 186, 45, 46);
+  resize();
+  assert.equal(controls.style.right, '35px');
+  nav.getBoundingClientRect = () => new window.DOMRect(143, 186, 177, 46);
+  resize();
+  assert.equal(controls.style.right, '');
+  assert.equal(controls.style.getPropertyValue('--sent-top'), '-50px');
+  nav.getBoundingClientRect = () => new window.DOMRect(275, 186, 45, 46);
+  resize();
+  assert.equal(controls.style.getPropertyValue('--sent-top'), '54px');
+  node('chat-working').getBoundingClientRect = () => new window.DOMRect(80, 184, 140, 46);
+  resize();
+  assert.equal(controls.style.getPropertyValue('--sent-top'), '-50px');
 });
 
 test('keyboard focus keeps Copy message visible and repositions it after scrolling', async t => {

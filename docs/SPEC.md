@@ -2806,7 +2806,9 @@ and suggest asking for an [HTML artifact](#html-artifacts) once per reply.
   A mouse hover shows the controls after 150 ms. They stay visible for 200 ms
   after the pointer leaves so it can reach the button.
   The controls float below the message or above it when space is limited.
-  They move left to clear the message navigation tab without moving the transcript.
+  They adjust to changes in the pane and stay clear of **Stop** and message
+  navigation without moving the transcript. Selecting text across a message
+  omits the controls.
   Scrolling hides them unless the button has keyboard focus. Tapping again hides them.
   A tap can shift the transcript by up to 10 CSS pixels without hiding the controls.
   Messages with body text also show **Copy message** beside the time.

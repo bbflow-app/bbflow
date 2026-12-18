@@ -442,31 +442,48 @@ function TurnEnd({ turn }: { turn: ChatTurn }) {
 // Leave scrolling and text selection to the browser. Only a short tap toggles the controls.
 function messageTaps(root: HTMLElement, signal: AbortSignal) {
   const nav = element('chat-nav', HTMLElement);
+  const working = element('chat-working', HTMLElement);
   const tapDistance = 10;
   let touchTop: number | undefined;
   let open: HTMLElement | null = null;
   let hoverTarget: HTMLElement | null = null;
   let hoverTimer: ReturnType<typeof setTimeout> | undefined;
-  const show = (message: HTMLElement | null, tapTop?: number) => {
-    clearTimeout(hoverTimer);
-    hoverTarget = message;
-    if (message !== open) open?.removeAttribute('data-revealed');
-    touchTop = tapTop;
-    open = message;
-    if (!message) return;
-    const controls = message.querySelector<HTMLElement>('.chat-sent')!;
-    const view = root.getBoundingClientRect(), box = message.getBoundingClientRect();
+  const place = () => {
+    if (!open?.isConnected) return;
+    const controls = open.querySelector<HTMLElement>('.chat-sent')!;
+    const view = root.getBoundingClientRect(), box = open.getBoundingClientRect();
+    const tab = nav.getBoundingClientRect(), stop = working.getBoundingClientRect();
     const height = controls.offsetHeight;
+    // Reserve the space above Stop and above a horizontal navigation bar
+    // that leaves too little room for the controls on its left.
+    let bottom = view.bottom;
+    if (stop.height && stop.top < bottom) bottom = stop.top - 4;
+    const fitsBeside = tab.left - view.left >= controls.offsetWidth + 6;
+    if (tab.width && !fitsBeside) bottom = Math.min(bottom, tab.top - 6);
     // A tall message can extend beyond both edges of the visible chat.
     const below = box.bottom + 6;
     const above = box.top - height - 6;
-    const top = below + height <= view.bottom ? below : above >= view.top ? above : view.bottom - height - 4;
-    // Leave both buttons reachable when the edge tab is beside the controls.
-    const tab = nav.getBoundingClientRect();
-    const beside = tab.width && top + height + tapDistance > tab.top && top - tapDistance < tab.bottom;
+    const top = below + height <= bottom ? below : above >= view.top ? above : Math.max(view.top, bottom - height - 4);
+    const beside = tab.width && fitsBeside && top + height + tapDistance > tab.top && top - tapDistance < tab.bottom;
     controls.style.right = beside ? `${Math.max(0, box.right - tab.left + 6)}px` : '';
     controls.style.setProperty('--sent-top', `${top - box.top}px`);
-    message.setAttribute('data-revealed', '');
+  };
+  const resize = new ResizeObserver(place);
+  signal.addEventListener('abort', () => resize.disconnect());
+  const show = (message: HTMLElement | null, tapTop?: number) => {
+    clearTimeout(hoverTimer);
+    hoverTarget = message;
+    touchTop = tapTop;
+    if (open !== message) {
+      resize.disconnect();
+      open?.removeAttribute('data-revealed');
+      open = message;
+      if (open) {
+        open.setAttribute('data-revealed', '');
+        for (const target of [root, nav, working, open, open.querySelector('.chat-sent')!]) resize.observe(target);
+      }
+    }
+    place();
   };
   const focused = () => {
     const button = document.activeElement;
@@ -481,7 +498,7 @@ function messageTaps(root: HTMLElement, signal: AbortSignal) {
   };
   signal.addEventListener('abort', () => clearTimeout(hoverTimer));
   const user = (target: EventTarget | null) => target instanceof Element ? target.closest<HTMLElement>('.chat-user') : null;
-  let press: { bubble: Element; start: PointerEvent; top: number; timer: number } | undefined;
+  let press: { bubble: Element; start: PointerEvent; top: number; wasOpen: boolean; timer: number } | undefined;
   const cancel = () => {
     if (!press) return;
     press.bubble.removeAttribute('data-pressed');
@@ -516,7 +533,8 @@ function messageTaps(root: HTMLElement, signal: AbortSignal) {
     const bubble = target.closest('.chat-bubble');
     if (!bubble || !root.contains(bubble)) return;
     bubble.setAttribute('data-pressed', '');
-    press = { bubble, start: event, top: root.scrollTop, timer: window.setTimeout(cancel, 450) };
+    // A pen can blur the copy button before pointerup.
+    press = { bubble, start: event, top: root.scrollTop, wasOpen: open === user(bubble), timer: window.setTimeout(cancel, 450) };
   }, { signal });
   root.addEventListener('pointermove', event => {
     if (event.pointerType === 'mouse') hover(user(event.target));
@@ -527,11 +545,11 @@ function messageTaps(root: HTMLElement, signal: AbortSignal) {
   root.addEventListener('pointercancel', cancel, { signal });
   root.addEventListener('pointerup', event => {
     if (!press || event.pointerId !== press.start.pointerId) return;
-    const { bubble, top } = press;
+    const { bubble, top, wasOpen } = press;
     cancel();
     if (window.getSelection()?.isCollapsed !== false) {
       const message = user(bubble);
-      if (open === message) show(null);
+      if (wasOpen || open === message) show(null);
       else show(message, top);
     }
   }, { signal });
