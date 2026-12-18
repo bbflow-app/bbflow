@@ -184,9 +184,9 @@ test('each chat turn folds exact search and operation prompts', async t => {
   await Promise.resolve();
   const [first, second] = root.querySelectorAll('.chat-user');
   assert.deepEqual([...first!.querySelectorAll('summary')].map(item => item.textContent), ['Handoff prompt', 'Search prompt', 'Operation prompt']);
-  assert.equal(first!.children[4]?.textContent, 'Why?');
+  assert.equal(first!.querySelector('.chat-text')?.textContent, 'Why?');
   assert.deepEqual([...second!.querySelectorAll('summary')].map(item => item.textContent), ['Search prompt', 'Operation prompt']);
-  assert.equal(second!.children[3]?.textContent, 'Why?');
+  assert.equal(second!.querySelector('.chat-text')?.textContent, 'Why?');
 });
 
 test('Chat shows the receipt, handoff, attachments and tool changes, and keeps user text literal', async t => {
@@ -201,10 +201,10 @@ test('Chat shows the receipt, handoff, attachments and tool changes, and keeps u
   assert.ok(first && second);
   assert.equal(first.querySelector('.unconfirmed')?.textContent, 'Not confirmed');
   assert.match(first.querySelector<HTMLElement>('.unconfirmed')!.title, /receipt/);
-  assert.deepEqual([...first.querySelectorAll(':scope > :not([hidden])')].map(item => item.textContent),
+  assert.deepEqual([...first.querySelectorAll('.chat-bubble > :not([hidden])')].map(item => item.textContent),
     ['Not confirmed', 'Handoff prompt' + prompt, 'Run the tests', 'log.txt']);
   assert.equal(second.querySelector('.unconfirmed'), null);
-  assert.equal(second.firstElementChild?.textContent, '<b>Next</b>');
+  assert.equal(second.querySelector('.chat-text')?.textContent, '<b>Next</b>');
   assert.equal(root.querySelector('.chat-reply strong')?.textContent, 'Done');
   assert.equal(root.querySelectorAll('b').length, 0);
   assert.deepEqual([...root.querySelectorAll('img')].map(image => image.getAttribute('src')), [
@@ -230,10 +230,10 @@ test('Chat previews 8 lines of a sent message when at least 4 more lines wrap be
   await view.refresh();
   const [short, long] = root.querySelectorAll<HTMLElement>('.chat-user');
   assert.ok(short && long);
-  assert.equal(short.querySelector<HTMLButtonElement>('button')!.hidden, true);
+  assert.equal(short.querySelector<HTMLButtonElement>('.chat-fold')!.hidden, true);
   assert.equal(short.querySelector('.folded'), null);
   const text = long.querySelector<HTMLElement>('.chat-text')!;
-  const button = long.querySelector('button')!;
+  const button = long.querySelector<HTMLButtonElement>('.chat-fold')!;
   assert.equal(button.hidden, false);
   assert.equal(button.textContent, 'Expand');
   assert.equal(button.getAttribute('aria-expanded'), 'false');
@@ -242,7 +242,7 @@ test('Chat previews 8 lines of a sent message when at least 4 more lines wrap be
   assert.equal(long.querySelector('.chat-file')?.textContent, 'log.txt');
   button.click();
   await view.refresh();
-  assert.equal(long.querySelector('button'), button);
+  assert.equal(long.querySelector('.chat-fold'), button);
   assert.equal(button.textContent, 'Collapse');
   assert.equal(button.getAttribute('aria-expanded'), 'true');
   assert.equal(text.style.maxHeight, '');
@@ -292,6 +292,246 @@ test('each sent message and tool switch recognize the prompt used for that turn'
   assert.deepEqual([...root.querySelectorAll('.chat-handoff + div')].map(el => el.textContent), ['First request', 'Run the tests']);
   assert.deepEqual([...root.querySelectorAll('.chat-switch strong + span')].map(el => el.textContent),
     ['· new session with the handoff prompt', '· new session with the handoff prompt']);
+});
+
+test('touch reveals one message at a time and leaves scrolling, selection and controls alone', async t => {
+  const { root, view } = fixture(t, { through: 2, more: false, turns: [
+    chatTurn({ message }), chatTurn({ ...turn(2), message }),
+  ] });
+  await view.refresh();
+  const [first, second] = root.querySelectorAll('.chat-user');
+  const text = first!.querySelector('.chat-text')!;
+  const bubble = first!.querySelector('.chat-bubble')!;
+  const touch = (el: Element, type: string, clientY = 0) =>
+    el.dispatchEvent(new window.PointerEvent(type, { bubbles: true, pointerType: 'touch', isPrimary: true, clientY }));
+  const tap = (el: Element) => {
+    touch(el, 'pointerdown');
+    touch(el, 'pointerup');
+  };
+  const revealed = () => root.querySelector('[data-revealed]');
+  touch(text, 'pointerdown');
+  assert.ok(bubble.hasAttribute('data-pressed'));
+  touch(text, 'pointermove', 30);
+  assert.ok(!bubble.hasAttribute('data-pressed'));
+  touch(text, 'pointerup');
+  assert.equal(revealed(), null);
+  touch(text, 'pointerdown');
+  touch(text, 'pointercancel');
+  touch(text, 'pointerup');
+  assert.equal(revealed(), null);
+  tap(first!.querySelector('summary')!);
+  tap(first!.querySelector('.chat-fold')!);
+  assert.equal(revealed(), null);
+  tap(text);
+  assert.equal(revealed(), first);
+  tap(first!.querySelector('.chat-copy')!);
+  assert.equal(revealed(), first);
+  tap(text);
+  assert.equal(revealed(), null);
+  tap(text);
+  const next = second!.querySelector('.chat-text')!;
+  root.scrollTop = 100;
+  touch(next, 'pointerdown');
+  const scroll = (top: number) => {
+    root.scrollTop = top;
+    root.dispatchEvent(new window.Event('scroll'));
+  };
+  scroll(99);
+  touch(next, 'pointerup');
+  scroll(97);
+  assert.equal(revealed(), second);
+  tap(second!.querySelector('.chat-copy')!);
+  scroll(94);
+  assert.equal(revealed(), second);
+  scroll(89);
+  assert.equal(revealed(), null);
+  tap(text);
+  tap(document.body);
+  assert.equal(revealed(), null);
+  window.getSelection()!.selectAllChildren(text);
+  tap(text);
+  assert.equal(revealed(), null);
+});
+
+test('message controls float above a message at the bottom and stay open under the pointer', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { root, view } = fixture(t, { through: 1, more: false, turns: [chatTurn({ message })] });
+  await view.refresh();
+  const user = root.querySelector<HTMLElement>('.chat-user')!;
+  const controls = user.querySelector<HTMLElement>('.chat-sent')!;
+  const move = (target: Element) => target.dispatchEvent(new window.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
+  root.getBoundingClientRect = () => new window.DOMRect(0, 20, 390, 500);
+  user.getBoundingClientRect = () => new window.DOMRect(50, 460, 300, 48);
+  Object.defineProperty(controls, 'offsetHeight', { value: 44 });
+  move(user);
+  t.mock.timers.tick(100);
+  move(root);
+  t.mock.timers.tick(200);
+  assert.ok(!user.hasAttribute('data-revealed'));
+  move(user);
+  t.mock.timers.tick(149);
+  move(user.querySelector('.chat-text')!);
+  assert.ok(!user.hasAttribute('data-revealed'));
+  t.mock.timers.tick(1);
+  assert.equal(controls.style.getPropertyValue('--sent-top'), '-50px');
+  move(root);
+  t.mock.timers.tick(199);
+  assert.ok(user.hasAttribute('data-revealed'));
+  move(controls.querySelector('button')!);
+  t.mock.timers.tick(200);
+  assert.ok(user.hasAttribute('data-revealed'));
+  move(root);
+  t.mock.timers.tick(200);
+  assert.ok(!user.hasAttribute('data-revealed'));
+  user.getBoundingClientRect = () => new window.DOMRect(50, 20, 300, 48);
+  move(user);
+  t.mock.timers.tick(150);
+  assert.equal(controls.style.getPropertyValue('--sent-top'), '54px');
+  root.dispatchEvent(new window.Event('scroll'));
+  move(user);
+  root.dispatchEvent(new window.Event('scroll'));
+  t.mock.timers.tick(200);
+  assert.ok(!user.hasAttribute('data-revealed'));
+});
+
+test('a pen tap keeps Copy message clear of the navigation tab', async t => {
+  const { root, view } = fixture(t, { through: 1, more: false, turns: [chatTurn({ message })] });
+  await view.refresh();
+  const user = root.querySelector<HTMLElement>('.chat-user')!;
+  const controls = user.querySelector<HTMLElement>('.chat-sent')!;
+  const bubble = user.querySelector('.chat-bubble')!;
+  root.getBoundingClientRect = () => new window.DOMRect(0, 0, 390, 600);
+  user.getBoundingClientRect = () => new window.DOMRect(74, 437, 300, 48);
+  node('chat-nav').getBoundingClientRect = () => new window.DOMRect(345, 490, 45, 46);
+  Object.defineProperty(controls, 'offsetHeight', { value: 44 });
+  const pen = (type: string) =>
+    bubble.dispatchEvent(new window.PointerEvent(type, { bubbles: true, pointerType: 'pen', isPrimary: true }));
+  pen('pointerdown');
+  pen('pointerup');
+  assert.ok(user.hasAttribute('data-revealed'));
+  assert.equal(controls.style.right, '35px');
+  const copy = controls.querySelector('button')!;
+  copy.focus();
+  pen('pointerdown');
+  copy.blur();
+  pen('pointerup');
+  assert.ok(!user.hasAttribute('data-revealed'));
+});
+
+test('open controls follow the viewport, navigation size and Stop button', async t => {
+  const { root, view } = fixture(t, page([], false), { through: 1, more: false, turns: [chatTurn({ message })] });
+  await view.refresh();
+  const Observer = globalThis.ResizeObserver;
+  let resize!: () => void;
+  globalThis.ResizeObserver = class extends Observer {
+    constructor(private callback: ResizeObserverCallback) { super(callback); }
+    override observe(target: Element) {
+      if (target.id === 'chat-working') resize = () => this.callback([], this);
+    }
+  };
+  t.after(() => { globalThis.ResizeObserver = Observer; });
+  view.show('next');
+  await view.refresh();
+  const user = root.querySelector<HTMLElement>('.chat-user')!;
+  const controls = user.querySelector<HTMLElement>('.chat-sent')!;
+  const nav = node('chat-nav');
+  Object.defineProperties(controls, { offsetHeight: { value: 44 }, offsetWidth: { value: 150 } });
+  root.getBoundingClientRect = () => new window.DOMRect(12, 0, 308, 400);
+  user.getBoundingClientRect = () => new window.DOMRect(104, 130, 200, 48);
+  nav.getBoundingClientRect = () => new window.DOMRect(275, 310, 45, 46);
+  controls.querySelector('button')!.focus();
+  assert.equal(controls.style.right, '');
+  root.getBoundingClientRect = () => new window.DOMRect(12, 0, 308, 232);
+  nav.getBoundingClientRect = () => new window.DOMRect(275, 186, 45, 46);
+  resize();
+  assert.equal(controls.style.right, '35px');
+  nav.getBoundingClientRect = () => new window.DOMRect(143, 186, 177, 46);
+  resize();
+  assert.equal(controls.style.right, '');
+  assert.equal(controls.style.getPropertyValue('--sent-top'), '-50px');
+  nav.getBoundingClientRect = () => new window.DOMRect(275, 186, 45, 46);
+  resize();
+  assert.equal(controls.style.getPropertyValue('--sent-top'), '54px');
+  node('chat-working').getBoundingClientRect = () => new window.DOMRect(80, 184, 140, 46);
+  resize();
+  assert.equal(controls.style.getPropertyValue('--sent-top'), '-50px');
+});
+
+test('keyboard focus keeps Copy message visible and repositions it after scrolling', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { root, view } = fixture(t, { through: 1, more: false, turns: [chatTurn({ message })] });
+  await view.refresh();
+  const user = root.querySelector<HTMLElement>('.chat-user')!;
+  const controls = user.querySelector<HTMLElement>('.chat-sent')!;
+  const button = controls.querySelector('button')!;
+  root.getBoundingClientRect = () => new window.DOMRect(0, 0, 390, 500);
+  user.getBoundingClientRect = () => new window.DOMRect(50, 600 - root.scrollTop, 300, 48);
+  Object.defineProperty(controls, 'offsetHeight', { value: 32 });
+  button.focus();
+  assert.equal(controls.style.getPropertyValue('--sent-top'), '-38px');
+  root.scrollTop = 400;
+  root.dispatchEvent(new window.Event('scroll'));
+  root.dispatchEvent(new window.PointerEvent('pointermove', { pointerType: 'mouse' }));
+  t.mock.timers.tick(300);
+  assert.ok(user.hasAttribute('data-revealed'));
+  assert.equal(controls.style.getPropertyValue('--sent-top'), '54px');
+  button.blur();
+  assert.ok(!user.hasAttribute('data-revealed'));
+});
+
+test('moving focus from an earlier copy button keeps the next message open', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { root, view } = fixture(t, { through: 2, more: false, turns: [
+    chatTurn({ message }), chatTurn({ ...turn(2), message }),
+  ] });
+  await view.refresh();
+  const [first, second] = root.querySelectorAll<HTMLButtonElement>('.chat-sent button');
+  first!.focus();
+  const next = second!.closest('.chat-user')!;
+  next.dispatchEvent(new window.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
+  t.mock.timers.tick(150);
+  first!.blur();
+  assert.ok(next.hasAttribute('data-revealed'));
+});
+
+test('chat shows the age of each message and updates it without polling the server', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: Date.parse(at(30)) });
+  const turns = [-3 * 86400, -3600, 0].map((seconds, i) => chatTurn({
+    ...turn(i + 1), message: { ...message, created: at(seconds), text: i ? 'Review' : '' },
+  }));
+  const { root, view, requests } = fixture(t, { through: 3, more: false, turns });
+  await view.refresh();
+  const times = () => [...root.querySelectorAll('.chat-sent time')].map(time => time.textContent);
+  assert.deepEqual(times(), ['3 days ago', '1 hour ago', 'just now']);
+  t.mock.timers.tick(30000);
+  assert.equal(times().at(-1), '1 minute ago');
+  assert.equal(requests.length, 1);
+  view.hide();
+  t.mock.timers.tick(60000);
+  assert.equal(times().at(-1), '1 minute ago');
+});
+
+test('Copy message preserves the full body and skips prompts and attachments', async t => {
+  const body = '  first  \n\n\tsecond\n' + 'another line\n'.repeat(12);
+  const { root } = fixture(t, { through: 2, more: false, turns: [
+    chatTurn({ message: { ...message, text: `${prompt}\n\n${body}` } }),
+    chatTurn({ ...turn(2), message: { ...message, text: '' } }),
+  ] });
+  await Promise.resolve();
+  const buttons = root.querySelectorAll<HTMLButtonElement>('button[aria-label="Copy message"]');
+  assert.equal(buttons.length, 1);
+  const button = buttons[0]!;
+  assert.equal(button.previousElementSibling, root.querySelector('.chat-sent time'));
+  const write = t.mock.method(window.navigator.clipboard, 'writeText', async () => {});
+  button.click();
+  await Promise.resolve();
+  assert.deepEqual(write.mock.calls[0]!.arguments, [body]);
+  assert.equal(button.dataset.tip, 'Copied');
+  write.mock.mockImplementation(async () => { throw new Error('blocked'); });
+  button.click();
+  await Promise.resolve();
+  assert.equal(button.dataset.tip, 'Cannot copy message');
+  assert.ok(!button.classList.contains('copied'));
 });
 
 test('Copy block copies only the chosen block and reports clipboard failures', async t => {

@@ -2801,6 +2801,20 @@ and suggest asking for an [HTML artifact](#html-artifacts) once per reply.
   the preview while hidden so a pane switch preserves the scroll position.
 - A message without a receipt of its delivery has the **Not confirmed** badge of the
   **Messages** view. See [Sent messages](#sent-messages).
+- Hovering over a user message with a mouse or tapping it with a finger or pen
+  shows how long ago the user sent it.
+  A mouse hover shows the controls after 150 ms. They stay visible for 200 ms
+  after the pointer leaves so it can reach the button.
+  The controls float below the message or above it when space is limited.
+  They adjust to changes in the pane and stay clear of **Stop** and message
+  navigation without moving the transcript. Selecting text across a message
+  omits the controls.
+  Scrolling hides them unless the button has keyboard focus. Tapping again hides them.
+  A tap can shift the transcript by up to 10 CSS pixels without hiding the controls.
+  Messages with body text also show **Copy message** beside the time.
+  Keyboard focus reveals the controls even when the browser scrolls the button
+  into view. The button copies the full text, even from the preview. It preserves
+  whitespace and skips attachments and separate handoff, search, and operation prompts.
 - **Copy block** copies the text of a fenced or indented code block in an agent reply.
   It omits the Markdown fences and one final newline. It preserves indentation,
   other line breaks, and trailing spaces. The button reports clipboard errors.
