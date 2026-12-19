@@ -77,7 +77,7 @@ const elements = {
   'remove-worktree': element('remove-worktree', HTMLButtonElement),
   'terminal-pane': element('terminal-pane', HTMLElement),
   'draft-entry': element('draft-entry', HTMLTextAreaElement),
-  'add-project': element('add-project', HTMLButtonElement),
+  'reorder-projects-dialog': element('reorder-projects-dialog', HTMLDialogElement),
   'project-dialog': element('project-dialog', HTMLDialogElement),
   'remove-project-dialog': element('remove-project-dialog', HTMLDialogElement),
   'row-menu-status': element('row-menu-status', HTMLElement),
@@ -201,6 +201,7 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined;
 const sessionStep = 5;
 const groupLimits = { list: new Map<string, number>(), archived: new Map<string, number>() };
 let moreGroups = new Set<string>();
+let familyTotals: Record<string, number> = {};
 const limits = () => archivedList ? groupLimits.archived : groupLimits.list;
 // The ＋ menu of the message editor. Manage prompts opens the Prompts tab of Settings.
 // The menu comes before the editor, because the editor reports each change of its
@@ -794,7 +795,6 @@ function controls() {
   $('settings-close').disabled = busy;
   composer.controls(busy, !!connection?.ready && !!connection.peer?.active);
   terminalKeys.setEnabled(!!terminal && !terminal.options.disableStdin);
-  $('add-project').disabled = busy || !server;
   // The session rows of the sidebar and of Home stay on during an open of a session view.
   // A click on a row then replaces that open.
   const rowsOff = busy && !replaceable;
@@ -962,11 +962,29 @@ const sessionList = new SessionList($('sessions'), {
   editProject: showProject, copyFolder, removeProject: showRemoveProject,
   searchProject: project => searchProject(project.id, project.name),
   smartSearch: project => action(() => newDraft(project, true), `Could not open a search draft in ${project.name}.`),
-  moveProject: (project, step) => action(async () => {
-    if (!server) return;
-    await call(server, { operation: 'project-move', project: project.id, step });
-    await refreshSessions();
-  }, `Could not move ${project.name}.`).then(() => refocusSidebar(`project-menu:${project.id}`)),
+  newProject: () => showProject(),
+  reorderProjects() {
+    dialogs.show({ kind: 'reorder-projects', order: projects, save(ids) {
+      void action(async () => {
+        if (!server) return;
+        try {
+          await call(server, { operation: 'project-reorder', projects: ids });
+        } catch (error) {
+          dialogs.error(errorMessage(error));
+          return;
+        }
+        $('reorder-projects-dialog').close();
+        await refreshSessions();
+      }, 'Could not reorder projects.').then(() => {
+        if (!$('reorder-projects-dialog').open) refocusSidebar('projects-menu');
+      });
+    } });
+  },
+  collapseAll(ids) {
+    collapsedProjects.clear();
+    for (const id of ids) collapsedProjects.add(id);
+    renderSessions();
+  },
   toggle(id) {
     if (collapsedProjects.has(id)) collapsedProjects.delete(id); else collapsedProjects.add(id);
     renderSessions();
@@ -994,8 +1012,9 @@ function renderSessions() {
   $('sessions').setAttribute('aria-label', archivedList ? 'Archived sessions' : 'Projects and sessions');
   $('filter').placeholder = archivedList ? 'Filter archived sessions…' : 'Filter names and folders…';
   sessionList.update({
-    projects, sessions, archived: archivedList, query: $('filter').value, selected: selected?.id,
-    collapsed: collapsedProjects, expanded: shownFamilies, more: moreGroups,
+    projects, sessions, archived: archivedList, query: $('filter').value,
+    selected: selected?.id, selectedProject: selected?.projectId,
+    collapsed: collapsedProjects, expanded: shownFamilies, more: moreGroups, totals: familyTotals,
   });
   if (focused && document.activeElement === document.body) focusSidebar(focused);
   controls();
@@ -1130,12 +1149,14 @@ async function refreshSessions(selectedId = selected?.id) {
     const recent = {
       sessions: recentPages.flatMap(page => page.sessions),
       more: recentPages.flatMap(page => page.more),
+      totals: Object.assign({}, ...recentPages.map(page => page.totals)),
     };
     projects = nextProjects;
     historySearch.projectsChanged(projects);
     const merged = mergeSessions(projects, recent, nextWindows, sessionStep, archivedList);
     sessions = merged.sessions;
     moreGroups = new Set(merged.more);
+    familyTotals = merged.totals;
     updatePanel.sessionsChanged();
     // Keep local draft edits while following project and toolbar changes from other views.
     if (detail && selected && selected.id === selectedId) {
@@ -2489,7 +2510,6 @@ async function initialize() {
   window.addEventListener('beforeunload', event => {
     if ($('draft-entry').value || dialogs.hasUnsavedMessage) event.preventDefault();
   });
-  $('add-project').onclick = () => showProject();
   $('rename-session').onclick = () => {
     // An empty title restores the derived title.
     dialogs.show({ kind: 'rename', name: selected?.title ?? '', placeholder: selected?.autoTitle || 'Untitled session', save(name) {

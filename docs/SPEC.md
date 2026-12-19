@@ -647,6 +647,24 @@ one pinned family matches. The heading shows the count. Each pinned row shows it
 project or workspace. Each project lists drafts and started sessions together in
 [session list order](#session-list-order). Sub-sessions stay with their parent.
 Archived keeps its project groups.
+
+Project names use larger, bolder text than session titles. Sub-session titles use
+slightly smaller, lighter text.
+
+The folder and name toggle the project between open and closed. The project of the
+selected session stays highlighted, including for a pinned session or sub-session.
+A closed project hides its sessions and shows only the project row.
+The **Projects** menu offers **New project**, **Collapse all** and **Reorder projects**.
+**Collapse all** closes the projects and Standalone. **Pinned** stays open.
+When all groups are closed, the action becomes **Expand all**.
+A filter keeps matching groups open and disables individual and bulk toggles.
+Clearing it restores the previous open and closed groups.
+
+**Reorder projects** lists all saved projects, even with a filter. It requires at
+least two projects. Users drag a row or move it with the arrow keys, Home or End.
+**Done** saves the order in [one transaction](PROTOCOL.md#projects).
+**Cancel** and Escape discard the changes.
+
 The user can resize and hide the sidebar. A reload resets both. On macOS, Command-B hides or shows the sidebar, and Ctrl+B stays
 available to terminal programs.
 
@@ -654,7 +672,7 @@ The sidebar keeps the resize area clear of the session scrollbar.
 When the scrollbar takes no layout space, rows can extend past the right edge of the filter and footer.
 An overlay scrollbar can cover part of a row.
 
-The sidebar footer keeps **Project**, **Archived**, **Usage**, and **Settings** in
+The sidebar footer keeps **Archived**, **Usage**, and **Settings** in
 one row below the scrolling list. Each button has an icon above its label. The visible
 buttons share the width equally, even when **Usage** is hidden. See the
 [Usage dialog](#usage-dialog) and the [dot on Settings](#dot-on-settings).
@@ -662,7 +680,9 @@ buttons share the width equally, even when **Usage** is hidden. See the
 #### Refresh and selection
 
 - Each project and **Standalone** show the first 5 matching
-  [session families](#session-families). **Show more** adds 5 more to that group.
+  [session families](#session-families). **Show more** lists the visible and total family counts
+  and adds up to 5 more families to that group. It disappears when all matching
+  families are visible, including any extra family shown for the selection.
   **Pinned** shows every pinned family.
 - A [`session-list`](PROTOCOL.md#session-list) reply holds at most 100 families, plus
   the family of the selected session. Thus one request reads 5 families of 20 groups.
@@ -865,8 +885,6 @@ SQLite holds the authoritative project metadata. The files stay outside the data
 **Edit** changes the name or folder. **Copy folder path** copies the project path.
 **Text search** opens [Search history](#history-search) with the scope of the project.
 [Smart search](#smart-search) opens a chat draft for the project.
-**Move up** and **Move down** swap the project with its neighbor. The menu disables
-a move when the project has no neighbor in that direction or the sidebar has a search filter.
 **Remove project** asks first. Pinned, Standalone, and Archived have no project menu.
 
 A removal keeps the current view. It sets the `project_id` of the sessions of the
@@ -1002,10 +1020,11 @@ greeting rules.
 - A tab with an edit that the old server did not save does not reload. The page asks the
   user to copy the edit and reload. This applies to the message editor, the draft form,
   Settings, the [tool options dialog](#bar-of-a-new-terminal), and the open Add
-  project, Edit project, and Rename dialogs.
+  project, Edit project, Reorder projects, and Rename dialogs.
 - The tool options dialog has an edit when its choices differ from the values the
-  view loaded, even after the dialog closes. Other dialogs compare each field with
-  its value when the dialog opened.
+  view loaded, even after the dialog closes. Reorder projects compares the current
+  order with the order when the dialog opened. Other dialogs compare each field
+  with its value when the dialog opened.
 - A tab that reloaded automatically in the last 10 seconds shows the same message.
 - Closing a view cancels its retries and ignores late callbacks of the old connection.
 - The page never retries input or a session creation automatically.
@@ -1143,7 +1162,10 @@ browser without CSS `light-dark()` uses Light.
 
 The sidebar, drafts, sessions, and Settings share the action and selection colors.
 In Light, user messages in chat use a darker blue background than selected items.
-A line marks the left edge of a selected row or card and the bottom of a selected tab.
+A background tint marks selected rows, cards, and tabs. Keyboard focus adds a
+contrasting dot inside buttons, menu items, and rows in **Reorder projects**.
+It also changes the stroke and color of the Messages icon and sidebar footer
+icons. In forced colors, a system outline marks the focused control.
 The message editor uses the same buttons for adding and sending in both session
 types. Their minimum height is 40 CSS pixels, or 44 with a coarse pointer.
 Terminal content and code changes keep their own colors.
@@ -1854,8 +1876,8 @@ It clears `waiting` when the request disappears or the run ends. See
 The sidebar connects each parent's status icon to the icons of its sub-sessions.
 It draws no lines between families.
 A pulsing dot means running, a ring means idle, and a gray dot means ended.
-An amber diamond marks a failed or interrupted run. All drafts use the same
-dashed circle, regardless of the selected mode.
+An amber diamond marks a failed or interrupted run. A violet pencil in a square
+marks a draft in the sidebar in either mode.
 The sidebar and Home label a start **Starting** and a live chat **Chat turn in progress**.
 An amber exclamation mark replaces the dot while the session waits. The label
 is **Needs approval** for an ACP chat and **Needs input** for a terminal.
@@ -4322,7 +4344,7 @@ list and in search, and `TestDemo` checks the pins of the demo.
 
 ### Checks of projects and launches
 
-Project fixtures check a new instance without projects, project moves, unique names and
+Project fixtures check a new instance without projects, project order, unique names and
 canonical folders, removal while a session runs, and persistence after a restart. They check
 edits to the project name and folder. The server rejects a missing folder or a folder
 that another project uses. After a folder edit, an existing draft keeps its workspace

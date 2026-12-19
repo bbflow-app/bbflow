@@ -92,26 +92,41 @@ func (s *Store) EditProject(id ProjectID, name, workspace *string) error {
  workspace=coalesce(?,workspace) WHERE id=?`, name, workspace, id)))
 }
 
-// MoveProject swaps two positions in one statement. A removal can leave a gap,
-// so find the neighbor by row number in the current order.
-func (s *Store) MoveProject(id ProjectID, step int32) error {
-	if step != -1 && step != 1 {
-		return errors.New("project step must be -1 or 1")
-	}
-	result, err := s.db.Exec(`WITH ordered AS MATERIALIZED (
-   SELECT id, position, row_number() OVER (ORDER BY position) AS n FROM projects
- )
- UPDATE projects SET position = CASE WHEN projects.id = a.id THEN b.position ELSE a.position END
- FROM ordered a JOIN ordered b ON b.n = a.n + ?
- WHERE a.id = ? AND projects.id IN (a.id, b.id)`, step, id)
+// ReorderProjects changes only positions. Reject a stale list if another view
+// added or removed a project while the user arranged the rows.
+func (s *Store) ReorderProjects(ids []ProjectID) error {
+	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
-	count, err := result.RowsAffected()
-	if err == nil && count == 0 {
-		return errors.New("project or adjacent project not found")
+	defer tx.Rollback()
+	var count int
+	if err := tx.QueryRow("SELECT count(*) FROM projects").Scan(&count); err != nil {
+		return err
 	}
-	return err
+	changed := errors.New("project list changed. Reopen Reorder projects and try again")
+	if count != len(ids) {
+		return changed
+	}
+	seen := make(map[ProjectID]bool, count)
+	for position, id := range ids {
+		if seen[id] {
+			return errors.New("duplicate project ID")
+		}
+		seen[id] = true
+		result, err := tx.Exec("UPDATE projects SET position=? WHERE id=?", position, id)
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return changed
+		}
+	}
+	return tx.Commit()
 }
 
 // Foreign keys detach sessions without deleting their history or workspace paths.

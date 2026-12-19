@@ -10,9 +10,11 @@ interface ListState {
   archived: boolean;
   query: string;
   selected: string | undefined;
+  selectedProject: string | undefined;
   collapsed: Set<string>;
   expanded: Set<string>;
   more: Set<string>;
+  totals: Record<string, number>;
 }
 
 interface Host {
@@ -33,7 +35,9 @@ interface Host {
   copyFolder(project: Project): void;
   searchProject(project: Project): void;
   smartSearch(project: Project): void;
-  moveProject(project: Project, step: -1 | 1): void;
+  newProject(): void;
+  reorderProjects(): void;
+  collapseAll(ids: string[]): void;
   removeProject(project: Project, keyboard: boolean): void;
   toggle(id: string): void;
   expand(id: string, focus: string | undefined): void;
@@ -54,8 +58,23 @@ export class SessionList {
     const state = this.state;
     const { projects, sessions, query, archived } = state;
     const groups = sessionGroups(projects, sessions, query, archived).filter(group => !archived || group.families.length);
+    const pinned = groups.find(group => group.pinned);
+    const regular = groups.filter(group => !group.pinned);
+    const ids = regular.map(group => group.project?.id ?? '');
+    const collapsed = ids.every(id => state.collapsed.has(id));
+    const { host } = this;
     render(<>
-      {groups.map(group => group.pinned ? this.pinned(group.families, state) : this.group(group, state))}
+      {pinned && this.pinned(pinned.families, state)}
+      {!archived && <div class="project-heading projects-bar">
+        <h2>Projects</h2>
+        {host.menus.render('Projects', 'projects-menu', [
+          { label: 'New project', run: () => host.newProject() },
+          { label: collapsed && ids.length ? 'Expand all' : 'Collapse all', disabled: !ids.length || !!query.trim(),
+            run: () => host.collapseAll(collapsed ? [] : ids) },
+          { label: 'Reorder projects', disabled: projects.length < 2, run: () => host.reorderProjects() },
+        ], { className: 'project-action', text: '⋯' })}
+      </div>}
+      {regular.map(group => this.group(group, state))}
       {!groups.length && <p class="muted">{archived ? 'No archived sessions found.' : query.trim() ? 'No matching projects or sessions.' : 'No projects yet.'}</p>}
       {!!query.trim() && !groups.some(group => group.families.length) &&
         <button class="other-list" onClick={event => this.host.otherList(event.detail === 0)}>
@@ -87,45 +106,57 @@ export class SessionList {
     const id = project?.id ?? '';
     const name = project?.name ?? 'Standalone';
     const list = `project-sessions-${id || 'standalone'}`;
-    const collapsed = !state.query && state.collapsed.has(id);
+    const filtered = !!state.query.trim();
+    const collapsed = !filtered && state.collapsed.has(id);
     return (
       <section key={id} class="project-group">
-        <div class="project-heading">
-          <button class="project-toggle" data-focus={`toggle:${id}`} aria-controls={list} aria-expanded={!collapsed}
-            aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${name}`} onClick={() => host.toggle(id)}>{collapsed ? '▸' : '▾'}</button>
-          <span class="project-name" title={project?.workspace ?? 'Sessions without a saved project'}>{name}</span>
+        <div class={id === state.selectedProject ? 'project-heading current-project' : 'project-heading'}>
+          <button class="project-toggle" title={project?.workspace ?? 'Sessions without a saved project'} data-focus={`toggle:${id}`} aria-controls={list} aria-expanded={!collapsed}
+            disabled={filtered} data-disabled={filtered || undefined}
+            aria-label={filtered ? name : `${collapsed ? 'Expand' : 'Collapse'} ${name}`} onClick={() => host.toggle(id)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              {collapsed ? <path d="M2 18V6a2 2 0 0 1 2-2h5l2.5 3H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z" /> : <>
+                <path d="M2 18V6a2 2 0 0 1 2-2h5l2.5 3H18a2 2 0 0 1 2 2v2" />
+                <path d="M2 18l3-7h17l-3.5 9H3Z" fill="currentColor" fill-opacity=".14" />
+              </>}
+            </svg>
+            <span class="project-name">{name}</span>
+          </button>
           {project && !state.archived && <>
             <button class="project-action project-add" title={`New draft in ${name}`} aria-label={`New draft in ${name}`}
               data-focus={`add:${id}`} onClick={() => host.add(project)}>＋</button>
-            {host.menus.render(name, `project-menu:${id}`, this.projectActions(project, state), { className: 'project-action', text: '⋯' })}
+            {host.menus.render(name, `project-menu:${id}`, this.projectActions(project), { className: 'project-action', text: '⋯' })}
           </>}
         </div>
         <div class="project-sessions" id={list} hidden={collapsed}>
           {families.map(family => this.family(family, state, project ? '' : family.root.workspace))}
-          {state.more.has(id) && this.more(id, name)}
+          {state.more.has(id) && this.more(id, name, families.length, state.totals[id])}
           {!families.length && <p class="project-empty">{state.query ? 'No matching sessions.' : 'No sessions yet.'}</p>}
         </div>
       </section>
     );
   }
 
-  private projectActions(project: Project, state: ListState): RowAction[] {
+  private projectActions(project: Project): RowAction[] {
     const { host } = this;
-    const filtered = !!state.query.trim();
     return [
       { label: 'Edit', run: () => host.editProject(project) },
       { label: 'Copy folder path', run: () => host.copyFolder(project) },
       { label: 'Text search', divider: true, run: () => host.searchProject(project) },
       { label: 'Smart search', run: () => host.smartSearch(project) },
-      { label: 'Move up', divider: true, disabled: filtered || state.projects[0] === project, run: () => host.moveProject(project, -1) },
-      { label: 'Move down', disabled: filtered || state.projects.at(-1) === project, run: () => host.moveProject(project, 1) },
       { label: 'Remove project', danger: true, divider: true, run: keyboard => host.removeProject(project, keyboard) },
     ];
   }
 
-  private more(id: string, name: string) {
+  private more(id: string, name: string, shown: number, total: number | undefined) {
+    // The selected family can be the only one beyond the requested page.
+    if (total !== undefined && shown >= total) return null;
     return <button class="project-more" title={`Show ${this.host.step} more families of ${name}`} data-focus={`more:${id}`}
-      onClick={event => this.host.loadMore(id, name, document.activeElement === event.currentTarget)}>Show more</button>;
+      onClick={event => this.host.loadMore(id, name, document.activeElement === event.currentTarget)}>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+      Show more
+      {total !== undefined && <span>{shown} of {total}</span>}
+    </button>;
   }
 
   private family(family: Family, state: ListState, subtitle: string) {
@@ -165,7 +196,12 @@ export class SessionList {
         <button class={selected ? 'session-item selected' : 'session-item'} aria-current={selected}
           data-focus={`session:${session.id}`} title={tip} onClick={() => host.open(session)}>
           <span class="session-line">
-            <span class={`status-icon ${statusIcon(status, session.runStatus)}`} title={text} />
+            <span class={`status-icon ${statusIcon(status, session.runStatus)}`} title={text}>
+              {status === 'draft' && <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M7 2H3.4A1.6 1.6 0 0 0 1.8 3.6v8.9a1.6 1.6 0 0 0 1.6 1.6h8.9a1.6 1.6 0 0 0 1.6-1.6V9" />
+                <path fill="currentColor" stroke="none" d="M5.3 10.6 6 7.7l6.4-6.4a1.1 1.1 0 0 1 1.6 0l.7.7a1.1 1.1 0 0 1 0 1.6L8.3 10Z" />
+              </svg>}
+            </span>
             <strong>{title}</strong>
             {(place === 'own worktree' || place === 'new worktree') && <span class="worktree-mark" aria-hidden="true"
               title={place === 'new worktree' ? 'Starts in a new worktree' : 'Own worktree'}>⑂</span>}

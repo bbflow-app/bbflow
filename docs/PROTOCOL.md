@@ -29,7 +29,7 @@ The CLI reads `GET /client-config` on the TCP connection that will carry the RPC
 The reported `dataDir` must match the canonical selected directory. The `protocol`,
 `instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
 
-Each unary request carries `Bbflow-Protocol: bbflow/82` and `Bbflow-Instance` with
+Each unary request carries `Bbflow-Protocol: bbflow/83` and `Bbflow-Instance` with
 the verified instance ID. A missing or mismatched header returns HTTP 409 with
 Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -57,7 +57,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/82' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/83' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -97,7 +97,7 @@ nulls, and 64-bit integers.
 | `project-list` | List the projects in the saved sidebar order. |
 | `project-add` | Add a project for a `workspace`, with an optional `name`. See [Projects](#projects). |
 | `project-edit` | Update the `name` or `workspace` of a `project`, or both. See [Projects](#projects). |
-| `project-move` | Move a `project` by one `step`. Use -1 for up or 1 for down. The reply has `edited`. |
+| `project-reorder` | Send all project IDs in `projects` in the new order. The reply has `edited`. |
 | `project-remove` | Remove a project. Its sessions become standalone. |
 | `workspace-inspect` | Read the Git availability, root, `HEAD`, and branch of a `workspace`, or the reason. |
 
@@ -210,8 +210,8 @@ an existing folder.
 the folder only when the request includes `workspace`. Existing sessions and drafts
 keep their `projectId` and `workspace`.
 
-`project-move` swaps the project with its neighbor in the current server order.
-The server rejects an invalid step, a missing project, or a move past either end.
+`project-reorder` saves the order in one transaction. Each saved project ID must
+appear exactly once. The server rejects missing, unknown, or repeated IDs.
 
 Removing a project keeps its sessions, drafts, running processes, and saved `workspace`
 paths. Only their `projectId` becomes empty.
@@ -274,6 +274,7 @@ The reply follows these rules:
 - A reply holds at most 100 families, or 101 with an included family. A family lists all
   of its members that the reply selects, without a separate limit. A client reads more
   groups or more families in more requests.
+- `totals` maps each group in the reply to its matching family count before pagination.
 - `more` lists the keys of the listed groups that have more matching families after the
   listed ones.
 - `sessions` keeps the order of all listed families together. Each family lists its
@@ -1181,7 +1182,7 @@ the transfer. Send the file bytes as the body of this request:
 
 ```text
 POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/82
+Bbflow-Protocol: bbflow/83
 Bbflow-Instance: INSTANCE
 Content-Type: MEDIA-TYPE
 ```
@@ -1420,6 +1421,7 @@ starts at protocol 15.
 - 80: Adds `keepDefaultMode` to `session-config`.
 - 81: Adds `artifact-create`, `artifact-update`, and the [artifact viewer](#artifact-viewer). SQLite format 44.
 - 82: Adds the `waiting` session status, `waits` in `status-watch` and `input-viewed`.
+- 83: Replaces `project-move` with `project-reorder` and adds `totals` to `session-list`.
 
 ## Source files
 

@@ -6,7 +6,7 @@ import (
 	"bbflow/internal/plugin"
 )
 
-const Version = "bbflow/82"
+const Version = "bbflow/83"
 const MaxMessage = 16 << 20
 
 // UploadPath is the HTTP path of an upload. In an upload, ProtocolHeader carries Version,
@@ -458,8 +458,9 @@ type SessionDetail struct {
 
 // SessionPage lists the requested groups. More names the groups with more families.
 type SessionPage struct {
-	Sessions []SessionInfo `json:"sessions"`
-	More     []string      `json:"more"`
+	Sessions []SessionInfo    `json:"sessions"`
+	More     []string         `json:"more"`
+	Totals   map[string]int32 `json:"totals"`
 }
 
 // SessionInfo is a session summary. Status is draft, running, idle, or ended. The

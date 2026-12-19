@@ -146,3 +146,78 @@ test('Stop opens with Close focusable and keeps the dialog open during a stop re
   close.click();
   assert.ok(!node<HTMLDialogElement>('stop-dialog').open);
 });
+
+test('reordering keeps edits local until Done and discards them on Cancel', async () => {
+  mountPage();
+  const dialogs = new SessionDialogs();
+  const order = [project, { ...project, id: 'b', name: 'B' }, { ...project, id: 'c', name: 'C' }];
+  const saves: string[][] = [];
+  const open = () => dialogs.show({ kind: 'reorder-projects', order, save: ids => saves.push(ids) });
+  const dialog = node<HTMLDialogElement>('reorder-projects-dialog');
+  const move = async () => {
+    dialog.querySelector('li')!.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+  };
+  open();
+  assert.ok(!dialogs.unsaved);
+  await move();
+  assert.ok(dialogs.unsaved);
+  assert.equal(dialog.querySelector('li')!.textContent, 'B');
+  dialog.querySelector('button')!.click();
+  assert.ok(!dialogs.unsaved);
+  assert.equal(saves.length, 0);
+  open();
+  assert.equal(dialog.querySelector('li')!.textContent, 'Orbit');
+  await move();
+  dialog.querySelector<HTMLButtonElement>('.primary')!.click();
+  assert.deepEqual(saves, [['b', 'c', 'orbit']]);
+  assert.equal(order[0]!.id, 'orbit');
+  dialog.close();
+});
+
+test('a click focuses the project for keyboard moves and restoring the order clears the edit', async () => {
+  mountPage();
+  const dialogs = new SessionDialogs();
+  const order = [project, { ...project, id: 'b', name: 'B' }, { ...project, id: 'c', name: 'C' }];
+  dialogs.show({ kind: 'reorder-projects', order, save() {} });
+  const dialog = node<HTMLDialogElement>('reorder-projects-dialog');
+  const list = dialog.querySelector('ol')!;
+  const row = list.querySelectorAll('li')[1]!;
+  const pointer = { pointerId: 1, isPrimary: true, button: 0, bubbles: true };
+  row.dispatchEvent(new window.PointerEvent('pointerdown', pointer));
+  list.dispatchEvent(new window.PointerEvent('pointerup', pointer));
+  assert.equal(document.activeElement, row);
+  assert.ok(!dialogs.unsaved);
+  const press = async (key: string) => {
+    document.activeElement!.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+  };
+  await press('ArrowDown');
+  assert.equal(list.lastElementChild, row);
+  dialogs.controls(true);
+  assert.ok(dialogs.unsaved);
+  dialogs.controls(false);
+  await press('ArrowUp');
+  assert.equal(list.children[1], row);
+  assert.ok(!dialogs.unsaved);
+  assert.ok(dialog.querySelector<HTMLButtonElement>('.primary')!.disabled);
+  dialog.close();
+});
+
+test('horizontal pointer movement near the edge does not start a project drag', () => {
+  mountPage();
+  const dialogs = new SessionDialogs();
+  const order = [project, { ...project, id: 'b', name: 'B' }];
+  dialogs.show({ kind: 'reorder-projects', order, save() {} });
+  const dialog = node<HTMLDialogElement>('reorder-projects-dialog');
+  const list = dialog.querySelector('ol')!;
+  const row = list.querySelector('li')!;
+  const pointer = { pointerId: 1, isPrimary: true, button: 0, bubbles: true, clientY: list.getBoundingClientRect().bottom - 5 };
+  row.dispatchEvent(new window.PointerEvent('pointerdown', pointer));
+  list.dispatchEvent(new window.PointerEvent('pointermove', { ...pointer, clientX: 1 }));
+  assert.ok(!row.classList.contains('lifted'));
+  assert.equal(list.scrollTop, 0);
+  list.dispatchEvent(new window.PointerEvent('pointerup', pointer));
+  assert.ok(!dialogs.unsaved);
+  dialog.close();
+});

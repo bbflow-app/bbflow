@@ -82,8 +82,12 @@ func (s *workspaceAPI) ProjectEdit(ctx context.Context, request *pb.ProjectEditR
 	return &pb.Edited{Edited: err == nil}, err
 }
 
-func (s *workspaceAPI) ProjectMove(ctx context.Context, request *pb.ProjectMoveRequest) (*pb.Edited, error) {
-	err := s.store.MoveProject(history.ProjectID(request.Project), request.Step)
+func (s *workspaceAPI) ProjectReorder(ctx context.Context, request *pb.ProjectReorderRequest) (*pb.Edited, error) {
+	ids := make([]history.ProjectID, len(request.Projects))
+	for i, id := range request.Projects {
+		ids[i] = history.ProjectID(id)
+	}
+	err := s.store.ReorderProjects(ids)
 	return &pb.Edited{Edited: err == nil}, err
 }
 

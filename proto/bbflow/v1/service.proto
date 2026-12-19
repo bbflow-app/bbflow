@@ -18,7 +18,7 @@ service WorkspaceService {
   rpc ProjectList(ProjectListRequest) returns (.bbflow.v1.Projects);
   rpc ProjectAdd(ProjectAddRequest) returns (.bbflow.v1.Project);
   rpc ProjectEdit(ProjectEditRequest) returns (.bbflow.v1.Edited);
-  rpc ProjectMove(ProjectMoveRequest) returns (.bbflow.v1.Edited);
+  rpc ProjectReorder(ProjectReorderRequest) returns (.bbflow.v1.Edited);
   rpc ProjectRemove(ProjectRemoveRequest) returns (.bbflow.v1.Removed);
   rpc WorkspaceInspect(WorkspaceInspectRequest) returns (.bbflow.v1.RepositoryInfo);
   rpc ProjectDraft(ProjectDraftRequest) returns (.bbflow.v1.SessionDetail);
@@ -152,9 +152,8 @@ message ProjectEditRequest {
   optional string workspace = 3;
 }
 
-message ProjectMoveRequest {
-  string project = 1;
-  int32 step = 2;
+message ProjectReorderRequest {
+  repeated string projects = 1;
 }
 
 message ProjectRemoveRequest {

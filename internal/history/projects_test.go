@@ -125,19 +125,24 @@ func TestProjectMoves(t *testing.T) {
 		}
 	}
 	check(s, "a", "b", "project", "z")
-	if s.MoveProject("a", -1) == nil || s.MoveProject("z", 1) == nil ||
-		s.MoveProject("missing", 1) == nil || s.MoveProject("b", 2) == nil || s.MoveProject("b", 0) == nil {
-		t.Fatal("accepted an invalid move")
+	for _, ids := range [][]ProjectID{{"z", "a", "b"}, {"z", "a", "b", "b"}, {"z", "a", "b", "missing"}} {
+		if s.ReorderProjects(ids) == nil {
+			t.Fatal("accepted an invalid order", ids)
+		}
+		check(s, "a", "b", "project", "z")
 	}
-	check(s, "a", "b", "project", "z")
-	if err := s.MoveProject("project", -1); err != nil {
+	if err := s.ReorderProjects([]ProjectID{"z", "project", "b", "a"}); err != nil {
+		t.Fatal(err)
+	}
+	check(s, "z", "project", "b", "a")
+	if err := s.ReorderProjects([]ProjectID{"a", "project", "b", "z"}); err != nil {
 		t.Fatal(err)
 	}
 	check(s, "a", "project", "b", "z")
 	if err := s.RemoveProject("b"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.MoveProject("project", 1); err != nil {
+	if err := s.ReorderProjects([]ProjectID{"a", "z", "project"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.EditProject("project", new("A"), nil); err != nil {

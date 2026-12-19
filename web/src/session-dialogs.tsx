@@ -2,6 +2,7 @@ import { render, type ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { element } from './dom.js';
 import { sessionTitle, type Project } from './protocol.js';
+import { ProjectOrder } from './project-order.js';
 import { DialogEdits } from './restart.js';
 import type { StopText } from './session-status.js';
 
@@ -9,6 +10,7 @@ type Member = { id: string; title: string; autoTitle?: string; status?: string }
 type Form =
   | { kind: 'unsaved-message'; project: string; text: string }
   | { kind: 'project'; project: Project | null; save(name: string, workspace: string): void }
+  | { kind: 'reorder-projects'; order: Project[]; save(ids: string[]): void }
   | { kind: 'remove-project'; project: Project; save(): void }
   | { kind: 'rename'; name: string; placeholder: string; save(name: string): void }
   | { kind: 'archive'; session: Member; members: Member[]; save(ids: string[]): void }
@@ -53,7 +55,11 @@ export class SessionDialogs {
     return this.current?.form.kind === 'unsaved-message' && this.current.dialog.open;
   }
 
-  get unsaved(): boolean { return this.hasUnsavedMessage || !!this.edits?.changed(); }
+  get unsaved(): boolean {
+    const dialog = this.current?.dialog;
+    return this.hasUnsavedMessage || !!this.edits?.changed() ||
+      !!(dialog?.open && dialog.querySelector('.project-order[data-changed=true]'));
+  }
 
   controls(busy: boolean): void {
     if (this.busy === busy) return;
@@ -112,6 +118,13 @@ export class SessionDialogs {
         </>);
         break;
       }
+      case 'reorder-projects':
+        render(<>
+          <div class="dialog-heading"><h2 id="reorder-projects-title">Reorder projects</h2></div>
+          {error && <p class="form-error" role="alert">{error}</p>}
+          <ProjectOrder order={form.order} busy={busy} save={form.save} close={() => dialog.close()} />
+        </>, dialog);
+        break;
       case 'remove-project':
         show('Remove this project?', 'Remove project', form.save, <>
           <p id="remove-project-summary" class="form-help">The sessions of “{form.project.name}” move to Standalone. Pinned sessions stay in Pinned.</p>

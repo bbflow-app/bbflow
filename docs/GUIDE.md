@@ -183,12 +183,25 @@ A project is a folder that you save in the sidebar. A new session of a project s
 in that folder. If you select **Use worktree**, the session starts in a new worktree of
 that folder.
 
-1. Click **Project** at the bottom of the sidebar.
+1. Click **⋯** beside **Projects** in the sidebar and choose **New project**.
 2. Enter the path of an existing folder in **Folder**. Leave the name empty to use the
    folder name. If another project already uses that name, enter a unique name.
 3. Click **Add project**.
 
 A new instance has no projects. Add one before your first session.
+
+## Organize projects
+
+Click a folder or its name to hide or show its sessions. The project of the selected
+session stays highlighted when you collapse it. A pencil in a square marks a draft.
+
+Click **⋯** beside **Projects** and choose **Collapse all** to hide all project
+sessions. **Pinned** stays open. Choose **Expand all** to show the sessions again.
+Clear the sidebar filter to collapse or expand projects.
+
+To change the order, choose **Reorder projects** in the same menu. Drag a handle
+to a new position or focus a project and press ↑ or ↓. Click **Done** to save the
+order for all views. **Cancel** discards your changes.
 
 ## Change or remove a project
 
@@ -200,8 +213,6 @@ Click the ⋯ button beside a project. Then click one of these items:
 - **Copy folder path** copies the folder of the project.
 - **Text search** opens [Search history](#search-the-history) for this project.
 - **Smart search** opens a chat draft with a [Search prompt](#ask-an-agent-to-search).
-- **Move up** and **Move down** move the project one place. Clear the sidebar search
-  before you move a project.
 - **Remove project** asks first. The sessions of the project move to **Standalone**.
   bbflow keeps their history, running processes, and files. It does not delete the
   folder.

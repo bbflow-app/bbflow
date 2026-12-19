@@ -19,10 +19,6 @@
     <nav id="sessions" aria-label="Projects and sessions"></nav>
     <span id="row-menu-status" class="sr-only" role="status"></span>
     <div class="sidebar-actions">
-      <button id="add-project" aria-haspopup="dialog" aria-label="Add project">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM12 11v6M9 14h6"/></svg>
-        Project
-      </button>
       <button id="archives-open" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M10 12h4"/></svg>
         Archived
@@ -226,6 +222,7 @@
     </div>
   </main>
   <dialog id="project-dialog" aria-labelledby="project-title"></dialog>
+  <dialog id="reorder-projects-dialog" aria-labelledby="reorder-projects-title"></dialog>
   <dialog id="remove-project-dialog" aria-labelledby="remove-project-title" aria-describedby="remove-project-summary remove-project-keep"></dialog>
   <dialog id="archive-dialog" aria-labelledby="archive-title"></dialog>
   <dialog id="stop-dialog" aria-labelledby="stop-title" aria-describedby="stop-summary stop-help"></dialog>
