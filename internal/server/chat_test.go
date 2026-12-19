@@ -748,7 +748,7 @@ cat >/dev/null
 	if h, err := s.handoffInfo(draft.ID); err != nil || h.Prompt != info.Prompt || h.AlternatePrompt != legacy || h.Offer {
 		t.Fatalf("the handoff after clearing the older draft: %+v, %v", h, err)
 	}
-	// Only Codex takes the message as its last argument.
+	// Both agents receive the message on standard input.
 	for file, want := range map[string]string{claudeArgs: "--resume|c-new|\n", codexArgs: "app-server|--stdio|\n"} {
 		if got, err := os.ReadFile(file); err != nil || !strings.HasSuffix(string(got), want) {
 			t.Fatalf("the arguments in %s: %q, %v", file, got, err)
