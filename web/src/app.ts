@@ -1012,7 +1012,8 @@ function renderSessions() {
   $('sessions').setAttribute('aria-label', archivedList ? 'Archived sessions' : 'Projects and sessions');
   $('filter').placeholder = archivedList ? 'Filter archived sessions…' : 'Filter names and folders…';
   sessionList.update({
-    projects, sessions, archived: archivedList, query: $('filter').value, selected: selected?.id,
+    projects, sessions, archived: archivedList, query: $('filter').value,
+    selected: selected?.id, selectedProject: selected?.projectId,
     collapsed: collapsedProjects, expanded: shownFamilies, more: moreGroups, totals: familyTotals,
   });
   if (focused && document.activeElement === document.body) focusSidebar(focused);

@@ -203,3 +203,21 @@ test('a click focuses the project for keyboard moves and restoring the order cle
   assert.ok(dialog.querySelector<HTMLButtonElement>('.primary')!.disabled);
   dialog.close();
 });
+
+test('horizontal pointer movement near the edge does not start a project drag', () => {
+  mountPage();
+  const dialogs = new SessionDialogs();
+  const order = [project, { ...project, id: 'b', name: 'B' }];
+  dialogs.show({ kind: 'reorder-projects', order, save() {} });
+  const dialog = node<HTMLDialogElement>('reorder-projects-dialog');
+  const list = dialog.querySelector('ol')!;
+  const row = list.querySelector('li')!;
+  const pointer = { pointerId: 1, isPrimary: true, button: 0, bubbles: true, clientY: list.getBoundingClientRect().bottom - 5 };
+  row.dispatchEvent(new window.PointerEvent('pointerdown', pointer));
+  list.dispatchEvent(new window.PointerEvent('pointermove', { ...pointer, clientX: 1 }));
+  assert.ok(!row.classList.contains('lifted'));
+  assert.equal(list.scrollTop, 0);
+  list.dispatchEvent(new window.PointerEvent('pointerup', pointer));
+  assert.ok(!dialogs.unsaved);
+  dialog.close();
+});

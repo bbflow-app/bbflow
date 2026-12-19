@@ -197,7 +197,7 @@ session stays highlighted when you collapse it. A pencil in a square marks a dra
 
 Click **⋯** beside **Projects** and choose **Collapse all** to hide all project
 sessions. **Pinned** stays open. Choose **Expand all** to show the sessions again.
-Clear the sidebar filter to use these actions.
+Clear the sidebar filter to collapse or expand projects.
 
 To change the order, choose **Reorder projects** in the same menu. Drag a handle
 to a new position or focus a project and press ↑ or ↓. Click **Done** to save the

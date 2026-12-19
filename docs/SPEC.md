@@ -657,7 +657,8 @@ A closed project hides its sessions and shows only the project row.
 The **Projects** menu offers **New project**, **Collapse all** and **Reorder projects**.
 **Collapse all** closes the projects and Standalone. **Pinned** stays open.
 When all groups are closed, the action becomes **Expand all**.
-A filter shows matching groups open and disables the bulk action.
+A filter keeps matching groups open and disables individual and bulk toggles.
+Clearing it restores the previous open and closed groups.
 
 **Reorder projects** lists all saved projects, even with a filter. It requires at
 least two projects. Users drag a row or move it with the arrow keys, Home or End.
@@ -680,7 +681,8 @@ buttons share the width equally, even when **Usage** is hidden. See the
 
 - Each project and **Standalone** show the first 5 matching
   [session families](#session-families). **Show more** lists the visible and total family counts
-  and adds 5 more families to that group.
+  and adds up to 5 more families to that group. It disappears when all matching
+  families are visible, including any extra family shown for the selection.
   **Pinned** shows every pinned family.
 - A [`session-list`](PROTOCOL.md#session-list) reply holds at most 100 families, plus
   the family of the selected session. Thus one request reads 5 families of 20 groups.

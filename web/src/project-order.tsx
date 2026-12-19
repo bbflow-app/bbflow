@@ -37,8 +37,8 @@ export function ProjectOrder({ order, busy, save, close }: Props) {
     const offset = y - top;
     let to = from;
     let frame = 0;
+    let dragging = false;
     list.setPointerCapture(pointer);
-    row.classList.add('lifted');
     function preview() {
       const bounds = list.getBoundingClientRect();
       const max = (items.length - 1) * height;
@@ -55,6 +55,12 @@ export function ProjectOrder({ order, busy, save, close }: Props) {
     drag.current = {
       pointer,
       move(next) {
+        // A small movement during a click must not start scrolling at the edge.
+        if (!dragging) {
+          if (Math.abs(next - y) < 4) return;
+          dragging = true;
+          row.classList.add('lifted');
+        }
         y = next;
         cancelAnimationFrame(frame);
         preview();

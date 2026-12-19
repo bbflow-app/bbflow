@@ -5,6 +5,7 @@ import { PreparationSchema } from './gen/bbflow/v1/model_pb.js';
 import { readPreparation } from './gen/api.js';
 import { mountPage, node } from './test/page.js';
 import { RowMenus } from './row-menu.js';
+import { mergeSessions } from './projects.js';
 import { SessionList } from './session-list.js';
 import type { SessionInfo } from './protocol.js';
 
@@ -15,7 +16,7 @@ function fixture() {
   const parent: SessionInfo = { id: 'a', projectId: 'p', parentId: '', title: 'Parent', autoTitle: '', workspace: '/project',
     archived: false, pinned: true, viewers: 0, updated: '', status: 'ended' };
   const child = { ...parent, id: 'b', parentId: 'a', title: 'Child', pinned: false };
-  const state = { projects: [project], sessions: [parent, child], archived: false, query: '', selected: 'b',
+  const state = { projects: [project], sessions: [parent, child], archived: false, query: '', selected: 'b', selectedProject: 'p',
     collapsed: new Set<string>(), expanded: new Set<string>(), more: new Set<string>(), totals: { p: 125 } };
   const statuses = new Map<string, string>();
   const menus = new RowMenus(() => list.update(state), node('row-menu-status'));
@@ -24,7 +25,8 @@ function fixture() {
     otherList: () => actions.push('switch'),
     menus, step: 5, status: session => statuses.get(session.id) ?? session.status,
     open: session => actions.push(session.id), pin: (_, keyboard) => actions.push(keyboard ? 'key' : 'pointer'),
-    copyID() {}, copyPath() {}, addChild() {}, fork() {}, archive() {}, stop() {}, toggle() {}, expand() {}, loadMore(id) { actions.push(id); },
+    copyID() {}, copyPath() {}, addChild() {}, fork() {}, archive() {}, stop() {}, toggle(id) { actions.push(id); },
+    expand() {}, loadMore(id) { actions.push(id); },
     add: project => actions.push(project.id), editProject() {}, copyFolder() {}, removeProject() {},
     searchProject: project => actions.push('text:' + project.id),
     smartSearch: project => actions.push('smart:' + project.id),
@@ -212,4 +214,49 @@ test('Show more counts families and a collapsed folder hides its selected child'
   assert.ok(button('toggle:p').closest('.current-project'));
   assert.equal(button('toggle:p').textContent, 'Example');
   assert.equal(button('toggle:p').title, '/project');
+});
+
+test('Show more hides when the selected family completes the first or next page', () => {
+  const { state, render, button } = fixture();
+  const rows = Array.from({ length: 11 }, (_, i) => ({ ...state.sessions[0]!, id: String(i), pinned: false }));
+  state.selected = '10';
+  const sessions = [...rows.slice(0, 5), rows[10]!];
+  const recent = { sessions, more: ['p'], totals: { p: 6 } };
+  const show = (next: boolean) => {
+    const page = { ...recent, sessions: rows.slice(5, 10) };
+    const merged = mergeSessions(state.projects, recent, next ? [{ group: 'p', offset: 5, page }] : [], 5);
+    state.sessions = merged.sessions;
+    state.more = new Set(merged.more);
+    state.totals.p = recent.totals.p;
+    render();
+  };
+  show(false);
+  assert.ok(!button('more:p'));
+  recent.totals.p = 11;
+  show(false);
+  assert.equal(button('more:p').querySelector('span')?.textContent, '6 of 11');
+  show(true);
+  assert.ok(!button('more:p'));
+  assert.ok(button('session:10'));
+});
+
+test('filtering keeps the active project and preserves open and closed folders', () => {
+  const { state, render, button, actions } = fixture();
+  state.sessions = [{ ...state.sessions[0]!, pinned: false, title: 'Another session' }];
+  for (const closed of [false, true]) {
+    if (closed) state.collapsed.add('p');
+    state.query = 'Another';
+    render();
+    const toggle = button('toggle:p');
+    assert.ok(!button('session:b') && button('session:a'));
+    assert.ok(toggle.closest('.current-project'));
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    assert.ok(toggle.disabled && toggle.hasAttribute('data-disabled'));
+    toggle.click();
+    assert.deepEqual(actions, []);
+    state.query = '';
+    render();
+    assert.ok(!toggle.disabled && !toggle.hasAttribute('data-disabled'));
+    assert.equal(toggle.getAttribute('aria-expanded'), String(!closed));
+  }
 });
