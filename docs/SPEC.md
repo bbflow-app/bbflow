@@ -651,6 +651,7 @@ Archived keeps its project groups.
 Project names use larger, bolder text than session titles. Sub-session titles use
 slightly smaller, lighter text. The ⋯ buttons for **Projects**, individual projects,
 and sessions share one column. On touch devices, each button measures 44 by 44 pixels.
+Both lines of a session row leave room for its menu button.
 
 The folder and name toggle the project between open and closed. The project of the
 selected session stays highlighted, including for a pinned session or sub-session.

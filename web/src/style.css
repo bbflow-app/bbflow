@@ -182,9 +182,9 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
   background: transparent; white-space: normal;
 }
 .session-row > button:focus-visible { outline-offset: -2px; }
-/* Keep the menu beside the title, even when a pinned session has a second line. */
+/* Center the button on the title and keep both lines clear of its highlight. */
 .session-row { position: relative; }
-.session-row:has(.row-menu-button:not([hidden])) .session-line { padding-right: calc(var(--row-action-size) - 7px); }
+.session-row:has(.row-menu-button:not([hidden])) .session-item { padding-right: var(--row-action-size); }
 .session-row > .row-menu-box { position: absolute; top: calc(var(--center) - var(--row-action-size) / 2); right: 0; z-index: 5; }
 .project-heading > .row-menu-box { position: relative; z-index: 6; }
 /* An open menu or its confirmation covers the ⋯ buttons of the rows below it. */
