@@ -39,6 +39,15 @@ function fixture() {
   return { root, button, render, statuses, state, actions };
 }
 
+test('project headings, pinned sessions and sub-sessions use the same three-dot button', () => {
+  const { button } = fixture();
+  for (const key of ['projects-menu', 'project-menu:p', 'menu:a', 'menu:b']) {
+    const trigger = button(key);
+    assert.ok(trigger.classList.contains('row-menu-button'));
+    assert.equal(trigger.querySelectorAll('svg[aria-hidden="true"] circle').length, 3);
+  }
+});
+
 test('the sidebar keeps the open menu and updates stop actions until the menu closes', () => {
   const { root, button, render, statuses, state, actions } = fixture();
   const trigger = button('menu:a');

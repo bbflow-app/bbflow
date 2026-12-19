@@ -72,7 +72,7 @@ export class SessionList {
           { label: collapsed && ids.length ? 'Expand all' : 'Collapse all', disabled: !ids.length || !!query.trim(),
             run: () => host.collapseAll(collapsed ? [] : ids) },
           { label: 'Reorder projects', disabled: projects.length < 2, run: () => host.reorderProjects() },
-        ], { className: 'project-action', text: '⋯' })}
+        ])}
       </div>}
       {regular.map(group => this.group(group, state))}
       {!groups.length && <p class="muted">{archived ? 'No archived sessions found.' : query.trim() ? 'No matching projects or sessions.' : 'No projects yet.'}</p>}
@@ -123,9 +123,9 @@ export class SessionList {
             <span class="project-name">{name}</span>
           </button>
           {project && !state.archived && <>
-            <button class="project-action project-add" title={`New draft in ${name}`} aria-label={`New draft in ${name}`}
+            <button class="project-add" title={`New draft in ${name}`} aria-label={`New draft in ${name}`}
               data-focus={`add:${id}`} onClick={() => host.add(project)}>＋</button>
-            {host.menus.render(name, `project-menu:${id}`, this.projectActions(project), { className: 'project-action', text: '⋯' })}
+            {host.menus.render(name, `project-menu:${id}`, this.projectActions(project))}
           </>}
         </div>
         <div class="project-sessions" id={list} hidden={collapsed}>

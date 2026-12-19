@@ -9,7 +9,6 @@ function setup() {
   mountPage();
   const status = node('row-menu-status');
   const menus = new RowMenus(() => {}, status);
-  const look = { className: 'project-action', text: '⋯' };
   const actions = [
     { label: 'Edit', run() {} },
     { label: 'Copy folder path', run() {} },
@@ -20,7 +19,7 @@ function setup() {
   const render = () => {
     const root = node('sessions');
     mount(null, root);
-    mount([menus.render('Orbit API', 'project-menu:p1', actions, look), menus.render('Tide Web', 'project-menu:p2', actions, look)], root);
+    mount([menus.render('Orbit API', 'project-menu:p1', actions), menus.render('Tide Web', 'project-menu:p2', actions)], root);
     const row = (box: Element) => ({
       box, button: box.querySelector('button')!, items: [...box.querySelectorAll<HTMLButtonElement>('[role=menuitem]')],
     });
@@ -32,8 +31,6 @@ function setup() {
 test('the project menu groups search actions and removal', () => {
   const { render } = setup();
   const { menu } = render();
-  assert.equal(menu.button.className, 'project-action');
-  assert.equal(menu.button.textContent, '⋯');
   assert.equal(menu.button.title, 'Actions for Orbit API');
   const list = menu.box.children[1]!;
   assert.deepEqual([...list.children].map(child => child.getAttribute('role') === 'separator' ? '---' : child.textContent),

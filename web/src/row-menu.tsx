@@ -7,9 +7,6 @@
 // removes something. divider puts a line above the item.
 export interface RowAction { label: string; run: (keyboard: boolean) => void; danger?: boolean; divider?: boolean; hidden?: boolean; disabled?: boolean }
 
-// The class and the text of a ⋯ button that does not use the button of a session row.
-export interface RowButton { className: string; text: string }
-
 interface OpenMenu { box: HTMLElement; button: HTMLButtonElement; menu: HTMLElement }
 
 // Show a confirmation as the tooltip of a ⋯ button.
@@ -36,7 +33,7 @@ export class RowMenus {
   get open(): boolean { return !!this.current; }
 
   // Status changes update the items in place while a menu stays open.
-  render(name: string, focus: string, actions: RowAction[], look?: RowButton) {
+  render(name: string, focus: string, actions: RowAction[]) {
     const title = `Actions for ${name}`;
     return (
       <span class="row-menu-box" onKeyDown={event => {
@@ -58,7 +55,7 @@ export class RowMenus {
         const box = event.currentTarget, next = event.relatedTarget;
         if (this.current?.box === box && next instanceof Node && !box.contains(next) && !next.contains(box)) this.close();
       }}>
-        <button class={look?.className ?? 'row-menu-button'} title={title} aria-label={title} aria-haspopup="menu"
+        <button class="row-menu-button" title={title} aria-label={title} aria-haspopup="menu"
           aria-expanded="false" data-focus={focus} hidden={actions.every(action => action.hidden)}
           ref={button => {
             if (button && this.confirmation?.key === focus) mark(button, this.confirmation.text, this.confirmation.up);
@@ -68,9 +65,9 @@ export class RowMenus {
             if (this.current?.button === button) this.close();
             else this.show({ box: button.parentElement!, button, menu: button.parentElement!.querySelector<HTMLElement>('.row-menu')! });
           }}>
-          {look ? look.text : <svg viewBox="0 0 20 20" aria-hidden="true">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
             <circle cx="4.5" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="15.5" cy="10" r="1.4"/>
-          </svg>}
+          </svg>
         </button>
         <div class="row-menu" role="menu" aria-label={title} hidden>
           {actions.map(item => <>
