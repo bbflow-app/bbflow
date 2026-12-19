@@ -656,8 +656,9 @@ slightly smaller, lighter text. The ⋯ buttons for **Projects**, individual pro
 and sessions share one column. On touch devices, each button measures 44 by 44 pixels.
 Both lines of a session row leave room for its menu button.
 
-The folder and name toggle the project between open and closed. The project of the
-selected session stays highlighted, including for a pinned session or sub-session.
+The folder and name toggle the project between open and closed. A light background
+highlights the project of the selected session, including a pinned session or sub-session.
+The project name keeps its usual color and weight.
 A closed project hides its sessions and shows only the project row.
 The **Projects** menu offers **New project**, **Collapse all** and **Reorder projects**.
 **Collapse all** closes the projects and Standalone. **Pinned** stays open.
