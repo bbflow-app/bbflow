@@ -696,7 +696,6 @@ form input, form textarea, form select { margin-top: 8px; font-weight: 400; }
 .project-name { overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 700; letter-spacing: -.15px; }
 .current-project { background: color-mix(in srgb, var(--primary) 4%, var(--sidebar)); }
 .current-project:has([aria-expanded=false].project-toggle) { background: color-mix(in srgb, var(--primary) 7%, var(--sidebar)); }
-.current-project .project-name { color: var(--primary); font-weight: 750; }
 .project-add { font-size: 18px; line-height: 1; color: var(--accent); }
 .project-sessions { margin: 3px 0; }
 .project-empty { font-size: 11px; color: var(--text-muted); line-height: 1.6; margin: 9px 6px; }
