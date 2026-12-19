@@ -15,7 +15,7 @@
 .settings-bar h2 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -.6px; outline: none; }
 .settings-tabs { display: flex; align-items: center; gap: 3px; border-radius: 12px; padding: 4px; background: var(--inset); }
 .settings-tabs button { padding: 0 17px; height: 34px; border: 0; border-radius: 9px; font-size: 13px; color: var(--text-muted); background: none; font-weight: 550; }
-.settings-tabs button[aria-current] { color: var(--primary); background: var(--selected); box-shadow: var(--tab-marker); font-weight: 620; }
+.settings-tabs button[aria-current] { color: var(--primary); background: var(--selected); font-weight: 620; }
 #settings-close { grid-column: 3; grid-row: 1; justify-self: end; display: grid; place-items: center; height: 34px; width: 34px; border: 0; border-radius: 50%; padding: 0; background: var(--hover); }
 #settings-close:hover { background: var(--selected); }
 #settings-status { grid-column: 3; grid-row: 1; margin-right: 42px; max-height: 3lh; overflow: auto; font-size: 11px; color: var(--text-muted); overflow-wrap: anywhere; line-height: 1.4; text-align: right; }
@@ -85,7 +85,7 @@
   margin: 2px 0; text-align: left; font-size: 13.5px; font-weight: 530; white-space: normal; overflow-wrap: anywhere;
 }
 .settings-index nav .off { color: var(--text-muted); }
-.settings-index nav button[aria-current] { background: var(--selected); color: var(--primary); box-shadow: var(--row-marker); font-weight: 620; }
+.settings-index nav button[aria-current] { background: var(--selected); color: var(--primary); font-weight: 620; }
 .settings-index nav small { flex: none; color: var(--text-muted); margin-left: auto; font-size: 11px; font-weight: 450; }
 .settings-index nav [aria-current] small { color: var(--accent-text); }
 .settings-index .tool-badge { width: 25px; height: 25px; border-radius: 7px; }
@@ -171,7 +171,7 @@
   .tool-jump { display: flex; position: relative; align-items: center; min-height: 42px; color: var(--link); font-size: 13px; font-weight: 550; }
   .tool-jump::after { content: ""; width: 6px; height: 6px; transform: rotate(45deg); border: solid currentColor; border-width: 0 1.5px 1.5px 0; margin: 0 0 4px 9px; }
   #tool-jump { position: absolute; inset: 0; opacity: 0; }
-  .tool-jump:focus-within { outline: 2px solid var(--accent); }
+  .tool-jump:focus-within { text-decoration: underline; text-underline-offset: 3px; }
   .settings-detail { flex: 1; padding: 4px var(--gutter) calc(20px + env(safe-area-inset-bottom)); }
   #settings-pane-general, #settings-pane-server { padding: 16px var(--gutter) calc(22px + env(safe-area-inset-bottom)); }
   #settings-view :is(input, select, textarea) { font-size: 16px; }

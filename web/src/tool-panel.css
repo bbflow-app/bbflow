@@ -52,7 +52,7 @@ button.profile-chip {
   min-height: 33px; padding: 5px 10px; border-radius: 8px; white-space: normal;
   font-size: 12.5px; font-weight: 550; overflow-wrap: anywhere;
 }
-button.profile-chip[aria-pressed="true"] { color: var(--primary); background: var(--selected); border-color: var(--accent); box-shadow: var(--row-marker); }
+button.profile-chip[aria-pressed="true"] { color: var(--primary); background: var(--selected); border-color: var(--accent); }
 button.profile-manage { font-size: 12px; min-height: 32px; padding: 0 4px; }
 .launch-command { margin: 0; padding: 12px 0; }
 .launch-command summary { width: fit-content; cursor: pointer; color: var(--link); font-size: 13px; font-weight: 550; }

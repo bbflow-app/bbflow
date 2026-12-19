@@ -16,7 +16,7 @@ function fixture() {
     archived: false, pinned: true, viewers: 0, updated: '', status: 'ended' };
   const child = { ...parent, id: 'b', parentId: 'a', title: 'Child', pinned: false };
   const state = { projects: [project], sessions: [parent, child], archived: false, query: '', selected: 'b',
-    collapsed: new Set<string>(), expanded: new Set<string>(), more: new Set<string>() };
+    collapsed: new Set<string>(), expanded: new Set<string>(), more: new Set<string>(), totals: { p: 125 } };
   const statuses = new Map<string, string>();
   const menus = new RowMenus(() => list.update(state), node('row-menu-status'));
   const actions: string[] = [];
@@ -28,7 +28,8 @@ function fixture() {
     add: project => actions.push(project.id), editProject() {}, copyFolder() {}, removeProject() {},
     searchProject: project => actions.push('text:' + project.id),
     smartSearch: project => actions.push('smart:' + project.id),
-    moveProject: (project, step) => actions.push(`${project.id}:${step}`),
+    newProject: () => actions.push('new'), reorderProjects: () => actions.push('reorder'),
+    collapseAll: ids => { state.collapsed = new Set(ids); },
   });
   const render = () => list.update(state);
   render();
@@ -107,7 +108,7 @@ test('drafts stay with their projects before and after launch and leave pinned f
     render();
     const row = button('session:d');
     assert.ok(row.querySelector('.status-icon.draft'));
-    assert.equal(row.querySelector('.session-line svg'), null);
+    assert.ok(row.querySelector('.status-icon.draft svg'));
     assert.equal(row.querySelector('small'), null);
   }
   draft.status = 'running';
@@ -165,31 +166,50 @@ test('both search actions use the project of the open menu', () => {
   assert.deepEqual(actions, ['text:p', 'smart:p']);
 });
 
-test('project moves use the saved order and skip disabled menu items', () => {
+test('Projects keeps the selected folder visible when collapsed and leaves pins alone', () => {
   const { state, root, render, button, actions } = fixture();
-  const moves = (id: string) => {
-    button('project-menu:' + id).click();
-    return [...root.querySelectorAll<HTMLButtonElement>('.open .row-menu button')].filter(b => b.textContent.startsWith('Move '));
+  const items = () => {
+    button('projects-menu').click();
+    return [...root.querySelectorAll<HTMLButtonElement>('.projects-bar .row-menu button')];
   };
-  assert.deepEqual(moves('p').map(b => b.disabled), [true, true]);
-  button('project-menu:p').click();
+  const start = items();
+  assert.ok(start[2]!.disabled);
+  start[0]!.click();
   state.projects.push({ id: 'q', name: 'Another', workspace: '/other', created: '' });
   render();
-  const first = moves('p');
-  assert.deepEqual(first.map(b => b.disabled), [true, false]);
-  const items = root.querySelectorAll<HTMLButtonElement>('.open .row-menu button');
-  const search = [...items].find(item => item.textContent === 'Smart search')!;
-  search.focus();
-  search.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-  assert.ok(document.activeElement === first[1]);
-  first[1]!.click();
-  state.projects.reverse();
+  assert.ok(button('toggle:p').closest('.current-project'));
+  items()[1]!.click();
   render();
-  const last = moves('p');
-  assert.deepEqual(last.map(b => b.disabled), [false, true]);
-  last[0]!.click();
-  assert.deepEqual(actions, ['p:1', 'p:-1']);
+  assert.equal(button('toggle:p').getAttribute('aria-expanded'), 'false');
+  assert.equal(button('toggle:p').textContent, 'Example');
+  assert.ok(button('toggle:p').querySelector('svg'));
+  assert.ok(button('toggle:p').closest('.current-project'));
+  assert.equal(button('toggle:q').closest('.current-project'), null);
+  assert.equal(button('toggle:q').getAttribute('aria-expanded'), 'false');
+  assert.equal(button('session:b').closest('[hidden]'), null);
+  const closed = items();
+  assert.equal(closed[1]!.textContent, 'Expand all');
+  closed[1]!.click();
+  render();
+  assert.equal(button('toggle:q').getAttribute('aria-expanded'), 'true');
   state.query = 'Example';
   render();
-  assert.deepEqual(moves('p').map(b => b.disabled), [true, true]);
+  const filtered = items();
+  assert.ok(filtered[1]!.disabled);
+  filtered[2]!.click();
+  assert.deepEqual(actions, ['new', 'reorder']);
+});
+
+test('Show more counts families and a collapsed folder hides its selected child', () => {
+  const { state, render, button } = fixture();
+  state.sessions[0]!.pinned = false;
+  state.more.add('p');
+  render();
+  assert.equal(button('more:p').querySelector('span')?.textContent, '1 of 125');
+  state.collapsed.add('p');
+  render();
+  assert.ok(button('session:b').closest('[hidden]'));
+  assert.ok(button('toggle:p').closest('.current-project'));
+  assert.equal(button('toggle:p').textContent, 'Example');
+  assert.equal(button('toggle:p').title, '/project');
 });

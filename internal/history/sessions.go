@@ -40,6 +40,7 @@ type SessionFilter struct {
 type SessionPage struct {
 	Sessions []ListedSession
 	More     []string
+	Totals   map[string]int32
 }
 
 // MaxSessionLimit keeps each reply small. Limit times the number of groups must not be
@@ -99,6 +100,7 @@ func (s *Store) ListSessions(filter SessionFilter) (SessionPage, error) {
 		item   ListedSession
 		group  string
 		beyond bool
+		total  int32
 	}
 	var listed []listedRow
 	var included SessionID
@@ -106,7 +108,7 @@ func (s *Store) ListSessions(filter SessionFilter) (SessionPage, error) {
 		var row listedRow
 		item := &row.item
 		if err = rows.Scan(&item.ID, &item.Title, &item.AutoTitle, &item.Workspace, &item.Created, &item.ProjectID, &item.Archived,
-			&item.Updated, &item.ParentID, &item.Pinned, &item.Context, &row.group, &row.beyond); err != nil {
+			&item.Updated, &item.ParentID, &item.Pinned, &item.Context, &row.group, &row.beyond, &row.total); err != nil {
 			rows.Close()
 			return SessionPage{}, err
 		}
@@ -120,9 +122,10 @@ func (s *Store) ListSessions(filter SessionFilter) (SessionPage, error) {
 	if err != nil {
 		return SessionPage{}, err
 	}
-	page := SessionPage{Sessions: []ListedSession{}, More: []string{}}
+	page := SessionPage{Sessions: []ListedSession{}, More: []string{}, Totals: make(map[string]int32)}
 	more := map[string]bool{}
 	for _, row := range listed {
+		page.Totals[row.group] = row.total
 		if row.beyond {
 			more[row.group] = true
 			if included == "" || family(row.item.Session) != included {
@@ -197,11 +200,12 @@ const listSessionsSQL = `WITH recent AS (
         FROM members
     ), positions AS (
         SELECT family,family_group,family_pin AS pin,day,recency,creation,
+            COUNT(*) OVER (PARTITION BY family_group) AS total,
             ROW_NUMBER() OVER (PARTITION BY family_group ORDER BY family_pin DESC,day DESC,recency DESC,creation DESC) AS position
         FROM ranked WHERE latest=1 AND listed_family
     )
     SELECT r.id,r.title,r.auto_title,r.workspace,r.created,r.project,r.archived,r.updated,r.parent,r.pinned,NOT r.member,
-        p.family_group,p.position>?3+?4
+        p.family_group,p.position>?3+?4,p.total
     FROM ranked AS r JOIN positions AS p ON p.family=r.family
     WHERE (r.member OR r.parent='') AND (?5 OR p.family_group IN (SELECT value FROM json_each(?6)))
         AND p.position>?3 AND (p.position<=?3+?4+1 OR r.family IN (SELECT COALESCE(parent_id,id) FROM sessions WHERE id=?7))

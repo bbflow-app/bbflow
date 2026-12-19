@@ -1,6 +1,5 @@
 .search-label input { border-color: var(--divider); background: var(--surface); }
 .sidebar .session-item.selected small { color: inherit; }
-.sidebar .session-item, .sidebar .project-name { font-size: 13px; }
 
 .toolbar:has(#launch-name:not([hidden])) {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 0; padding: 10px 16px; gap: 8px;

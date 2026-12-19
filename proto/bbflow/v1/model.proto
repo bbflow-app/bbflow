@@ -563,6 +563,7 @@ message SessionInfo {
 message SessionPage {
   repeated SessionInfo sessions = 1;
   repeated string more = 2;
+  map<string, int32> totals = 3;
 }
 
 message Settings {

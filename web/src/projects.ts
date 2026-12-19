@@ -127,5 +127,5 @@ export function mergeSessions(projects: Project[], recent: SessionPage, windows:
     }
     if (value.more) more.push(group);
   }
-  return { sessions, more };
+  return { sessions, more, totals: recent.totals };
 }

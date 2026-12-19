@@ -282,8 +282,8 @@ func TestSessionGroupWindows(t *testing.T) {
 	var got []SessionID
 	for offset := 0; ; offset += MaxSessionLimit {
 		page, err := store.ListSessions(SessionFilter{Limit: MaxSessionLimit, Groups: []string{standalone}, Offset: offset})
-		if err != nil || len(page.Sessions) > MaxSessionLimit {
-			t.Fatal(offset, len(page.Sessions), err)
+		if err != nil || len(page.Sessions) > MaxSessionLimit || page.Totals[standalone] != count {
+			t.Fatal(offset, len(page.Sessions), page.Totals, err)
 		}
 		for _, session := range page.Sessions {
 			got = append(got, session.ID)

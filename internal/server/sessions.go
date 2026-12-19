@@ -935,7 +935,7 @@ func (s *Server) listSessions(filter history.SessionFilter) (protocol.SessionPag
 	if err != nil {
 		return protocol.SessionPage{}, err
 	}
-	result := protocol.SessionPage{Sessions: make([]protocol.SessionInfo, 0, len(page.Sessions)), More: page.More}
+	result := protocol.SessionPage{Sessions: make([]protocol.SessionInfo, 0, len(page.Sessions)), More: page.More, Totals: page.Totals}
 	now := time.Now()
 	for _, session := range page.Sessions {
 		info := protocol.SessionInfo{ID: session.ID, ProjectID: session.ProjectID, ParentID: session.ParentID, Context: session.Context, Archived: session.Archived, Pinned: session.Pinned, Title: session.Title, AutoTitle: session.AutoTitle, Workspace: session.Workspace, Updated: session.Updated, Status: s.sessionStatus(session.Session, now), Preparation: session.Preparation, Worktree: session.Worktree}

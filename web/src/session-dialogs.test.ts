@@ -146,3 +146,28 @@ test('Stop opens with Close focusable and keeps the dialog open during a stop re
   close.click();
   assert.ok(!node<HTMLDialogElement>('stop-dialog').open);
 });
+
+test('reordering keeps edits local until Done and discards them on Cancel', async () => {
+  mountPage();
+  const dialogs = new SessionDialogs();
+  const order = [project, { ...project, id: 'b', name: 'B' }, { ...project, id: 'c', name: 'C' }];
+  const saves: string[][] = [];
+  const open = () => dialogs.show({ kind: 'reorder-projects', order, save: ids => saves.push(ids) });
+  const dialog = node<HTMLDialogElement>('reorder-projects-dialog');
+  const move = async () => {
+    dialog.querySelector('li')!.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+  };
+  open();
+  await move();
+  assert.equal(dialog.querySelector('li')!.textContent, 'B');
+  dialog.querySelector('button')!.click();
+  assert.equal(saves.length, 0);
+  open();
+  assert.equal(dialog.querySelector('li')!.textContent, 'Orbit');
+  await move();
+  dialog.querySelector<HTMLButtonElement>('.primary')!.click();
+  assert.deepEqual(saves, [['b', 'c', 'orbit']]);
+  assert.equal(order[0]!.id, 'orbit');
+  dialog.close();
+});
