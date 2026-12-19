@@ -103,7 +103,8 @@
     .segment button { flex:1; padding:11px; font-size:14px; font-weight:550; line-height:1.35; border-radius:6px }
     .segment button[aria-pressed=true] { background:var(--accent); color:var(--on-accent) }
     .segment button:hover:not([aria-pressed=true]) { background:var(--line) }
-    .install { max-width: 850px; margin-inline: auto }
+    .install { max-width: 900px; margin-inline: auto }
+    .install, #get-started { container-type: inline-size }
     .install p { margin: 16px 0; color: var(--soft) }
     .command { display: flex; align-items: center; gap: 16px; padding: 16px 20px; justify-content: space-between; border: 1px solid var(--line); border-radius: 10px; text-align: left; margin-top: 12px; background: color-mix(in srgb, var(--ink) 4%, transparent) }
     .command code { font: 14px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; color:var(--accent) }
@@ -151,9 +152,7 @@
       .sample button { padding-inline:5px; font-size:13px }
       .sample .tag { font-size:9px }
       .grid { padding:40px 0 65px }
-      .command { padding:12px; gap:8px }
-      .command code { font-size:12px }
-      .command button { font-size:12px; padding:9px }
+      .guide { container-type:inline-size }
       footer { flex-direction:column; gap:20px }
       footer nav { gap:18px }
     }
@@ -272,6 +271,11 @@
     .guide li { padding-left:.35em; margin-top:10px }
     .guide li::marker { color:var(--accent); font-weight:600 }
     .guide code { color:var(--accent); font: .88em/1.6 var(--mono) }
+    @container (width < 880px) {
+      .command { padding:12px; gap:8px }
+      .command code { font-size:clamp(12px,1.6cqw,14px) }
+      .command button { font-size:12px; padding:9px 8px }
+    }
     .guide a { color:var(--accent); text-decoration:underline; text-underline-offset:4px; text-decoration-color:#adcfcf80 }
     .guide a:hover { color:var(--ink) }
     .guide .anchor { color:inherit; text-decoration:none }
@@ -290,7 +294,7 @@
     #screenshot img { display:block; max-width:88vw; max-height:min(86dvh, 100dvh - 88px); border-radius:18px }
     #screenshot span { position:absolute; right:0; bottom:100%; font-size:30px; line-height:1.3 }
     html:has(dialog[open]) { overflow:hidden }
-    .guide details { border-bottom:1px solid var(--line); padding-block:18px }
+    .guide details { padding-block:10px }
     .guide details:first-of-type { margin-top:12px }
     .guide summary { font-weight:550; cursor:pointer }
     .guide summary::marker { color:var(--accent) }
@@ -508,6 +512,39 @@ bbflow ui</code><button aria-label="Copy startup commands">Copy</button></div>
         <p><a href="https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DDesktop&amp;hl=en">Chrome web app help ↗</a></p>
       </section>
 
+      <section id="remote">
+        <h2>Remote access</h2>
+        <p>Use <a href="https://tailscale.com/docs/reference/tailscale-cli/serve">Tailscale Serve</a> to reach the server on your Mac from another device. Install Tailscale and sign in with the same account on both devices.</p>
+        <p class="note">Remote access starts off. When you turn it on, devices signed in as you can run commands on your Mac as you. Use HTTPS Serve only. Never use Funnel or a TCP forwarder.</p>
+        <h3>1. Choose a fixed port on your Mac</h3>
+        <p>Finish any active work first. A restart ends all sessions on this server. These examples use port <code>50000</code>.</p>
+        <div class="command"><code>bbflow settings set port 50000
+bbflow server restart</code></div>
+        <p>Check that the URL printed by the server uses port <code>50000</code>. If that port is busy, bbflow may use another one. Resolve the conflict before you continue.</p>
+        <h3>2. Check existing Serve addresses</h3>
+        <div class="command"><code>tailscale serve status</code></div>
+        <p>If Terminal can’t find <code>tailscale</code>, use <code>/Applications/Tailscale.app/Contents/MacOS/Tailscale</code> in its place.</p>
+        <p>Reserve a separate HTTPS port for bbflow. Another app on the same host and HTTPS port can access the bbflow web UI. Never share the address through different paths.</p>
+        <h3>3. Create the HTTPS address</h3>
+        <p>If the default HTTPS port (443) is free, run this command.</p>
+        <div class="command"><code>tailscale serve --bg 50000</code></div>
+        <p>If another app uses 443, choose a free port instead, for example <code>tailscale serve --bg --https=8443 50000</code>. If Tailscale asks you to enable Serve, follow its link and run the command again.</p>
+        <h3>4. Allow your account in bbflow</h3>
+        <p>On your Mac, open <strong>Settings → Server → Remote access</strong>.</p>
+        <ul>
+          <li>In <strong>Tailscale host name</strong>, enter the host from the printed address, such as <code>my-mac.example.ts.net</code>. Include a nonstandard port, such as <code>:8443</code>. Omit <code>https://</code> and the trailing slash.</li>
+          <li>In <strong>Tailscale login</strong>, enter the login from the Tailscale menu, such as <code>user@example.com</code>.</li>
+          <li>Press Enter or leave each field to save it. Turn on the <strong>Remote access</strong> switch.</li>
+        </ul>
+        <h3>5. Connect your other device</h3>
+        <p>Connect Tailscale and open the full HTTPS address on the other device. The first request can take about 30 seconds while Tailscale gets the certificate. On an iPhone, continue with <a href="#iphone">Add to Home Screen</a>.</p>
+        <h3>Disconnect or change ports</h3>
+        <p>Turn off <strong>Remote access</strong> to disconnect remote views immediately. bbflow keeps your host and login. Only Tailscale can remove the Serve address.</p>
+        <p>Serve keeps forwarding even when bbflow stops. Check the port after every restart. Before changing or releasing the port, remove the forwarding rule so it can’t expose another app.</p>
+        <p>For the default HTTPS address, run the command below. Replace <code>443</code> with your HTTPS port if you chose another one.</p>
+        <div class="command"><code>tailscale serve --https=443 off</code></div>
+      </section>
+
       <section id="iphone">
         <h2>Set up on iPhone</h2>
         <p>Set up <a href="#remote">remote access</a> on your Mac first. Connect Tailscale on your iPhone and open your own HTTPS address in Safari. The screenshots use <code>https://my-mac.example.ts.net/</code>.</p>
@@ -546,39 +583,6 @@ bbflow ui</code><button aria-label="Copy startup commands">Copy</button></div>
         </ol>
         <p>In the Home Screen app, open <strong>Settings → General</strong>. Turn on <a href="#notifications">Chat notifications</a>, tap <strong>Allow</strong>, then tap <strong>Test</strong>.</p>
         <p><a href="https://support.apple.com/guide/iphone/turn-a-website-into-an-app-iph42ab2f3a7/ios">Apple’s Home Screen guide ↗</a></p>
-      </section>
-
-      <section id="remote">
-        <h2>Remote access</h2>
-        <p>Use <a href="https://tailscale.com/docs/reference/tailscale-cli/serve">Tailscale Serve</a> to reach the server on your Mac from another device. Install Tailscale and sign in with the same account on both devices.</p>
-        <p class="note">Remote access starts off. When you turn it on, devices signed in as you can run commands on your Mac as you. Use HTTPS Serve only. Never use Funnel or a TCP forwarder.</p>
-        <h3>1. Choose a fixed port on your Mac</h3>
-        <p>Finish any active work first. A restart ends all sessions on this server. These examples use port <code>50000</code>.</p>
-        <div class="command"><code>bbflow settings set port 50000
-bbflow server restart</code></div>
-        <p>Check that the URL printed by the server uses port <code>50000</code>. If that port is busy, bbflow may use another one. Resolve the conflict before you continue.</p>
-        <h3>2. Check existing Serve addresses</h3>
-        <div class="command"><code>tailscale serve status</code></div>
-        <p>If Terminal can’t find <code>tailscale</code>, use <code>/Applications/Tailscale.app/Contents/MacOS/Tailscale</code> in its place.</p>
-        <p>Reserve a separate HTTPS port for bbflow. Another app on the same host and HTTPS port can access the bbflow web UI. Never share the address through different paths.</p>
-        <h3>3. Create the HTTPS address</h3>
-        <p>If the default HTTPS port (443) is free, run this command.</p>
-        <div class="command"><code>tailscale serve --bg 50000</code></div>
-        <p>If another app uses 443, choose a free port instead, for example <code>tailscale serve --bg --https=8443 50000</code>. If Tailscale asks you to enable Serve, follow its link and run the command again.</p>
-        <h3>4. Allow your account in bbflow</h3>
-        <p>On your Mac, open <strong>Settings → Server → Remote access</strong>.</p>
-        <ul>
-          <li>In <strong>Tailscale host name</strong>, enter the host from the printed address, such as <code>my-mac.example.ts.net</code>. Include a nonstandard port, such as <code>:8443</code>. Omit <code>https://</code> and the trailing slash.</li>
-          <li>In <strong>Tailscale login</strong>, enter the login from the Tailscale menu, such as <code>user@example.com</code>.</li>
-          <li>Press Enter or leave each field to save it. Turn on the <strong>Remote access</strong> switch.</li>
-        </ul>
-        <h3>5. Connect your other device</h3>
-        <p>Connect Tailscale and open the full HTTPS address on the other device. The first request can take about 30 seconds while Tailscale gets the certificate. On an iPhone, continue with <a href="#iphone">Add to Home Screen</a>.</p>
-        <h3>Disconnect or change ports</h3>
-        <p>Turn off <strong>Remote access</strong> to disconnect remote views immediately. bbflow keeps your host and login. Only Tailscale can remove the Serve address.</p>
-        <p>Serve keeps forwarding even when bbflow stops. Check the port after every restart. Before changing or releasing the port, remove the forwarding rule so it can’t expose another app.</p>
-        <p>For the default HTTPS address, run the command below. Replace <code>443</code> with your HTTPS port if you chose another one.</p>
-        <div class="command"><code>tailscale serve --https=443 off</code></div>
       </section>
 
       <section id="notifications">
