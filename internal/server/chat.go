@@ -29,15 +29,22 @@ import (
 // agent.RunChat. The turns of bbflow 0.0.39 and 0.0.40 ran in a PTY, and the server reads
 // them from their recorded output.
 
+// Claude Code reads the message and approval decisions from one pipe.
+// The other print commands use the message argument of the manifest.
+func chatCommand(m plugin.Manifest, command string) string {
+	if m.ID == builtin.ClaudeID {
+		return command + " --input-format stream-json --permission-prompt-tool stdio"
+	}
+	return command
+}
+
 // chatLaunch returns the command of a chat turn and the chat part of its launch. command
 // is the command of the chat mode of the plugin with the options of choices. native is
 // the native session ID of the earlier turns of the same tool, or empty for a new native
 // session. folder is the handoff folder of a new native session, or empty.
 //
-// A turn of a plugin with the ACP protocol runs command as it is. It passes the model,
-// the effort, the session mode of the permission mode, the message, and the folder over
-// ACP. Another turn adds the resume or handoff options of the plugin to command. The
-// caller adds the message to that command.
+// Codex and ACP take the choices and message over the protocol. Print mode
+// adds any resume or handoff options of the plugin to the command.
 func (s *Server) chatLaunch(m plugin.Manifest, command string, choices history.Choices, native protocol.NativeSessionID, folder string, message int64) (string, *agent.Chat, error) {
 	if m.Chat == nil {
 		return "", nil, errors.New("this tool has no chat mode; choose another tool")
@@ -46,6 +53,10 @@ func (s *Server) chatLaunch(m plugin.Manifest, command string, choices history.C
 		return "", nil, errors.New("write a message before starting a chat turn")
 	}
 	chat := &agent.Chat{Version: s.version}
+	if m.Chat.Protocol == plugin.ChatCodex {
+		chat.Codex = &agent.CodexTurn{Resume: history.NativeSessionID(nativeID(string(native), ""))}
+		return command, chat, nil
+	}
 	if m.Chat.ACP() {
 		chat.ACP = &acp.Turn{Resume: string(native), Model: choices.Model, Effort: choices.Effort, Mode: m.Chat.Permissions[choices.Permission].Mode}
 		if native == "" {
@@ -56,7 +67,7 @@ func (s *Server) chatLaunch(m plugin.Manifest, command string, choices history.C
 	if folder != "" {
 		folder = shellQuote(folder)
 	}
-	return plugin.WithChat(m, command, string(native), folder), chat, nil
+	return plugin.WithChat(m, chatCommand(m, command), string(native), folder), chat, nil
 }
 
 // isChat tells that a session is a chat.
@@ -175,7 +186,7 @@ pages:
 		upper = next
 	}
 	if before == "" {
-		page.ACP = s.connection(sid).Snapshot()
+		page.Agent = s.connection(sid).Snapshot()
 	}
 	slices.Reverse(page.Turns)
 	page.More = number > 0
@@ -536,7 +547,7 @@ func (s *Server) runOutput(ctx context.Context, sid history.SessionID, run histo
 var terminalEscape = regexp.MustCompile(`\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[()][0-9A-Za-z]|[@-_])|\r`)
 
 // streamEvent is one line of the output of a chat turn. Claude prints the events of
-// claude -p --output-format stream-json --verbose, Codex the events of codex exec --json,
+// claude -p --output-format stream-json --verbose, earlier Codex turns the events of codex exec --json,
 // and pi the events of pi -p --mode json. The turns of Antigravity before its ACP chat
 // recorded the events of agy --output-format stream-json, which have an event field in
 // place of type. The type of the event tells the format. An ACP turn records JSON-RPC
@@ -657,6 +668,7 @@ type chatParser struct {
 	other     []string
 	echo      string
 	at        string
+	codex     *codexState
 	acp       acpState
 	print     printState
 	planIndex int
@@ -724,6 +736,9 @@ func parseTerminalTurn(output []byte, times []outputTime, command string, turn *
 // line handles a line of a stdin, a stdout, or a stderr event. The line of a stderr
 // event is never an event of the CLI.
 func (p *chatParser) line(kind history.EventKind, line []byte) {
+	if kind != history.EventStderr && p.codexRPC(kind, line) {
+		return
+	}
 	switch kind {
 	case history.EventStdin:
 		p.acpSent(line)

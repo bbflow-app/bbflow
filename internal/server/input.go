@@ -38,9 +38,9 @@ func (s *workspaceAPI) InputViewed(_ context.Context, req *pb.InputViewedRequest
 }
 
 // Monitor the live process even without a connected view. Only scan a changed
-// terminal screen. A print turn has no interactive prompts.
-func (s *Server) watchInput(ctx context.Context, r *runningSession, tool plugin.ID, acp *agent.Connection) {
-	if acp == nil && tool != builtin.ClaudeID && tool != builtin.CodexID && tool != builtin.PiID && tool != builtin.AgyID {
+// terminal screen.
+func (s *Server) watchInput(ctx context.Context, r *runningSession, tool plugin.ID, connection *agent.Connection) {
+	if connection == nil && tool != builtin.ClaudeID && tool != builtin.CodexID && tool != builtin.PiID && tool != builtin.AgyID {
 		return
 	}
 	s.jobs.Add(1)
@@ -61,8 +61,8 @@ func (s *Server) watchInput(ctx context.Context, r *runningSession, tool plugin.
 			case <-ticker.C:
 			}
 			var next protocol.ChatPermissionID
-			if acp != nil {
-				next = acp.Pending(r.run())
+			if connection != nil {
+				next = connection.Pending(r.run())
 				pending = next != ""
 			} else if rows, current := r.promptRows(&revision); current != (protocol.Size{}) {
 				resized := size != current

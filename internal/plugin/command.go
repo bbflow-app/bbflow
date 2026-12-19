@@ -86,8 +86,7 @@ func modelValue(spec *ModeSpec, model, effort string) string {
 // WithChoices appends to base the arguments of a mode for the choices: the model, the
 // effort, the permission mode, and the launch inputs in the order of the manifest. The
 // ArgsSuffix of the mode follows them. An empty choice and an input without a value add
-// nothing. A choice without a binding adds nothing too: a startup step types it, or an
-// ACP chat passes it over ACP.
+// nothing. A startup step or a chat protocol can deliver a choice without a binding.
 func WithChoices(m Manifest, mode Mode, base, model, effort, permission string, inputs map[InputID]string) string {
 	spec := m.Mode(mode)
 	if spec == nil {

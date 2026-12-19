@@ -115,6 +115,7 @@ message ChatPermission {
   string title = 2;
   string input = 3;
   bool allow = 4;
+  optional bool forTurn = 5;
 }
 
 message ChatAgent {
@@ -129,7 +130,7 @@ message ChatTurns {
   repeated ChatTurn turns = 1;
   bool more = 2;
   int64 through = 3;
-  ChatAgent acp = 4;
+  ChatAgent agent = 4;
 }
 
 message Choices {
@@ -328,7 +329,7 @@ message PluginDescriptor {
   optional bool messageStep = 14;
   optional bool chat = 15;
   optional bool hasUsage = 16;
-  optional bool acp = 17;
+  optional bool chatApprovals = 17;
   optional string pluginId = 18;
   optional string icon = 19;
 }

@@ -460,7 +460,7 @@ bbflow [--dir DIR] session send [OPTIONS] --send-draft SESSION
 Give text as an argument in place of `--message`. Use `-` for standard input.
 Other message [options](#session-options) apply. A chat also accepts launch options
 for the next turn. Wait for the previous turn to end first.
-An ACP turn can wait for [approval in the web UI](SPEC.md#approvals-in-a-chat).
+A Codex, Claude Code or ACP turn can wait for [approval in the web UI](SPEC.md#approvals-in-a-chat).
 
 **Impact:** Saves and submits the message. In a chat, returns when the server accepts
 the new turn. In a live terminal, sends the message and Enter to the current prompt.

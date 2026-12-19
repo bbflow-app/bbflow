@@ -21,7 +21,7 @@ Other documents cover the rest of the plugin system:
 bbflow runs each agent through its ordinary interactive CLI in a terminal. It does not
 use a software development kit (SDK), an app server, or a structured output mode. A
 [chat session](#chat-sessions) is the one exception. It runs the print mode of the CLI
-with structured output, or it talks to the CLI over the Agent Client Protocol (ACP).
+with structured output, the Agent Client Protocol (ACP), or the Codex app server.
 See [Agents and launches](../AGENTS.md#agents-and-launches).
 
 Each CLI spells the same choices in its own way. For example, Codex takes a thinking
@@ -78,6 +78,7 @@ Each tool has sessions, automatic titles, or both.
 | Startup steps | `terminal.startup` | bbflow types a launch input, the model, or the first message at a prompt of the CLI. |
 | Environment variables | `env` in each mode | The command of the mode sets fixed variables for the CLI. |
 | Chat sessions | `chat` | The tool is a choice of the **Chat** mode of a draft. |
+| Codex chat | `chat.protocol` | Each turn runs a Codex app server over standard input and output. |
 | Chat over ACP | `chat.protocol` | A chat turn talks to the ACP server of the CLI. |
 | Automatic titles | `title` | A choice in **Automatic titles**. |
 | Usage check | `usage` | The tool in the **Usage** dialog. |
@@ -132,19 +133,19 @@ the ID of the ACP session mode that the turn sets.
   two exceptions:
   - In `terminal`, a [startup step](#startup-steps) can type a launch input, the model,
     or the first message. Then the terminal has no binding for that choice.
-  - In a chat with the `acp` protocol, the turn passes the model, the effort, and the
-    message over ACP. Then the chat has no `model`, `effort`, or `message`.
+  - In a chat with `acp` or `codex`, the turn passes the model, the effort, and the
+    message over the protocol. Then the chat has no `model`, `effort`, or `message`.
 - A mode binds no choice that the manifest does not have.
 - A plugin has thinking efforts when a mode has `effort`. Then each mode needs
-  `effort`, except a chat with the `acp` protocol. Each `effort` has the same style,
+  `effort`, except a chat with `acp` or `codex`. Each `effort` has the same style,
   because the views offer one list of efforts for a tool in each mode.
 - With the `model-suffix` style, an effort needs a model in each mode, also in a chat
   with the `acp` protocol. Thus a profile, a draft, and the next turn accept the same
   choices in a terminal and in a chat.
 - The message of `terminal` is the first message of a draft or of a new terminal.
   Without `terminal.message` and without a `{message}` step, the tool takes no first
-  message at its start. The message
-  of `chat` is the message of the turn, and a chat needs it. The message of `title` is
+  message at its start. See [Chat sessions](#chat-sessions) for the message of a turn.
+  The message of `title` is
   the title request. Use `title.message` for a CLI that reads a headless prompt only
   from an argument.
 - An argument list is a list of tokens. A token is valid UTF-8 without control
@@ -425,10 +426,11 @@ message. The manifest also has `inputs` with `issue`, and `models`:
 ## Chat sessions
 
 A plugin with `chat` has [chat sessions](SPEC.md#chat-sessions). Each message starts a turn
-without a terminal. A chat turn talks to the CLI in one of two ways:
+without a terminal. A chat turn talks to the CLI in one of three ways:
 
 - Without `protocol`, the turn runs the print mode of the CLI. The CLI prints its steps
   and its result as JSON events, and bbflow reads them.
+- With `"protocol": "codex"`, bbflow starts a [Codex app server](#codex-chat) for each turn.
 - With `"protocol": "acp"`, the bbflow server opens or reuses a connection to the ACP
   server of the CLI. See [ACP chat](#acp-chat).
 
@@ -437,7 +439,7 @@ standard input of a turn. `chat` is a [mode](#modes) with these other fields:
 
 | Field | Rule |
 | --- | --- |
-| `protocol` | Optional. `acp` for an [ACP chat](#acp-chat). Omit it for the print mode. |
+| `protocol` | Optional. Use `acp` for [ACP](#acp-chat) or `codex` for [Codex](#codex-chat). Omit it for the print mode. |
 | `resume` | Print mode only, and required there. An argument list with `{id}` once. It continues the native session of the earlier turns, and `{id}` is the native session ID that they printed. |
 | `handoff` | Print mode only, and optional. An argument list with the token `{folder}` once, as a whole token. It gives a turn without `resume` read access to the handoff folder. bbflow puts the path of the folder in place of the token as one quoted shell word. |
 
@@ -445,8 +447,8 @@ standard input of a turn. `chat` is a [mode](#modes) with these other fields:
 - A chat in the print mode needs `args` or `argsSuffix`. They make the CLI print its
   events as JSON lines, in one of the formats of the built-in plugins below. The server
   reads only these formats.
-- A chat in the print mode needs `message`, because each turn passes its message in its
-  command.
+- A print mode manifest needs `message`. The built-in Claude Code tool replaces this
+  argument with a stream on standard input.
 - Each token of `resume` and `handoff` follows the rules of the other argument lists.
 
 The command of a turn in the print mode has these parts, in this order:
@@ -456,28 +458,34 @@ The command of a turn in the print mode has these parts, in this order:
    path of the tool at the time of the turn.
 2. `resume` for a turn that continues the native session. Otherwise, `handoff` when the
    turn has a handoff folder.
-3. The message, with the style of `chat.message`, except for the attachments below.
+3. The message, with the style of `chat.message`, except for the built-in Claude Code tool.
+
+For that tool, bbflow adds `--input-format stream-json --permission-prompt-tool stdio`
+before the resume or handoff options. It sends one user message and any permission
+decisions on standard input.
 
 The built-in plugins have these values:
 
 | Plugin | Output | `args` | `argsSuffix` | `resume` | `handoff` | `message` |
 | --- | --- | --- | --- | --- | --- | --- |
 | `claude` | The events of `--output-format stream-json` | None | `-p --output-format stream-json --verbose --include-partial-messages` | `--resume {id}` | `--add-dir {folder}` | `positional-after-dash` |
-| `codex` | The events of `codex exec --json` | `--no-alt-screen` | `exec --json` | `resume {id}` | None | `positional-after-dash` |
+| `codex` | Codex app server | `app-server --stdio` | None | None | None | None |
 | `pi` | The events of `--mode json` | `--tui-mode regular` | `-p --mode json` | `--session {id}` | None | `positional-after-dash` |
 | `agy` | ACP | `acp` | None | None | None | None |
-
-The options of Codex stay before its `exec` command, so `exec --json` is in
-`argsSuffix`. A turn that resumes is
-`codex OPTIONS exec --json resume ID -- "$(cat FILE)"`.
 
 For [supported attachments](SPEC.md#turn-process), the built-in plugins use these
 forms on the first turn and on resume.
 
-- Codex adds `--image PATH` for each image before the message.
+- Codex receives each image as a `localImage` input with its path.
 - Pi adds one `@PATH` argument per file before the message.
-- Claude Code replaces the message argument with `--input-format stream-json < FILE`.
-  The private file holds one user message with text and base64 image blocks.
+- Claude Code receives text and base64 image blocks in the user message.
+
+### Codex chat
+
+Use `"protocol": "codex"` and the arguments that start the Codex app server
+over standard input and output. Omit `model`, `effort`, `message`, `resume` and
+`handoff`. Bind each supported permission ID to `{}`. The IDs are `ask`,
+`read-only`, `approve-for-me` and `full-access`. See [Codex turns](SPEC.md#codex-turns).
 
 ### ACP chat
 
@@ -822,7 +830,7 @@ to version 3 in memory. The next settings save writes version 3.
   input in one mode only.
 - A manifest declares only fixed environment variables, and no settings of its own. A
   CLI that needs a variable from a choice of the user needs a wrapper.
-- Only ACP chat supports [permission requests](SPEC.md#approvals-in-a-chat).
+- External plugins need `acp` or `codex` for [permission requests](SPEC.md#approvals-in-a-chat).
 - The first message and `title.message` need a shell that accepts `"$(command)"`. See
   [Limits of the message at the start](SPEC.md#limits-of-the-message-at-the-start).
 - An older database upgrade can expand a saved manifest beyond 128 KiB. The tool

@@ -578,7 +578,7 @@ export class PreparationEditor {
   // showProfiles shows the tool cards and the Profile row of the selected tool with the
   // choices of the menus.
   private showProfiles(): void {
-    this.toolCards.show(this.cardChoices, this.tool.value, this.models.options, this.blocked, this.chat);
+    this.toolCards.show(this.cardChoices, this.tool.value, this.models.options, this.blocked);
     this.profiles.show(this.profileTool(), this.models.options, this.blocked);
     if (!this.visible || !this.session) return;
     this.placeSubmit();

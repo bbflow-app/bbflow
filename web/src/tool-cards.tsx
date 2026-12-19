@@ -72,10 +72,10 @@ export function ToolBadge({ name, type }: { name: string; type: string }) {
 }
 
 // The tooltip shows the current choices or the default profile of another tool.
-export function toolDetail(tool: Tool | undefined, selected: boolean, choices: ProfileChoices, chat = false): string {
+export function toolDetail(tool: Tool | undefined, selected: boolean, choices: ProfileChoices): string {
   if (!tool) return '';
   if (!hasProfiles(tool)) return selected ? choices.model : '';
-  if (selected) return profileSummary(getPlugin(tool.type), choices, chat);
+  if (selected) return profileSummary(getPlugin(tool.type), choices);
   return tool.profiles.find(profile => profile.id === tool.defaultProfile)?.name ?? 'CLI default';
 }
 
@@ -105,10 +105,10 @@ export class ToolCards {
     else if (rect.bottom > area.bottom) this.root.scrollTop += rect.bottom - area.bottom;
   }
 
-  show(cards: readonly ToolCardChoice[], selected: string, choices: ProfileChoices, disabled = false, chat = false): void {
+  show(cards: readonly ToolCardChoice[], selected: string, choices: ProfileChoices, disabled = false): void {
     render(<>{cards.map(card => {
       const on = card.id === selected;
-      const detail = toolDetail(card.tool, on, choices, chat);
+      const detail = toolDetail(card.tool, on, choices);
       return (
         <button key={card.id} type="button" class="tool-card" data-tool={card.id} aria-pressed={on}
           title={detail || undefined}

@@ -35,7 +35,7 @@ export class ChatView {
   private details = '';
   // The keyboard and the editor resize the transcript without a new turn.
   private height = 0;
-  private agent: ChatTurns['acp'];
+  private agent: ChatTurns['agent'];
   private deciding = new Set<string>();
   private decisionProblem = '';
 
@@ -44,7 +44,7 @@ export class ChatView {
     server(): ServerInfo | null;
     workspace(session: string): string;
     openError(path: string, reason: string): void;
-    agent?(state: ChatTurns['acp'], latest?: ChatTurn): void;
+    agent?(state: ChatTurns['agent'], latest?: ChatTurn): void;
     // Tell whether the latest turn runs, after each read of the latest turns.
     running(running: boolean): void;
     // Open the choices of the next message.
@@ -177,7 +177,7 @@ export class ChatView {
     if (signal.aborted) return;
     this.problem = '';
     this.pages.latest(page);
-    this.agent = page.acp;
+    this.agent = page.agent;
     this.host.agent?.(this.agent, this.pages.turns.at(-1));
     this.renderLatest();
     if (this.changedDuringRead) return this.refresh();
@@ -333,7 +333,7 @@ export class ChatView {
               <PermissionInput input={req.input} />
               <div>
                 <button disabled={this.deciding.has(req.id)} onClick={() => void this.decide(turn.run, req.id, false)}>Deny</button>
-                {req.allow && <button class="primary" disabled={this.deciding.has(req.id)} onClick={() => void this.decide(turn.run, req.id, true)}>Allow once</button>}
+                {req.allow && <button class="primary" disabled={this.deciding.has(req.id)} onClick={() => void this.decide(turn.run, req.id, true)}>{req.forTurn ? 'Allow for this turn' : 'Allow once'}</button>}
               </div>
             </div>)}
             {partial?.text && !turn.result && <AgentText workspace={workspace} text={partial.text} />}
@@ -364,11 +364,33 @@ export class ChatView {
   }
 }
 
+// Keep the full protocol request under Tool request. Show the proposed
+// command or patch first, with the reason and any additional access.
+function codexApproval(params: Record<string, unknown>): string {
+  const { command, changes, reason, ...rest } = params;
+  const lines: string[] = [];
+  if (typeof command === 'string') lines.push(command);
+  if (Array.isArray(changes)) {
+    for (const file of changes) {
+      const move = file.kind.move_path ? ` → ${file.kind.move_path}` : '';
+      lines.push(`${file.kind.type} ${file.path}${move}\n${file.diff ?? ''}`);
+    }
+  }
+  if (typeof reason === 'string' && reason) lines.push(reason);
+  for (const key of ['threadId', 'turnId', 'itemId', 'approvalId', 'startedAtMs', 'commandActions',
+    'availableDecisions', 'proposedExecpolicyAmendment', 'proposedNetworkPolicyAmendments']) delete rest[key];
+  for (const [key, value] of Object.entries(rest)) {
+    if (value != null) lines.push(`${key} = ${JSON.stringify(value, null, 2)}`);
+  }
+  return lines.join('\n\n');
+}
+
 function PermissionInput({ input }: { input: string }) {
   let args: unknown;
   try {
     const tool = JSON.parse(input);
-    args = tool.rawInput ?? tool.args;
+    args = tool.method?.endsWith('/requestApproval') && tool.params
+      ? codexApproval(tool.params) : tool.rawInput ?? tool.args ?? tool.input;
     if (args != null && typeof args !== 'string') args = JSON.stringify(args, null, 2);
   } catch { return <pre>{input}</pre>; }
   if (typeof args !== 'string' || !args) return <pre>{input}</pre>;

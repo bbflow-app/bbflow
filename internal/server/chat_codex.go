@@ -1,0 +1,205 @@
+package server
+
+import (
+	"encoding/json"
+	"strings"
+
+	"bbflow/internal/history"
+	"bbflow/internal/protocol"
+	agent "bbflow/internal/runtime"
+)
+
+type codexState struct {
+	turn     agent.CodexTurnID
+	requests map[string]agent.CodexItemID
+}
+
+// Recognize the recorded client handshake. Earlier Codex chats use the exec
+// event format. Never infer an interactive connection from recorded requests.
+func (p *chatParser) codexRPC(kind history.EventKind, line []byte) bool {
+	if p.codex == nil && kind != history.EventStdin {
+		return false
+	}
+	var m struct {
+		Method, JSONRPC string
+		ID              json.RawMessage
+		Params          struct {
+			ClientInfo struct{ Name string }
+			ThreadID   string
+			TurnID     agent.CodexTurnID
+			ItemID     agent.CodexItemID
+			Item       json.RawMessage
+			Delta      string
+			Plan       []planEntry
+			TokenUsage struct {
+				Total struct{ InputTokens, OutputTokens, CachedInputTokens, CacheWriteInputTokens, ReasoningOutputTokens int64 }
+			}
+			Turn struct {
+				ID         agent.CodexTurnID
+				Status     string
+				DurationMS int64
+				Error      struct{ Message string }
+			}
+		}
+		Result struct {
+			Turn        struct{ ID agent.CodexTurnID }
+			Decision    string
+			Permissions json.RawMessage
+		}
+	}
+	if json.Unmarshal(line, &m) != nil {
+		return p.codex != nil
+	}
+	a := m.Params
+	if p.codex == nil {
+		if m.Method != "initialize" || m.JSONRPC != "" || a.ClientInfo.Name != "bbflow" {
+			return false
+		}
+		p.codex = &codexState{requests: map[string]agent.CodexItemID{}}
+	}
+	c, t := p.codex, p.turn
+	if t.Result {
+		return true
+	}
+	if kind == history.EventStdin {
+		if m.Method == "turn/start" {
+			t.Native = nativeID(a.ThreadID, "")
+		}
+		if item, ok := c.requests[string(m.ID)]; ok && m.Method == "" {
+			delete(c.requests, string(m.ID))
+			if m.Result.Decision == "decline" || string(m.Result.Permissions) == "{}" {
+				if i, ok := p.tools[string(item)]; ok {
+					p.denied = append(p.denied, i)
+				} else {
+					p.unknown++
+				}
+			}
+		}
+		return true
+	}
+	if t.Native == "" {
+		return true
+	}
+	if m.Method == "" && string(m.ID) == "3" && c.turn == "" {
+		c.turn = m.Result.Turn.ID
+	}
+	if c.turn == "" || a.ThreadID != string(t.Native) {
+		return true
+	}
+	if m.Method == "turn/completed" && a.Turn.ID == c.turn {
+		t.DurationMS = a.Turn.DurationMS
+		switch a.Turn.Status {
+		case "completed":
+			t.Result, t.Reply = true, p.reply
+		case "failed":
+			t.Result, t.ReplyError, t.Reply = true, true, a.Turn.Error.Message
+			if t.Reply == "" {
+				t.Reply = "Codex turn failed"
+			}
+		}
+		return true
+	}
+	if a.TurnID != c.turn {
+		return true
+	}
+	switch m.Method {
+	case "item/commandExecution/requestApproval", "item/fileChange/requestApproval", "item/permissions/requestApproval":
+		c.requests[string(m.ID)] = a.ItemID
+	case "item/started", "item/completed":
+		p.codexRPCItem(a.Item, m.Method == "item/completed")
+	case "item/agentMessage/delta":
+		p.print.delta(a.Delta)
+	case "item/commandExecution/outputDelta":
+		if i, ok := p.tools[string(a.ItemID)]; ok && !t.Steps[i].Done {
+			step := &t.Steps[i]
+			step.Output = cut(step.Output+a.Delta, chatStepOutput)
+		}
+	case "turn/plan/updated":
+		for i, e := range a.Plan {
+			if e.Status == "inProgress" {
+				a.Plan[i].Status = "in_progress"
+			}
+		}
+		p.plan(a.Plan)
+	case "thread/tokenUsage/updated":
+		u := a.TokenUsage.Total
+		p.print.usage = turnUsage{thread: true, input: u.InputTokens, output: u.OutputTokens, read: u.CachedInputTokens, write: u.CacheWriteInputTokens, reasoning: u.ReasoningOutputTokens}
+	}
+	return true
+}
+
+func (p *chatParser) codexRPCItem(raw json.RawMessage, done bool) {
+	var item struct {
+		ID                                                                 agent.CodexItemID
+		Type, Text, Status, Command, AggregatedOutput, Server, Tool, Query string
+		ExitCode                                                           *int
+		DurationMS                                                         int64
+		Summary                                                            []string
+		Arguments, Result                                                  json.RawMessage
+		Error                                                              struct{ Message string }
+		Changes                                                            []struct {
+			Path, Diff string
+			Kind       struct {
+				Type string
+				Move string `json:"move_path"`
+			}
+		}
+	}
+	if json.Unmarshal(raw, &item) != nil || item.ID == "" {
+		return
+	}
+	s := protocol.ChatStep{Kind: protocol.ChatTool, Name: item.Type, Done: done, DurationMS: item.DurationMS, Error: item.Status == "failed" || item.Status == "declined"}
+	switch item.Type {
+	case "agentMessage":
+		if done {
+			p.print.partial = nil
+			p.agentText(item.Text)
+		}
+		return
+	case "reasoning":
+		if done {
+			p.thinking(strings.Join(item.Summary, "\n"))
+		}
+		return
+	case "plan":
+		if done && p.planIndex == 0 {
+			p.agentText(item.Text)
+		}
+		return
+	case "commandExecution":
+		s.Name = "Shell"
+		s.Input = cut(strings.Join(strings.Fields(unwrapShell(item.Command)), " "), chatInputText)
+		s.Output = cut(item.AggregatedOutput, chatStepOutput)
+		s.Error = s.Error || item.ExitCode != nil && *item.ExitCode != 0
+	case "fileChange":
+		s.Name = "File changes"
+		var paths, diffs []string
+		for _, change := range item.Changes {
+			name := change.Kind.Type + " " + change.Path
+			if change.Kind.Move != "" {
+				name += " → " + change.Kind.Move
+			}
+			paths = append(paths, name)
+			diffs = append(diffs, name+"\n"+change.Diff)
+		}
+		s.Input = cut(strings.Join(paths, ", "), chatInputText)
+		s.Output = cut(strings.Join(diffs, "\n"), chatStepOutput)
+	case "mcpToolCall":
+		s.Name = "MCP"
+		s.Input = cut(item.Server+" · "+item.Tool, chatInputText)
+		s.Text = prettyJSON(item.Arguments)
+		s.Output = prettyJSON(item.Result)
+	case "webSearch":
+		s.Name = "Web search"
+		s.Input = cut(item.Query, chatInputText)
+	case "userMessage", "turnSummary":
+		return
+	default:
+		s.Input = toolInput(raw)
+	}
+	if item.Error.Message != "" {
+		s.Error = true
+		s.Output = cut(item.Error.Message, chatStepOutput)
+	}
+	p.step(string(item.ID), s)
+}

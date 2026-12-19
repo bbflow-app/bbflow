@@ -737,7 +737,7 @@ func TestACPChatIsChecked(t *testing.T) {
 		t.Error("an ACP turn accepted an unknown permission mode")
 	}
 	for name, c := range map[string]struct{ terminal, chat, want string }{
-		"unknown protocol":     {terminal, `{"protocol":"rpc",` + bindings + `}`, `chat.protocol must be "acp" or absent`},
+		"unknown protocol":     {terminal, `{"protocol":"rpc",` + bindings + `}`, `chat.protocol must be "acp", "codex" or absent`},
 		"model":                {terminal, `{"protocol":"acp",` + testModel + `,` + bindings + `}`, "chat with the acp protocol takes no model and no effort"},
 		"effort":               {terminal, `{"protocol":"acp",` + testEffort + `,` + bindings + `}`, "chat with the acp protocol takes no model and no effort"},
 		"message":              {terminal, `{"protocol":"acp","message":{"style":"positional-after-dash"},` + bindings + `}`, "takes no resume, handoff, or message"},

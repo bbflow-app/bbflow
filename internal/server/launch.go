@@ -391,7 +391,7 @@ func (s *Server) launchPrepared(ctx context.Context, id history.SessionID, revis
 		run.Handoff = s.handoff(session).Folder
 	}
 	// A startup step of the terminal types a message that the command does not pass.
-	if first != nil && (inCommand(m, mode) || chat.UsesACP()) {
+	if first != nil && (inCommand(m, mode) || chat != nil) {
 		if err = s.sendAtStart(run, m, mode, command, first); err != nil {
 			return session, nil, errors.Join(err, s.store.SetPreparationState(id, revision, history.PreparationCreating, history.PreparationInterrupted))
 		}

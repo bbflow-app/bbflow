@@ -29,7 +29,7 @@ The CLI reads `GET /client-config` on the TCP connection that will carry the RPC
 The reported `dataDir` must match the canonical selected directory. The `protocol`,
 `instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
 
-Each unary request carries `Bbflow-Protocol: bbflow/83` and `Bbflow-Instance` with
+Each unary request carries `Bbflow-Protocol: bbflow/84` and `Bbflow-Instance` with
 the verified instance ID. A missing or mismatched header returns HTTP 409 with
 Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -57,7 +57,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/83' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/84' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -553,7 +553,7 @@ These descriptor fields need a note:
 | --- | --- |
 | `id` | `codex`, `claude`, `agy`, `pi`, `apple`, or `namespace/name`. |
 | `program` | The default CLI executable name or path. |
-| `acp` | Chat uses ACP and can ask for permission. |
+| `chatApprovals` | The chat supports live approval requests. |
 | `hasSession` | The plugin has interactive sessions and a row in the `tools` table. |
 | `hasTitle` | The plugin makes automatic session titles, and it is in `title-tools`. |
 | `titleUsesPath` | The plugin has sessions and titles, so its CLI path override also applies to its title command. It is false for a title-only plugin, such as `apple`. |
@@ -792,10 +792,10 @@ that the session runs.
   handoff folder and records no `handoff`. The reply is the session with its `status`
   and its new `run`.
 - The rules of `message` are the rules of the [first message](#first-message). In the
-  print mode, the draft becomes pending before the CLI starts, and it clears after the
-  start. In an ACP turn, it becomes pending before the write of `session/prompt`, and it
-  clears after that write. An ACP turn that fails before its prompt leaves the draft as
-  it was.
+  print mode, the draft becomes pending before the CLI starts. The server clears it
+  after writing the message to Claude Code or starting another print mode tool.
+  In Codex and ACP turns, it becomes pending before the server writes `turn/start`
+  or `session/prompt`. The write clears the draft. Setup failures leave it intact.
 - A rejected request writes no files and starts no process. After a lost reply, read
   `session-config`. Do not send the request again only because a reply was lost.
 - When the process of the turn cannot start, the reply is the error, and the session
@@ -813,7 +813,7 @@ flag on the composer is true while the live turn holds the message. See
 
 ### chat-permission
 
-Send `session`, `run`, the live `request` ID from `acp.requests`, and `allow`.
+Send `session`, `run`, the live `request` ID from `agent.requests`, and `allow`.
 The server returns `answered: true` after writing the decision. It rejects a stale
 ID or an approval the agent did not offer. Never retry a lost answer automatically.
 
@@ -824,11 +824,15 @@ Each run is one turn. The server derives turns from the recorded lines of their 
 A read can rebuild missing or stale derived rows in SQLite. It starts no process.
 A disconnect cancels the read.
 
-- A latest page can include `acp`, even when `turns` is empty. Replace the live state
+- A latest page can include `agent`, even when `turns` is empty. Replace the live state
   on every refresh. An absent field clears it. The snapshot identifies the `tool` and
   `run`. It lists `commands` with input hints, `options` with current and available
-  values, and pending `requests` with the tool call JSON and one-time approval flag.
-  Earlier pages carry no live state.
+  values, and pending `requests` with the tool call JSON. The `allow` flag enables
+  approval. With `forTurn`, approval grants the listed permissions for the current
+  turn. Otherwise approval authorizes one tool call. The effects of that call
+  can persist, as when Claude Code [exits plan mode](SPEC.md#approvals-in-a-chat).
+  Codex and Claude Code omit the
+  snapshot when no request remains. Earlier pages carry no live state.
 - The reply has `turns`, a list of `ChatTurn` objects. A session that is not a chat has
   no turns.
 - `more` is true when turns precede the first turn on the page, even if the client
@@ -921,7 +925,7 @@ ended `session` message, and of an `exit` message is the stored run status inste
   complete message again after each change.
 - `waits` maps each waiting session ID to the ID of its current wait.
   A new wait gets a new ID even in the same run. Only `chat-permission` can answer
-  an ACP request. It requires the separate live request ID.
+  a chat permission request. It requires the separate live request ID.
 - `statuses` maps each live terminal session ID to `running`, `waiting` or `idle`.
   It maps a live chat session ID to `running` or `waiting`. It is absent when
   no terminal is live and no turn runs. The watch can miss a turn that ends within 200
@@ -1182,7 +1186,7 @@ the transfer. Send the file bytes as the body of this request:
 
 ```text
 POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/83
+Bbflow-Protocol: bbflow/84
 Bbflow-Instance: INSTANCE
 Content-Type: MEDIA-TYPE
 ```
@@ -1422,6 +1426,7 @@ starts at protocol 15.
 - 81: Adds `artifact-create`, `artifact-update`, and the [artifact viewer](#artifact-viewer). SQLite format 44.
 - 82: Adds the `waiting` session status, `waits` in `status-watch` and `input-viewed`.
 - 83: Replaces `project-move` with `project-reorder` and adds `totals` to `session-list`.
+- 84: Replaces the `acp` plugin flag with `chatApprovals`, renames the live snapshot to `agent` and adds `forTurn` to approval requests.
 
 ## Source files
 

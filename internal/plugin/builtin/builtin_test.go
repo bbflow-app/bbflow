@@ -20,7 +20,7 @@ func TestBuiltinRegistryAndDescriptors(t *testing.T) {
 	var ids []plugin.ID
 	for _, p := range reg.All() {
 		ids = append(ids, p.Manifest().ID)
-		if plugin.Describe(p).ACP != (p.Manifest().ID == AgyID) {
+		if plugin.Describe(p).ChatApprovals != (p.Manifest().ID == AgyID || p.Manifest().ID == ClaudeID || p.Manifest().ID == CodexID) {
 			t.Errorf("wrong chat protocol for %s", p.Manifest().ID)
 		}
 		if p.Origin() != plugin.OriginBuiltin {
@@ -113,9 +113,7 @@ func TestBuiltinCommandEquivalence(t *testing.T) {
 		id                                           plugin.ID
 		model, effort, permission, native, wantFirst string
 	}{
-		{CodexID, "gpt-6-luna", "low", "ask", "", "codex --no-alt-screen --model gpt-6-luna -c model_reasoning_effort=low --sandbox workspace-write -c approval_policy=on-request -c approvals_reviewer=user exec --json"},
-		{CodexID, "gpt-6-luna", "low", "read-only", "abc", "codex --no-alt-screen --model gpt-6-luna -c model_reasoning_effort=low --sandbox read-only -c approval_policy=on-request -c approvals_reviewer=user exec --json"},
-		{CodexID, "gpt-6-luna", "low", "full-access", "", "codex --no-alt-screen --model gpt-6-luna -c model_reasoning_effort=low --sandbox danger-full-access -c approval_policy=never exec --json"},
+		{CodexID, "gpt-6-luna", "low", "ask", "", "codex app-server --stdio"},
 		{ClaudeID, "opus", "high", "auto", "abc", "claude --model opus --effort high --permission-mode auto -p --output-format stream-json --verbose --include-partial-messages"},
 		// Antigravity talks ACP in a chat. Its turn passes the model, the effort, and a
 		// session mode over ACP. Skip permissions is an option of the ACP command.
@@ -128,10 +126,6 @@ func TestBuiltinCommandEquivalence(t *testing.T) {
 		if first != tc.wantFirst {
 			t.Errorf("chat command of %s = %q, want %q", tc.id, first, tc.wantFirst)
 		}
-	}
-	codexChat := plugin.WithChat(get(CodexID), "codex exec --json", "abc", "")
-	if got := plugin.WithMessage(get(CodexID), plugin.ModeChat, codexChat, "'/tmp/m'"); got != `codex exec --json resume abc -- "$(cat '/tmp/m')"` {
-		t.Errorf("codex chat turn that resumes = %q", got)
 	}
 	if chat := get(AgyID).Chat; !chat.ACP() || chat.Permissions["plan"].Mode != "plan" || chat.Permissions["skip-permissions"].Mode != "" || chat.Message != nil || chat.Resume != nil {
 		t.Errorf("agy chat = %+v", chat)
@@ -175,6 +169,10 @@ func TestBuiltinManifestsMatchTheirVersion2Files(t *testing.T) {
 		converted, err := plugin.DecodeManifest(data)
 		if err != nil {
 			t.Fatalf("%s: %v", current.ID, err)
+		}
+		if current.ID == CodexID {
+			// The frozen command uses exec. Only the chat binding changed.
+			converted.Chat = current.Chat
 		}
 		got, _ := json.Marshal(converted)
 		want, _ := json.Marshal(current)

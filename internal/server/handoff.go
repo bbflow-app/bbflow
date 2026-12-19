@@ -308,7 +308,7 @@ func (s *Server) prepareNext(request *protocol.Continue, turn, resumeOnly bool) 
 		run.Handoff = s.handoff(session).Folder
 	}
 	// A startup step of the terminal types a message that the command does not pass.
-	if first != nil && (inCommand(m, mode) || chat.UsesACP()) {
+	if first != nil && (inCommand(m, mode) || chat != nil) {
 		if err = s.sendAtStart(run, m, mode, command, first); err != nil {
 			return session, nil, err
 		}

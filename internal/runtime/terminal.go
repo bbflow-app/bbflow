@@ -53,7 +53,7 @@ type Launch struct {
 	// error stops the launch, and the command does not go out. After runs after the write
 	// of the command, with its error. Both can be nil. The server uses them to record a
 	// first message that the command passes to the agent. A chat turn runs them around
-	// the start of its process, and an ACP turn around the write of its prompt.
+	// the start of its process, and a Codex or ACP turn around the write of its prompt.
 	Before  func() error
 	After   func(error)
 	Startup *Startup

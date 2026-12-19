@@ -423,11 +423,11 @@ func TestChatLaunch(t *testing.T) {
 	}
 	sonnet := history.Choices{Model: "sonnet"}
 	first, chat, err := s.chatLaunch(m, turn(m, sonnet), sonnet, "", "", 7)
-	if err != nil || first != "claude --model sonnet -p --output-format stream-json --verbose --include-partial-messages" || chat == nil || chat.UsesACP() {
+	if err != nil || first != "claude --model sonnet -p --output-format stream-json --verbose --include-partial-messages --input-format stream-json --permission-prompt-tool stdio" || chat == nil || chat.UsesACP() {
 		t.Fatalf("first turn = %q, %+v, %v", first, chat, err)
 	}
 	next, _, _ := s.chatLaunch(m, turn(m, none), none, "s-1", "/data/handoff/x", 7)
-	if next != "claude -p --output-format stream-json --verbose --include-partial-messages --resume s-1" {
+	if next != "claude -p --output-format stream-json --verbose --include-partial-messages --input-format stream-json --permission-prompt-tool stdio --resume s-1" {
 		t.Fatalf("next turn = %q", next)
 	}
 	if _, _, err := s.chatLaunch(plugin.Manifest{Terminal: &plugin.TerminalSpec{}}, "pi", none, "", "", 7); err == nil {
@@ -436,26 +436,20 @@ func TestChatLaunch(t *testing.T) {
 	// A new native session after another tool can read the handoff folder. The path is a
 	// quoted shell word, also with a quote in it.
 	switched, _, _ := s.chatLaunch(m, turn(m, none), none, "", "/data/it's/handoff", 7)
-	if switched != `claude -p --output-format stream-json --verbose --include-partial-messages --add-dir '/data/it'\''s/handoff'` {
+	if switched != `claude -p --output-format stream-json --verbose --include-partial-messages --input-format stream-json --permission-prompt-tool stdio --add-dir '/data/it'\''s/handoff'` {
 		t.Fatalf("switched turn = %q", switched)
 	}
 	// An ID that the shell could read as code starts a new native session.
 	unsafe, _, _ := s.chatLaunch(m, turn(m, none), none, "'$(touch MARK)'", "", 7)
-	if unsafe != "claude -p --output-format stream-json --verbose --include-partial-messages" {
+	if unsafe != "claude -p --output-format stream-json --verbose --include-partial-messages --input-format stream-json --permission-prompt-tool stdio" {
 		t.Fatalf("turn with an unsafe ID = %q", unsafe)
 	}
-	// Each explicit policy must override the policy that Codex saved on the thread.
 	codex := builtinManifest("codex")
-	for _, tc := range []struct{ permission, options string }{
-		{"full-access", "--sandbox danger-full-access -c approval_policy=never"},
-		{"ask", "--sandbox workspace-write -c approval_policy=on-request -c approvals_reviewer=user"},
-		{"read-only", "--sandbox read-only -c approval_policy=on-request -c approvals_reviewer=user"},
-	} {
-		choices := history.Choices{Permission: tc.permission}
-		got, _, err := s.chatLaunch(codex, turn(codex, choices), choices, "th-1", "", 7)
-		want := "codex --no-alt-screen " + tc.options + " exec --json resume th-1"
-		if err != nil || got != want {
-			t.Errorf("codex resume with %s = %q, %v, want %q", tc.permission, got, err, want)
+	for _, permission := range []string{"ask", "read-only", "approve-for-me", "full-access"} {
+		choices := history.Choices{Permission: permission}
+		got, chat, err := s.chatLaunch(codex, turn(codex, choices), choices, "th-1", "", 7)
+		if err != nil || got != "codex app-server --stdio" || chat.Codex.Resume != "th-1" {
+			t.Fatalf("Codex %s: %q %v", permission, got, err)
 		}
 	}
 	// A turn of agy runs its ACP server, and it passes the choices and the folder over
@@ -550,6 +544,9 @@ func TestNewDraftsTakeTheLastMode(t *testing.T) {
 // The result is the ID of the tool and that file.
 func standInChatTool(t *testing.T, s *Server, kind plugin.ID, events string) (string, string) {
 	t.Helper()
+	if kind == builtin.ClaudeID {
+		events = "IFS= read -r message || exit 1\n" + events
+	}
 	bin := t.TempDir()
 	program, arguments := filepath.Join(bin, string(kind)), filepath.Join(bin, "arguments")
 	script := "#!/bin/sh\nfor argument in \"$@\"; do printf '%s|' \"$argument\"; done >> " + arguments + "\necho >> " + arguments + "\n" +
@@ -603,12 +600,21 @@ func TestChatTurnsThroughTheServer(t *testing.T) {
 		"echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"c-'$id'\"}'\n"+
 			"echo '{\"type\":\"result\",\"is_error\":false,\"duration_ms\":5,\"result\":\"Claude reply\",\"session_id\":\"c-'$id'\"}'\n")
 	codex, codexArgs := standInChatTool(t, s, builtin.CodexID,
-		"echo '{\"type\":\"thread.started\",\"thread_id\":\"x-'$id'\"}'\n"+
-			"echo '{\"type\":\"item.started\",\"item\":{\"id\":\"c\",\"type\":\"command_execution\",\"command\":\"make\",\"status\":\"in_progress\"}}'\n"+
-			"sleep 0.3\n"+
-			"echo '{\"type\":\"item.completed\",\"item\":{\"id\":\"c\",\"type\":\"command_execution\",\"command\":\"make\",\"exit_code\":0,\"status\":\"completed\"}}'\n"+
-			"echo '{\"type\":\"item.completed\",\"item\":{\"id\":\"i\",\"type\":\"agent_message\",\"text\":\"Codex reply\"}}'\n"+
-			"echo '{\"type\":\"turn.completed\"}'\n")
+		`read init
+echo '{"id":1,"result":{}}'
+read initialized
+read thread
+case "$thread" in *thread/resume*x-new*) ;; *thread/start*) ;; *) exit 1;; esac
+echo '{"id":2,"result":{"thread":{"id":"x-new"}}}'
+read turn
+echo '{"id":3,"result":{"turn":{"id":"t"}}}'
+echo '{"method":"item/started","params":{"threadId":"x-new","turnId":"t","item":{"id":"c","type":"commandExecution","command":"make","status":"inProgress"}}}'
+sleep 0.3
+echo '{"method":"item/completed","params":{"threadId":"x-new","turnId":"t","item":{"id":"c","type":"commandExecution","command":"make","exitCode":0,"status":"completed"}}}'
+echo '{"method":"item/completed","params":{"threadId":"x-new","turnId":"t","item":{"id":"i","type":"agentMessage","text":"Codex reply"}}}'
+echo '{"method":"turn/completed","params":{"threadId":"x-new","turn":{"id":"t","status":"completed"}}}'
+cat >/dev/null
+`)
 	draft, err := s.prepareProject(ctx, project.ID, "")
 	if err != nil {
 		t.Fatal(err)
@@ -665,7 +671,7 @@ func TestChatTurnsThroughTheServer(t *testing.T) {
 	if text, err := os.ReadFile(transcripts[0]); err != nil || !strings.Contains(string(text), "Claude reply") {
 		t.Fatalf("the transcript of the first turn: %q, %v", text, err)
 	}
-	if run := next(codex, "fourth"); !strings.Contains(run.Command, "resume x-new") || run.Handoff != "" {
+	if run := next(codex, "fourth"); run.Chat.Codex.Resume != "x-new" || run.Handoff != "" {
 		t.Fatalf("the fourth turn: %q, handoff %q", run.Command, run.Handoff)
 	}
 	turns, err := s.chatTurns(ctx, draft.ID)
@@ -674,7 +680,7 @@ func TestChatTurnsThroughTheServer(t *testing.T) {
 	}
 	for i, want := range []struct{ message, reply, native, tool string }{
 		{"first", "Claude reply", "c-new", claude}, {"second", "Claude reply", "c-c-new", claude},
-		{"third", "Codex reply", "x-new", codex}, {"fourth", "Codex reply", "x-x-new", codex},
+		{"third", "Codex reply", "x-new", codex}, {"fourth", "Codex reply", "x-new", codex},
 	} {
 		turn := turns[i]
 		if turn.Message == nil || turn.Message.Text != want.message || turn.Reply != want.reply || string(turn.Native) != want.native || turn.ToolID != want.tool || turn.ToolType != strings.TrimPrefix(want.tool, "builtin-") || !turn.Result {
@@ -742,8 +748,8 @@ func TestChatTurnsThroughTheServer(t *testing.T) {
 	if h, err := s.handoffInfo(draft.ID); err != nil || h.Prompt != info.Prompt || h.AlternatePrompt != legacy || h.Offer {
 		t.Fatalf("the handoff after clearing the older draft: %+v, %v", h, err)
 	}
-	// Each turn got its message as its last argument.
-	for file, want := range map[string]string{claudeArgs: "--resume|c-new|--|second|\n", codexArgs: "resume|x-new|--|fourth|\n"} {
+	// Both agents receive the message on standard input.
+	for file, want := range map[string]string{claudeArgs: "--resume|c-new|\n", codexArgs: "app-server|--stdio|\n"} {
 		if got, err := os.ReadFile(file); err != nil || !strings.HasSuffix(string(got), want) {
 			t.Fatalf("the arguments in %s: %q, %v", file, got, err)
 		}

@@ -106,6 +106,9 @@ func (s *Server) previewTool(req *protocol.Preview) (protocol.ToolPreview, error
 		return protocol.ToolPreview{Command: base, Error: err.Error()}, nil
 	}
 	command := plugin.WithChoices(m, mode, base, req.Model, req.Effort, req.Permission, inputs)
+	if mode == plugin.ModeChat {
+		command = chatCommand(m, command)
+	}
 	if err := plugin.ValidateCommand(command); err != nil {
 		return protocol.ToolPreview{Command: command, Error: err.Error()}, nil
 	}
