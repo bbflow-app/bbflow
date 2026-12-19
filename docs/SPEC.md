@@ -1168,7 +1168,7 @@ browser without CSS `light-dark()` uses Light.
 The sidebar, drafts, sessions, and Settings share the action and selection colors.
 In Light, user messages in chat use a darker blue background than selected items.
 A background tint marks selected rows, cards, and tabs. Keyboard focus adds a
-contrasting dot inside buttons, menu items, and rows in **Reorder projects**.
+subtle tint to buttons, menu items, and rows in **Reorder projects**.
 It also changes the stroke and color of the Messages icon and sidebar footer
 icons. In forced colors, a system outline marks the focused control.
 The message editor uses the same buttons for adding and sending in both session
