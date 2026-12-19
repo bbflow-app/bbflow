@@ -454,17 +454,18 @@ Click **Send** when ready.
 A line above the message of a turn names a new tool, for example **Codex · new session
 with the handoff prompt**.
 
-In an ACP chat such as Antigravity, review each permission request. Expand **Tool
-request** to inspect the full request when the agent provides arguments. Select
-**Allow once** or **Deny**. You can answer in any tab. Only the first answer counts.
-**Allow once** appears only when the agent offers it.
+Review each permission request in Codex, Claude Code or an ACP chat such as Antigravity.
+Expand **Tool request** to inspect the full request when the agent provides arguments.
+Select **Allow once** or **Deny**. You can answer in any tab. Only the first answer counts.
+For additional Codex permissions, **Allow for this turn** grants the listed access
+until the turn ends. **Deny** grants no access.
 
-Codex shows **Workspace write** in chat for the **Ask for approval** setting.
-It can write in the workspace and denies actions that need approval.
+In Codex, **Ask for approval** allows workspace writes. **Read Only** can ask
+you to approve a specific change. Check the command or file changes before you decide.
 When Codex resumes, **CLI default** can keep the previous permissions, including
 **Full Access**. Choose **Read Only** to limit the next turn.
 
-Print mode cannot ask for approval. For a blocked action, see **Denied actions**.
+For a blocked action, see **Denied actions**.
 To change the next turn, click **Change permissions** and select **Permissions**.
 Check what the agent already did before you send another message.
 

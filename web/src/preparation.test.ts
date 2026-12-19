@@ -838,11 +838,18 @@ test('a draft keeps the Profile row of its tool after the tool turned off', asyn
   assert.deepEqual([prepared.at(-1)!.toolId, prepared.at(-1)!.model, prepared.at(-1)!.effort, prepared.at(-1)!.permission], ['builtin-claude', 'sonnet', 'low', '']);
 });
 
-test('Codex chat distinguishes workspace writes from interactive approval and warns on resume', () => {
+test('Claude Code chat can ask for approval', () => {
+  for (const mode of ['', 'manual', 'accept-edits', 'auto', 'plan']) {
+    assert.equal(permissionHelp('claude', mode, false), '');
+    assert.equal(permissionHelp('claude', mode, true), '');
+  }
+});
+
+test('Codex chat supports approvals and warns on resume with CLI default', () => {
   const tool = { ...defaultPlugins[0]!, permissions: [{ value: 'ask', label: 'Ask for approval' }] };
   assert.equal(permissionChoices(tool, 'ask')[1]?.label, 'Ask for approval');
-  assert.equal(permissionChoices(tool, 'ask', true)[1]?.label, 'Workspace write');
-  assert.match(permissionHelp('codex', 'ask', false), /denies/);
+  assert.equal(permissionHelp('codex', 'ask', false), '');
+  assert.equal(permissionHelp('codex', 'read-only', false), '');
   assert.equal(permissionHelp('codex', '', false), '');
   assert.match(permissionHelp('codex', '', true), /Full Access/);
   assert.match(permissionHelp('pi', 'read-only', false), /MCP/);

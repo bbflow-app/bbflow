@@ -77,12 +77,12 @@ export function terminalNote(type: string, delivery: Tool['firstMessage'], fille
 // continueSummary tells the choices of a new terminal on one line: the matching
 // profile, the model, the effort, the permission mode, and the values of the launch
 // inputs. Shell and a tool without these options give no choices.
-export function continueSummary(tool: Tool | undefined, plugin: PluginDescriptor | undefined, choices: ProfileChoices, inputs: InputValues, chat = false): string {
+export function continueSummary(tool: Tool | undefined, plugin: PluginDescriptor | undefined, choices: ProfileChoices, inputs: InputValues): string {
   const parts: string[] = [];
   if (hasModels(plugin) || hasPermissions(plugin) || choices.model || choices.effort || choices.permission) {
     const profile = tool && matchingProfile(tool.profiles, choices);
     if (profile) parts.push(profile.name);
-    parts.push(profileSummary(plugin, choices, chat));
+    parts.push(profileSummary(plugin, choices));
   }
   for (const input of plugin?.inputs ?? []) {
     const value = Object.hasOwn(inputs, input.id) ? inputs[input.id] : '';
@@ -105,9 +105,9 @@ export function showToolChoices(button: HTMLButtonElement, tool: Tool | undefine
   button.disabled = !!run;
   showToolBadge(element('chat-badge', HTMLElement), name, type);
   element('chat-tool', HTMLElement).textContent = name;
-  element('chat-profile', HTMLElement).textContent = continueSummary(tool, plugin, choices, inputs, chat);
+  element('chat-profile', HTMLElement).textContent = continueSummary(tool, plugin, choices, inputs);
   element('chat-permission', HTMLElement).textContent = choices.permission
-    ? permissionLabel(plugin, choices.permission, chat)
+    ? permissionLabel(plugin, choices.permission)
     : plugin?.permissions?.length ? 'CLI default' : '';
 }
 

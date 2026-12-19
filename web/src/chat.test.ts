@@ -1112,10 +1112,17 @@ test('only live requests have permission controls, including on an empty refresh
     { kind: 'tool', name: 'edit', output: '[diff file] line 1\n- old\n+ new', done: true },
     { kind: 'text', name: 'Usage', text: '40 tokens' },
   ] });
-  const acp = { tool: live.toolId, run: live.run, options: [], commands: [],
-    requests: [{ id: 'current', title: 'Edit file', input: '{"rawInput":"<script>"}', allow: true }] };
+  const agent = { tool: live.toolId, run: live.run, options: [], commands: [],
+    requests: [
+      { id: 'current', title: 'Edit file', input: '{"rawInput":"<script>"}', allow: true },
+      { id: 'other', title: 'Bash', input: '{"subtype":"can_use_tool","input":{"command":"pwd"}}', allow: true },
+      { id: 'access', title: 'Additional permissions', input: '{"method":"item/permissions/requestApproval","params":{"permissions":{"network":{"enabled":true}}}}', allow: true, forTurn: true },
+      { id: 'patch', title: 'File changes', input: JSON.stringify({ method: 'item/fileChange/requestApproval', params: {
+        changes: [{ path: '/x', kind: { type: 'add' }, diff: 'hello\nworld' }], threadId: 'private',
+      } }), allow: true },
+    ] };
   const { view, root } = fixture(t, { turns: [live], more: false, through: 4 },
-    { turns: [], more: true, through: 4, acp }, { turns: [], more: true, through: 4 });
+    { turns: [], more: true, through: 4, agent }, { turns: [], more: true, through: 4 });
   await Promise.resolve();
   assert.equal(root.querySelector('.chat-permission'), null);
   await view.refresh();
@@ -1125,6 +1132,13 @@ test('only live requests have permission controls, including on an empty refresh
   assert.equal(root.querySelector('.chat-permission script'), null);
   assert.equal(root.querySelector('.chat-permission pre')!.textContent, '<script>');
   assert.equal(root.querySelector('.chat-permission .primary')!.textContent, 'Allow once');
+  const bash = root.querySelectorAll('.chat-permission')[1]!;
+  assert.deepEqual(JSON.parse(bash.querySelector('pre')!.textContent!), { command: 'pwd' });
+  assert.match(bash.querySelector('details')!.textContent!, /can_use_tool/);
+  const requests = root.querySelectorAll('.chat-permission');
+  assert.equal(requests[2]!.querySelector('.primary')!.textContent, 'Allow for this turn');
+  assert.match(requests[2]!.querySelector('pre')!.textContent!, /network/);
+  assert.equal(requests[3]!.querySelector('pre')!.textContent, 'add /x\nhello\nworld');
   await view.refresh();
   assert.equal(root.querySelector('.chat-permission'), null);
 });

@@ -306,6 +306,11 @@ type ChatProtocol string
 // CLI.
 const ChatACP ChatProtocol = "acp"
 
+// ChatCodex starts one Codex app server per turn.
+const ChatCodex ChatProtocol = "codex"
+
+func (c *ChatSpec) RPC() bool { return c != nil && (c.Protocol == ChatACP || c.Protocol == ChatCodex) }
+
 // ChatSpec describes the command of a chat turn. Each message of a chat runs the CLI
 // once, without a terminal.
 //
@@ -315,6 +320,9 @@ const ChatACP ChatProtocol = "acp"
 // printed. Handoff gives a turn without Resume read access to the handoff folder. Its
 // token {folder} is the path of that folder. Such a chat needs Message, because the
 // message is the prompt argument of each turn.
+//
+// With ChatCodex, the app server receives the choices, thread ID and
+// message over standard input. Each permission binding is empty.
 //
 // With Protocol ChatACP, the command starts the ACP server of the CLI, and the server of
 // bbflow talks to it. The turn passes the message, the resume, the handoff folder, the
@@ -406,11 +414,11 @@ type Descriptor struct {
 	// StartupSteps reports that the plugin has startup steps, which type values in the
 	// terminal after the CLI starts. MessageStep reports that a step types the first
 	// message, so the message is not in the startup command.
-	StartupSteps bool `json:"startupSteps,omitempty"`
-	MessageStep  bool `json:"messageStep,omitempty"`
-	Chat         bool `json:"chat,omitempty"`
-	ACP          bool `json:"acp,omitempty"`
-	HasUsage     bool `json:"hasUsage,omitempty"`
+	StartupSteps  bool `json:"startupSteps,omitempty"`
+	MessageStep   bool `json:"messageStep,omitempty"`
+	Chat          bool `json:"chat,omitempty"`
+	ChatApprovals bool `json:"chatApprovals,omitempty"`
+	HasUsage      bool `json:"hasUsage,omitempty"`
 }
 
 // Describe returns the client-facing Descriptor of a plugin.
@@ -429,7 +437,7 @@ func Describe(p *Plugin) Descriptor {
 		StartupSteps:     m.Terminal != nil && len(m.Terminal.Startup) > 0,
 		MessageStep:      hasMessageStep(m),
 		Chat:             m.Chat != nil,
-		ACP:              m.Chat.ACP(),
+		ChatApprovals:    m.Chat.RPC() || m.ID == "claude",
 		HasUsage:         m.Usage != nil,
 	}
 	if m.Models != nil {

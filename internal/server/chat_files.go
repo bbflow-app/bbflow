@@ -6,19 +6,41 @@ import (
 
 	"bbflow/internal/plugin"
 	"bbflow/internal/plugin/builtin"
+	agent "bbflow/internal/runtime"
 )
 
-// printFiles builds a command and the contents of its private message file.
+func chatImageType(mime string) bool {
+	return mime == "image/png" || mime == "image/jpeg" || mime == "image/webp" || mime == "image/gif"
+}
+
+func codexFiles(turn *agent.CodexTurn, first *firstMessage) {
+	var paths []string
+	budget := 10 << 20
+	for _, file := range first.attachments {
+		mime, _, _ := strings.Cut(file.MediaType, ";")
+		if file.Size > 0 && file.Size <= budget && chatImageType(mime) {
+			turn.Images = append(turn.Images, file.Path)
+			budget -= file.Size
+		} else {
+			paths = append(paths, file.Path)
+		}
+	}
+	turn.Text = editorMessage(first.draft.Text, paths)
+}
+
+// printFiles builds a command and its message for a file or standard input.
 // A file that cannot travel natively keeps its quoted path in the message.
 func (s *Server) printFiles(m plugin.Manifest, command string, first *firstMessage) (string, string, error) {
-	ordinary := plugin.WithMessage(m, plugin.ModeChat, command, first.file)
+	native := command
+	if m.ID != builtin.ClaudeID {
+		native = plugin.WithMessage(m, plugin.ModeChat, command, first.file)
+	}
 	var paths []string
 	var images []any
 	budget := 10 << 20
-	native := ordinary
 	for _, file := range first.attachments {
 		mime, _, _ := strings.Cut(file.MediaType, ";")
-		image := mime == "image/png" || mime == "image/jpeg" || mime == "image/webp" || mime == "image/gif"
+		image := chatImageType(mime)
 		if file.Size > 0 && file.Size <= budget {
 			switch m.ID {
 			case builtin.ClaudeID:
@@ -31,12 +53,9 @@ func (s *Server) printFiles(m plugin.Manifest, command string, first *firstMessa
 					budget -= file.Size
 					continue
 				}
-			case builtin.CodexID, builtin.PiID:
-				if image || m.ID == builtin.PiID && strings.HasPrefix(mime, "text/") {
-					arg := " --image " + shellQuote(file.Path)
-					if m.ID == builtin.PiID {
-						arg = " " + shellQuote("@"+file.Path)
-					}
+			case builtin.PiID:
+				if image || strings.HasPrefix(mime, "text/") {
+					arg := " " + shellQuote("@"+file.Path)
 					candidate := plugin.WithMessage(m, plugin.ModeChat, command+arg, first.file)
 					if plugin.ValidateCommand(candidate) == nil {
 						command += arg
@@ -50,11 +69,7 @@ func (s *Server) printFiles(m plugin.Manifest, command string, first *firstMessa
 		paths = append(paths, file.Path)
 	}
 	text := editorMessage(first.draft.Text, paths)
-	if len(images) > 0 {
-		native = command + " --input-format stream-json < " + first.file
-		if plugin.ValidateCommand(native) != nil {
-			return ordinary, first.text, nil
-		}
+	if m.ID == builtin.ClaudeID {
 		if text != "" {
 			images = append([]any{map[string]string{"type": "text", "text": text}}, images...)
 		}
@@ -62,7 +77,7 @@ func (s *Server) printFiles(m plugin.Manifest, command string, first *firstMessa
 		if err != nil {
 			return "", "", err
 		}
-		text = string(line) + "\n"
+		text = string(line)
 	}
 	return native, text, nil
 }

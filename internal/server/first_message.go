@@ -12,6 +12,7 @@ import (
 	"bbflow/internal/acp"
 	"bbflow/internal/history"
 	"bbflow/internal/plugin"
+	"bbflow/internal/plugin/builtin"
 	"bbflow/internal/protocol"
 	agent "bbflow/internal/runtime"
 )
@@ -41,7 +42,7 @@ type firstMessage struct {
 // latest draft of the session, so that the start sends what the view shows. Only a
 // tool type with a prompt argument or a startup step for the message takes a first
 // message, and only when Settings does not keep the message of its tool in the message
-// editor. A chat turn always passes its message, in its command or over ACP, so chat
+// editor. A chat turn always passes its message, in its command or on standard input, so chat
 // ignores that setting. m is the manifest of the plugin of the tool, or the zero
 // manifest for Shell. mode is the mode of the command. toolID is the tool of Settings. A
 // draft keeps a tool that Settings removed. Such a tool has the default of its type.
@@ -67,19 +68,19 @@ func (s *Server) firstMessage(session history.Session, m plugin.Manifest, mode p
 
 // inCommand reports that a command of a mode of the plugin passes its message as an
 // argument. Otherwise a startup step of the terminal types the message, or a chat turn
-// passes it over ACP. See sendAtPrompt.
+// passes it on standard input. See sendAtPrompt.
 func inCommand(m plugin.Manifest, mode plugin.Mode) bool {
 	spec := m.Mode(mode)
-	return spec != nil && spec.Message != nil
+	return spec != nil && spec.Message != nil && !(mode == plugin.ModeChat && m.ID == builtin.ClaudeID)
 }
 
-// sendAtStart adds the first message to the startup command of run. An ACP turn passes it
-// over ACP instead. command is the command without the trust option of a managed
+// sendAtStart adds the first message to the startup command of run. Claude Code, Codex and ACP chat
+// turns use standard input. command is the command without the trust option of a managed
 // worktree. When the command with that option and the message is too long, the launch
 // leaves the trust option out, as trustWorktree does.
 //
 // The launch records the send as the message editor does. Before the command goes to the
-// PTY, before the CLI of a print mode turn starts, or before the prompt of an ACP turn
+// PTY, before the CLI of a print mode turn starts, or before a Codex or ACP prompt
 // goes out, the draft becomes pending. After that write or that start, the draft clears,
 // and the message can give the session its title. The pending revision is saved after the run starts, so the
 // message belongs to this run. A failed write leaves the draft pending, because the
@@ -113,19 +114,25 @@ func (s *Server) sendAtStart(run *agent.Launch, m plugin.Manifest, mode plugin.M
 			}
 			turn.Files = append(turn.Files, f)
 		}
+	} else if run.Chat != nil && run.Chat.Codex != nil {
+		codexFiles(run.Chat.Codex, first)
 	} else {
-		withMessage := plugin.WithMessage(m, mode, run.Command, first.file)
-		if mode == plugin.ModeChat && len(first.attachments) > 0 {
+		var withMessage string
+		if mode == plugin.ModeChat {
 			var err error
 			withMessage, first.text, err = s.printFiles(m, run.Command, first)
 			if err != nil {
 				return err
 			}
+		} else {
+			withMessage = plugin.WithMessage(m, mode, run.Command, first.file)
 		}
 		if plugin.ValidateCommand(withMessage) != nil {
 			withMessage = plugin.WithMessage(m, mode, command, first.file)
 		}
-		if err := s.writeFirstMessage(first); err != nil {
+		if mode == plugin.ModeChat && m.ID == builtin.ClaudeID {
+			run.Chat.Claude = first.text
+		} else if err := s.writeFirstMessage(first); err != nil {
 			return fmt.Errorf("write the first message: %w", err)
 		}
 		run.Command = withMessage

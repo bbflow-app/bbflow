@@ -263,7 +263,7 @@ const composer = new Composer({
   delivered: () => { closeEditor(); startupHint(); },
   turn: revision => chatActive() && live(selected?.status) ? queueRun(chatView.current, revision) : undefined,
 });
-let chatAgent: ChatTurns['acp'];
+let chatAgent: ChatTurns['agent'];
 let latestChatTurn: ChatTurns['turns'][number] | undefined;
 let loadingChatInputs = '';
 function syncAgent(): void {
@@ -312,7 +312,7 @@ const chatView = new ChatView($('chat-view'), {
     const { prompt, alternatePrompt } = handoff.info;
     return alternatePrompt ? [prompt, alternatePrompt] : [prompt];
   },
-  permission: (type, value) => permissionLabel(getPlugin(type), value, true),
+  permission: (type, value) => permissionLabel(getPlugin(type), value),
 });
 // When the editor shows the tool button, Change permissions opens the same dialog.
 let chatChangeable = false;
@@ -1936,7 +1936,7 @@ function refreshContinueTools(settings: Settings): void {
 
 function showContinueCards(): void {
   const cards = toolCardChoices(continueTools, continueShellOn);
-  continueCards.show(cards, $('continue-tool').value, continueModels.cardChoices, false, chatActive());
+  continueCards.show(cards, $('continue-tool').value, continueModels.cardChoices);
 }
 
 // Update the command preview, the matching profile, and the tool button.

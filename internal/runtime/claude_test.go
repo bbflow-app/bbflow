@@ -1,0 +1,86 @@
+package runtime
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"bbflow/internal/history"
+)
+
+func TestClaudePermissionTurn(t *testing.T) {
+	store, s := chatStore(t)
+	c := &Connection{}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	const message = `{"type":"user","message":{"role":"user","content":"Hi"}}`
+	script := `IFS= read -r message
+echo '{"type":"control_request","request_id":"a","request":{"subtype":"can_use_tool","tool_name":"Write","input":{"file_path":"x","content":"Hi"},"permission_suggestions":[{"type":"addRules"}]}}'
+echo '{"type":"control_request","request_id":"b","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"date"}}}'
+IFS= read -r first
+IFS= read -r second
+echo '{"type":"result","result":"Done"}'
+cat >/dev/null`
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for ctx.Err() == nil {
+			a := c.Snapshot()
+			if a == nil || len(a.Requests) != 2 {
+				time.Sleep(10 * time.Millisecond)
+				continue
+			}
+			one, two := a.Requests[0], a.Requests[1]
+			if one.ID == two.ID || one.Title != "Write" || !one.Allow || c.Pending(a.Run) != one.ID || c.Respond("other", one.ID, true) == nil {
+				t.Error("wrong pending requests", a)
+			}
+			if c.Respond(a.Run, one.ID, true) != nil || c.Respond(a.Run, one.ID, false) == nil || c.Pending(a.Run) != one.ID {
+				t.Error("failed one-time approval")
+			}
+			if c.Respond(a.Run, two.ID, false) != nil || c.Pending(a.Run) != "" {
+				t.Error("failed denial")
+			}
+			return
+		}
+	}()
+	run, events := runChat(t, ctx, store, s, Launch{Command: script, Chat: &Chat{Connection: c, Claude: message}})
+	<-done
+	lines := strings.Split(strings.TrimSpace(events[history.EventStdin]), "\n")
+	if run.Status != history.RunExited || run.Detail != "" || c.Snapshot() != nil || len(lines) != 3 || lines[0] != message ||
+		!strings.Contains(lines[1], `"request_id":"a"`) || !strings.Contains(lines[1], `"behavior":"allow","updatedInput":{"file_path":"x","content":"Hi"}`) || strings.Contains(lines[1], "addRules") ||
+		!strings.Contains(lines[2], `"request_id":"b"`) || !strings.Contains(lines[2], `"behavior":"deny"`) {
+		t.Fatalf("turn: %+v, %v", run, events)
+	}
+}
+
+func TestClaudeRequestLifetime(t *testing.T) {
+	var replies []string
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c := &claudeChat{&pipeApprovals{ctx: ctx, write: func(p []byte) error { replies = append(replies, string(p)); return nil }, closeInput: func() error { return nil }}}
+	ask := func(id int, command string) {
+		c.Receive([]byte(fmt.Sprintf(`{"type":"control_request","request_id":"%d","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":%q}}}`, id, command)))
+	}
+	ask(0, "date")
+	old := c.Pending()
+	c.Receive([]byte(`{"type":"control_cancel_request","request_id":"0"}`))
+	ask(0, "pwd")
+	if old == "" || c.Pending() == old || c.Respond(old, true) == nil {
+		t.Fatal("accepted a cancelled request")
+	}
+	ask(1, strings.Repeat("x", 128<<10))
+	for i := 1; i <= 8; i++ {
+		ask(i, "pwd")
+	}
+	if len(replies) != 2 || !strings.Contains(replies[0], `"behavior":"deny"`) || !strings.Contains(replies[1], `"behavior":"deny"`) || len(c.Snapshot().Requests) != 8 {
+		t.Fatal("request limits", replies)
+	}
+	id := c.Pending()
+	cancel()
+	if c.Respond(id, true) == nil || c.Snapshot() != nil || c.Pending() != "" {
+		t.Fatal("accepted after stop")
+	}
+	c.End()
+}

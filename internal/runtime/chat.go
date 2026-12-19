@@ -29,9 +29,11 @@ type Chat struct {
 	RequireConnection bool
 	// RunID links the pending message to this turn at the send attempt.
 	RunID history.RunID
-	// ACP is the turn of a CLI with the ACP protocol, or nil for the print mode.
-	ACP *acp.Turn
-	// Version is the version of bbflow, which an ACP turn sends to the CLI.
+	Codex *CodexTurn
+	ACP   *acp.Turn
+	// Claude is one stream-json user message, without the line ending.
+	Claude string
+	// Version is the version of bbflow, which a chat client sends to the CLI.
 	Version string
 	// Started runs after the start of the process, with its error. It can be nil.
 	Started func(error)
@@ -41,16 +43,20 @@ type Chat struct {
 // for a nil chat.
 func (c *Chat) UsesACP() bool { return c != nil && c.ACP != nil }
 
+func (c *Chat) Interactive() bool {
+	return c != nil && (c.ACP != nil || c.Claude != "" || c.Codex != nil)
+}
+
 // chatPiece is the most bytes of one stdin, stdout, or stderr event. A longer line takes
 // more than one event, so that bbflow query can read the data of each event.
 const chatPiece = 1 << 20
 
-// chatMessage is the largest ACP message that a turn handles. The recording keeps a
+// chatMessage is the largest agent message that a turn handles. The recording keeps a
 // longer line.
 const chatMessage = 64 << 20
 
-// chatExitWait limits the wait for an ACP CLI to end after its turn. chatWriteWait limits
-// a write to the standard input of an ACP CLI.
+// chatExitWait limits the wait for an agent to exit after a turn.
+// chatWriteWait limits a write to its standard input.
 var (
 	chatExitWait  = 5 * time.Second
 	chatWriteWait = 10 * time.Second
@@ -58,12 +64,10 @@ var (
 
 // RunChat runs one chat turn. It starts the startup command of the turn with Shell -c,
 // without a PTY, in a process group of its own. It records each line that the CLI writes
-// to its standard output and its standard error. A print mode CLI reads its standard
-// input from the null device. In an ACP turn, bbflow is the ACP client: it records each
-// line that it writes to the standard input of the CLI before the write, and each line of
-// the CLI before it handles the line. The turn ends when the CLI answers the prompt.
-// A compatible connection stays open between turns. Stop asks the agent
-// to cancel the prompt before terminating the process group.
+// to its standard output and its standard error. For interactive chat, it records
+// each input line before the write and each output line before handling it.
+// Only ACP can reuse the process.
+// Stop asks Codex or an ACP agent to cancel before terminating the process group.
 func RunChat(ctx context.Context, store *history.Store, session history.Session, request Launch) (exit int, failure error) {
 	protocol := history.ChatPrint
 	if request.Chat.UsesACP() {
@@ -167,18 +171,19 @@ func RunChat(ctx context.Context, store *history.Store, session history.Session,
 		}
 		cmd.Stdout, cmd.Stderr = childOut, childErr
 		var stdin, childIn *os.File
-		if request.Chat.UsesACP() {
+		if request.Chat.Interactive() {
 			if childIn, stdin, err = pipe(); err != nil {
 				return fail(err)
 			}
 			cmd.Stdin = childIn
-		} else if request.Before != nil {
+		}
+		if !request.Chat.UsesACP() && request.Chat.Codex == nil && request.Before != nil {
 			if err = request.Before(); err != nil {
 				return fail(err)
 			}
 		}
 		err = cmd.Start()
-		if request.After != nil && !request.Chat.UsesACP() {
+		if request.After != nil && !request.Chat.UsesACP() && request.Chat.Codex == nil && (err != nil || request.Chat.Claude == "") {
 			request.After(err)
 		}
 		if err != nil {
@@ -193,7 +198,30 @@ func RunChat(ctx context.Context, store *history.Store, session history.Session,
 			}
 		}
 		proc = &chatProcess{store: store, sid: session.ID, run: run.ID, latest: run.ID, tool: request.ToolID, stdin: stdin, cmd: cmd, done: make(chan struct{})}
+		if request.Chat.UsesACP() {
+			proc.client = acp.NewClient(proc.write)
+			proc.live = proc.client
+		} else if stdin != nil {
+			approvals := &pipeApprovals{ctx: ctx, write: proc.write, closeInput: stdin.Close}
+			if request.Chat.Codex != nil {
+				proc.live = newCodexChat(approvals)
+			} else {
+				proc.live = &claudeChat{approvals}
+			}
+		}
 		proc.start(task, stdout, stderr)
+		if request.Chat.Claude != "" {
+			stop := context.AfterFunc(ctx, func() { stdin.Close() })
+			err = proc.write([]byte(request.Chat.Claude))
+			stop()
+			if request.After != nil {
+				request.After(err)
+			}
+			if err != nil {
+				proc.close()
+				return fail(err)
+			}
+		}
 		if conn != nil {
 			conn.mu.Lock()
 			conn.proc = proc
@@ -216,6 +244,8 @@ func RunChat(ctx context.Context, store *history.Store, session history.Session,
 		turn := *request.Chat.ACP
 		turn.Dir = session.Workspace
 		turnErr = proc.turn(ctx, task, turn, request)
+	} else if client, ok := proc.live.(*codexChat); ok {
+		turnErr = client.run(request, session.Workspace)
 	} else {
 		select {
 		case <-ctx.Done():
@@ -229,7 +259,7 @@ func RunChat(ctx context.Context, store *history.Store, session history.Session,
 		case <-proc.done:
 		}
 	}
-	keep = conn != nil && turnErr == nil && ctx.Err() == nil && proc.client.Active()
+	keep = conn != nil && proc.client != nil && turnErr == nil && ctx.Err() == nil && proc.client.Active()
 	if !keep {
 		proc.close()
 	}
@@ -265,7 +295,16 @@ type Connection struct {
 	proc *chatProcess
 }
 
+type liveChat interface {
+	Receive([]byte)
+	End()
+	Pending() protocol.ChatPermissionID
+	Snapshot() *protocol.ChatAgent
+	Respond(protocol.ChatPermissionID, bool) error
+}
+
 type chatProcess struct {
+	live        liveChat
 	cmd         *exec.Cmd
 	stdin       *os.File
 	client      *acp.Client
@@ -287,11 +326,11 @@ func (c *Connection) get() *chatProcess {
 
 func (c *Connection) Matches(r Launch, dir string) bool {
 	p := c.get()
-	return p != nil && p.tool == r.ToolID && p.cmd.Dir == dir && p.cmd.Args[0] == r.Shell && p.cmd.Args[2] == r.Command && p.client.Active()
+	return p != nil && p.client != nil && r.Chat.UsesACP() && p.tool == r.ToolID && p.cmd.Dir == dir && p.cmd.Args[0] == r.Shell && p.cmd.Args[2] == r.Command && p.client.Active()
 }
 
 func (c *Connection) ResumeID() history.NativeSessionID {
-	if p := c.get(); p != nil {
+	if p := c.get(); p != nil && p.client != nil {
 		return history.NativeSessionID(p.client.ResumeID())
 	}
 	return ""
@@ -307,7 +346,7 @@ func (c *Connection) Pending(run history.RunID) protocol.ChatPermissionID {
 	if p.run != run {
 		return ""
 	}
-	return p.client.Pending()
+	return p.live.Pending()
 }
 
 func (c *Connection) Snapshot() *protocol.ChatAgent {
@@ -320,7 +359,7 @@ func (c *Connection) Snapshot() *protocol.ChatAgent {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	a := p.client.Snapshot()
+	a := p.live.Snapshot()
 	if a != nil {
 		a.Tool, a.Run = p.tool, p.latest
 	}
@@ -341,7 +380,7 @@ func (c *Connection) Respond(run history.RunID, id protocol.ChatPermissionID, al
 	if run == "" || current != run {
 		return errors.New("the turn ended")
 	}
-	return p.client.Respond(id, allow)
+	return p.live.Respond(id, allow)
 }
 
 // Close reports whether it stopped a live process. A queued send also needs
@@ -370,8 +409,8 @@ func (p *chatProcess) kill(signal syscall.Signal) {
 }
 
 func (p *chatProcess) close() {
-	if p.client != nil {
-		p.client.End()
+	if p.live != nil {
+		p.live.End()
 		p.stdin.Close()
 	}
 	select {
@@ -397,29 +436,28 @@ func (p *chatProcess) record(kind history.EventKind, data []byte) error {
 	return nil
 }
 
-func (p *chatProcess) start(task string, stdout, stderr *os.File) {
-	if p.stdin != nil {
-		p.client = acp.NewClient(func(line []byte) error {
-			data := append(line, '\n')
-			if err := p.record(history.EventStdin, data); err != nil {
-				return err
-			}
-			p.stdin.SetWriteDeadline(time.Now().Add(chatWriteWait))
-			_, err := p.stdin.Write(data)
-			if err != nil {
-				p.kill(syscall.SIGKILL)
-			}
-			return err
-		})
+func (p *chatProcess) write(line []byte) error {
+	data := append(line, '\n')
+	if err := p.record(history.EventStdin, data); err != nil {
+		return err
 	}
+	p.stdin.SetWriteDeadline(time.Now().Add(chatWriteWait))
+	_, err := p.stdin.Write(data)
+	if err != nil {
+		p.kill(syscall.SIGKILL)
+	}
+	return err
+}
+
+func (p *chatProcess) start(task string, stdout, stderr *os.File) {
 	var readers sync.WaitGroup
 	read := func(file *os.File, kind history.EventKind) {
 		defer readers.Done()
 		defer file.Close()
 		var each func([]byte)
-		if kind == history.EventStdout && p.client != nil {
-			defer p.client.End()
-			each = p.client.Receive
+		if kind == history.EventStdout && p.live != nil {
+			defer p.live.End()
+			each = p.live.Receive
 		}
 		if err := readLines(file, func(data []byte) error { return p.record(kind, data) }, each); err != nil {
 			p.mu.Lock()

@@ -432,7 +432,7 @@ func (s *Server) startChat(session history.Session, run *agent.Launch, queued in
 	// The first value is the result of the start. A failed start gives its error at the
 	// end of the turn, after the run records the failure.
 	started := make(chan error, 2)
-	if run.Chat.UsesACP() {
+	if run.Chat.Interactive() {
 		s.mu.Lock()
 		if s.connections == nil {
 			s.connections = make(map[history.SessionID]*agent.Connection)
@@ -448,7 +448,7 @@ func (s *Server) startChat(session history.Session, run *agent.Launch, queued in
 	ctx, cancel := context.WithCancel(s.ctx)
 	task := fmt.Sprintf("session %s: chat turn", session.ID)
 	r := &runningSession{id: session.ID, cancel: cancel, done: make(chan struct{}), chat: true, tool: run.Tool, toolID: run.ToolID}
-	// ACP can spend time on setup after the process starts. Keep the queued
+	// Codex and ACP can spend time on setup after the process starts. Keep the queued
 	// message locked until the pending revision, or restore it if setup fails.
 	if before := run.Before; before != nil {
 		r.queued, r.delivering = queued, true
@@ -484,6 +484,9 @@ func (s *Server) startChat(session history.Session, run *agent.Launch, queued in
 				left = true
 				s.mu.Lock()
 				delete(s.sessions, session.ID)
+				if !run.Chat.UsesACP() {
+					delete(s.connections, session.ID)
+				}
 				s.mu.Unlock()
 				close(r.done)
 			}
@@ -492,7 +495,7 @@ func (s *Server) startChat(session history.Session, run *agent.Launch, queued in
 		code := 1
 		var err error
 		failure := guard.Run(task, func() {
-			if run.Chat.UsesACP() {
+			if run.Chat.Connection != nil {
 				s.watchInput(ctx, r, run.ToolType, run.Chat.Connection)
 			}
 			code, err = agent.RunChat(ctx, s.store, session, *run)

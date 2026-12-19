@@ -386,8 +386,8 @@ func ManifestErrors(m Manifest, origin Origin) []error {
 		typed.inputs, typed.model = validateStartup(p, m)
 	}
 	// The protocol of a chat selects the rules of its bindings, so its error comes first.
-	if m.Chat != nil && m.Chat.Protocol != "" && m.Chat.Protocol != ChatACP {
-		p.addf(`chat.protocol must be "acp" or absent`)
+	if m.Chat != nil && m.Chat.Protocol != "" && !m.Chat.RPC() {
+		p.addf(`chat.protocol must be "acp", "codex" or absent`)
 	}
 	for _, mode := range []Mode{ModeTerminal, ModeChat, ModeTitle} {
 		validateMode(p, m, mode, effort, program, typed)
@@ -526,15 +526,15 @@ func modeTokensValid(spec *ModeSpec) bool {
 // validateMode checks the arguments and the bindings of one mode of m. Each mode
 // delivers each choice of the manifest, so that a choice of the user works in each mode.
 // A mode delivers a choice with a binding. Two cases need no binding: a choice that a
-// startup step of the terminal types, and the model and the effort of a chat with the
-// acp protocol, which the turn passes over ACP. effort tells that a mode of the manifest
+// startup step of the terminal types, and the model and effort of a chat with the
+// acp or codex protocol. effort tells that a mode of the manifest
 // binds the thinking effort. program tells that the program has no error.
 func validateMode(p *problems, m Manifest, mode Mode, effort, program bool, typed typedChoices) {
 	spec := m.Mode(mode)
 	if spec == nil {
 		return
 	}
-	acp := mode == ModeChat && m.Chat.ACP()
+	rpc := mode == ModeChat && m.Chat.RPC()
 	validateEnv(p, fmt.Sprintf("%s.env", mode), spec.Env)
 	for _, list := range []struct {
 		field  string
@@ -549,15 +549,15 @@ func validateMode(p *problems, m Manifest, mode Mode, effort, program bool, type
 	switch {
 	case m.Models == nil && (spec.Model != nil || spec.Effort != nil):
 		p.addf("%s.model and %s.effort require models", mode, mode)
-	case acp && (spec.Model != nil || spec.Effort != nil):
-		p.addf("chat with the acp protocol takes no model and no effort; an ACP turn passes them over ACP")
-	case acp:
+	case rpc && (spec.Model != nil || spec.Effort != nil):
+		p.addf("chat with the %s protocol takes no model and no effort", m.Chat.Protocol)
+	case rpc:
 	case m.Models != nil && spec.Model == nil && mode == ModeTerminal && !typed.model:
 		p.addf("terminal needs model or a startup step with {model}, because the manifest has models")
 	case m.Models != nil && spec.Model == nil && mode != ModeTerminal:
 		p.addf("%s.model is required, because the manifest has models", mode)
 	}
-	if effort && spec.Effort == nil && !acp {
+	if effort && spec.Effort == nil && !rpc {
 		p.addf("%s.effort is required, because another mode has effort", mode)
 	}
 	if spec.Model != nil {
@@ -601,7 +601,7 @@ func validateMode(p *problems, m Manifest, mode Mode, effort, program bool, type
 		}
 		switch {
 		case binding.Mode == "":
-		case !acp:
+		case !rpc || !m.Chat.ACP():
 			p.addf("%s.permissions %q: mode is only for a chat with the acp protocol", mode, permission.ID)
 		case len(binding.Args) > 0:
 			p.addf("%s.permissions %q has args and mode; declare one of them", mode, permission.ID)
@@ -736,7 +736,7 @@ func ValidateChoices(m Manifest, mode Mode, model, effort, permission string) er
 	if spec == nil {
 		return fmt.Errorf("%s has no %s mode", m.Name, mode)
 	}
-	acp := mode == ModeChat && m.Chat.ACP()
+	rpc := mode == ModeChat && m.Chat.RPC()
 	if model != "" {
 		if m.Models == nil {
 			return fmt.Errorf("%s has no model selection", m.Name)
@@ -746,7 +746,7 @@ func ValidateChoices(m Manifest, mode Mode, model, effort, permission string) er
 		}
 	}
 	if effort != "" {
-		if spec.Effort == nil && !(acp && m.effort() != nil) {
+		if spec.Effort == nil && !(rpc && m.effort() != nil) {
 			return fmt.Errorf("%s has no thinking effort selection", m.Name)
 		}
 		if !effortPattern.MatchString(effort) {
@@ -951,9 +951,16 @@ func ValidateUsageReport(report UsageReport) (UsageReport, error) {
 func validateChat(p *problems, chat *ChatSpec) {
 	switch chat.Protocol {
 	case "":
-	case ChatACP:
+	case ChatCodex, ChatACP:
+		if chat.Protocol == ChatCodex {
+			for id, binding := range chat.Permissions {
+				if !slices.Contains([]string{"ask", "read-only", "approve-for-me", "full-access"}, id) || len(binding.Args) > 0 {
+					p.addf("invalid Codex chat permission %q", id)
+				}
+			}
+		}
 		if len(chat.Resume) > 0 || len(chat.Handoff) > 0 || chat.Message != nil {
-			p.addf("chat with the acp protocol takes no resume, handoff, or message; an ACP turn passes them over ACP")
+			p.addf("chat with the %s protocol takes no resume, handoff, or message", chat.Protocol)
 		}
 		return
 	default:

@@ -11,35 +11,30 @@ export function effortName(effort: string): string {
 
 export interface Choice { value: string; label: string }
 
-export function permissionLabel(plugin: PluginDescriptor | undefined, value: string, chat = false): string {
-  if (chat && plugin?.id === 'codex' && value === 'ask') return 'Workspace write';
+export function permissionLabel(plugin: PluginDescriptor | undefined, value: string): string {
   return plugin?.permissions?.find(mode => mode.value === value)?.label ?? value;
 }
 
 export function permissionHelp(type: string, permission: string, resume: boolean): string {
-  if (type === 'codex') {
-    if (resume && !permission) return 'Codex can keep the previous permissions, including Full Access.';
-    if (permission === 'ask' || permission === 'read-only') return 'Codex denies actions that need approval in chat.';
-  }
+  if (type === 'codex' && resume && !permission) return 'Codex can keep the previous permissions, including Full Access.';
   if (type === 'pi' && permission === 'read-only') return 'Only read, grep, find and ls are available. Extensions and MCP are off.';
-  if (type === 'claude' && !['bypass-permissions', 'dont-ask'].includes(permission)) return 'Claude Code denies actions that need approval in chat.';
   return '';
 }
 
 // permissionChoices lists the permission modes of a plugin. The first choice, the CLI
 // default, adds no option. A saved mode that the list does not have stays a choice so
 // the view shows it.
-export function permissionChoices(plugin: PluginDescriptor | undefined, permission = '', chat = false): Choice[] {
+export function permissionChoices(plugin: PluginDescriptor | undefined, permission = ''): Choice[] {
   const choices: Choice[] = [{ value: '', label: 'CLI default' }];
-  for (const mode of plugin?.permissions ?? []) choices.push({ value: mode.value, label: permissionLabel(plugin, mode.value, chat) });
+  for (const mode of plugin?.permissions ?? []) choices.push({ value: mode.value, label: permissionLabel(plugin, mode.value) });
   if (permission && !choices.some(choice => choice.value === permission)) choices.push({ value: permission, label: permission });
   return choices;
 }
 
 // profileSummary is the short text of the choices of a profile, such as
 // "opus · High · Auto". A profile without choices uses the defaults of the CLI.
-export function profileSummary(plugin: PluginDescriptor | undefined, choices: { model: string; effort: string; permission: string }, chat = false): string {
-  const permission = permissionLabel(plugin, choices.permission, chat);
+export function profileSummary(plugin: PluginDescriptor | undefined, choices: { model: string; effort: string; permission: string }): string {
+  const permission = permissionLabel(plugin, choices.permission);
   return [choices.model, effortName(choices.effort), permission].filter(Boolean).join(' · ') || 'CLI default';
 }
 
@@ -180,10 +175,10 @@ export class ModelPicker {
   private readonly fields: HTMLElement;
   private typed = '';
   private inChat = false;
-  private agent: ChatTurns['acp'];
+  private agent: ChatTurns['agent'];
   private changes = new Map<string, string>();
 
-  setAgent(agent: ChatTurns['acp']): void {
+  setAgent(agent: ChatTurns['agent']): void {
     if (this.agent === agent) return;
     if (this.agent?.run !== agent?.run) this.changes.clear();
     this.agent = agent;
@@ -372,8 +367,8 @@ export class ModelPicker {
       if (chosen && !items.some(v => v.value === chosen)) items.push({ value: chosen, label: chosen });
       return [{ value: '', label: current ? `Keep ${current}` : 'CLI default' }, ...items];
     };
-    const permissions = permissionChoices(plugin, this.chosenPermission, this.inChat);
-    const note = !this.inChat || plugin?.acp ? '' : plugin?.origin === 'external'
+    const permissions = permissionChoices(plugin, this.chosenPermission);
+    const note = !this.inChat ? '' : plugin?.origin === 'external' && !plugin.chatApprovals
       ? 'A chat shows no approval prompts. Choose the permissions before you send.'
       : permissionHelp(this.type, this.chosenPermission, this.prefix === 'continue');
     if (mode) {

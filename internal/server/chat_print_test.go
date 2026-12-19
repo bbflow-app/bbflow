@@ -9,6 +9,7 @@ import (
 	"bbflow/internal/plugin"
 	"bbflow/internal/plugin/builtin"
 	"bbflow/internal/protocol"
+	agent "bbflow/internal/runtime"
 )
 
 func TestPrintStreams(t *testing.T) {
@@ -79,19 +80,20 @@ func TestPrintAttachments(t *testing.T) {
 	}
 	other := protocol.Attachment{MediaType: "application/octet-stream", Path: "/other.bin", Size: 7}
 	first := &firstMessage{session: id, draft: protocol.Draft{Text: "test"}, file: "'MESSAGE'", text: "fallback", attachments: []protocol.Attachment{file, other}}
-	for _, tool := range []plugin.ID{builtin.CodexID, builtin.PiID, builtin.ClaudeID} {
+	var turn agent.CodexTurn
+	codexFiles(&turn, first)
+	if len(turn.Images) != 1 || turn.Images[0] != file.Path || strings.Contains(turn.Text, ".png") || !strings.Contains(turn.Text, "/other.bin") {
+		t.Fatal(turn)
+	}
+	for _, tool := range []plugin.ID{builtin.PiID, builtin.ClaudeID} {
 		cmd, text, err := s.printFiles(builtinManifest(tool), "tool", first)
 		if err != nil || !strings.Contains(text, "/other.bin") || !strings.Contains(text, "test") || strings.Contains(text, ".png") {
 			t.Fatalf("%s: %q %q %v", tool, cmd, text, err)
 		}
 		switch tool {
 		case builtin.ClaudeID:
-			if !json.Valid([]byte(text)) || !strings.Contains(text, `"data":"YWJj"`) || !strings.HasSuffix(cmd, "--input-format stream-json < 'MESSAGE'") {
+			if !json.Valid([]byte(text)) || !strings.Contains(text, `"data":"YWJj"`) || cmd != "tool" {
 				t.Fatal(cmd, text)
-			}
-		case builtin.CodexID:
-			if !strings.Contains(cmd, "--image "+shellQuote(file.Path)+" -- ") {
-				t.Fatal(cmd)
 			}
 		case builtin.PiID:
 			if !strings.Contains(cmd, shellQuote("@"+file.Path)+" -- ") {
@@ -99,8 +101,8 @@ func TestPrintAttachments(t *testing.T) {
 			}
 		}
 	}
-	cmd, text, err := s.printFiles(builtinManifest(builtin.CodexID), strings.Repeat("a", 950), first)
-	if err != nil || strings.Contains(cmd, "--image") || !strings.Contains(text, ".png") {
+	cmd, text, err := s.printFiles(builtinManifest(builtin.PiID), strings.Repeat("a", 950), first)
+	if err != nil || strings.Contains(cmd, "@") || !strings.Contains(text, ".png") {
 		t.Fatal(cmd, text, err)
 	}
 }

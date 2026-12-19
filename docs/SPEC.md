@@ -124,9 +124,12 @@ the place of another. Their values in SQLite and in JSON are plain strings.
 | `history.ChatStepKind`, `history.NativeSessionID` | The kind of a step of a [chat turn](#chat-sessions) and the native session ID from the CLI. The `protocol` package aliases both types. |
 | `plugin.StepKind` | What a [startup step](PLUGIN.md#startup-steps) of a CLI plugin types. |
 | `protocol.StartupState` | The state of the startup steps of a terminal. |
-| `plugin.ChatProtocol` | The manifest uses an empty value for print mode or `acp` for ACP. |
+| `plugin.ChatProtocol` | The manifest uses an empty value for print mode, `codex` for the Codex app server or `acp` for ACP. |
 | `server.waitID` | ID of one continuous wait for input. |
-| `protocol.ChatPermissionID` | ID of a pending ACP permission request. |
+| `protocol.ChatPermissionID` | ID of a pending chat permission request. |
+| `runtime.codexRequestID` | ID of a request that bbflow sends to Codex. |
+| `runtime.pipeRequestID` | Request ID from Claude Code or Codex. |
+| `runtime.CodexTurnID`, `runtime.CodexItemID` | Native Codex turn and item IDs. |
 | `protocol.ChatOptionID` | ID of an ACP configuration option. |
 | `history.ChatProtocol` | New turns store `print` or `acp`. For older turns, the upgrade can also store `pty` or leave `chat_turns.protocol` NULL if the protocol is unknown. |
 
@@ -1471,10 +1474,10 @@ the value. The launch adds the options after the model and effort options:
 
 | Type | Choice | Value | Options |
 | --- | --- | --- | --- |
-| Codex | **Ask for approval** in a terminal, **Workspace write** in chat | `ask` | Terminal uses `--sandbox workspace-write --ask-for-approval on-request -c approvals_reviewer=user`. Chat uses `--sandbox workspace-write -c approval_policy=on-request -c approvals_reviewer=user`. |
-| Codex | **Approve for me** | `approve-for-me` | `--approve-for-me` |
-| Codex | **Read Only** | `read-only` | Terminal uses `--sandbox read-only --ask-for-approval on-request -c approvals_reviewer=user`. Chat uses `--sandbox read-only -c approval_policy=on-request -c approvals_reviewer=user`. |
-| Codex | **Full Access** | `full-access` | Terminal uses `--sandbox danger-full-access --ask-for-approval never`. Chat uses `--sandbox danger-full-access -c approval_policy=never`. |
+| Codex | **Ask for approval** | `ask` | Terminal uses `--sandbox workspace-write --ask-for-approval on-request -c approvals_reviewer=user`. Chat uses `workspace-write`, `on-request` and reviewer `user`. |
+| Codex | **Approve for me** | `approve-for-me` | Terminal uses `--approve-for-me`. Chat uses `workspace-write`, `on-request` and reviewer `auto_review`. |
+| Codex | **Read Only** | `read-only` | Terminal uses `--sandbox read-only --ask-for-approval on-request -c approvals_reviewer=user`. Chat uses `read-only`, `on-request` and reviewer `user`. |
+| Codex | **Full Access** | `full-access` | Terminal uses `--sandbox danger-full-access --ask-for-approval never`. Chat uses `danger-full-access` and `never`. |
 | Claude Code | **Manual** | `manual` | `--permission-mode manual` |
 | Claude Code | **Accept edits** | `accept-edits` | `--permission-mode acceptEdits` |
 | Claude Code | **Plan** | `plan` | `--permission-mode plan` |
@@ -1498,9 +1501,7 @@ limits. See [Title models](#title-models).
 - The table is fixed in the bbflow release. The terminal options come from the help of
   Codex CLI 0.172.0, Claude Code 2.1.332, Antigravity 1.5.18, and Pi 1.8.0. Another
   version can rename or remove a mode. The CLI then shows its error in the terminal.
-- Codex CLI 0.177.3 ignores `--ask-for-approval` before `exec`. Chat uses
-  `-c approval_policy=...` to override the configuration or the policy of a saved
-  thread. With **CLI default**, Codex can keep the sandbox and policy of the
+- With **CLI default**, Codex can keep the sandbox and policy of the
   previous turn, including **Full Access**.
 - The CLI decides if a mode is available, for example by an account or a policy. A
   mode can ask for a confirmation in the terminal.
@@ -1853,8 +1854,8 @@ The server checks live requests every 200 milliseconds, even without a connected
 It clears `waiting` when the request disappears or the run ends. See
 [Chat notifications](#chat-notifications) for alerts.
 
-- In an ACP chat, any pending [permission request](#approvals-in-a-chat) counts.
-  Overlapping requests count as one wait. Print mode has no interactive approval.
+- In a chat, any pending [permission request](#approvals-in-a-chat) counts.
+  Overlapping requests count as one wait.
 - In a built-in terminal, the server checks the last 16 nonempty rows of the active
   screen for selection markers, choices and keyboard hints. It ignores scrollback.
   It recognizes some English confirmation prompts in Claude Code, Codex,
@@ -1880,7 +1881,7 @@ An amber diamond marks a failed or interrupted run. A violet pencil in a square
 marks a draft in the sidebar in either mode.
 The sidebar and Home label a start **Starting** and a live chat **Chat turn in progress**.
 An amber exclamation mark replaces the dot while the session waits. The label
-is **Needs approval** for an ACP chat and **Needs input** for a terminal.
+is **Needs approval** for a chat and **Needs input** for a terminal.
 
 Each page keeps one
 [`status-watch`](PROTOCOL.md#status-watch) stream open. On it, the server pushes the
@@ -2526,9 +2527,8 @@ next request below it, and one send or start sends both. bbflow sends nothing by
 ### Chat sessions
 
 A session is a terminal session or a chat session. A chat session runs the agent CLI
-without a PTY. Each message has its own run, called a turn. A turn runs the print
-mode of the CLI with structured output, or it talks to the CLI over the Agent Client Protocol
-(ACP). The server records the lines of the CLI, and it derives the steps and the reply
+without a PTY. Each message has its own run, called a turn. A turn uses print mode with
+structured output, the Codex app server or the Agent Client Protocol (ACP). The server records the lines of the CLI, and it derives the steps and the reply
 of each turn from them. The chat view shows the turns in place of a terminal. Only a
 plugin with [`chat`](PLUGIN.md#chat-sessions) offers chat. This mode is the exception
 to the interactive CLI rule of [Agents and launches](../AGENTS.md#agents-and-launches).
@@ -2569,21 +2569,22 @@ process group of its own.
   the variables of `chat.env` and the CLI path of the tool at the time of the turn. A
   chat draft saves the terminal command of its tool, as a terminal draft does, and a
   turn does not use it.
-- The command of a print mode turn has the options of the choices, the resume or
-  handoff options, and the message. The message goes in the command as a
-  [message at the start](#message-at-the-start) does. The limit of 1,000 bytes of a
-  startup command applies. See [Chat sessions](PLUGIN.md#chat-sessions) in PLUGIN.md
-  for the options of each plugin.
-- A print mode CLI reads standard input from the null device except for Claude Code
-  with images. See [Chat sessions](PLUGIN.md#chat-sessions) for the command forms.
-- Built-in print mode chats accept PNG, JPEG, GIF and WebP attachments by MIME type.
+- A print mode command includes the choices and the resume or handoff options.
+  The limit of 1,000 bytes per startup command applies. See
+  [Chat sessions](PLUGIN.md#chat-sessions) for the command forms.
+- Claude Code reads one message and any permission decisions from standard input.
+  The server closes the input after the result so the process can exit.
+  Other print mode tools take the [message at the start](#message-at-the-start)
+  in the command and read standard input from the null device.
+- Codex and the built-in print mode chats accept PNG, JPEG, GIF and WebP attachments by MIME type.
   Pi also accepts `text/*`. Each turn has a 10 MiB budget for native attachments.
   Other files, empty files and files that exceed the budget or command limit keep
   their quoted paths in the message. The original attachments stay in SQLite.
 - The archive records the message as a sent message. In the print mode, the draft
-  becomes pending before the process starts, and it clears after the start. In an ACP
-  turn, it becomes pending before the write of the prompt, and it clears after that
-  write. An ACP turn that fails before its prompt leaves the draft as it was, so the
+  becomes pending before the process starts. It clears after the server writes the
+  message to Claude Code or starts another print mode tool. In Codex and ACP
+  turns, it becomes pending before the write of the prompt, and it clears after that
+  write. A turn that fails before its prompt leaves the draft as it was, so the
   user can send it again. A failed write of the prompt leaves the draft pending. See
   [Message at the start](#message-at-the-start).
 - The start event has `chat` (`print` or `acp`) and the `command` of the process, with
@@ -2596,8 +2597,8 @@ process group of its own.
 #### Turn recording
 
 A turn records each line that the CLI writes to its standard output as a `stdout`
-event, and each line of its standard error as a `stderr` event. An ACP turn also
-records each line that bbflow writes to the standard input of the CLI as a `stdin`
+event, and each line of its standard error as a `stderr` event. Claude Code, Codex and ACP turns also
+record each line that bbflow writes to the standard input of the CLI as a `stdin`
 event, before the write. The data of an event is the original bytes of the line, with
 its line end. These events are the original record of a turn.
 
@@ -2607,6 +2608,23 @@ its line end. These events are the original record of a turn.
 - The order of a `stdout` line and a `stderr` line that the CLI writes at almost the
   same time is not exact.
 - The events stay rows. [Compaction](#compacted-terminals) does not move them.
+
+#### Codex turns
+
+Each turn runs `codex app-server --stdio` over local pipes. The server records
+`print` for a single-process turn. The recorded `initialize` request identifies
+the Codex protocol. The parser also reads earlier `codex exec` recordings.
+
+- After initialization, bbflow sends `thread/start` or `thread/resume` with the
+  workspace and any selected model, sandbox, approval policy and reviewer.
+  A different thread ID on resume or a mismatch in explicit permissions stops
+  the turn before the message goes out.
+- `turn/start` carries the thread ID, message, image paths and any selected effort.
+  The parser follows the returned turn ID and thread ID. It reads steps, partial
+  text, token counts, [approvals](#approvals-in-a-chat) and the turn result.
+- Stop requests `turn/interrupt` for an active turn. The server waits up to two
+  seconds for the result. It closes the input on completion or stop and ends
+  the process group if the app server does not exit within five seconds.
 
 #### ACP turns
 
@@ -2705,7 +2723,7 @@ The editor shows the problem when the dialog closes.
 lines stay the original record, and a turn is derived content.
 
 - The server creates a `chat_turns` row with the run and its launch choices. It links
-  the pending draft in the transaction that records the send attempt. A failed ACP
+  the pending draft in the transaction that records the send attempt. A failed Codex or ACP
   setup has no link. A later draft can confirm delivery. For turns from before
   format 38, the first send between the neighboring runs gives the message.
 - The server reads runs in batches of 16, newest first, before the requested run.
@@ -2733,7 +2751,7 @@ lines stay the original record, and a turn is derived content.
   The server treats `total_cost_usd` in a Claude Code result as the cost of the
   native session, including when a plugin wraps Claude Code. Pi reports turn
   cost and can mark it as an estimate. bbflow does not calculate prices.
-- The server derives counts for print mode when it reads a page. For Codex it
+- The server derives counts for Codex and print mode when it reads a page. For Codex it
   subtracts the preceding report from the current report, including the breakdown.
   For per-turn reports it adds the counts through each turn. A change of tool or
   native session starts a new total. When a page starts within a thread, the
@@ -2765,13 +2783,22 @@ lines stay the original record, and a turn is derived content.
 
 #### Approvals in a chat
 
-Print mode cannot ask for approval. An ACP agent can ask during a prompt.
-The server assigns a fresh ID to each request. Any view can answer once.
-Approval selects `allow_once`. Denial selects `reject_once` or cancels the request
-when the agent offers no such choice. The server never selects a permanent option.
-It cancels requests without a one-time choice, requests over 128 KiB of tool data
-and requests beyond eight pending ones. A recorded request has no authority.
-The transcript derives denials from recorded selections.
+Claude Code, Codex and ACP agents can ask for approval during a turn. The server assigns
+a fresh ID to each request. Any view can answer once. A recorded request has no
+authority. The server limits each request to 128 KiB of tool data and each turn
+to eight pending requests. It never selects a permanent option.
+
+- Claude Code sends a `can_use_tool` control request. Approval returns the original
+  tool input. Denial blocks the call. The server denies unsupported or excessive
+  requests and removes cancelled requests.
+- ACP approval selects `allow_once`. Denial selects `reject_once` or cancels
+  the request when the agent offers no such choice. The server cancels requests
+  without a one-time choice and requests over the limits.
+- Codex asks for command execution, file changes or additional permissions.
+  For file changes, bbflow pairs the request with the changes on the matching item.
+  It denies a change without a preview. Approval accepts one command or change.
+  For additional permissions it grants only the requested access for the current turn.
+  The server rejects unsupported requests and removes resolved requests.
 
 A pending request has no time limit. The turn can keep running until a web view
 answers or the user stops it. See [Waiting for input](#waiting-for-input).
@@ -2780,7 +2807,7 @@ answers or the user stops it. See [Waiting for input](#waiting-for-input).
 | Type | Source of a denial |
 | --- | --- |
 | Claude Code | `permission_denials` of the result. |
-| Codex | Standard error reports `Rejected("approval request failed")` or the tool router reports `error=approval request failed`. The server links the denial only when one call is open. The order of the two pipes can leave a denial without a matching call. |
+| Codex | A declined request or an empty permission grant. For earlier `exec` turns, the parser uses approval errors on standard error. |
 | ACP, such as Antigravity | A `reject_once` response to `session/request_permission`. |
 | Pi | None. Pi has no approvals. Its **Read only** permission limits the tools. |
 
@@ -2947,8 +2974,7 @@ and suggest asking for an [HTML artifact](#html-artifacts) once per reply.
 - Pi prints an event for each token, so its recording is large. A refresh skips
   unchanged turns. It returns each changed turn in full within the turn limit,
   because later events can update earlier steps.
-- A turn can block when the CLI waits for an answer. `codex exec` was seen to wait in a
-  loop after it asked a question. **Stop** ends the turn.
+- A turn can block when the CLI waits for an answer. **Stop** ends the turn.
 - A resume depends on the session files of the CLI. bbflow keeps no native state.
 - Codex and Pi have no handoff options. They read the handoff folder only with their
   usual file access. An ACP CLI without additional directories does the same.
@@ -2958,8 +2984,8 @@ and suggest asking for an [HTML artifact](#html-artifacts) once per reply.
   function, or a variable that only such a file sets does not work in a chat. Set such
   a variable in `chat.env` of the manifest, or in a startup file that the shell reads
   for each command, such as `~/.zshenv`.
-- The command preview of an ACP chat shows only the command of the ACP server. The turn
-  passes the model, the effort, and a session mode over ACP.
+- Codex and ACP chat previews show the server command. The turn passes the model,
+  effort and permission choices over the protocol.
 - The server offers no file or terminal methods over ACP, so the CLI uses its own
   tools. It offers no login. A CLI that needs a login fails the turn. Log in with the
   CLI in a terminal session first.
@@ -2971,10 +2997,10 @@ and suggest asking for an [HTML artifact](#html-artifacts) once per reply.
   is a little short.
 - The times of tool calls were verified in a PTY with Claude Code 2.1.345 and Codex CLI
   0.177.0, but not with Pi.
-- Claude Code 2.1.346, Codex CLI 0.177.3 and Pi 1.8.0 resumed a chat with a PNG.
-  Claude Code and Pi streamed text. Claude Code edited a file and ran a queued
-  `/context`. Codex reported a file change and denied a later edit in **Read Only**.
-  It still denied the edit on resume with **CLI default**. Pi read a file in **Read only**.
+- Claude Code 2.1.346 and Pi 1.8.0 resumed a chat with a PNG and streamed text.
+  Claude Code edited a file and ran a queued `/context`. Pi read a file in **Read only**.
+- Codex CLI 0.177.3 requested a file change in **Read Only** and a command on resume.
+  Claude Code 2.1.353 sent live tool requests over standard input.
 - Antigravity 1.5.30 with Gemini 4 Hydrogen at low effort continued two prompts in
   one process. A separate turn wrote a file after a one-time approval in the browser.
   The view showed the diff, commands, model options and token counts.
@@ -4448,7 +4474,7 @@ from a Pi extension. Fit an Antigravity command approval to 40 columns and
 check that it keeps its wait ID.
 Check that a recognized prompt shows `waiting` and an answer clears it.
 An ordinary question in a reply can still show `idle` after output stops.
-In an Antigravity ACP chat, check both **Allow once** and **Deny**.
+In Codex, Claude Code and Antigravity chats, check both **Allow once** and **Deny**.
 
 ### Checks of session titles
 
@@ -4542,7 +4568,8 @@ the mode of new drafts. Runtime tests run print mode and ACP turns with shell
 stand-ins. They check the `stdout`, `stderr`, and `stdin` events, a line longer than
 one event, the null standard input, the start event, a stop that ends a child process,
 a launch that `Before` stops, an ACP agent that stays after its turn, and an ACP error
-before the prompt.
+before the prompt. Claude Code tests cover one-time decisions, overlapping requests,
+cancellation, stale answers and request limits.
 
 A server test runs four turns with stand-in CLIs of Claude Code and Codex. It checks the
 resume with the same tool, the handoff folder and its transcripts after another tool,

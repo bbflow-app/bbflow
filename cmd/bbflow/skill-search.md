@@ -174,7 +174,7 @@ One row per chat run. A replay can rebuild the derived fields. A missing parse l
 | Column | Meaning |
 | --- | --- |
 | `run_id` | Run ID. Each run belongs to one session. |
-| `protocol` | `print`, `acp`, or `pty` for an earlier terminal recording. NULL if unknown. |
+| `protocol` | `print` for single-process turns including Codex, `acp` for ACP, or `pty` for an earlier terminal recording. NULL if unknown. |
 | `tool_id` | Configured tool ID at launch. |
 | `tool_name` | Tool name at launch. |
 | `model` | Model choice at launch. |
@@ -257,7 +257,7 @@ Event kinds:
 | `title` | JSON for the first message editor send with text that reached the terminal: `revision`, the `draft` event of the send; `tool`, the selected title tool; and `requested`, true when the send started an automatic title request. A session has at most one. | Empty. |
 | `terminal-response`, `terminal-screen` | Internal terminal state. `terminal-screen` is compressed. | Empty. |
 | `stdout`, `stderr` | One line that the CLI of a chat turn wrote to its standard output or standard error, with its line end. | Empty. |
-| `stdin` | One line that bbflow wrote to the standard input of the CLI of a chat turn over the Agent Client Protocol (ACP): a JSON-RPC message. | Empty. |
+| `stdin` | One line that bbflow sent to the CLI. Claude Code receives a user message or a permission response. Codex and ACP agents receive protocol messages. | Empty. |
 
 Only `input` and `output` events can be quiet. Events of other kinds always have `0`.
 A focus report or a mouse report of a view is a quiet `input`. An `output` is quiet when
@@ -583,8 +583,7 @@ Read the denials of a chat turn with the matching tool calls when available.
 bbflow query "SELECT d.position,d.text,s.name,s.input FROM chat_denials d LEFT JOIN chat_steps s ON s.run_id=d.run_id AND s.position=d.step_position WHERE d.run_id='RUN_ID' ORDER BY d.position"
 ```
 
-Read the lines of the chat turns of your session. `stdin` lines are the messages that
-bbflow sent in an ACP turn:
+Read the lines that bbflow and the CLI exchanged during the chat turns of your session.
 
 ```sh
 bbflow query "SELECT run_id,seq,kind,CAST(data AS TEXT) AS line FROM events WHERE session_id='$BBFLOW_SESSION' AND kind IN ('stdin','stdout','stderr') ORDER BY seq LIMIT 200"

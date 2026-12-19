@@ -152,11 +152,11 @@ export class Composer {
   // then waits, so that it does not go out without the prompt.
   private held = 0;
 
-  private available: NonNullable<ChatTurns['acp']>['commands'] = [];
+  private available: NonNullable<ChatTurns['agent']>['commands'] = [];
   private readonly suggestions = document.createElement('div');
   private index = 0;
 
-  commands(commands: NonNullable<ChatTurns['acp']>['commands']): void {
+  commands(commands: NonNullable<ChatTurns['agent']>['commands']): void {
     this.available = commands;
     this.complete();
   }

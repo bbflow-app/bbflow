@@ -85,7 +85,7 @@ func (s *Server) sendQueued(ctx context.Context, r *runningSession, previous *ag
 	}
 	// A queued send requires a successful exit, even for a reusable ACP
 	// process. Only a resumable native session can receive the next turn.
-	if c := previous.Chat.Connection; c != nil {
+	if c := previous.Chat.Connection; previous.Chat.UsesACP() && c != nil {
 		if !plugin.ValidNativeID(string(c.ResumeID())) {
 			return errors.New("the agent cannot resume after exit")
 		}
