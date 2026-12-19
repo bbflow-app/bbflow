@@ -829,7 +829,9 @@ A disconnect cancels the read.
   `run`. It lists `commands` with input hints, `options` with current and available
   values, and pending `requests` with the tool call JSON. The `allow` flag enables
   approval. With `forTurn`, approval grants the listed permissions for the current
-  turn. Otherwise approval applies to one action. Codex and Claude Code omit the
+  turn. Otherwise approval authorizes one tool call. The effects of that call
+  can persist, as when Claude Code [exits plan mode](SPEC.md#approvals-in-a-chat).
+  Codex and Claude Code omit the
   snapshot when no request remains. Earlier pages carry no live state.
 - The reply has `turns`, a list of `ChatTurn` objects. A session that is not a chat has
   no turns.

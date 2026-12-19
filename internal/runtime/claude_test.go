@@ -55,6 +55,27 @@ cat >/dev/null`
 	}
 }
 
+func TestClaudeQuestionAndPlan(t *testing.T) {
+	var replies []string
+	c := &claudeChat{&pipeApprovals{ctx: context.Background(), write: func(b []byte) error {
+		replies = append(replies, string(b))
+		return nil
+	}, closeInput: func() error { return nil }}}
+	defer c.End()
+	c.Receive([]byte(`{"type":"control_request","request_id":"q","request":{"subtype":"can_use_tool","tool_name":"AskUserQuestion","input":{"questions":[]},"requires_user_interaction":true}}`))
+	if c.Snapshot() != nil || len(replies) != 1 || !strings.Contains(replies[0], `"behavior":"deny"`) || !strings.Contains(replies[0], "AskUserQuestion") {
+		t.Fatal("a permission decision cannot answer questions", replies)
+	}
+	c.Receive([]byte(`{"type":"control_request","request_id":"p","request":{"subtype":"can_use_tool","tool_name":"ExitPlanMode","input":{"plan":"Edit x"},"requires_user_interaction":true}}`))
+	a := c.Snapshot()
+	if a == nil || len(a.Requests) != 1 || a.Requests[0].Title != "Exit Plan mode for the rest of this turn?" || a.Requests[0].ForTurn {
+		t.Fatal("missing plan decision", a)
+	}
+	if c.Respond(a.Requests[0].ID, true) != nil || len(replies) != 2 || !strings.Contains(replies[1], `"behavior":"allow","updatedInput":{"plan":"Edit x"}`) {
+		t.Fatal("wrong plan decision", replies)
+	}
+}
+
 func TestClaudeRequestLifetime(t *testing.T) {
 	var replies []string
 	ctx, cancel := context.WithCancel(context.Background())

@@ -42,8 +42,16 @@ func (c *claudeChat) Receive(line []byte) {
 	valid := len(event.Request) <= 128<<10 && json.Unmarshal(event.Request, &req) == nil &&
 		req.Subtype == "can_use_tool" && req.Name != "" && len(req.Input) > 0 && req.Input[0] == '{'
 	view := protocol.ChatPermission{Title: req.Name, Input: string(event.Request), Allow: valid}
+	denial := "Permission denied"
+	switch req.Name {
+	case "AskUserQuestion":
+		view.Allow = false
+		denial = "This chat cannot collect answers through AskUserQuestion."
+	case "ExitPlanMode":
+		view.Title = "Exit Plan mode for the rest of this turn?"
+	}
 	c.ask(event.ID, "", view, func(allow bool) error {
-		decision := map[string]any{"behavior": "deny", "message": "Permission denied"}
+		decision := map[string]any{"behavior": "deny", "message": denial}
 		if allow {
 			decision = map[string]any{"behavior": "allow", "updatedInput": req.Input}
 		}

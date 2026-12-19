@@ -460,6 +460,10 @@ Select **Allow once** or **Deny**. You can answer in any tab. Only the first ans
 For additional Codex permissions, **Allow for this turn** grants the listed access
 until the turn ends. **Deny** grants no access.
 
+When Claude Code asks to exit **Plan** mode, **Allow once** lets it start work
+for the rest of the turn. Later actions can still require approval.
+Choose **Deny** to stay in **Plan** mode.
+
 In Codex, **Ask for approval** allows workspace writes. **Read Only** can ask
 you to approve a specific change. Check the command or file changes before you decide.
 When Codex resumes, **CLI default** can keep the previous permissions, including

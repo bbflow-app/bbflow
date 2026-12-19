@@ -2791,6 +2791,9 @@ to eight pending requests. It never selects a permanent option.
 - Claude Code sends a `can_use_tool` control request. Approval returns the original
   tool input. Denial blocks the call. The server denies unsupported or excessive
   requests and removes cancelled requests.
+  The server denies `AskUserQuestion` because a permission decision cannot provide answers.
+  Approving `ExitPlanMode` lets Claude Code leave plan mode for the rest of the turn.
+  Later tool calls can still require approval.
 - ACP approval selects `allow_once`. Denial selects `reject_once` or cancels
   the request when the agent offers no such choice. The server cancels requests
   without a one-time choice and requests over the limits.
