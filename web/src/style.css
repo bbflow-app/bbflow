@@ -128,10 +128,13 @@ button.text-button { padding: 4px 8px; border-color: transparent; background: tr
   #chat-view:focus-visible { outline-offset: -2px; }
   button:focus-visible, .project-order li:focus-visible {
     outline: none;
-    /* Keep the tint over each control's background, including hover and selection. */
-    --focus-tint: color-mix(in srgb, var(--text) 16%, transparent);
-    background-image: linear-gradient(var(--focus-tint), var(--focus-tint)) !important;
+    /* Keep the dot visible over hover and selection without darkening the label. */
+    --focus-dot: var(--text);
+    --focus-tint: color-mix(in srgb, var(--text) 5%, transparent);
+    background-image: radial-gradient(circle at 50% calc(100% - 3px), var(--focus-dot) 2px, transparent 2.5px),
+      linear-gradient(var(--focus-tint), var(--focus-tint)) !important;
   }
+  button.primary:focus-visible { --focus-dot: var(--primary-text); }
   #pane-messages:focus-visible, .sidebar-actions button:focus-visible { color: var(--text); }
   #pane-messages:focus-visible svg, .sidebar-actions button:focus-visible svg { stroke: var(--text); stroke-width: 2.25; }
 }
@@ -203,10 +206,9 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
 .session-item strong { min-width: 0; font-weight: 450; }
 .session-item small { font-size: 11px; color: var(--text-muted); margin-top: 5px; padding-left: 17px; }
 .worktree-mark { flex: none; font-size: 11px; color: var(--text-muted); }
-/* The status icon of a session: a pulsing dot for running, a ring for idle, a dashed
-   ring for a draft, a gray dot for an end, and an amber mark for a failed end. */
+/* Drafts show a compose icon. Other sessions use a dot, ring or warning mark. */
 .status-icon { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 10px; height: 10px; }
-.status-icon::before { content: ""; box-sizing: border-box; width: 7px; height: 7px; border-radius: 50%; background: var(--inactive); }
+.status-icon:not(.draft)::before { content: ""; box-sizing: border-box; width: 7px; height: 7px; border-radius: 50%; background: var(--inactive); }
 .status-icon.running::before { background: var(--running); }
 .status-icon.running::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--running); animation: status-pulse 2s ease-out infinite; }
 @keyframes status-pulse { 0% { transform: scale(.5); opacity: .55; } 80%, 100% { transform: scale(1.9); opacity: 0; } }
@@ -215,7 +217,6 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
   background: var(--warning); color: var(--sidebar); font: 800 10px/12px system-ui;
 }
 .status-icon.idle::before { background: none; border: 1.5px solid var(--running); }
-.status-icon.draft::before { width: 8px; height: 8px; background: none; border: 1.5px dashed var(--text-muted); }
 .status-icon.failed::before { background: var(--warning); }
 @media (prefers-reduced-motion: reduce) { .status-icon.running::after { animation: none; opacity: 0; } }
 /* A dot on Settings tells of a new release. The Updates card of Settings shows it. */
@@ -717,7 +718,6 @@ form input, form textarea, form select { margin-top: 8px; font-weight: 400; }
 }
 .session-line .status-icon:is(.running, .idle)::before { width: 8px; height: 8px; }
 .session-line .status-icon.draft { width: 16px; height: 16px; margin-inline: -3px; color: light-dark(#7041bd, #c4a5ff); }
-.session-line .status-icon.draft::before { content: none; }
 .session-line .draft svg { width: 16px; height: 16px; stroke-width: 1.55; }
 .session-line .status-icon.ended::before { width: 6px; height: 6px; }
 .session-item:hover .status-icon { background: var(--hover); }

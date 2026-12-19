@@ -55,7 +55,11 @@ export class SessionDialogs {
     return this.current?.form.kind === 'unsaved-message' && this.current.dialog.open;
   }
 
-  get unsaved(): boolean { return this.hasUnsavedMessage || !!this.edits?.changed(); }
+  get unsaved(): boolean {
+    const dialog = this.current?.dialog;
+    return this.hasUnsavedMessage || !!this.edits?.changed() ||
+      !!(dialog?.open && dialog.querySelector('.project-order[data-changed=true]'));
+  }
 
   controls(busy: boolean): void {
     if (this.busy === busy) return;

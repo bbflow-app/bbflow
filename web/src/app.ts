@@ -2227,7 +2227,7 @@ function showProject(project: Project | null = null) {
         } else {
           await call(server, { operation: 'project-add', name, workspace });
           // The archived list shows only groups with archived sessions. Show the new project.
-          archivedList = false; $('filter').value = '';
+          if (archivedList) { archivedList = false; $('filter').value = ''; }
         }
         $('project-dialog').close();
         await refreshSessions();

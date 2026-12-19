@@ -663,6 +663,7 @@ A filter shows matching groups open and disables the bulk action.
 least two projects. Users drag a row or move it with the arrow keys, Home or End.
 **Done** saves the order in [one transaction](PROTOCOL.md#projects).
 **Cancel** and Escape discard the changes.
+
 The user can resize and hide the sidebar. A reload resets both. On macOS, Command-B hides or shows the sidebar, and Ctrl+B stays
 available to terminal programs.
 
@@ -1017,10 +1018,11 @@ greeting rules.
 - A tab with an edit that the old server did not save does not reload. The page asks the
   user to copy the edit and reload. This applies to the message editor, the draft form,
   Settings, the [tool options dialog](#bar-of-a-new-terminal), and the open Add
-  project, Edit project, and Rename dialogs.
+  project, Edit project, Reorder projects, and Rename dialogs.
 - The tool options dialog has an edit when its choices differ from the values the
-  view loaded, even after the dialog closes. Other dialogs compare each field with
-  its value when the dialog opened.
+  view loaded, even after the dialog closes. Reorder projects compares the current
+  order with the order when the dialog opened. Other dialogs compare each field
+  with its value when the dialog opened.
 - A tab that reloaded automatically in the last 10 seconds shows the same message.
 - Closing a view cancels its retries and ignores late callbacks of the old connection.
 - The page never retries input or a session creation automatically.
@@ -1159,7 +1161,7 @@ browser without CSS `light-dark()` uses Light.
 The sidebar, drafts, sessions, and Settings share the action and selection colors.
 In Light, user messages in chat use a darker blue background than selected items.
 A background tint marks selected rows, cards, and tabs. Keyboard focus adds a
-neutral tint inside buttons, menu items, and rows in **Reorder projects**.
+contrasting dot inside buttons, menu items, and rows in **Reorder projects**.
 It also changes the stroke and color of the Messages icon and sidebar footer
 icons. In forced colors, a system outline marks the focused control.
 The message editor uses the same buttons for adding and sending in both session

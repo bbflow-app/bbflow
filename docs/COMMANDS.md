@@ -266,7 +266,7 @@ bbflow [--dir DIR] project list [--json]
 ```
 
 The list follows the sidebar order. The CLI cannot change that order.
-To move a project, use the [project menu in the sidebar](GUIDE.md#change-or-remove-a-project).
+In the sidebar, open the **Projects** menu and choose [Reorder projects](GUIDE.md#organize-projects).
 
 Each line gives the project name and folder, separated by a tab. Use `--json` for an
 array of project records. A path with control characters appears as a quoted string.

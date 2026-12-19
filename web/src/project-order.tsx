@@ -10,6 +10,7 @@ interface Props {
 
 export function ProjectOrder({ order, busy, save, close }: Props) {
   const [rows, setRows] = useState(order);
+  const changed = rows.some((row, i) => row.id !== order[i]!.id);
   const [notice, setNotice] = useState('');
   const drag = useRef<{ pointer: number; move(y: number): void; finish(commit: boolean): void } | null>(null);
 
@@ -70,7 +71,7 @@ export function ProjectOrder({ order, busy, save, close }: Props) {
 
   return <>
     <p class="form-help">Drag a handle or use the ↑ and ↓ keys.</p>
-    <ol class="project-order" aria-label="Project order"
+    <ol class="project-order" aria-label="Project order" data-changed={changed}
       onPointerMove={event => { if (event.pointerId === drag.current?.pointer) drag.current.move(event.clientY); }}
       onPointerUp={event => { if (event.pointerId === drag.current?.pointer) drag.current.finish(true); }}
       onLostPointerCapture={event => { if (event.pointerId === drag.current?.pointer) drag.current.finish(false); }}>
@@ -80,6 +81,7 @@ export function ProjectOrder({ order, busy, save, close }: Props) {
           // A swipe on the name scrolls the list.
           if (event.pointerType === 'touch' && !(event.target as Element).closest('svg')) return;
           event.preventDefault();
+          event.currentTarget.focus({ preventScroll: true });
           start(event.currentTarget, index, event.pointerId, event.clientY);
         }}
         onKeyDown={event => {
@@ -98,7 +100,7 @@ export function ProjectOrder({ order, busy, save, close }: Props) {
     <span class="sr-only" role="status">{notice}</span>
     <div class="dialog-actions">
       <button type="button" disabled={busy} onClick={close}>Cancel</button>
-      <button type="button" class="primary" disabled={busy || rows === order} onClick={() => save(rows.map(row => row.id))}>Done</button>
+      <button type="button" class="primary" disabled={busy || !changed} onClick={() => save(rows.map(row => row.id))}>Done</button>
     </div>
   </>;
 }
