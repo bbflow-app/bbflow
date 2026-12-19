@@ -128,14 +128,9 @@ button.text-button { padding: 4px 8px; border-color: transparent; background: tr
   #chat-view:focus-visible { outline-offset: -2px; }
   button:focus-visible, .project-order li:focus-visible {
     outline: none;
-    /* Keep the dot visible over hover and selection without darkening the label. */
-    --focus-dot: var(--text);
     --focus-tint: color-mix(in srgb, var(--text) 5%, transparent);
-    background-image: radial-gradient(circle at 50% calc(100% - 3px), var(--focus-dot) 2px, transparent 2.5px),
-      linear-gradient(var(--focus-tint), var(--focus-tint)) !important;
-    background-repeat: no-repeat !important;
+    background-image: linear-gradient(var(--focus-tint), var(--focus-tint)) !important;
   }
-  button.primary:focus-visible { --focus-dot: var(--primary-text); }
   #pane-messages:focus-visible, .sidebar-actions button:focus-visible { color: var(--text); }
   #pane-messages:focus-visible svg, .sidebar-actions button:focus-visible svg { stroke: var(--text); stroke-width: 2.25; }
 }
