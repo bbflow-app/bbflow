@@ -156,6 +156,7 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
 .section-heading { display: flex; align-items: center; justify-content: space-between; color: var(--text-muted); font-size: 10px; font-weight: 600; letter-spacing: 1.2px; margin-bottom: -12px; padding-left: 8px; }
 .section-heading button { padding: 4px 8px; border-color: transparent; background: transparent; color: var(--accent-text); font-size: 11px; font-weight: 500; letter-spacing: 0; }
 #sessions {
+  --row-action-size: 32px;
   flex: 1; overflow-y: auto; min-height: 0;
   /* Extend the scroll area to the sidebar border. Keep the rows 4px inside it. */
   margin-right: -8px; padding-right: 4px;
@@ -169,7 +170,10 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
   --axis: 16px; --indent: 16px; --center: 17px;
   --guide: light-dark(#bac9dc, #485b77);
 }
-@media (pointer: coarse) { .family { --center: 22px; } }
+@media (pointer: coarse) {
+  #sessions { --row-action-size: var(--action-size); }
+  .family { --center: calc(var(--row-action-size) / 2); }
+}
 .session-item {
   width: 100%; display: block; text-align: left; margin: 0; border: 1px solid transparent;
   font-size: 13px; color: light-dark(#465366, #c5cad4);
@@ -178,19 +182,23 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
   background: transparent; white-space: normal;
 }
 .session-row > button:focus-visible { outline-offset: -2px; }
-.session-row > .row-menu-box { top: calc(var(--center) - 13px); right: 2px; }
-/* The ⋯ button of a row shows on pointer hover and keyboard focus. It opens the row
-   menu. The title keeps room for the button. */
+/* Center the button on the title and keep both lines clear of its highlight. */
 .session-row { position: relative; }
-.session-row:has(> .row-menu-box .row-menu-button:not([hidden])) > .session-item .session-line { padding-right: 24px; }
-.row-menu-box { position: absolute; top: 6px; right: 5px; z-index: 5; }
+.session-row:has(.row-menu-button:not([hidden])) .session-item { padding-right: var(--row-action-size); }
+.session-row > .row-menu-box { position: absolute; top: calc(var(--center) - var(--row-action-size) / 2); right: 0; z-index: 5; }
+.project-heading > .row-menu-box { position: relative; z-index: 6; }
 /* An open menu or its confirmation covers the ⋯ buttons of the rows below it. */
 .row-menu-box.open, .row-menu-box:has(> .tip-open) { z-index: 7; }
-.row-menu-button { display: flex; padding: 4px; border-color: transparent; background: transparent; color: var(--text-muted); opacity: 0; }
-.row-menu-button svg { width: 16px; height: 16px; fill: currentColor; }
-.session-row:hover > .row-menu-box .row-menu-button:not(:disabled), .row-menu-button:focus-visible, .row-menu-button.tip-open, .row-menu-box.open .row-menu-button { opacity: 1; }
-.row-menu-button:hover:not(:disabled), .row-menu-box.open .row-menu-button { color: var(--text); background: var(--hover); border-color: transparent; }
-@media (hover: none) { .row-menu-button:not(:disabled) { opacity: 1; } }
+.row-menu-button, .project-add {
+  width: var(--row-action-size); height: var(--row-action-size); padding: 0; border: 0; background: transparent;
+}
+.row-menu-button { display: grid; place-items: center; }
+.row-menu-button svg { width: 18px; height: 18px; fill: currentColor; }
+.session-row .row-menu-button { color: var(--text-muted); }
+.row-menu-button:hover:not(:disabled), .row-menu-box.open .row-menu-button { color: var(--text); background: var(--hover); }
+@media (hover: hover) {
+  .session-row:not(:hover) .row-menu-box:not(.open) .row-menu-button:not(:focus-visible, .tip-open) { opacity: 0; }
+}
 .row-menu { position: absolute; top: calc(100% + 4px); right: 0; display: flex; flex-direction: column; min-width: 160px; padding: 5px; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; box-shadow: 0 10px 30px var(--shadow-overlay); }
 .row-menu-box.up .row-menu { top: auto; bottom: calc(100% + 4px); }
 .row-menu button { margin: 1px 0; padding: 6px 10px; border-color: transparent; background: transparent; text-align: left; font-size: 12px; }
@@ -681,8 +689,10 @@ form input, form textarea, form select { margin-top: 8px; font-weight: 400; }
 .projects-bar { justify-content: space-between; margin-bottom: 5px; padding: 0 0 5px 6px; color: var(--text-muted); }
 .projects-bar h2 { margin: 0; font-size: 11px; letter-spacing: 1.2px; font-weight: 650; text-transform: uppercase; }
 .projects-bar .row-menu { color: var(--text); }
-.project-toggle, .project-action { background: transparent; border: 0; padding: 0; min-height: 32px; }
-.project-toggle { flex: 1; min-width: 0; display: flex; align-items: center; text-align: left; }
+.project-toggle {
+  flex: 1; min-width: 0; display: flex; align-items: center; text-align: left;
+  background: transparent; border: 0; padding: 0; min-height: var(--row-action-size);
+}
 .project-toggle[data-disabled] { opacity: 1; }
 .project-toggle svg, .session-line .draft svg, .project-more svg {
   flex: none; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round;
@@ -692,16 +702,7 @@ form input, form textarea, form select { margin-top: 8px; font-weight: 400; }
 .current-project { background: color-mix(in srgb, var(--primary) 4%, var(--sidebar)); }
 .current-project:has([aria-expanded=false].project-toggle) { background: color-mix(in srgb, var(--primary) 7%, var(--sidebar)); }
 .current-project .project-name { color: var(--primary); font-weight: 750; }
-.project-action { font-size: 18px; line-height: 1; width: 32px; }
-.project-add { color: var(--accent); }
-@media (pointer: coarse) {
-  .project-toggle, .project-action { min-height: 44px; }
-  .project-action { width: 44px; }
-}
-/* The ⋯ button of a project opens its row menu. Its menu and its tooltip cover the rows below. */
-.project-heading > .row-menu-box { position: relative; top: auto; right: auto; z-index: 6; display: flex; }
-.project-heading > .row-menu-box.open, .project-heading > .row-menu-box:has(> .tip-open) { z-index: 7; }
-.row-menu-box.open > .project-action { background: var(--hover); }
+.project-add { font-size: 18px; line-height: 1; color: var(--accent); }
 .project-sessions { margin: 3px 0; }
 .project-empty { font-size: 11px; color: var(--text-muted); line-height: 1.6; margin: 9px 6px; }
 /* Keep one guide on the parent axis and branch to each child. */
