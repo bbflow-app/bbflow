@@ -932,6 +932,7 @@ export class Composer {
         const signal = AbortSignal.any([upload.signal, cancel.signal]);
         this.copying = { name: file.name, percent: 0, cancel };
         this.renderFiles();
+        this.files.scrollTop = 0;
         this.message(this.savedMessage());
         const attachment = await transport.upload(server, session, file, signal, received => {
           if (signal.aborted || !this.copying) return;

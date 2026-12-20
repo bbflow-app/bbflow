@@ -585,11 +585,15 @@ test('canceling a file preserves edits and other attachments and continues the s
   const { composer, nodes, saved, uploads, holdUploads } = await fixture(t, () => Promise.resolve());
   holdUploads();
   const files = nodes['composer-files'];
+  files.scrollTop = 50;
   paste(nodes, ['first', 'second', 'third'].map(name => new window.File(['abc'], name)));
   await settle();
+  assert.equal(files.scrollTop, 0, 'show the first upload');
   uploads[0]!.resolve({ id: 1, name: 'first', mediaType: '', size: 3, path: '/fixture/first' });
   await settle();
+  files.scrollTop = 40;
   uploads[1]!.progress(1);
+  assert.equal(files.scrollTop, 40, 'progress updates preserve manual scrolling');
   const text = nodes['composer-text'];
   text.value = 'Keep this edit';
   text.dispatchEvent(new window.Event('input'));
@@ -601,6 +605,7 @@ test('canceling a file preserves edits and other attachments and continues the s
   await settle();
   assert.equal(uploads[1]!.signal.aborted, true);
   assert.equal(uploads.length, 3);
+  assert.equal(files.scrollTop, 0, 'show the next upload after cancellation');
   uploads[1]!.progress(2);
   assert.equal(files.querySelector('progress')?.value, 0, 'ignore late progress from the canceled file');
   assert.doesNotMatch(files.textContent!, /second/);

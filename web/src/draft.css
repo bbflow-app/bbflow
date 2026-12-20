@@ -63,9 +63,8 @@
 #preparation #composer-status.saved { display: none; }
 #draft-settings[hidden] + #draft-editor {
   #composer { max-height: 100%; padding: 22px 22px 16px; border-radius: 21px; gap: 16px; box-shadow: 0 12px 46px #0a183a0c; }
-  #composer-files { flex-shrink: 1; min-height: 30px; overflow-y: auto; }
-  #composer-files:has(.uploading) { min-height: calc(var(--upload-button-size) + 2px); }
-  #composer-files .uploading { order: -1; }
+  #composer-files { flex-shrink: 1; overflow-y: auto; }
+  #composer-files:not(:has(.uploading)) { min-height: 30px; }
   #composer-text {
     flex-shrink: 1; height: var(--draft-text-height, auto); min-height: 2lh; max-height: 10lh; overflow-y: auto;
     font-size: 19px; line-height: 1.55;

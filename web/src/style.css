@@ -620,8 +620,10 @@ button.chat-info { font-variant-numeric: tabular-nums; }
 }
 #session-view:not(.chat-mode) > #composer #composer-files { max-height: calc(var(--viewport-height, 100dvh) * .25); overflow-y: auto; }
 #composer-files:empty { display: none; }
+#composer-files:has(.uploading) { min-height: calc(var(--upload-button-size) + 2px); }
 .composer-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 1px solid var(--border); border-radius: 6px; padding-left: 9px; background: var(--inset); font-size: 11px; }
 .composer-file > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-file.uploading { order: -1; }
 .composer-file.uploading progress {
   appearance: none; flex: none; width: 72px; height: 6px; border: 0; border-radius: 3px;
   overflow: hidden; background: var(--border);
