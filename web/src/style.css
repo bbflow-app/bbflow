@@ -124,9 +124,28 @@ button.danger { color: var(--danger); }
 button.text-button { padding: 4px 8px; border-color: transparent; background: transparent; font-size: 20px; }
 :focus-visible { outline: 2px solid var(--text-muted); outline-offset: 3px; }
 @media (forced-colors: none) {
-  dialog:focus-visible, #diff-editor .cm-focused { outline: none; }
-  #chat-view:focus-visible { outline-offset: -2px; }
-  button:focus-visible, .reorder-list li:focus-visible {
+  dialog:focus-visible, .switch:focus-visible, #diff-editor .cm-focused { outline: none; }
+  :is(#chat-view, #preview-body, .composer-handoff-text, .chat-details):focus-visible {
+    outline: none;
+    background-image: linear-gradient(var(--accent), var(--accent));
+    background-repeat: no-repeat;
+    background-position: left center;
+    background-size: 3px 100%;
+  }
+  #chat-view:focus-visible, #preview-body:focus-visible { background-size: 3px 30px; }
+  pre:focus-visible, code:focus-visible { outline: none; box-shadow: inset 3px 0 var(--accent); }
+  /* Keep the line clear of table cells and text without padding. */
+  table:focus-visible, .chat-permission pre:focus-visible, #composer-status:focus-visible, #settings-status:focus-visible {
+    outline: none;
+    box-shadow: -3px 0 var(--accent);
+  }
+  .setting-label:focus-visible { outline: none; color: var(--primary); }
+  /* WebKit drops box shadows on native checkboxes and radio buttons. */
+  input:is([type="checkbox"], [type="radio"]):focus-visible, .switch:focus-visible::before {
+    outline: 4px solid color-mix(in srgb, var(--accent) 34%, transparent);
+    outline-offset: 0;
+  }
+  button:not(.switch):focus-visible, .reorder-list li:focus-visible {
     outline: none;
     --focus-tint: color-mix(in srgb, var(--text) 5%, transparent);
     background-image: linear-gradient(var(--focus-tint), var(--focus-tint)) !important;
@@ -371,7 +390,15 @@ h1 { margin: 0; font-size: 18px; font-weight: 600; overflow: hidden; text-overfl
 .chat-earlier { align-self: center; margin-bottom: 12px; }
 /* A divider marks a change of tool between turns. */
 .chat-turn { display: flex; flex-direction: column; gap: 12px; padding: 12px 0; }
-.chat-turn.search-target { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.chat-turn.search-target {
+  --search-tint: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: var(--search-tint);
+  box-shadow: 0 0 0 5px var(--search-tint);
+  border-radius: 8px;
+}
+@media (forced-colors: active) {
+  .chat-turn.search-target { outline: 2px solid Highlight; outline-offset: 2px; }
+}
 .chat-turn:first-of-type { padding-top: 2px; }
 .chat-switch { display: flex; align-items: center; gap: 10px; margin-top: 8px; color: var(--text-muted); font-size: 12px; }
 .chat-switch::before, .chat-switch::after { content: ""; flex: 1; height: 1px; background: var(--border); }
@@ -1173,6 +1200,17 @@ body.resizing-file-list, body.resizing-file-list * { cursor: col-resize !importa
 .markdown-body button[data-html-path] { padding: 0; border: 0; background: none; white-space: normal; text-align: inherit; }
 .markdown-body :is(a, button[data-html-path]) { color: var(--link); text-decoration: underline color-mix(in srgb, var(--link) 45%, transparent); text-underline-offset: 2px; }
 .markdown-body :is(a, button[data-html-path]):hover { text-decoration-color: currentColor; }
+@media (forced-colors: none) {
+  .brand:focus-visible, summary:focus-visible { color: var(--primary); }
+  a:not(.brand):focus-visible, .markdown-body button[data-html-path]:focus-visible {
+    background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  a:focus-visible, .markdown-body :is(a, button[data-html-path]):focus-visible, summary:focus-visible {
+    outline: none;
+    text-decoration: underline 2px currentColor;
+    text-underline-offset: 3px;
+  }
+}
 .markdown-body .md-link { text-decoration: underline dotted var(--text-muted); text-underline-offset: 2px; }
 .markdown-body img { max-width: 100%; height: auto; vertical-align: middle; }
 .markdown-body .md-image { display: inline-block; padding: 6px 10px; border: 1px dashed var(--selected-border); border-radius: 7px; background: var(--inset); color: var(--text-muted); font-size: 12.5px; }
