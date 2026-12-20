@@ -3,13 +3,8 @@ package server
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -39,6 +34,13 @@ func composerServer(t *testing.T) (*Server, history.SessionID) {
 		t.Fatal(err)
 	}
 	return &Server{store: store, info: protocol.ServerInfo{DataDir: dir, Instance: fixtureInstance}}, session.ID
+}
+
+func (s *Server) upload(sid history.SessionID, name, mediaType string, data []byte) (protocol.Attachment, error) {
+	if err := s.checkUpload(sid, name, mediaType, len(data)); err != nil {
+		return protocol.Attachment{}, err
+	}
+	return s.saveUpload(sid, name, mediaType, len(data), bytes.NewReader(data))
 }
 
 func TestComposerPersistsDraftAndOriginalFileWithoutCache(t *testing.T) {
@@ -237,7 +239,7 @@ func TestComposerRejectsInvalidUploadsAndEscapingCache(t *testing.T) {
 			t.Fatalf("accepted %q", name)
 		}
 	}
-	if _, err := s.upload(id, "large", "", make([]byte, maxAttachment+1)); err == nil {
+	if err := s.checkUpload(id, "large", "", protocol.MaxAttachment+1); err == nil {
 		t.Fatal("accepted oversized file")
 	}
 	if _, err := s.composer(id, &protocol.Draft{Text: strings.Repeat("x", maxDraft+1)}); err == nil {
@@ -317,54 +319,6 @@ func TestSentMessagesDeriveDeliveryFromNextRevision(t *testing.T) {
 	}
 }
 
-// uploadServer serves the uploads of s on a loopback address, as a local server does.
-// done gets a value when a request ends.
-func uploadServer(t *testing.T, s *Server, local bool) (address string, done chan struct{}) {
-	t.Helper()
-	before := uploadIdle
-	uploadIdle = 500 * time.Millisecond
-	t.Cleanup(func() { uploadIdle = before })
-	done = make(chan struct{}, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		defer func() {
-			select {
-			case done <- struct{}{}:
-			default:
-			}
-		}()
-		s.receiveUpload(w, r, local)
-	}))
-	t.Cleanup(server.Close)
-	return server.Listener.Addr().String(), done
-}
-
-// postUpload sends body as an upload from the page of address. Each change of request
-// comes before the send.
-func postUpload(t *testing.T, address string, sid history.SessionID, name string, body io.Reader, change func(*http.Request)) (int, string) {
-	t.Helper()
-	request, err := http.NewRequest(http.MethodPost, "http://"+address+protocol.UploadPath+"?"+url.Values{"session": {string(sid)}, "name": {name}}.Encode(), body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	request.Header.Set("Origin", "http://"+address)
-	request.Header.Set(protocol.ProtocolHeader, protocol.Version)
-	request.Header.Set(protocol.InstanceHeader, fixtureInstance)
-	request.Header.Set("Content-Type", "image/jpeg")
-	if change != nil {
-		change(request)
-	}
-	response, err := (&http.Client{Timeout: requestLimit}).Do(request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer response.Body.Close()
-	reply, err := io.ReadAll(response.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return response.StatusCode, string(reply)
-}
-
 func attachmentCount(t *testing.T, s *Server) int64 {
 	t.Helper()
 	result, err := s.store.Query(context.Background(), "select count(*) from events where kind = 'attachment'")
@@ -372,146 +326,6 @@ func attachmentCount(t *testing.T, s *Server) int64 {
 		t.Fatal(err)
 	}
 	return result.Rows[0][0].(int64)
-}
-
-// slowBody gives data in parts of size bytes, and waits for gap before each part.
-type slowBody struct {
-	data  []byte
-	size  int
-	gap   time.Duration
-	parts int // The parts to give. After them, the body stalls until stop closes.
-	stop  chan struct{}
-	left  int // The bytes of the current part that remain.
-}
-
-func (b *slowBody) Read(p []byte) (int, error) {
-	if len(b.data) == 0 {
-		return 0, io.EOF
-	}
-	if b.left == 0 {
-		if b.parts == 0 {
-			<-b.stop
-			return 0, io.ErrUnexpectedEOF
-		}
-		b.parts--
-		time.Sleep(b.gap)
-		b.left = b.size
-	}
-	n := copy(p, b.data[:min(len(b.data), b.left)])
-	b.left -= n
-	b.data = b.data[n:]
-	return n, nil
-}
-
-// The largest upload takes three times the idle limit, but its data keeps arriving.
-func TestSlowLargestUpload(t *testing.T) {
-	s, sid := composerServer(t)
-	address, _ := uploadServer(t, s, true)
-	data := bytes.Repeat([]byte{0xff}, maxAttachment)
-	body := &slowBody{data: data, size: len(data)/30 + 1, gap: 50 * time.Millisecond, parts: 1 << 30}
-	status, reply := postUpload(t, address, sid, strings.Repeat("n", 255), body, func(r *http.Request) {
-		r.ContentLength = int64(len(data))
-		r.Header.Set("Content-Type", strings.Repeat("m", 200))
-	})
-	var attachment protocol.Attachment
-	if status != http.StatusOK || json.Unmarshal([]byte(reply), &attachment) != nil || attachment.Size != maxAttachment || attachment.MediaType != strings.Repeat("m", 200) {
-		t.Fatalf("got %d %q", status, reply)
-	}
-}
-
-// A stalled body ends the request within the idle limit, also when the server rejects
-// the request before it reads the body. net/http reads the rest of a short body before
-// it sends the reply, so the body has less than 256 KiB.
-func TestStalledUploadEnds(t *testing.T) {
-	for name, instance := range map[string]string{"a read": fixtureInstance, "a rejection": "earlier-server"} {
-		t.Run(name, func(t *testing.T) {
-			s, sid := composerServer(t)
-			address, done := uploadServer(t, s, true)
-			stop := make(chan struct{})
-			defer close(stop)
-			data := make([]byte, 200<<10)
-			request, err := http.NewRequest(http.MethodPost, "http://"+address+protocol.UploadPath+"?session="+string(sid)+"&name=photo.jpg", &slowBody{data: data, size: len(data) / 10, parts: 9, stop: stop})
-			if err != nil {
-				t.Fatal(err)
-			}
-			request.ContentLength = int64(len(data))
-			request.Header.Set(protocol.ProtocolHeader, protocol.Version)
-			request.Header.Set(protocol.InstanceHeader, instance)
-			replied := make(chan struct{})
-			go func() {
-				defer close(replied)
-				if response, err := http.DefaultClient.Do(request); err == nil {
-					response.Body.Close()
-				}
-			}()
-			for _, end := range []chan struct{}{done, replied} {
-				select {
-				case <-end:
-				case <-time.After(5 * time.Second):
-					t.Fatal("the server waited for a stalled upload")
-				}
-			}
-			if count := attachmentCount(t, s); count != 0 {
-				t.Fatalf("stored %d attachments", count)
-			}
-		})
-	}
-}
-
-func TestUploadRejectsOtherPagesProtocolsAndLargeFiles(t *testing.T) {
-	s, sid := composerServer(t)
-	address, _ := uploadServer(t, s, true)
-	file := func() io.Reader { return strings.NewReader("photo") }
-	for name, test := range map[string]struct {
-		body   io.Reader
-		change func(*http.Request)
-		status int
-	}{
-		"another origin":   {file(), func(r *http.Request) { r.Header.Set("Origin", "http://example.com") }, http.StatusForbidden},
-		"two origins":      {file(), func(r *http.Request) { r.Header.Add("Origin", "http://"+address) }, http.StatusForbidden},
-		"no protocol":      {file(), func(r *http.Request) { r.Header.Del(protocol.ProtocolHeader) }, http.StatusBadRequest},
-		"another protocol": {file(), func(r *http.Request) { r.Header.Set(protocol.ProtocolHeader, "bbflow/1") }, http.StatusBadRequest},
-		// A restart of the server with the same protocol gives it a new instance ID.
-		"another instance":  {file(), func(r *http.Request) { r.Header.Set(protocol.InstanceHeader, "earlier-server") }, http.StatusConflict},
-		"no instance":       {file(), func(r *http.Request) { r.Header.Del(protocol.InstanceHeader) }, http.StatusConflict},
-		"a large length":    {bytes.NewReader(make([]byte, maxAttachment+1)), nil, http.StatusRequestEntityTooLarge},
-		"a large body":      {bytes.NewReader(make([]byte, maxAttachment+1)), func(r *http.Request) { r.ContentLength = -1 }, http.StatusRequestEntityTooLarge},
-		"a missing session": {file(), func(r *http.Request) { r.URL.RawQuery = url.Values{"session": {"missing"}, "name": {"a.jpg"}}.Encode() }, http.StatusBadRequest},
-		"a path in the name": {file(), func(r *http.Request) {
-			r.URL.RawQuery = url.Values{"session": {string(sid)}, "name": {"../a.jpg"}}.Encode()
-		}, http.StatusBadRequest},
-	} {
-		if status, reply := postUpload(t, address, sid, "photo.jpg", test.body, test.change); status != test.status {
-			t.Errorf("%s: got %d %q", name, status, reply)
-		}
-	}
-	if count := attachmentCount(t, s); count != 0 {
-		t.Fatalf("stored %d attachments", count)
-	}
-	// A client without an Origin, such as a program, can upload.
-	status, reply := postUpload(t, address, sid, "photo.jpg", file(), func(r *http.Request) { r.Header.Del("Origin") })
-	var attachment protocol.Attachment
-	if status != http.StatusOK || json.Unmarshal([]byte(reply), &attachment) != nil || attachment.Name != "photo.jpg" || attachment.MediaType != "image/jpeg" || attachment.Size != 5 {
-		t.Fatalf("got %d %q", status, reply)
-	}
-}
-
-// Remote access can end during an upload. The server then stores nothing.
-func TestRemoteUploadNeedsRemoteAccessAtTheEnd(t *testing.T) {
-	s, sid := composerServer(t)
-	address, _ := uploadServer(t, s, false)
-	status, reply := postUpload(t, address, sid, "photo.jpg", strings.NewReader("photo"), func(r *http.Request) { r.Header.Set("Origin", "https://"+address) })
-	if status != http.StatusForbidden || !strings.Contains(reply, "invalid host") {
-		t.Fatalf("got %d %q", status, reply)
-	}
-	// A remote request needs an Origin, as a remote WebSocket upgrade does.
-	status, reply = postUpload(t, address, sid, "photo.jpg", strings.NewReader("photo"), func(r *http.Request) { r.Header.Del("Origin") })
-	if status != http.StatusForbidden || !strings.Contains(reply, "invalid origin") {
-		t.Fatalf("got %d %q", status, reply)
-	}
-	if count := attachmentCount(t, s); count != 0 {
-		t.Fatalf("stored %d attachments", count)
-	}
 }
 
 func TestSubmitTerminalMessage(t *testing.T) {

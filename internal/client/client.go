@@ -2,7 +2,6 @@
 package client
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,7 +22,6 @@ import (
 	"bbflow/internal/protocol"
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
-	"github.com/gorilla/websocket"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -64,66 +62,29 @@ func verify(saved, info protocol.ServerInfo) error {
 	return nil
 }
 
-// Verify every new TCP connection before handing it to the HTTP transport.
-// A replacement listener must never receive a command for the previous instance.
-func dial(ctx context.Context, saved protocol.ServerInfo) (net.Conn, protocol.ServerInfo, error) {
+func localHTTP(transport *http.Transport) *http.Client {
+	return &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+func workspaceClient(httpClient *http.Client, saved protocol.ServerInfo) rpc.WorkspaceServiceClient {
+	wire := connecthttp.NewTransport(httpClient, "http://"+address(saved), connecthttp.WithWebSocket(),
+		connecthttp.WithReadMaxBytes(protocol.MaxMessage), connecthttp.WithSendMaxBytes(protocol.MaxMessage),
+		connecthttp.WithConditionalOptions(func(spec connect.Spec) []connecthttp.Option {
+			if spec.Procedure == rpc.WorkspaceServiceGetServerInfoProcedure {
+				return []connecthttp.Option{connecthttp.WithReadMaxBytes(maxGreeting)}
+			}
+			return nil
+		}))
+	return rpc.NewWorkspaceServiceClient(connect.NewClient(wire))
+}
+
+// The greeting and the operation share one TCP connection. Never redirect or
+// redial after verification, even if the server closes the connection.
+func service(ctx context.Context, saved protocol.ServerInfo) (rpc.WorkspaceServiceClient, protocol.ServerInfo, func(), error) {
 	var info protocol.ServerInfo
 	conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "tcp", address(saved))
 	if err != nil {
-		return nil, info, fmt.Errorf("connect to bbflow in %s: %w", saved.DataDir, err)
-	}
-	conn.SetDeadline(time.Now().Add(time.Second))
-	info, err = greeting(conn, saved)
-	if err != nil {
-		conn.Close()
-		return nil, info, err
-	}
-	conn.SetDeadline(time.Time{})
-	return conn, info, nil
-}
-
-func greeting(conn net.Conn, saved protocol.ServerInfo) (protocol.ServerInfo, error) {
-	var info protocol.ServerInfo
-	req, err := http.NewRequest(http.MethodGet, "http://"+address(saved)+"/client-config", nil)
-	if err != nil {
-		return info, err
-	}
-	if err = req.Write(conn); err != nil {
-		return info, err
-	}
-	reader := bufio.NewReader(conn)
-	res, err := http.ReadResponse(reader, req)
-	if err != nil {
-		return info, err
-	}
-	defer res.Body.Close()
-	const maxGreeting = 64 << 10
-	data, err := io.ReadAll(io.LimitReader(res.Body, maxGreeting+1))
-	if err != nil {
-		return info, err
-	}
-	if res.StatusCode != http.StatusOK || len(data) > maxGreeting || reader.Buffered() != 0 || json.Unmarshal(data, &info) != nil {
-		return info, fmt.Errorf("%w: invalid server greeting", ErrServerVerification)
-	}
-	return info, verify(saved, info)
-}
-
-// A client performs exactly one call on its verified socket. No redirect
-// or automatic redial may repeat a command after a lost response.
-func service(ctx context.Context, saved protocol.ServerInfo) (rpc.WorkspaceServiceClient, func(), error) {
-	httpClient, release, err := verifiedHTTP(ctx, saved)
-	if err != nil {
-		return nil, nil, err
-	}
-	wire := connecthttp.NewTransport(httpClient, "http://"+address(saved), connecthttp.WithWebSocket(),
-		connecthttp.WithReadMaxBytes(protocol.MaxMessage), connecthttp.WithSendMaxBytes(protocol.MaxMessage))
-	return rpc.NewWorkspaceServiceClient(connect.NewClient(wire)), release, nil
-}
-
-func verifiedHTTP(ctx context.Context, saved protocol.ServerInfo) (*http.Client, func(), error) {
-	conn, _, err := dial(ctx, saved)
-	if err != nil {
-		return nil, nil, err
+		return nil, info, nil, fmt.Errorf("connect to bbflow in %s: %w", saved.DataDir, err)
 	}
 	var used atomic.Bool
 	transport := &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) {
@@ -132,8 +93,50 @@ func verifiedHTTP(ctx context.Context, saved protocol.ServerInfo) (*http.Client,
 		}
 		return conn, nil
 	}}
-	httpClient := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return httpClient, func() { conn.Close() }, nil
+	httpClient := localHTTP(transport)
+	client := workspaceClient(httpClient, saved)
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	info, err = greeting(ctx, saved, client, httpClient)
+	if err == nil {
+		err = verify(saved, info)
+	}
+	if err != nil {
+		conn.Close()
+		return nil, info, nil, err
+	}
+	return client, info, func() { conn.Close() }, nil
+}
+
+const maxGreeting = 64 << 10
+
+func greeting(ctx context.Context, saved protocol.ServerInfo, client rpc.WorkspaceServiceClient, httpClient *http.Client) (protocol.ServerInfo, error) {
+	// During an upgrade, identify the running server before calling Stop.
+	// Protocols 69 through 87 support Stop but lack GetServerInfo.
+	version, ok := strings.CutPrefix(saved.Protocol, "bbflow/")
+	n, err := strconv.Atoi(version)
+	if ok && err == nil && n >= 69 && n <= 87 {
+		var info protocol.ServerInfo
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address(saved)+"/client-config", nil)
+		if err != nil {
+			return info, err
+		}
+		res, err := httpClient.Do(req)
+		if err != nil {
+			return info, err
+		}
+		defer res.Body.Close()
+		data, err := io.ReadAll(io.LimitReader(res.Body, maxGreeting+1))
+		if err != nil || res.StatusCode != http.StatusOK || len(data) > maxGreeting || json.Unmarshal(data, &info) != nil {
+			return info, fmt.Errorf("%w: invalid server greeting", ErrServerVerification)
+		}
+		return info, nil
+	}
+	reply, err := client.GetServerInfo(ctx, &pb.GetServerInfoRequest{})
+	if err != nil {
+		return protocol.ServerInfo{}, fmt.Errorf("%w: %w", ErrServerVerification, err)
+	}
+	return bridge.FromServerInfo(reply), nil
 }
 
 func (t Target) current() (protocol.ServerInfo, error) {
@@ -152,15 +155,12 @@ func (t Target) Connect(request *pb.Control) (*protocol.ClientConn, error) {
 	if err != nil {
 		return nil, err
 	}
-	client, release, err := service(context.Background(), saved)
-	if err != nil {
-		return nil, err
-	}
+	// View sends its own greeting on the upgraded connection before any control.
+	client := workspaceClient(localHTTP(&http.Transport{}), saved)
 	ctx, cancel := context.WithCancel(context.Background())
 	stream, err := client.View(ctx)
 	if err != nil {
 		cancel()
-		release()
 		return nil, err
 	}
 	conn := &protocol.ClientConn{
@@ -168,7 +168,6 @@ func (t Target) Connect(request *pb.Control) (*protocol.ClientConn, error) {
 		Cancel: func() {
 			cancel()
 			stream.Close()
-			release()
 		},
 	}
 
@@ -210,21 +209,10 @@ func (t Target) Identify() (protocol.ServerInfo, error) {
 	return identify(saved)
 }
 
-// Protocol 69 moved the greeting and shutdown to Connect. Only these lifecycle
-// operations accept another protocol version.
-func usesConnect(version string) bool {
-	number, ok := strings.CutPrefix(version, "bbflow/")
-	n, err := strconv.Atoi(number)
-	return ok && err == nil && n >= 69
-}
-
 func identify(saved protocol.ServerInfo) (protocol.ServerInfo, error) {
-	if !usesConnect(saved.Protocol) {
-		return identifyLegacy(saved, false)
-	}
-	conn, info, err := dial(context.Background(), saved)
+	_, info, release, err := service(context.Background(), saved)
 	if err == nil {
-		conn.Close()
+		release()
 	}
 	return info, err
 }
@@ -242,10 +230,6 @@ func StopInstance(saved protocol.ServerInfo) error {
 	if err := verify(saved, saved); err != nil {
 		return err
 	}
-	if !usesConnect(saved.Protocol) {
-		_, err := identifyLegacy(saved, true)
-		return err
-	}
 	data, err := invoke(saved, rpc.WorkspaceServiceClient.Stop, &pb.StopRequest{Instance: saved.Instance}, 30*time.Second)
 	if err != nil {
 		return fmt.Errorf("cannot stop server: %w", err)
@@ -254,56 +238,4 @@ func StopInstance(saved protocol.ServerInfo) error {
 		return errors.New("server did not acknowledge shutdown")
 	}
 	return nil
-}
-
-func acknowledged(data []byte) error {
-	var reply struct{ Stopping bool }
-	if json.Unmarshal(data, &reply) != nil || !reply.Stopping {
-		return errors.New("server did not acknowledge shutdown")
-	}
-	return nil
-}
-
-// Only lifecycle operations can contact a server from before Connect.
-func identifyLegacy(saved protocol.ServerInfo, stop bool) (protocol.ServerInfo, error) {
-	var info protocol.ServerInfo
-	dialer := websocket.Dialer{HandshakeTimeout: time.Second}
-	conn, _, err := dialer.Dial("ws://"+address(saved)+"/ws", nil)
-	if err != nil {
-		return info, err
-	}
-	defer conn.Close()
-	conn.SetReadLimit(protocol.MaxMessage)
-	conn.SetReadDeadline(time.Now().Add(time.Second))
-	var greeting struct {
-		Type   string
-		Server *protocol.ServerInfo
-	}
-	if err = conn.ReadJSON(&greeting); err != nil {
-		return info, err
-	}
-	if greeting.Type != "server" || greeting.Server == nil {
-		return info, ErrServerVerification
-	}
-	info = *greeting.Server
-	if err = verify(saved, info); err != nil || !stop {
-		return info, err
-	}
-	conn.SetWriteDeadline(time.Now().Add(time.Second))
-	request := map[string]string{"operation": "stop", "protocol": info.Protocol, "instance": info.Instance}
-	if err = conn.WriteJSON(map[string]any{"type": "request", "request": request}); err != nil {
-		return info, err
-	}
-	conn.SetReadDeadline(time.Now().Add(30 * time.Second))
-	var reply struct {
-		Type, Error string
-		Result      json.RawMessage
-	}
-	if err = conn.ReadJSON(&reply); err != nil {
-		return info, err
-	}
-	if reply.Type != "result" || reply.Error != "" {
-		return info, errors.New("server refused shutdown")
-	}
-	return info, acknowledged(reply.Result)
 }

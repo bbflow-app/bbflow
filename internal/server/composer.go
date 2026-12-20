@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -24,7 +22,6 @@ import (
 	"bbflow/internal/protocol"
 )
 
-const maxAttachment = 32 << 20
 const maxDraft = 64 << 10
 
 func (s *Server) composer(sid history.SessionID, draft *protocol.Draft) (protocol.Composer, error) {
@@ -276,110 +273,9 @@ func (s *Server) watchComposer(ctx context.Context, conn *protocol.Conn, sid his
 	}
 }
 
-// uploadIdle limits the time without data during an upload. A large upload on a slow
-// link can take minutes, while its data keeps arriving.
-var uploadIdle = 5 * time.Second
-
-// receiveUpload stores the body of an HTTP upload as an attachment of a session. The
-// query has the session and the file name, and Content-Type has the media type. The
-// Origin rules are those of the WebSocket upgrade: a local request can omit it, and a
-// remote request needs the HTTPS origin of its Host. A request from another origin also
-// needs a preflight for the protocol header, and the server answers no preflight.
-func (s *Server) receiveUpload(w http.ResponseWriter, r *http.Request, local bool) {
-	// net/http can read the rest of a short body before it sends a reply, also after an
-	// early rejection. The deadline limits that read. Each read of the body moves it, and
-	// only a complete read clears it.
-	controller := http.NewResponseController(w)
-	extend := func() { controller.SetReadDeadline(time.Now().Add(uploadIdle)) }
-	extend()
-	if !validOrigin(r, local) {
-		http.Error(w, "invalid origin", http.StatusForbidden)
-		return
-	}
-	if r.Header.Get(protocol.ProtocolHeader) != protocol.Version {
-		http.Error(w, "unsupported client protocol; reload this page", http.StatusBadRequest)
-		return
-	}
-	if r.Header.Get(protocol.InstanceHeader) != s.info.Instance {
-		http.Error(w, "the server changed; reload this page", http.StatusConflict)
-		return
-	}
-	if r.ContentLength > maxAttachment {
-		http.Error(w, "file larger than 32 MiB", http.StatusRequestEntityTooLarge)
-		return
-	}
-	data, err := io.ReadAll(idleReader{http.MaxBytesReader(w, r.Body, maxAttachment), extend})
-	if err == nil {
-		controller.SetReadDeadline(time.Time{})
-	}
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		http.Error(w, "file larger than 32 MiB", http.StatusRequestEntityTooLarge)
-		return
-	}
-	if err != nil {
-		http.Error(w, "the upload stopped before the end of the file", http.StatusBadRequest)
-		return
-	}
-	// Remote access can end during an upload.
-	if !local {
-		if err = s.remote.check(r); err != nil {
-			http.Error(w, err.Error(), http.StatusForbidden)
-			return
-		}
-	}
-	query := r.URL.Query()
-	attachment, err := s.upload(history.SessionID(query.Get("session")), query.Get("name"), r.Header.Get("Content-Type"), data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(attachment)
-}
-
-// idleReader calls extend before each read, so that a read deadline moves with the data.
-type idleReader struct {
-	reader io.Reader
-	extend func()
-}
-
-func (r idleReader) Read(p []byte) (int, error) {
-	r.extend()
-	return r.reader.Read(p)
-}
-
-func (s *Server) upload(sid history.SessionID, name, mediaType string, data []byte) (protocol.Attachment, error) {
-	var attachment protocol.Attachment
-	if _, err := s.store.Session(sid); err != nil {
-		return attachment, err
-	}
-	if len(data) > maxAttachment || name == "" || len(name) > 255 || len(mediaType) > 200 ||
-		!utf8.ValidString(name) || !utf8.ValidString(mediaType) || strings.ContainsAny(name, "/\\") || name == "." || name == ".." ||
-		strings.IndexFunc(name+mediaType, unicode.IsControl) >= 0 {
-		return attachment, errors.New("invalid file name or file larger than 32 MiB")
-	}
-	attachment = protocol.Attachment{Name: name, MediaType: mediaType, Size: len(data)}
-	metadata, err := json.Marshal(attachment)
-	if err != nil {
-		return attachment, err
-	}
-	event, err := s.store.Append(sid, "", "attachment", data, string(metadata))
-	if err != nil {
-		return attachment, err
-	}
-	return s.attachment(sid, event.Seq, true)
-}
-
 func (s *Server) attachment(sid history.SessionID, id int64, restore bool) (protocol.Attachment, error) {
 	var attachment protocol.Attachment
-	var event history.Event
-	var err error
-	if restore {
-		event, err = s.store.Attachment(sid, id)
-	} else {
-		event, err = s.store.AttachmentInfo(sid, id)
-	}
+	event, err := s.store.AttachmentInfo(sid, id)
 	if err != nil {
 		return attachment, fmt.Errorf("attachment is not available in this session: %w", err)
 	}
@@ -410,7 +306,7 @@ func (s *Server) attachment(sid history.SessionID, id int64, restore bool) (prot
 		return attachment, err
 	}
 	defer root.Remove(temporary)
-	_, writeErr := file.Write(event.Data)
+	writeErr := s.store.CopyAttachment(sid, id, file)
 	closeErr := file.Close()
 	if err = errors.Join(writeErr, closeErr); err != nil {
 		return attachment, err

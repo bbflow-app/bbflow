@@ -163,6 +163,30 @@ func TestRemoteSaveReturnsReplyBeforeRevocation(t *testing.T) {
 	}
 }
 
+func TestGetServerInfoChecksOriginWithoutIdentityHeaders(t *testing.T) {
+	s, _ := composerServer(t)
+	s.ctx = t.Context()
+	s.info.Protocol = protocol.Version
+	handler := s.rpcHandler(func(*http.Request) bool { return true })
+	for _, origin := range []string{"http://other.test", "http://localhost:1234"} {
+		req := httptest.NewRequest(http.MethodPost, "http://localhost:1234"+rpc.WorkspaceServiceGetServerInfoProcedure, nil)
+		req.Header.Set("Content-Type", "application/proto")
+		req.Header.Set("Origin", origin)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if origin == "http://other.test" {
+			if w.Code != http.StatusForbidden {
+				t.Fatalf("foreign origin: HTTP %d", w.Code)
+			}
+			continue
+		}
+		var info pb.ServerInfo
+		if w.Code != http.StatusOK || proto.Unmarshal(w.Body.Bytes(), &info) != nil || bridge.FromServerInfo(&info) != s.info {
+			t.Fatalf("greeting: HTTP %d, %v", w.Code, &info)
+		}
+	}
+}
+
 // Exercise the public JSON endpoint without the generated client. Only a request
 // for the expected server from the page's own origin can change the title.
 func TestRPCIdentityAndOrigin(t *testing.T) {

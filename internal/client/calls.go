@@ -29,14 +29,14 @@ func CallWithin[In, Out any](t Target, method Method[In, Out], req *In, timeout 
 func invoke[In, Out any](saved protocol.ServerInfo, method Method[In, Out], req *In, timeout time.Duration) (*Out, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	ctx, info := connect.NewClientContext(ctx)
-	info.RequestHeader().Set(protocol.ProtocolHeader, saved.Protocol)
-	info.RequestHeader().Set(protocol.InstanceHeader, saved.Instance)
-	c, release, err := service(ctx, saved)
+	c, _, release, err := service(ctx, saved)
 	if err != nil {
 		return nil, err
 	}
 	defer release()
+	ctx, info := connect.NewClientContext(ctx)
+	info.RequestHeader().Set(protocol.ProtocolHeader, saved.Protocol)
+	info.RequestHeader().Set(protocol.InstanceHeader, saved.Instance)
 	result, err := method(c, ctx, req)
 	if err != nil {
 		var ce *connect.Error

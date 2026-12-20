@@ -1,8 +1,7 @@
-import { fromJsonString, type MessageInitShape } from '@bufbuild/protobuf';
-import { AttachmentSchema, ServerInfoSchema } from './gen/bbflow/v1/model_pb.js';
+import type { MessageInitShape } from '@bufbuild/protobuf';
 import { Code, ConnectError, createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
-import { WorkspaceService } from './gen/bbflow/v1/service_pb.js';
+import { UploadRequestSchema, WorkspaceService } from './gen/bbflow/v1/service_pb.js';
 import { ControlSchema, type Event as ViewEvent } from './gen/bbflow/v1/view_pb.js';
 import { replaces, restartedMessage, serverReplaced } from './restart.js';
 
@@ -10,11 +9,11 @@ import { methods, readAttachment, readComposer, readRelease, readServerInfo, typ
   type ServerInfo, type Size, type Composer as ComposerState, type Release, type Attachment } from './gen/api.js';
 import { choice, integer, required } from './wire.js';
 
-export async function clientConfig(response: Response): Promise<ServerInfo> {
-  return readServerInfo(fromJsonString(ServerInfoSchema, await response.text(), { ignoreUnknownFields: true }));
-}
+export const VERSION = 'bbflow/88';
 
-export const VERSION = 'bbflow/87';
+export async function getServerInfo(): Promise<ServerInfo> {
+  return readServerInfo(await client(location.origin).getServerInfo({}, { timeoutMs: 12000 }));
+}
 
 // After a lost connection, a view tries again with increasing delays up to this limit.
 // A short limit lets open tabs find a restarted server soon.
@@ -170,30 +169,62 @@ export class ConnectionError extends Error {
   constructor(message: string, readonly retryable = false, readonly fromServer = false) { super(message); }
 }
 
-// upload sends a file to the attachments of a session in an HTTP request. The server
-// rejects it when it is not the server of the page. An abort stops the transfer. The
-// wait allows 1 Mbit/s, 125 bytes in each millisecond.
-export async function upload(server: ServerInfo, session: string, file: File, signal: AbortSignal): Promise<Attachment> {
-  const stop = new AbortController();
-  const abort = () => stop.abort();
-  signal.addEventListener('abort', abort, { once: true });
-  let late = false;
-  const timer = setTimeout(() => { late = true; stop.abort(); }, 12000 + file.size / 125);
+export const maxAttachment = 128 * 1024 * 1024;
+const uploadChunk = 1024 * 1024;
+
+// Wait for the server to acknowledge each chunk. The WebSocket can buffer
+// an entire file if the browser reads faster than the network can send.
+async function upload(server: ServerInfo, session: string, file: File, signal: AbortSignal, progress: (received: number) => void): Promise<Attachment> {
+  if (signal.aborted) throw canceled();
+  if (file.size > maxAttachment) throw new Error('Each file must be 128 MiB or smaller.');
+  const input = new TransformStream<MessageInitShape<typeof UploadRequestSchema>>();
+  const writer = input.writable.getWriter();
+  const timeoutMs = 12000 + Math.ceil(file.size / 125);
+  let sent = 0;
+  let started = false;
+  let finished = false;
+  let attachment: Attachment | undefined;
   try {
-    const response = await fetch(`/upload?${new URLSearchParams({ session, name: file.name })}`, {
-      method: 'POST', body: file, signal: stop.signal, headers: { 'Bbflow-Protocol': VERSION, 'Bbflow-Instance': server.instance },
-    });
-    const text = await response.text();
-    if (!response.ok) throw new ConnectionError(text.trim() || response.statusText, false, true);
-    return readAttachment(fromJsonString(AttachmentSchema, text));
+    const replies = client(location.origin).upload(input.readable.values(), { signal, timeoutMs });
+    for await (const { body } of replies) {
+      if (signal.aborted) throw canceled();
+      if (body.case === 'server' && !started) {
+        checkGreeting(server, { type: 'server', server: readServerInfo(body.value) });
+        started = true;
+        await writer.write({ body: { case: 'start', value: {
+          protocol: VERSION, instance: server.instance, session, name: file.name, mediaType: file.type, size: file.size,
+        } } });
+      } else if (body.case === 'received' && started && !finished && body.value === sent) {
+        progress(sent);
+        if (sent === file.size) {
+          finished = true;
+          await writer.close();
+          continue;
+        }
+        const end = Math.min(sent + uploadChunk, file.size);
+        const data = new Uint8Array(await file.slice(sent, end).arrayBuffer());
+        if (signal.aborted) throw canceled();
+        if (data.length !== end - sent) throw new Error('The file changed during upload.');
+        await writer.write({ body: { case: 'data', value: data } });
+        sent = end;
+      } else if (body.case === 'attachment' && finished && !attachment && body.value.id > 0n && body.value.size === file.size) {
+        attachment = readAttachment(body.value);
+      } else {
+        throw new Error('Invalid upload reply.');
+      }
+    }
+    if (!attachment) throw new Error('The server did not confirm the upload.');
+    return attachment;
   } catch (error) {
     if (signal.aborted) throw canceled();
-    if (late) throw new ConnectionError('Server response timed out.', true);
-    if (error instanceof ConnectionError) throw error;
-    throw new ConnectionError('Connection failed. The file was not attached.', true);
+    if (error instanceof ConnectError) {
+      if (error.code === Code.DeadlineExceeded) throw new ConnectionError('Server response timed out.', true);
+      if (error.code === Code.InvalidArgument || error.code === Code.ResourceExhausted) throw new ConnectionError(error.rawMessage, false, true);
+      throw new ConnectionError('Connection failed. The file was not attached.', true);
+    }
+    throw error;
   } finally {
-    clearTimeout(timer);
-    signal.removeEventListener('abort', abort);
+    void writer.abort().catch(() => {});
   }
 }
 
@@ -389,8 +420,7 @@ async function unary<K extends Operation>(server: ServerInfo, request: RequestFo
       if (error.code === Code.InvalidArgument) throw new ConnectionError(error.rawMessage, false, true);
       if (error.code === Code.DeadlineExceeded) throw new ConnectionError('Server response timed out.', true);
       if (error.code === Code.Aborted || error.code === Code.FailedPrecondition) {
-        const response = await fetch('/client-config', { redirect: 'error', cache: 'no-store' });
-        if (response.ok) checkGreeting(server, { type: 'server', server: await clientConfig(response) });
+        checkGreeting(server, { type: 'server', server: await getServerInfo() });
       }
       throw new ConnectionError(error.rawMessage || 'Connection failed.', true);
     }
@@ -524,4 +554,4 @@ class View {
   }
 }
 
-export const transport = { unary, View };
+export const transport = { unary, upload, View };

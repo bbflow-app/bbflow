@@ -135,7 +135,7 @@ func (g *generator) methods() {
 		method := methods.Get(i)
 		name := string(method.Name())
 		switch name {
-		case "View", "Stop", "StorageReport", "Query", "ArtifactCreate", "ArtifactUpdate":
+		case "View", "Upload", "GetServerInfo", "Stop", "StorageReport", "Query", "ArtifactCreate", "ArtifactUpdate":
 			continue
 		}
 		var op strings.Builder

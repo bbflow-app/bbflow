@@ -8,6 +8,7 @@ import "bbflow/v1/view.proto";
 option go_package = "bbflow/internal/gen/bbflow/v1;bbflowv1";
 
 service WorkspaceService {
+  rpc GetServerInfo(GetServerInfoRequest) returns (ServerInfo);
   rpc Stop(StopRequest) returns (.bbflow.v1.StopResult);
   rpc UpdateCheck(UpdateCheckRequest) returns (.bbflow.v1.Checking);
   rpc UpdateStart(UpdateStartRequest) returns (.bbflow.v1.Updating);
@@ -56,6 +57,7 @@ service WorkspaceService {
   rpc WorkspaceFile(WorkspaceFileRequest) returns (.bbflow.v1.WorkspaceFile);
   rpc WorkspaceOpen(WorkspaceOpenRequest) returns (.bbflow.v1.Opened);
   rpc WorkspaceReveal(WorkspaceRevealRequest) returns (.bbflow.v1.Revealed);
+  rpc Upload(stream UploadRequest) returns (stream UploadResponse);
   rpc ComposerDraft(ComposerDraftRequest) returns (.bbflow.v1.Composer);
   rpc ComposerHandoff(ComposerHandoffRequest) returns (.bbflow.v1.Composer);
   rpc ComposerSent(ComposerSentRequest) returns (.bbflow.v1.SentPage);
@@ -74,6 +76,32 @@ service WorkspaceService {
   rpc TitleToolSet(TitleToolSetRequest) returns (.bbflow.v1.TitleToolSet);
   // A terminal or a subscription. The opening control selects the view once.
   rpc View(stream Control) returns (stream Event);
+}
+
+message GetServerInfoRequest {}
+
+message UploadRequest {
+  oneof body {
+    UploadStart start = 1;
+    bytes data = 2;
+  }
+}
+
+message UploadStart {
+  string protocol = 1;
+  string instance = 2;
+  string session = 3;
+  string name = 4;
+  string mediaType = 5;
+  uint32 size = 6;
+}
+
+message UploadResponse {
+  oneof body {
+    ServerInfo server = 1;
+    uint32 received = 2;
+    Attachment attachment = 3;
+  }
 }
 
 message ArtifactCreateRequest {

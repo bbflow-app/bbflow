@@ -3,7 +3,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -131,24 +130,7 @@ func Serve(ctx context.Context, listener net.Listener, store *history.Store, ver
 		return settings.Appearance, err
 	})
 	mux.HandleFunc("GET /artifacts/{id}", s.viewArtifact)
-	mux.HandleFunc("GET /client-config", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(s.info)
-	})
 	mux.Handle("/"+rpc.WorkspaceServiceName+"/", s.rpcHandler(local))
-	mux.HandleFunc("POST "+protocol.UploadPath, func(w http.ResponseWriter, r *http.Request) {
-		s.mu.Lock()
-		if ctx.Err() != nil {
-			s.mu.Unlock()
-			http.Error(w, "server is stopping", http.StatusServiceUnavailable)
-			return
-		}
-		// The store stays open until each upload ends.
-		s.wg.Add(1)
-		s.mu.Unlock()
-		defer s.wg.Done()
-		s.receiveUpload(w, r, local(r))
-	})
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Apply the Host restriction to both assets and WebSockets. A request that is not
 		// local needs remote access. RPCs also check the browser origin.

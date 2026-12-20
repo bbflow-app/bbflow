@@ -48,15 +48,8 @@ async function fixture(t: TestContext, writeInput: () => Promise<void>, host: Ho
   let failure = ''; // The error of the next save, when it fails.
   let gate: (() => void)[] | null = null; // The saves that wait for release, when the test delays them.
   let uploadsHeld = false; // True when the server does not reply to an upload.
-  type Upload = { url: string; init: { signal: AbortSignal; body: File }; resolve(result: Attachment): void };
-  const uploads: Upload[] = []; // The requests of the uploads. resolve gives the reply of one.
-  const fetch = (url: string, init: Upload['init']) => new Promise((resolve, reject) => {
-    const name = new URL(url, 'http://localhost:1234').searchParams.get('name')!;
-    const upload: Upload = { url, init, resolve: result => resolve({ ok: true, text: async () => JSON.stringify(result) }) };
-    uploads.push(upload);
-    init.signal.addEventListener('abort', () => reject(new DOMException('The upload was aborted.', 'AbortError')));
-    if (!uploadsHeld) upload.resolve({ id: uploads.length, name, mediaType: init.body.type, size: init.body.size, path: `/fixture/${name}` });
-  });
+  type Upload = { signal: AbortSignal; progress(received: number): void; resolve(result: Attachment): void };
+  const uploads: Upload[] = [];
   class Socket {
     operation = '';
     onmessage!: (message: ServerMessage) => void;
@@ -75,7 +68,13 @@ async function fixture(t: TestContext, writeInput: () => Promise<void>, host: Ho
     // The connection ends without a close from this page.
     drop() { this.readyState = 3; this.onclose(); }
   }
-  t.mock.method(transport, 'unary', (_: unknown, request: RequestFor<'composer-draft'> | RequestFor<'chat-queue'>) => new Promise<unknown>((resolve, reject) => {
+  t.mock.method(transport, 'upload', (_: unknown, _session: string, file: File, signal: AbortSignal, progress: Upload['progress']) =>
+    new Promise<Attachment>((resolve, reject) => {
+      uploads.push({ signal, progress, resolve });
+      signal.addEventListener('abort', () => reject(new DOMException('The upload was aborted.', 'AbortError')));
+      if (!uploadsHeld) resolve({ id: uploads.length, name: file.name, mediaType: file.type, size: file.size, path: `/fixture/${file.name}` });
+    }));
+  t.mock.method(transport, 'unary', (_: unknown, request: RequestFor<'composer-draft' | 'chat-queue'>) => new Promise<unknown>((resolve, reject) => {
       const save = () => {
         if (failure) {
           reject(new ConnectionError(failure, false, true));
@@ -117,7 +116,6 @@ async function fixture(t: TestContext, writeInput: () => Promise<void>, host: Ho
   const originalView = transport.View;
   Object.assign(transport, { View: Socket });
   t.after(() => { transport.View = originalView; });
-  t.mock.method(globalThis, 'fetch', fetch);
   let reports = 0;
   const writes: string[] = [];
   const peer = { active: true, writeInput: (_data: Uint8Array, id = '') => { writes.push(id); return writeInput(); } };
@@ -501,6 +499,17 @@ test('a send whose first save fails turns the text on again, with its draft', as
   assert.equal(saved.at(-1)!.pending, false);
 });
 
+test('the editor rejects an oversized file before uploading any file in the selection', async t => {
+  const { nodes, uploads } = await fixture(t, () => Promise.resolve());
+  const large = new window.File([], 'recording.mov');
+  Object.defineProperty(large, 'size', { value: 128 * 1024 * 1024 + 1 });
+  paste(nodes, [new window.File(['abc'], 'photo.jpg'), large]);
+  await settle();
+  assert.equal(uploads.length, 0);
+  assert.match(nodes['composer-status'].textContent!, /128 MiB/);
+  assert.equal(nodes['composer-attach'].disabled, false);
+});
+
 test('the remove button of a new file is off until its upload ends', async t => {
   const { nodes, saved, delay, release } = await fixture(t, () => Promise.resolve());
   // The save of the attachment reference waits, so the upload still runs.
@@ -533,7 +542,12 @@ test('an upload is not an action of the page, and the open of another session st
   // Only the editor waits for the upload. The text stays on.
   assert.equal(actions, 0);
   assert.equal(uploads.length, 1);
-  assert.equal(nodes['composer-status'].textContent, 'Copying photo.jpg…');
+  const progress = () => nodes['composer-files'].querySelector('progress');
+  assert.equal(progress()?.getAttribute('aria-label'), 'Uploading photo.jpg');
+  assert.equal(progress()?.value, 0);
+  uploads[0]!.progress(1);
+  assert.equal(progress()?.value, 33);
+  assert.match(nodes['composer-files'].textContent!, /33%/);
   assert.equal(nodes['composer-submit'].disabled, true);
   assert.equal(nodes['composer-attach'].disabled, true);
   assert.equal(text.disabled, false);
@@ -545,7 +559,10 @@ test('an upload is not an action of the page, and the open of another session st
   text.value = 'Look at this photo. It is from today.';
   text.dispatchEvent(new window.Event('input'));
   await composer.flush();
-  assert.equal(nodes['composer-status'].textContent, 'Copying photo.jpg…');
+  assert.equal(progress()?.value, 33);
+  uploads[0]!.progress(3);
+  assert.match(nodes['composer-files'].textContent!, /Saving…/);
+  assert.equal(nodes['composer-submit'].disabled, true);
   uploads[0]!.resolve({ id: 1, name: 'photo.jpg', mediaType: file.type, size: file.size, path: '/fixture/photo.jpg' });
   for (let turn = 0; turn < 5; turn++) await settle();
   await composer.flush();
@@ -556,7 +573,9 @@ test('an upload is not an action of the page, and the open of another session st
   assert.equal(uploads.length, 2);
   await composer.select('two');
   await settle();
-  assert.equal(uploads[1]!.init.signal.aborted, true, 'the open of another session stops the upload');
+  uploads[1]!.progress(2);
+  assert.equal(progress(), null);
+  assert.equal(uploads[1]!.signal.aborted, true, 'the open of another session stops the upload');
   assert.equal(nodes['composer-attach'].disabled, false);
   assert.doesNotMatch(nodes['composer-status'].textContent, /canceled/i);
 });
