@@ -620,7 +620,7 @@ button.chat-info { font-variant-numeric: tabular-nums; }
 .composer-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 1px solid var(--border); border-radius: 6px; padding-left: 9px; background: var(--inset); font-size: 11px; }
 .composer-file > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-file.uploading { padding: 6px 9px; gap: 9px; }
-.composer-file.uploading progress { width: 72px; height: 6px; accent-color: var(--accent); }
+.composer-file.uploading progress { flex: none; width: 72px; height: 6px; accent-color: var(--accent); }
 .composer-file.uploading > span:last-child { flex: none; min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
 .composer-file > button { padding: 3px 8px; background: transparent; border: 0; font-size: 17px; }
 .composer-handoff { border-color: color-mix(in srgb, var(--info) 35%, transparent); background: var(--info-surface); color: var(--info); }
