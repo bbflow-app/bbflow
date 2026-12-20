@@ -2591,6 +2591,8 @@ process group of its own.
   [Chat sessions](PLUGIN.md#chat-sessions) for the command forms.
 - Claude Code reads one message and any permission decisions from standard input.
   The server closes the input after the result so the process can exit.
+  If the shell closes the input during the first write and exits with a nonzero
+  status, the turn shows the shell error and exit status. The draft stays pending.
   Other print mode tools take the [message at the start](#message-at-the-start)
   in the command and read standard input from the null device.
 - Codex and the built-in print mode chats accept PNG, JPEG, GIF and WebP attachments by MIME type.
@@ -4590,7 +4592,8 @@ stand-ins. They check the `stdout`, `stderr`, and `stdin` events, a line longer 
 one event, the null standard input, the start event, a stop that ends a child process,
 a launch that `Before` stops, an ACP agent that stays after its turn, and an ACP error
 before the prompt. Claude Code tests cover one-time decisions, overlapping requests,
-cancellation, stale answers and request limits.
+cancellation, stale answers and request limits. They also check that an early exit
+preserves a nonzero exit status and that a zero exit status cannot hide a failed write.
 
 A server test runs four turns with stand-in CLIs of Claude Code and Codex. It checks the
 resume with the same tool, the handoff folder and its transcripts after another tool,

@@ -199,10 +199,10 @@ func RunChat(ctx context.Context, store *history.Store, session history.Session,
 		}
 		proc = &chatProcess{store: store, sid: session.ID, run: run.ID, latest: run.ID, tool: request.ToolID, stdin: stdin, cmd: cmd, done: make(chan struct{})}
 		if request.Chat.UsesACP() {
-			proc.client = acp.NewClient(proc.write)
+			proc.client = acp.NewClient(proc.writeOrKill)
 			proc.live = proc.client
 		} else if stdin != nil {
-			approvals := &pipeApprovals{ctx: ctx, write: proc.write, closeInput: stdin.Close}
+			approvals := &pipeApprovals{ctx: ctx, write: proc.writeOrKill, closeInput: stdin.Close}
 			if request.Chat.Codex != nil {
 				proc.live = newCodexChat(approvals)
 			} else {
@@ -218,8 +218,16 @@ func RunChat(ctx context.Context, store *history.Store, session history.Session,
 				request.After(err)
 			}
 			if err != nil {
+				// A missing CLI can make the shell exit during the write.
+				// Keep the draft pending, but let the shell report its error.
+				waitForExit := ctx.Err() == nil && (errors.Is(err, syscall.EPIPE) || errors.Is(err, os.ErrClosed))
+				if !waitForExit {
+					proc.kill(syscall.SIGKILL)
+				}
 				proc.close()
-				return fail(err)
+				if !waitForExit || cmd.ProcessState.ExitCode() <= 0 {
+					return fail(err)
+				}
 			}
 		}
 		if conn != nil {
@@ -436,6 +444,14 @@ func (p *chatProcess) record(kind history.EventKind, data []byte) error {
 	return nil
 }
 
+func (p *chatProcess) writeOrKill(line []byte) error {
+	err := p.write(line)
+	if err != nil {
+		p.kill(syscall.SIGKILL)
+	}
+	return err
+}
+
 func (p *chatProcess) write(line []byte) error {
 	data := append(line, '\n')
 	if err := p.record(history.EventStdin, data); err != nil {
@@ -443,9 +459,6 @@ func (p *chatProcess) write(line []byte) error {
 	}
 	p.stdin.SetWriteDeadline(time.Now().Add(chatWriteWait))
 	_, err := p.stdin.Write(data)
-	if err != nil {
-		p.kill(syscall.SIGKILL)
-	}
 	return err
 }
 
