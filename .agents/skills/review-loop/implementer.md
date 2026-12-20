@@ -122,9 +122,9 @@ reviewers.
    gh pr view PR --json comments --jq '.comments | sort_by(.createdAt) | map(select(.author.login == "AUTHOR" and (.body | startswith("**[review-loop reviewer K] ")))) | last | .body'
    ```
 
-   Also read the PR comments without a round marker that came after your last round
-   comment. The user or another reviewer can post findings there. Answer them in your
-   next round comment.
+   Read any unnumbered comments for context. Answer new findings from the user
+   or another reviewer in your next round comment. Only a numbered review can
+   trigger a fix round.
 
 2. If a finding has the mark **Decision needed**, stop and ask the user.
 3. Make a decision for each new finding and each open earlier finding. Each finding is
@@ -152,6 +152,7 @@ reviewers.
 10. Verify that the published title and body describe the full change at the confirmed
     head. Correct any discrepancy and verify the published text again before READY.
 11. Post the round comment as soon as these checks pass, even if you pushed nothing.
+    Verify the published reviewer number, round and commit.
     Three minutes after a push, the reviewer can start without your replies.
 
 ## Round comment

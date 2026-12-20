@@ -112,7 +112,7 @@ snapshot() {
 			line = substr($0, 6)
 			# Both roles put the reviewer number in the third word.
 			split(line, words, " ")
-			if (words[3] ~ /^[1-9][0-9]*\]$/ && words[3] != (reviewer "]")) next
+			if (words[3] != (reviewer "]")) next
 			number = part(line, "round [0-9]+", 6)
 			id = part(line, "commit [0-9a-f]+", 7)
 			if (number !~ /^[1-9][0-9]*$/ || length(id) != 40) number = ""

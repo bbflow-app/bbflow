@@ -220,9 +220,17 @@ check 'same head after a decline' 0 "reason=ready round=2 head=$B previous=$B re
 fixture OPEN $B "$second" "other|2026-01-01T00:00:06Z|**[review-loop reviewer 2] round 2, commit $B: LGTM**"
 check 'another account cannot finish reviewer 2' 0 'event=fix round=1' fix --reviewer 2 --until "$(soon)"
 fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer 01] round 1, commit $A: LGTM**"
-check 'noncanonical reviewer number' 2 'incorrect first line' fix --until "$(soon)"
-fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer] round 1, commit $A: LGTM**"
-check 'missing reviewer number' 2 'incorrect first line' fix --until "$(soon)"
+check 'noncanonical number cannot grant LGTM' 0 'event=review reason=first' review --until "$(soon)"
+unnumbered="tester|2026-01-01T00:00:01Z|**[review-loop reviewer] round 1, commit $B: LGTM**"
+fixture OPEN $B "$unnumbered"
+check 'start after an unnumbered review' 0 'event=review reason=first round=1' review --until "$(soon)"
+check 'wait after an unnumbered review' 13 'event=waiting' fix --until "$(soon)" --slice 1
+fixture OPEN $B "$unnumbered" "$lgtm2"
+check 'numbered LGTM counts' 10 'event=done round=2' fix --until "$(soon)"
+check 'next reviewer starts after correction' 0 'event=review reason=first round=1' review --reviewer 2 --until "$(soon)"
+check 'wait for next reviewer after correction' 13 'event=waiting' fix --reviewer 2 --until "$(soon)" --slice 1
+fixture OPEN $B "$second" "tester|2026-01-01T00:00:05Z|**[review-loop implementer] round 1, commit $B: READY**"
+check 'unnumbered READY cannot answer a review' 0 'event=fix round=1' fix --reviewer 2 --until "$(soon)"
 for invalid in 0 01 -1 x ''; do
 	check "invalid reviewer '$invalid'" 2 'Usage' review --reviewer "$invalid" --until "$(soon)"
 done

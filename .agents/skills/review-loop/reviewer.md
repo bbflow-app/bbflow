@@ -73,11 +73,11 @@ for context. If the PR does not explain a decision, that is a finding.
    gh pr view PR --json headRefOid,title,body,comments --jq '.headRefOid, .title, .body, (.comments[] | "\(.author.login) \(.createdAt)\n\(.body)")'
    ```
 
-   If the head changed or your round already exists, return to loop step 1.
+   If the head changed or you already posted this numbered round, return to loop step 1.
    Check any new title, body or replies and update your findings.
 
 8. Post the round comment. Use LGTM when no finding is open. If not, use
-   CHANGES REQUESTED.
+   CHANGES REQUESTED. Verify the published reviewer number, round and commit.
 
 ## Keep the loop short
 

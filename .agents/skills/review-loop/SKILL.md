@@ -84,9 +84,9 @@ comment** per round. The number after either role identifies the reviewer.
 | Reviewer | `**[review-loop reviewer K] round N, commit SHA: LGTM**` |
 | Implementer | `**[review-loop implementer K] round N, commit SHA: READY**` |
 
-- Write the first line exactly, with no other text. The wait script reads it.
-  A marker without a reviewer number cannot identify a review. Do not mix comment
-  formats during a loop.
+- Write the first line exactly, with no other text. The wait script ignores markers
+  without a valid reviewer number. On a PR with only unnumbered comments, start a
+  fresh review with reviewer 1, round 1. Use numbered comments throughout the loop.
 - The reviewer uses LGTM only when no finding is open. If not, it uses CHANGES
   REQUESTED. A finding stays open until the reviewer confirms the fix or accepts the
   decline.
