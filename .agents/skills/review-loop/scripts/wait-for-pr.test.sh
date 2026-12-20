@@ -285,6 +285,17 @@ check 'CRLF line end' 0 'event=fix round=1' fix --until "$(soon)"
 
 # The first line must have the complete format.
 bad='reviewer role has an incorrect first line'
+fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer 1]: round 1, commit $A: LGTM**"
+check 'punctuation after reviewer marker' 2 "$bad" fix --until "$(soon)"
+check 'another reviewer ignores bad punctuation' 0 'reason=first' review --reviewer 2 --until "$(soon)"
+fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer 1]round 1, commit $A: LGTM**"
+check 'no space after reviewer marker' 2 "$bad" review --until "$(soon)"
+fixture OPEN $A "$review1" "tester|2026-01-01T00:00:02Z|**[review-loop implementer 1]: round 1, commit $A: READY**"
+check 'punctuation after implementer marker' 2 'implementer role has an incorrect first line' fix --until "$(soon)"
+check 'reviewer detects a malformed reply' 2 'implementer role has an incorrect first line' review --until "$(soon)"
+check 'another reviewer ignores a malformed reply' 0 'reason=first' review --reviewer 2 --until "$(soon)"
+fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer] 1] round 1, commit $A: LGTM**"
+check 'number outside the marker' 0 'reason=first' review --until "$(soon)"
 fixture OPEN $A 'tester|2026-01-01T00:00:01Z|**[review-loop reviewer 1] LGTM**'
 check 'reviewer line without round and commit' 2 "$bad" review --until "$(soon)"
 fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer 1] round 1, commit $A: NOT LGTM**"

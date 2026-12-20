@@ -110,19 +110,20 @@ snapshot() {
 		$1 == "mark" {
 			# The comment text can contain tabs. Keep all text after the first tab.
 			line = substr($0, 6)
-			# Both roles put the reviewer number in the third word.
-			split(line, words, " ")
+			# Identify the reviewer inside the marker before checking the rest of the line.
+			marker = substr(line, 1, index(line, "]"))
+			split(marker, words, " ")
 			if (words[3] != (reviewer "]")) next
 			number = part(line, "round [0-9]+", 6)
 			id = part(line, "commit [0-9a-f]+", 7)
 			if (number !~ /^[1-9][0-9]*$/ || length(id) != 40) number = ""
-			if (index(line, "**[review-loop reviewer " reviewer "] ") == 1) {
+			if (marker == "**[review-loop reviewer " reviewer "]") {
 				result = ""
 				if (number != "" && line == first("reviewer", "LGTM")) result = "lgtm"
 				if (number != "" && line == first("reviewer", "CHANGES REQUESTED")) result = "changes"
 				badReview = (result == "")
 				if (!badReview) { round = number + 0; commit = id; verdict = result; answer = "-"; badRole = 0 }
-			} else if (index(line, "**[review-loop implementer " reviewer "] ") == 1) {
+			} else if (marker == "**[review-loop implementer " reviewer "]") {
 				badReply = (number == "" || line != first("implementer", "READY"))
 				if (!badReply) badRole = 0
 				if (!badReply && number + 0 == round) answer = id
