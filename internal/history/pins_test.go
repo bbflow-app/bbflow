@@ -68,11 +68,6 @@ func TestPinnedFamiliesFormTheirOwnGroup(t *testing.T) {
 	if want := []string{"Parent", "-Reviewer", "-Docs", "Older"}; !reflect.DeepEqual(titles, want) {
 		t.Fatal(titles)
 	}
-	// Search applies to the Pinned group. A match of a sub-session shows its parent as
-	// context.
-	if titles, _ = f.list(t, SessionFilter{Groups: []string{PinnedGroup}, Query: "review"}); !reflect.DeepEqual(titles, []string{"~Parent", "-Reviewer"}) {
-		t.Fatal(titles)
-	}
 	// A summary reports the pin of a top-level session.
 	page, err := f.ListSessions(SessionFilter{Groups: []string{PinnedGroup}})
 	if err != nil {

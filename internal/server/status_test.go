@@ -56,8 +56,8 @@ func TestSessionStatus(t *testing.T) {
 		if got := s.sessionStatus(current, now); got != want {
 			t.Fatalf("%s: status is %s, expected %s", reason, got, want)
 		}
-		listed, err := s.listSessions(history.SessionFilter{Query: string(session.ID)})
-		if err != nil || len(listed.Sessions) != 1 || listed.Sessions[0].Status != want {
+		listed, err := s.listSessions(history.SessionFilter{Groups: []string{string(session.ProjectID)}})
+		if err != nil || len(listed.Sessions) != 1 || listed.Sessions[0].ID != session.ID || listed.Sessions[0].Status != want {
 			t.Fatalf("%s: list is %+v, %v, expected %s", reason, listed, err, want)
 		}
 		data, _ := json.Marshal(s.sessionDetail(current))

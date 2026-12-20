@@ -29,7 +29,7 @@ The CLI reads `GET /client-config` on the TCP connection that will carry the RPC
 The reported `dataDir` must match the canonical selected directory. The `protocol`,
 `instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
 
-Each unary request carries `Bbflow-Protocol: bbflow/85` and `Bbflow-Instance` with
+Each unary request carries `Bbflow-Protocol: bbflow/86` and `Bbflow-Instance` with
 the verified instance ID. A missing or mismatched header returns HTTP 409 with
 Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -57,7 +57,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/85' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/86' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -263,41 +263,28 @@ A `session-list` request has these fields:
 | `groups` | The group keys. Required. |
 | `limit` | The number of families for each group. The default is 10. `limit` times the number of groups is at most 100. |
 | `offset` | The number of first families of the group to skip. The default is 0. It needs exactly one group. |
-| `session` | A session whose family a reply without `offset` includes outside its group limit, when the session matches the collection, the query, and a listed group. Not allowed with `offset`. |
+| `session` | A session whose family a reply without `offset` includes outside its group limit, when the session belongs to the collection and a listed group. Not allowed with `offset`. |
 | `archived` | The archive collection. The default is false. The archive collection ignores pins. |
-| `query` | The search text, at most 800 bytes. |
 
 The reply follows these rules:
 
-- The server selects only the requested collection. Then it applies the query, the
-  order, and the group limits. The reply includes drafts that did not start.
-- A reply holds at most 100 families, or 101 with an included family. A family lists all
-  of its members that the reply selects, without a separate limit. A client reads more
-  groups or more families in more requests.
-- `totals` maps each group in the reply to its matching family count before pagination.
-- `more` lists the keys of the listed groups that have more matching families after the
-  listed ones.
+- The server selects the requested collection, orders the families, and applies the
+  group limits. The reply includes drafts.
+- A reply holds at most 100 families, or 101 with an included family. A client reads
+  more groups or more families in more requests.
+- `totals` maps each group in the reply to its family count before pagination.
+- `more` lists the keys of groups with more families after the listed ones.
 - `sessions` keeps the order of all listed families together. Each family lists its
-  top-level session first, then its sub-sessions in creation order.
+  top-level session first, then all its sub-sessions in the collection in creation order.
+  When the top-level session belongs to the other collection, it has `context: true`.
 - Separate replies can see a different recency. Thus a client that joins windows must
   drop repeated families.
 - A result above the 16 MiB message limit is an `error`.
 
-The query follows these rules:
-
-- The query is a literal substring, without SQL or wildcard expressions. It matches
-  session titles, IDs, workspace paths, and project names and paths, with the ASCII
-  case-insensitive matching of SQLite. It does not search event text.
-- A family is listed when one of its members in the collection matches. A match of the
-  top-level session lists all of its members in the collection. Otherwise the reply
-  lists only the matching sub-sessions, and the top-level session has `context: true`.
-- `context` also marks a top-level session from the other collection, for example a
-  parent that is not archived of an archived sub-session.
-- The latest member in the collection gives the recency of the family.
-
 ### Session order
 
 `session-list` orders families by [recency](SPEC.md#recency), newest first.
+The latest member in the collection sets the recency of the family.
 The Pinned group uses pin time instead, newest first. The server applies this
 order before pagination. The `updated` field carries the recency of each session.
 For a draft, it holds the creation time. See
@@ -1189,7 +1176,7 @@ the transfer. Send the file bytes as the body of this request:
 
 ```text
 POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/85
+Bbflow-Protocol: bbflow/86
 Bbflow-Instance: INSTANCE
 Content-Type: MEDIA-TYPE
 ```
@@ -1431,6 +1418,7 @@ starts at protocol 15.
 - 83: Replaces `project-move` with `project-reorder` and adds `totals` to `session-list`.
 - 84: Replaces the `acp` plugin flag with `chatApprovals`, renames the live snapshot to `agent` and adds `forTurn` to approval requests.
 - 85: Adds optional `resetCredits` to the `tool-usage` reply for Codex.
+- 86: Removes `query` from `session-list`.
 
 ## Source files
 

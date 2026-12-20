@@ -114,7 +114,6 @@ const elements = {
   'operation-prompt-open': element('operation-prompt-open', HTMLButtonElement),
   'search-prompt-open': element('search-prompt-open', HTMLButtonElement),
   'sessions': element('sessions', HTMLElement),
-  'filter': element('filter', HTMLInputElement),
   'connection': element('connection', HTMLElement),
   'session-title': element('session-title', HTMLElement),
   'workspace': element('workspace', HTMLElement),
@@ -195,7 +194,6 @@ let actions = 0;
 // Makes the promise of the action that started last follow a later action. See action.
 let follow: (later: Promise<void>) => void = () => {};
 let archivedList = false, refreshGeneration = 0;
-let searchTimer: ReturnType<typeof setTimeout> | undefined;
 // Standalone and each project page independently. The list and
 // Archived keep separate limits. Pinned fits in one request.
 const sessionStep = 5;
@@ -900,7 +898,7 @@ async function archiveFromList(session: SessionInfo, keyboard: boolean): Promise
   if (!keyboard || (document.activeElement && document.activeElement !== document.body)) return;
   const key = nearestRow(before, `session:${session.id}`, shownSessionKeys());
   if (key) focusSidebar(key);
-  else (archivedList ? $('sessions-open') : $('filter')).focus();
+  else focusListHeading();
 }
 
 // Pin or unpin a session from its row menu. The row moves between Pinned and its project
@@ -916,7 +914,7 @@ async function pinFromList(session: SessionInfo, keyboard: boolean): Promise<voi
   if (document.activeElement instanceof HTMLElement && document.activeElement.dataset.focus === `menu:${session.id}`) return;
   const key = nearestRow(before, `session:${session.id}`, shownSessionKeys());
   if (key) focusSidebar(key, true);
-  else $('filter').focus();
+  else focusListHeading();
 }
 
 // An unpin opens the project group so the user sees where the family went.
@@ -950,10 +948,6 @@ function showSessionList(archived: boolean): Promise<void> {
 
 const sessionList = new SessionList($('sessions'), {
   menus: rowMenus, step: sessionStep, status: rowStatus,
-  async otherList(keyboard) {
-    await showSessionList(!archivedList);
-    if (keyboard && document.activeElement === document.body) $('filter').focus();
-  },
   open: session => action(() => openSession(session), failed('open', session), true),
   pin: pinFromList, copyID: copySessionID, copyPath: copyWorkspacePath, archive: archiveFromList, stop: stopFromList,
   addChild: session => action(() => showSubLaunch(session.id), failed('add a sub-session to', session)),
@@ -1010,14 +1004,18 @@ function renderSessions() {
   $('archives-open').setAttribute('aria-pressed', String(archivedList));
   $('archived-heading').hidden = !archivedList;
   $('sessions').setAttribute('aria-label', archivedList ? 'Archived sessions' : 'Projects and sessions');
-  $('filter').placeholder = archivedList ? 'Filter archived sessions…' : 'Filter names and folders…';
   sessionList.update({
-    projects, sessions, archived: archivedList, query: $('filter').value,
+    projects, sessions, archived: archivedList,
     selected: selected?.id, selectedProject: selected?.projectId,
     collapsed: collapsedProjects, expanded: shownFamilies, more: moreGroups, totals: familyTotals,
   });
   if (focused && document.activeElement === document.body) focusSidebar(focused);
   controls();
+}
+
+function focusListHeading(): void {
+  if (archivedList) $('sessions-open').focus();
+  else focusSidebar('projects-menu', true);
 }
 
 // Give the keyboard focus to the sidebar button with this focus key. Show more is not there
@@ -1119,7 +1117,6 @@ async function refreshSessions(selectedId = selected?.id) {
   if (!server) return;
   const generation = ++refreshGeneration;
   try {
-    const filter = { archived: archivedList, query: $('filter').value };
     const [nextProjects, detail] = await Promise.all([
       call(server, { operation: 'project-list' }),
       selectedId && selected?.id === selectedId ? call(server, { operation: 'session-config', session: selectedId }) : Promise.resolve(null),
@@ -1132,14 +1129,14 @@ async function refreshSessions(selectedId = selected?.id) {
     // groups all families by project.
     const groups = ['', ...nextProjects.map(project => project.id)];
     const batch = sessionWindow / sessionStep;
-    const recentReads = archivedList ? [] : [call(server, { operation: 'session-list', limit: pinLimit, groups: [pinnedGroup], ...filter })];
+    const recentReads = archivedList ? [] : [call(server, { operation: 'session-list', limit: pinLimit, groups: [pinnedGroup] })];
     for (let i = 0; i < groups.length; i += batch) {
-      recentReads.push(call(server, { operation: 'session-list', limit: sessionStep, groups: groups.slice(i, i + batch), ...filter, ...(selectedId ? { session: selectedId } : {}) }));
+      recentReads.push(call(server, { operation: 'session-list', limit: sessionStep, groups: groups.slice(i, i + batch), archived: archivedList, ...(selectedId ? { session: selectedId } : {}) }));
     }
     const windowReads = [...limits()].flatMap(([group, limit]) => {
       const reads = [];
       for (let offset = sessionStep; offset < limit; offset += sessionWindow) {
-        reads.push(call(server!, { operation: 'session-list', groups: [group], offset, limit: Math.min(sessionWindow, limit - offset), ...filter })
+        reads.push(call(server!, { operation: 'session-list', groups: [group], offset, limit: Math.min(sessionWindow, limit - offset), archived: archivedList })
           .then(page => ({ group, offset, page })));
       }
       return reads;
@@ -1479,7 +1476,7 @@ async function showSession(session: SessionView, open: number, launch?: Launch, 
     session = { ...session, ...detail };
   }
   if (archivedList !== !!session.archived) {
-    archivedList = !!session.archived; $('filter').value = '';
+    archivedList = !!session.archived;
     await refreshSessions(session.id);
     current(open);
   }
@@ -2125,7 +2122,7 @@ async function newDraft(project: Project, search = false): Promise<void> {
   try {
     await leaveView();
     const session = await call(server, { operation: 'project-draft', project: project.id });
-    archivedList = false; $('filter').value = '';
+    archivedList = false;
     collapsedProjects.delete(project.id);
     await openSession({ ...session, status: 'draft' });
     if (entry.value) {
@@ -2149,7 +2146,7 @@ async function showSubLaunch(parent: string): Promise<void> {
   if (!server) return;
   await leaveView();
   const session = await call(server, { operation: 'project-draft', parent });
-  archivedList = false; $('filter').value = '';
+  archivedList = false;
   await openSession({ ...session, status: 'draft' });
   await refreshSessions();
   // The family can be in Pinned.
@@ -2162,7 +2159,7 @@ async function showFork(source: string): Promise<void> {
   if (!server) return;
   await leaveView();
   const session = await call(server, { operation: 'session-fork', session: source });
-  archivedList = false; $('filter').value = '';
+  archivedList = false;
   collapsedProjects.delete(session.projectId);
   await openSession({ ...session, status: 'draft' });
   await refreshSessions();
@@ -2228,7 +2225,7 @@ function showProject(project: Project | null = null) {
         } else {
           await call(server, { operation: 'project-add', name, workspace });
           // The archived list shows only groups with archived sessions. Show the new project.
-          if (archivedList) { archivedList = false; $('filter').value = ''; }
+          archivedList = false;
         }
         $('project-dialog').close();
         await refreshSessions();
@@ -2269,7 +2266,7 @@ function showRemoveProject(project: Project, keyboard: boolean): void {
       if (selected?.projectId === project.id) selected.projectId = '';
       await refreshSessions();
     }, `Could not remove ${project.name}.`).then(() => {
-      // The ⋯ button of the project is gone. A keyboard user continues from the search box.
+      // The ⋯ button of the project is gone. A keyboard user continues from the Projects menu.
       if (keyboard && !$('remove-project-dialog').open) refocusSidebar(`project-menu:${project.id}`);
     });
   } });
@@ -2277,12 +2274,12 @@ function showRemoveProject(project: Project, keyboard: boolean): void {
 
 // A busy action disables the sidebar buttons, so a closed dialog cannot return the focus
 // to the button that opened it. Give the focus to the sidebar button with this key, or to
-// the search box when that button is gone. A move can put the button out of the
+// the list heading when that button is gone. A move can put the button out of the
 // visible part of the list, so the list scrolls to it.
 function refocusSidebar(key: string): void {
   if (document.activeElement && document.activeElement !== document.body) return;
   focusSidebar(key, true);
-  if (!document.activeElement || document.activeElement === document.body) $('filter').focus();
+  if (!document.activeElement || document.activeElement === document.body) focusListHeading();
 }
 
 // The group key of a project in the session list. A session without a saved project is
@@ -2547,12 +2544,6 @@ async function initialize() {
     workspacePane.show('search');
     historySearch.focus();
   }, true);
-  $('filter').oninput = () => {
-    // Invalidate pending results before the debounce delay ends.
-    refreshGeneration++;
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => { void refreshSessions(); }, 200);
-  };
   $('reconnect').onclick = () => action(async () => { if (selected) await openSession(selected); }, failed('reconnect to', selected), true);
   $('search-prompt-open').onclick = () => {
     if (selected?.id) addContextPrompt(selected.id, 'Search');

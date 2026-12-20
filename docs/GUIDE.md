@@ -197,7 +197,6 @@ session stays highlighted when you collapse it. A pencil in a square marks a dra
 
 Click **⋯** beside **Projects** and choose **Collapse all** to hide all project
 sessions. **Pinned** stays open. Choose **Expand all** to show the sessions again.
-Clear the sidebar filter to collapse or expand projects.
 
 To change the order, choose **Reorder projects** in the same menu. Drag a handle
 to a new position or focus a project and press ↑ or ↓. Click **Done** to save the
@@ -665,12 +664,8 @@ the earlier work. It does not copy the internal state of the first agent. See
 
 ## Search the history
 
-To find a session by name or folder, use **Filter names and folders** in the sidebar.
-If no sessions match, click **Filter archived sessions** to try the same filter in
-**Archived**. Click **Filter unarchived sessions** to go back if that list has no matches.
-
-To search the contents, click **Search history** in the toolbar. As an
-alternative, press Command+Shift+F, or Ctrl+Shift+F on other systems. **Search this chat**
+Click **Search history** in the toolbar or press Command+Shift+F on macOS.
+On other systems, press Ctrl+Shift+F. **Search this chat**
 finds recorded replies and tool activity. **Search recorded output** also covers terminal
 output when the scope includes terminal sessions. bbflow does not record the **Shell** view.
 
