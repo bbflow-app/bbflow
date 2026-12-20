@@ -2304,6 +2304,8 @@ the folder trust of Antigravity in a managed worktree. See
 - The editor uploads one file at a time. It disables Send and the controls for
   adding and removing files.
   A progress bar and percentage show how much of the file the server has received.
+  The draft editor shows the upload before the saved attachments so the cancel
+  button stays visible when file names wrap to another row.
   **Cancel upload** stops only the current file. The editor keeps the draft and
   earlier attachments and continues with the next file. Once the server receives
   all bytes, the editor disables cancellation and shows **Saving…** until confirmation.
@@ -4520,7 +4522,8 @@ menu](#add-to-message-menu) with its groups, keys, and disabled items, and the P
 card with moves, removals, and revision conflicts.
 
 In a draft with 12 lines of text, upload one file on desktop and on a phone with
-the keyboard open. Check that the whole upload row fits without scrolling.
+the keyboard open. Repeat with a file already attached. Check that the whole
+upload row fits without scrolling.
 Tap **×** and check that the draft keeps all 12 lines.
 
 ### Checks of sent messages in the terminal
