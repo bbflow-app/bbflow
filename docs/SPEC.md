@@ -1164,7 +1164,16 @@ A background tint marks selected rows, cards, and tabs. Keyboard focus adds a
 subtle tint to buttons, menu items, and rows in **Reorder projects**.
 On filled primary buttons such as **Check now**, the tint is hard to see.
 Focus also changes the stroke and color of the Messages icon and sidebar footer
-icons. In forced colors, a system outline marks the focused control.
+icons.
+
+A short line on the left marks keyboard focus in the chat transcript and Markdown
+preview. Scrollable code, output and tables use a line along the left edge.
+Links and expandable summaries use an underline. Section headings in Settings
+change color. Checkboxes, radio buttons and switches use a soft ring.
+The message editor and other text fields keep their accent border on focus.
+A background tint marks the chat turn selected from search results, independently
+of keyboard focus. In forced colors, system outlines mark focus and the matching turn.
+
 The message editor uses the same buttons for adding and sending in both session
 types. Their minimum height is 40 CSS pixels, or 44 with a coarse pointer.
 Terminal content and code changes keep their own colors.
