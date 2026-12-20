@@ -29,7 +29,7 @@ The CLI reads `GET /client-config` on the TCP connection that will carry the RPC
 The reported `dataDir` must match the canonical selected directory. The `protocol`,
 `instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
 
-Each unary request carries `Bbflow-Protocol: bbflow/86` and `Bbflow-Instance` with
+Each unary request carries `Bbflow-Protocol: bbflow/87` and `Bbflow-Instance` with
 the verified instance ID. A missing or mismatched header returns HTTP 409 with
 Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -57,7 +57,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/86' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/87' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -115,6 +115,7 @@ nulls, and 64-bit integers.
 | `session-list` | List sessions by group and by family. See [Session list](#session-list). |
 | `session-archive` | Archive or restore a family. See [Session archive](#session-archive). |
 | `session-pin` | Pin or unpin a top-level session. See [Session pins](#session-pins). |
+| `session-reorder-pins` | Send all pinned top-level session IDs in `sessions` in the new order. The reply has `edited`. |
 | `worktree-remove` | Remove the managed worktree of a session. It keeps the branch and the history. See [Managed worktrees](#managed-worktrees). |
 | `session-terminals` | List the terminals of a session in start order. See [session-terminals](#session-terminals). |
 | `artifact-create` | Save the `html` bytes for `session` and return the viewer `url`. |
@@ -285,7 +286,7 @@ The reply follows these rules:
 
 `session-list` orders families by [recency](SPEC.md#recency), newest first.
 The latest member in the collection sets the recency of the family.
-The Pinned group uses pin time instead, newest first. The server applies this
+The Pinned group uses its saved order. The server applies this
 order before pagination. The `updated` field carries the recency of each session.
 For a draft, it holds the creation time. See
 [session list order](SPEC.md#session-list-order) for equal times.
@@ -329,7 +330,11 @@ A stop leaves [side terminals](#side-terminals) running.
 With `pinned: true`, `session-pin` accepts a top-level draft or started session.
 It rejects a new pin on a sub-session or an archived session. A new pin puts the
 family first in the Pinned group. Starting a draft or pinning it again keeps the
-original pin time. An unpin of a session without a pin changes nothing.
+original pin time and position. An unpin of a session without a pin changes nothing.
+
+`session-reorder-pins` saves the order in one transaction. Each currently pinned
+top-level session ID must appear exactly once. The server rejects any other ID.
+If the set of pins changes, refresh the list before trying again.
 
 At most 20 sessions have a pin, and a further pin fails with no change. Thus a
 `session-list` request with the group `pinned` and `limit` 20 lists the whole group. The
@@ -1176,7 +1181,7 @@ the transfer. Send the file bytes as the body of this request:
 
 ```text
 POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/86
+Bbflow-Protocol: bbflow/87
 Bbflow-Instance: INSTANCE
 Content-Type: MEDIA-TYPE
 ```
@@ -1419,6 +1424,7 @@ starts at protocol 15.
 - 84: Replaces the `acp` plugin flag with `chatApprovals`, renames the live snapshot to `agent` and adds `forTurn` to approval requests.
 - 85: Adds optional `resetCredits` to the `tool-usage` reply for Codex.
 - 86: Removes `query` from `session-list`.
+- 87: Adds `session-reorder-pins`. SQLite format 45.
 
 ## Source files
 

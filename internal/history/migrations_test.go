@@ -487,7 +487,7 @@ func inferredType(command string) string {
 }
 
 func TestMigrationsPreserveReleasedArchives(t *testing.T) {
-	for _, version := range []int{3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43} {
+	for _, version := range []int{3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) {
 			path, db := oldDatabase(t, version)
 			before := snapshotDatabase(t, db)
@@ -629,6 +629,7 @@ func TestMigrationFailureRollsBackEntireUpgrade(t *testing.T) {
 		{"parent-script", "CREATE INDEX sessions_parent ON sessions(title)", "apply history migration 13"},
 		{"pin-script", "ALTER TABLE sessions ADD COLUMN pinned_at TEXT", "apply history migration 19"},
 		{"quiet-script", "ALTER TABLE events ADD COLUMN quiet INTEGER", "apply history migration 21"},
+		{"pin-position", "ALTER TABLE sessions ADD COLUMN pin_position INTEGER", "apply history migration 45"},
 		{"artifacts", "CREATE TABLE artifacts (original TEXT)", "apply history migration 44"},
 		{"push-script", "CREATE TABLE push_subscriptions (original TEXT)", "apply history migration 39"},
 		{"schema-validation", "ALTER TABLE events RENAME COLUMN data TO evidence", "apply history migration 38"},
@@ -1529,7 +1530,7 @@ func TestUnsupportedDatabasesRemainUnchanged(t *testing.T) {
 }
 
 func TestConcurrentUpgrade(t *testing.T) {
-	for _, version := range []int{3, 6, 7, 8, 9, 11, 12, 17, 18, 19, 20, 21, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43} {
+	for _, version := range []int{3, 6, 7, 8, 9, 11, 12, 17, 18, 19, 20, 21, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) { concurrentUpgrade(t, version) })
 	}
 }
@@ -2124,4 +2125,21 @@ func TestDiffBaseUpgradeRollsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertSnapshot(t, rawDatabase(t, path), before, true)
+}
+
+func TestUpgradeKeepsPinOrder(t *testing.T) {
+	path, db := oldDatabase(t, 44)
+	execSQL(t, db, `UPDATE sessions SET archived=0, pinned_at=CASE id
+		WHEN 'active' THEN '2026-10-01T03:00:00.000000002Z'
+		ELSE '2026-10-01T03:00:00.000000001Z' END`)
+	before := sqlRows(t, db, "SELECT id,pinned_at FROM sessions ORDER BY pinned_at DESC")
+	db.Close()
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if got := sqlRows(t, store.db, "SELECT id,pinned_at FROM sessions WHERE pin_position IS NOT NULL ORDER BY pin_position"); !reflect.DeepEqual(got, before) {
+		t.Fatal("changed pins", got)
+	}
 }

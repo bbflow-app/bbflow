@@ -8,8 +8,7 @@ import (
 	"testing"
 )
 
-// pin pins a session of the family store and sets the time of the pin, so the order of
-// the Pinned group does not depend on the clock.
+// Set a fixed pin time so tests can check it after later operations.
 func (f *familyStore) pin(t *testing.T, title, pinned string) {
 	t.Helper()
 	err := f.SetSessionPinned(f.ids[title], true)
@@ -191,7 +190,7 @@ func TestNewestPinComesFirst(t *testing.T) {
 	if want := []string{"Other", "Parent", "-Reviewer", "-Docs", "Solo", "Older"}; !reflect.DeepEqual(titles, want) {
 		t.Fatal(titles)
 	}
-	// A pin from a later clock time comes before a new pin of a clock that moved back.
+	// A new pin still comes first if the clock moves back. The other pins keep their order.
 	if _, err := f.db.Exec("UPDATE sessions SET pinned_at='2999-01-01T00:00:00.000000000Z' WHERE id=?", f.ids["Older"]); err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +204,46 @@ func TestNewestPinComesFirst(t *testing.T) {
 		t.Fatal("wrong time of a pin after the latest pin", got)
 	}
 	titles, _ = f.list(t, SessionFilter{Groups: []string{PinnedGroup}})
-	if want := []string{"Solo", "Older", "Other", "Parent", "-Reviewer", "-Docs"}; !reflect.DeepEqual(titles, want) {
+	if want := []string{"Solo", "Other", "Parent", "-Reviewer", "-Docs", "Older"}; !reflect.DeepEqual(titles, want) {
+		t.Fatal(titles)
+	}
+}
+
+func TestReorderPins(t *testing.T) {
+	f := newFamilyStore(t)
+	for _, title := range []string{"Parent", "Solo", "Other"} {
+		if err := f.SetSessionPinned(f.ids[title], true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pins := func() [][]any {
+		return sqlRows(t, f.db, "SELECT id,pinned_at FROM sessions WHERE pinned_at IS NOT NULL ORDER BY id")
+	}
+	before := pins()
+	parent, solo, other := f.ids["Parent"], f.ids["Solo"], f.ids["Other"]
+	if err := f.ReorderPins([]SessionID{parent, other, solo}); err != nil {
+		t.Fatal(err)
+	}
+	for _, ids := range [][]SessionID{
+		{solo, parent}, {solo, parent, parent}, {solo, parent, f.ids["Reviewer"]},
+		{solo, other, f.ids["Older"]}, {solo, parent, "missing"},
+	} {
+		if f.ReorderPins(ids) == nil {
+			t.Fatal("accepted invalid order", ids)
+		}
+	}
+	if err := f.SetSessionPinned(solo, true); err != nil || !reflect.DeepEqual(before, pins()) {
+		t.Fatal("changed pin times", err, pins())
+	}
+	titles, more := f.list(t, SessionFilter{Groups: []string{PinnedGroup}, Limit: 1})
+	if !reflect.DeepEqual(titles, []string{"Parent", "-Reviewer", "-Docs"}) || len(more) != 1 {
+		t.Fatal(titles, more)
+	}
+	if err := f.SetSessionPinned(f.ids["Older"], true); err != nil {
+		t.Fatal(err)
+	}
+	titles, _ = f.list(t, SessionFilter{Groups: []string{PinnedGroup}})
+	if !reflect.DeepEqual(titles, []string{"Older", "Parent", "-Reviewer", "-Docs", "Other", "Solo"}) {
 		t.Fatal(titles)
 	}
 }

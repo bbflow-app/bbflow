@@ -1,14 +1,15 @@
 import { useRef, useState } from 'preact/hooks';
-import type { Project } from './protocol.js';
+
+export interface OrderRow { id: string; name: string; detail?: string }
 
 interface Props {
-  order: Project[];
+  order: OrderRow[];
   busy: boolean;
   save(ids: string[]): void;
   close(): void;
 }
 
-export function ProjectOrder({ order, busy, save, close }: Props) {
+export function Reorder({ order, busy, save, close }: Props) {
   const [rows, setRows] = useState(order);
   const changed = rows.some((row, i) => row.id !== order[i]!.id);
   const [notice, setNotice] = useState('');
@@ -17,11 +18,11 @@ export function ProjectOrder({ order, busy, save, close }: Props) {
   function move(row: HTMLElement, from: number, to: number) {
     if (from === to || to < 0 || to >= rows.length) return;
     const next = [...rows];
-    const project = rows[from]!;
+    const item = rows[from]!;
     next.splice(from, 1);
-    next.splice(to, 0, project);
+    next.splice(to, 0, item);
     setRows(next);
-    setNotice(`${project.name}, position ${to + 1} of ${rows.length}`);
+    setNotice(`${item.name}, position ${to + 1} of ${rows.length}`);
     requestAnimationFrame(() => {
       if (!row.closest('dialog[open]')) return;
       row.focus({ preventScroll: true });
@@ -77,11 +78,11 @@ export function ProjectOrder({ order, busy, save, close }: Props) {
 
   return <>
     <p class="form-help">Drag a handle or use the ↑ and ↓ keys.</p>
-    <ol class="project-order" aria-label="Project order" data-changed={changed}
+    <ol class="reorder-list" aria-labelledby="reorder-title" data-changed={changed}
       onPointerMove={event => { if (event.pointerId === drag.current?.pointer) drag.current.move(event.clientY); }}
       onPointerUp={event => { if (event.pointerId === drag.current?.pointer) drag.current.finish(true); }}
       onLostPointerCapture={event => { if (event.pointerId === drag.current?.pointer) drag.current.finish(false); }}>
-      {rows.map((project, index) => <li key={project.id} tabIndex={busy ? -1 : 0} title={project.name}
+      {rows.map((item, index) => <li key={item.id} tabIndex={busy ? -1 : 0} title={item.name}
         onPointerDown={event => {
           if (busy || drag.current || !event.isPrimary || event.button !== 0) return;
           // A swipe on the name scrolls the list.
@@ -100,7 +101,7 @@ export function ProjectOrder({ order, busy, save, close }: Props) {
         <svg viewBox="0 0 18 18" aria-hidden="true">
           <path d="M6 4h.1M12 4h.1M6 9h.1M12 9h.1M6 14h.1M12 14h.1" />
         </svg>
-        <span>{project.name}</span>
+        <span>{item.name}{item.detail && <small>{item.detail}</small>}</span>
       </li>)}
     </ol>
     <span class="sr-only" role="status">{notice}</span>

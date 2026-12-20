@@ -160,6 +160,11 @@ func (s *workspaceAPI) SessionPin(ctx context.Context, request *pb.SessionPinReq
 	return &pb.Pinned{Pinned: request.Pinned}, err
 }
 
+func (s *workspaceAPI) SessionReorderPins(ctx context.Context, request *pb.SessionReorderPinsRequest) (*pb.Edited, error) {
+	err := s.store.ReorderPins(sessionIDs(request.Sessions))
+	return &pb.Edited{Edited: err == nil}, err
+}
+
 func (s *workspaceAPI) SessionStop(ctx context.Context, request *pb.SessionStopRequest) (*pb.Stopped, error) {
 	var members []history.SessionID
 	if request.Members != nil {

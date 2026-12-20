@@ -152,8 +152,8 @@ test('reordering keeps edits local until Done and discards them on Cancel', asyn
   const dialogs = new SessionDialogs();
   const order = [project, { ...project, id: 'b', name: 'B' }, { ...project, id: 'c', name: 'C' }];
   const saves: string[][] = [];
-  const open = () => dialogs.show({ kind: 'reorder-projects', order, save: ids => saves.push(ids) });
-  const dialog = node<HTMLDialogElement>('reorder-projects-dialog');
+  const open = () => dialogs.show({ kind: 'reorder', group: 'projects', order, save: ids => saves.push(ids) });
+  const dialog = node<HTMLDialogElement>('reorder-dialog');
   const move = async () => {
     dialog.querySelector('li')!.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'End', bubbles: true }));
     await new Promise(resolve => setTimeout(resolve, 0));
@@ -179,8 +179,8 @@ test('a click focuses the project for keyboard moves and restoring the order cle
   mountPage();
   const dialogs = new SessionDialogs();
   const order = [project, { ...project, id: 'b', name: 'B' }, { ...project, id: 'c', name: 'C' }];
-  dialogs.show({ kind: 'reorder-projects', order, save() {} });
-  const dialog = node<HTMLDialogElement>('reorder-projects-dialog');
+  dialogs.show({ kind: 'reorder', group: 'projects', order, save() {} });
+  const dialog = node<HTMLDialogElement>('reorder-dialog');
   const list = dialog.querySelector('ol')!;
   const row = list.querySelectorAll('li')[1]!;
   const pointer = { pointerId: 1, isPrimary: true, button: 0, bubbles: true };
@@ -208,8 +208,8 @@ test('horizontal pointer movement near the edge does not start a project drag', 
   mountPage();
   const dialogs = new SessionDialogs();
   const order = [project, { ...project, id: 'b', name: 'B' }];
-  dialogs.show({ kind: 'reorder-projects', order, save() {} });
-  const dialog = node<HTMLDialogElement>('reorder-projects-dialog');
+  dialogs.show({ kind: 'reorder', group: 'projects', order, save() {} });
+  const dialog = node<HTMLDialogElement>('reorder-dialog');
   const list = dialog.querySelector('ol')!;
   const row = list.querySelector('li')!;
   const pointer = { pointerId: 1, isPrimary: true, button: 0, bubbles: true, clientY: list.getBoundingClientRect().bottom - 5 };

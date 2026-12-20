@@ -652,7 +652,7 @@ project or workspace. Each project lists drafts and started sessions together in
 Archived keeps its project groups.
 
 Project names use larger, bolder text than session titles. Sub-session titles use
-slightly smaller, lighter text. The ⋯ buttons for **Projects**, individual projects,
+slightly smaller, lighter text. The ⋯ buttons for **Pinned**, **Projects**, individual projects,
 and sessions share one column. On touch devices, each button measures 44 by 44 pixels.
 Both lines of a session row leave room for its menu button.
 
@@ -804,9 +804,13 @@ selects **Parent workspace**.
 ### Pinned sessions
 
 A pin keeps a top-level session and its sub-sessions in **Pinned**, above the project
-groups. **Pinned** lists the pinned families of all projects, newest pin first, and a
-pinned family shows only there. The pins are in SQLite, so every view shows the same
-pins after its next list refresh.
+groups. A pinned family appears only there. A new pin comes first and keeps the
+other pins in their saved order. Each view reads that order on its next list refresh.
+
+With two or more pins, the **Pinned** menu offers **Reorder pinned sessions**.
+It lists one row per family and uses the same controls as [Reorder projects](#sidebar).
+**Done** saves the positions together. If the set of pins has changed, the save fails
+and keeps the current list intact.
 
 - Recency does not change the order of **Pinned**. An unpin returns the family to
   its [usual position](#session-list-order) in its project or **Standalone**.
@@ -817,6 +821,8 @@ pins after its next list refresh.
   of its project.
 - `sessions.pinned_at` keeps the time of the pin, or NULL without a pin. A check of the
   table rejects a pin of a sub-session or of an archived session.
+- `sessions.pin_position` sets the order, lowest first. Reordering keeps the pin time.
+  Unpinning or archiving clears both fields.
 - The time is in UTC with nine digits of fractional seconds, so its text order is its
   time order. A new pin gets a time after the latest pin, also when the clock moved
   back.
@@ -1018,9 +1024,9 @@ greeting rules.
 - A tab with an edit that the old server did not save does not reload. The page asks the
   user to copy the edit and reload. This applies to the message editor, the draft form,
   Settings, the [tool options dialog](#bar-of-a-new-terminal), and the open Add
-  project, Edit project, Reorder projects, and Rename dialogs.
+  project, Edit project, Reorder projects, Reorder pinned sessions, and Rename dialogs.
 - The tool options dialog has an edit when its choices differ from the values the
-  view loaded, even after the dialog closes. Reorder projects compares the current
+  view loaded, even after the dialog closes. Both reorder dialogs compare the current
   order with the order when the dialog opened. Other dialogs compare each field
   with its value when the dialog opened.
 - A tab that reloaded automatically in the last 10 seconds shows the same message.
@@ -1161,7 +1167,7 @@ browser without CSS `light-dark()` uses Light.
 The sidebar, drafts, sessions, and Settings share the action and selection colors.
 In Light, user messages in chat use a darker blue background than selected items.
 A background tint marks selected rows, cards, and tabs. Keyboard focus adds a
-subtle tint to buttons, menu items, and rows in **Reorder projects**.
+subtle tint to buttons, menu items, and rows in both reorder dialogs.
 On filled primary buttons such as **Check now**, the tint is hard to see.
 Focus also changes the stroke and color of the Messages icon and sidebar footer
 icons. In forced colors, a system outline marks the focused control.
@@ -3808,7 +3814,7 @@ screen and history from before the panic.
 
 Each project and Standalone list families by the [recency](#recency) of their
 most recent member, newest first. Drafts use their creation time. Archived uses
-the same order. [Pinned](#pinned-sessions) uses pin time.
+the same order. [Pinned](#pinned-sessions) uses the saved positions.
 Only the start of a terminal and input move a session. Output and the end
 of a terminal do not. A family lists its top-level session first, then its sub-sessions
 in creation order. Normal listing excludes archived sessions. Archived listing has only
@@ -4113,8 +4119,8 @@ reader reads the blocks and the rows of a run together.
 ### Database upgrades
 
 The server upgrades the database by itself at start, in one transaction. A failed
-upgrade changes nothing and stops the start. The current format is 44, and formats 3
-through 44 are supported. See [Database migrations](DEVELOPMENT.md#database-migrations)
+upgrade changes nothing and stops the start. The current format is 45, and formats 3
+through 45 are supported. See [Database migrations](DEVELOPMENT.md#database-migrations)
 for the procedure of a new migration.
 
 - The server opens the archive after it takes the exclusive instance lock, before
@@ -4138,7 +4144,7 @@ for the procedure of a new migration.
 
 #### Formats
 
-An empty database runs the format 3 baseline and migrations 4 through 44. A new database
+An empty database runs the format 3 baseline and migrations 4 through 45. A new database
 also sets `use_worktree` to 1, so new installations select **Use worktree**. In the
 table, a format is the format before its migration. Unless the table says otherwise, an
 upgrade keeps existing records, IDs, order, and revisions, and each launch submits the
@@ -4188,6 +4194,7 @@ changes.
 | 41 | 42 | Saves each project position in the previous name order, which ignores case for ASCII letters. |
 | 42 | 43 | Adds `diff_bases` for the choice of diff base in each session. |
 | 43 | 44 | Adds an empty `artifacts` table for [HTML artifacts](#html-artifacts). |
+| 44 | 45 | Adds `sessions.pin_position` in the existing order of pins, newest first. |
 
 Format 33 can also hold `session.inputs` in a saved manifest and `inputs` in a
 preparation, for [launch inputs](PLUGIN.md#launch-inputs), without a new format. bbflow
@@ -4366,7 +4373,8 @@ Pin fixtures check the order of the **Pinned** group, the families that leave th
 project groups, paging, and Archived, which ignores pins. They also
 check the sessions that can have a pin, the limit of pins, and the removal of a pin at
 an archive. A test of a real temporary server pins a draft with a sub-session,
-checks the pin after launch and restart, and removes it with an archive.
+reorders the pins, checks their order after restart, and removes a pin with an archive.
+Fixtures check that an upgrade keeps the pin order and that invalid lists change no positions.
 Web fixtures check the **Pinned** group, and `TestDemo` checks the pins of the demo.
 
 ### Checks of projects and launches
