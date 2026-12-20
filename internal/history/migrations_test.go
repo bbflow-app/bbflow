@@ -606,8 +606,8 @@ func TestMigrationsPreserveReleasedArchives(t *testing.T) {
 }
 
 // A checkout with CRLF line endings gets the same repairs as a checkout with LF.
-func TestSubqueryRepairsMatchCRLFScripts(t *testing.T) {
-	for _, format := range []int{9, 17} {
+func TestScriptRepairsMatchCRLFScripts(t *testing.T) {
+	for _, format := range []int{9, 17, 38} {
 		data, err := migrations.ReadFile(fmt.Sprintf("migrations/%03d.sql", format))
 		if err != nil {
 			t.Fatal(err)

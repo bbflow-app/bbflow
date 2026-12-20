@@ -10,7 +10,15 @@ CREATE TABLE new_session_event_data (
   quiet INTEGER NOT NULL DEFAULT 0 CHECK (quiet IN (0,1)),
   data BLOB NOT NULL
 ) STRICT;
-INSERT INTO new_session_event_data SELECT seq,text,quiet,data FROM session_event_data;
+CREATE TEMP TABLE large_session_blobs AS
+  SELECT seq FROM session_event_data WHERE length(data)>1048576;
+INSERT INTO new_session_event_data
+  SELECT seq,text,quiet,data FROM session_event_data
+  WHERE seq NOT IN (SELECT seq FROM large_session_blobs);
+
+-- Copy large blobs here.
+DROP TABLE temp.large_session_blobs;
+
 DROP VIEW events;
 DROP TABLE session_event_data;
 ALTER TABLE new_session_event_data RENAME TO session_event_data;

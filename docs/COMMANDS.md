@@ -218,6 +218,13 @@ bbflow [--dir DIR] update [--yes]
 The command reads the latest macOS release. When the invoked executable is current or
 newer, it changes nothing. A development build cannot update.
 
+Before updating from v0.0.41 or earlier, use the old executable to run
+`bbflow server stop`. If the update already replaced the executable and left the
+old server running, choose **Quit bbflow** in the old server's macOS menu.
+If the menu is unavailable, run `server stop` with a separate copy of the old
+executable. Use the same instance directory. Then run `bbflow server start` with
+the new executable. Stopping the server ends its active sessions.
+
 When a server runs, the command checks its installed plugins against the release metadata.
 It prints any compatibility warning before confirmation. It shows both versions, says that the
 server stops and its sessions end, and asks `Continue? [y/N]`. Only `y` or `yes`

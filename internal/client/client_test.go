@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	pb "bbflow/internal/gen/bbflow/v1"
@@ -202,6 +203,14 @@ func TestQueryAndHealthRequireCurrentProtocol(t *testing.T) {
 		if err == nil {
 			t.Fatalf("health=%t accepted another protocol version", health)
 		}
+	}
+}
+
+func TestStopExplainsHowToStopPreConnectServer(t *testing.T) {
+	target := fixtureServer(t, "bbflow/68", nil, nil)
+	err := target.Stop()
+	if !errors.Is(err, ErrServerVerification) || !strings.Contains(err.Error(), "previous bbflow executable") || !strings.Contains(err.Error(), "server stop") {
+		t.Fatal(err)
 	}
 }
 

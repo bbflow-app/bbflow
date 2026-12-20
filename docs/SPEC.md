@@ -4136,6 +4136,12 @@ for the procedure of a new migration.
 - SQLite 3.54.1 and later remove the JSON type from a subquery value. Thus the runner
   wraps the `json_group_array` subqueries of migrations 9 and 17 in `json(...)` when it
   loads them. The embedded files stay as released.
+- The upgrade to format 46 rewrites `session_event_data`, including all attachments.
+  Allow time for the copy and free disk space for the new table and the write-ahead
+  log. On a Mac with 2 GiB of attachments, startup took about 14 seconds and used
+  about 4 GiB of extra space at peak. Larger archives and slower disks can take longer.
+  When the upgrade includes format 38, the runner defers its attachment copy until
+  format 46 so it can stream the bytes. The released script stays unchanged.
 - The upgrade preserves IDs, timestamps, event sequences, the highest allocated
   sequence, original blobs, text, drafts, and attachments. It starts no agents and
   replays no input. Repeated or concurrent opens see the committed version and skip

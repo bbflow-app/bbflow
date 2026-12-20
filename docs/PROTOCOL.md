@@ -52,6 +52,10 @@ For protocols 69 through 87, it reads the greeting from `GET /client-config`
 on the same connection. The CLI sends the verified server protocol for `Stop`.
 Other operations require the current protocol.
 
+Servers before protocol 69 lack the Connect `Stop` RPC. Use the previous executable
+to stop them before upgrading. If the new executable is already installed,
+follow the [recovery steps](COMMANDS.md#update-bbflow).
+
 ### Request
 
 For example, read projects with the instance ID from a verified server. This example

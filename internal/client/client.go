@@ -115,7 +115,10 @@ func greeting(ctx context.Context, saved protocol.ServerInfo, client rpc.Workspa
 	// Protocols 69 through 87 support Stop but lack GetServerInfo.
 	version, ok := strings.CutPrefix(saved.Protocol, "bbflow/")
 	n, err := strconv.Atoi(version)
-	if ok && err == nil && n >= 69 && n <= 87 {
+	if ok && err == nil && n < 69 {
+		return protocol.ServerInfo{}, fmt.Errorf("%w: protocol %s requires the previous bbflow executable to stop the server. Run bbflow --dir %q server stop with that executable", ErrServerVerification, saved.Protocol, saved.DataDir)
+	}
+	if ok && err == nil && n <= 87 {
 		var info protocol.ServerInfo
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address(saved)+"/client-config", nil)
 		if err != nil {
