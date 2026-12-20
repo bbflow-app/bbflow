@@ -2301,9 +2301,12 @@ the folder trust of Antigravity in a managed worktree. See
   128 MiB. A filename cannot contain path separators or control characters.
 - An upload needs an average upload rate of at least about 1 Mbit/s. For example, a
   128 MiB file can take about 18 minutes.
-- The editor uploads one file at a time and disables Send and the file controls.
+- The editor uploads one file at a time. It disables Send and the controls for
+  adding and removing files.
   A progress bar and percentage show how much of the file the server has received.
-  The editor shows **Saving…** until the server confirms the attachment.
+  **Cancel upload** stops only the current file. The editor keeps the draft and
+  earlier attachments and continues with the next file. Once the server receives
+  all bytes, the editor disables cancellation and shows **Saving…** until confirmation.
   Opening another session or Home stops the transfer. Opening Settings does not.
   The server discards partial files. A file that the server saved before the stop
   stays in the archive but does not enter the draft.

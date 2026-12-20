@@ -562,6 +562,7 @@ test('an upload is not an action of the page, and the open of another session st
   assert.equal(progress()?.value, 33);
   uploads[0]!.progress(3);
   assert.match(nodes['composer-files'].textContent!, /Saving…/);
+  assert.equal(nodes['composer-files'].querySelector('button')!.disabled, true);
   assert.equal(nodes['composer-submit'].disabled, true);
   uploads[0]!.resolve({ id: 1, name: 'photo.jpg', mediaType: file.type, size: file.size, path: '/fixture/photo.jpg' });
   for (let turn = 0; turn < 5; turn++) await settle();
@@ -578,6 +579,51 @@ test('an upload is not an action of the page, and the open of another session st
   assert.equal(uploads[1]!.signal.aborted, true, 'the open of another session stops the upload');
   assert.equal(nodes['composer-attach'].disabled, false);
   assert.doesNotMatch(nodes['composer-status'].textContent, /canceled/i);
+});
+
+test('canceling a file preserves edits and other attachments and continues the selection', async t => {
+  const { composer, nodes, saved, uploads, holdUploads } = await fixture(t, () => Promise.resolve());
+  holdUploads();
+  const files = nodes['composer-files'];
+  paste(nodes, ['first', 'second', 'third'].map(name => new window.File(['abc'], name)));
+  await settle();
+  uploads[0]!.resolve({ id: 1, name: 'first', mediaType: '', size: 3, path: '/fixture/first' });
+  await settle();
+  uploads[1]!.progress(1);
+  const text = nodes['composer-text'];
+  text.value = 'Keep this edit';
+  text.dispatchEvent(new window.Event('input'));
+  await composer.flush();
+  const cancel = files.querySelector('button[aria-label="Cancel upload of second"]') as HTMLButtonElement;
+  assert.equal(cancel.disabled, false);
+  assert.equal(files.querySelector('button')!.disabled, true, 'the previous attachment stays locked');
+  cancel.click();
+  await settle();
+  assert.equal(uploads[1]!.signal.aborted, true);
+  assert.equal(uploads.length, 3);
+  uploads[1]!.progress(2);
+  assert.equal(files.querySelector('progress')?.value, 0, 'ignore late progress from the canceled file');
+  assert.doesNotMatch(files.textContent!, /second/);
+  uploads[2]!.resolve({ id: 3, name: 'third', mediaType: '', size: 3, path: '/fixture/third' });
+  await settle();
+  assert.equal(text.value, 'Keep this edit');
+  assert.equal(saved.at(-1)!.text, text.value);
+  assert.deepEqual(saved.at(-1)!.attachments, [1, 3]);
+  assert.equal(nodes['composer-submit'].disabled, false);
+});
+
+test('canceling the last upload restores the controls without a draft change or an error', async t => {
+  const { nodes, uploads, saved, holdUploads } = await fixture(t, () => Promise.resolve());
+  holdUploads();
+  paste(nodes, [new window.File(['abc'], 'recording.mov')]);
+  await settle();
+  nodes['composer-files'].querySelector('button')!.click();
+  await settle();
+  assert.equal(uploads[0]!.signal.aborted, true);
+  assert.equal(nodes['composer-files'].textContent, '');
+  assert.equal(nodes['composer-status'].textContent, 'Draft saved');
+  assert.equal(nodes['composer-attach'].disabled, false);
+  assert.equal(saved.length, 0);
 });
 
 test('the open of another session during a save between two files stops the upload', async t => {

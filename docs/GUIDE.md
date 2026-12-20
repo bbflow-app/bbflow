@@ -277,7 +277,9 @@ Antigravity trusts that folder for this session. Answer any CLI prompts yourself
   **✎** shows that the editor holds a draft.
 - To attach files, click **＋** in the message editor, then **Attach files…**. You can
   also paste or drop files in the editor. The editor shows upload progress beside
-  each file name. Wait for **Saving…** to finish before you send the message.
+  each file name. Click **×** beside the progress bar to cancel that file.
+  The editor continues with the next file. Wait for **Saving…** to finish before
+  you send the message.
 - To change the diff base, open the scope menu in **Changes** and click **Base**.
   Search for a branch and select it, or enter a unique commit ID and press Enter.
   The session keeps this choice. Click **Refresh** after a rebase to update a

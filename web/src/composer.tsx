@@ -122,7 +122,7 @@ export class Composer {
   private blocked = false;
   // The upload that runs, or undefined. It is not an action of the page.
   private upload: AbortController | undefined;
-  private copying: { name: string; percent: number } | undefined;
+  private copying: { name: string; percent: number; cancel: AbortController } | undefined;
   private active = false;
   private loaded = false;
   private watch: DraftWatch | null = null;
@@ -343,7 +343,7 @@ export class Composer {
     this.review.hidden = !this.state.draft.pending || waiting;
     this.review.textContent = draft?.chat ? 'I checked the chat · edit message' : 'I checked the terminal · edit draft';
     this.review.disabled = unavailable;
-    for (const button of this.files.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('button,select')) button.disabled = this.filesOff;
+    for (const button of this.files.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('button:not(.cancel-upload),select')) button.disabled = this.filesOff;
     const summary = this.hasContext ? [
       this.block && 'Handoff prompt', this.search && 'Search prompt', this.search && this.searchLabel(this.search.project),
       this.operation && 'Operation prompt', this.text.value,
@@ -900,6 +900,8 @@ export class Composer {
         <span>{this.copying.name}</span>
         <progress aria-label={`Uploading ${this.copying.name}`} value={this.copying.percent} max={100} />
         <span>{this.copying.percent === 100 ? 'Saving…' : `${this.copying.percent}%`}</span>
+        <button type="button" class="cancel-upload" title="Cancel upload" aria-label={`Cancel upload of ${this.copying.name}`}
+          disabled={this.copying.percent === 100} onClick={() => this.copying?.cancel.abort()}>×</button>
       </span>}
     </>, this.files);
   }
@@ -912,9 +914,8 @@ export class Composer {
     void this.copy(files);
   }
 
-  // An upload on a slow link can take minutes. Thus it is not an action of the page, and
-  // only the editor waits: Send and the files stay off until the files are stored. The
-  // open of another session or of Home stops the upload.
+  // An upload can take minutes. Keep the page usable while the editor waits.
+  // Cancel stops one file. Opening another session or Home stops the whole batch.
   private async copy(files: File[]): Promise<void> {
     const server = this.host.server();
     if (!server) return;
@@ -927,16 +928,24 @@ export class Composer {
       await this.flush();
       for (const file of files) {
         if (upload.signal.aborted) return;
-        this.copying = { name: file.name, percent: 0 };
+        const cancel = new AbortController();
+        const signal = AbortSignal.any([upload.signal, cancel.signal]);
+        this.copying = { name: file.name, percent: 0, cancel };
         this.renderFiles();
         this.message(this.savedMessage());
-        const attachment = await transport.upload(server, session, file, upload.signal, received => {
-          if (upload.signal.aborted || !this.copying) return;
+        const attachment = await transport.upload(server, session, file, signal, received => {
+          if (signal.aborted || !this.copying) return;
           this.copying.percent = file.size ? Math.floor(received * 100 / file.size) : 100;
           this.renderFiles();
+        }).catch(error => {
+          if (!signal.aborted) throw error;
         });
         if (upload.signal.aborted) return;
         this.copying = undefined;
+        if (!attachment || cancel.signal.aborted) {
+          if (!this.status.textContent) this.message(this.savedMessage());
+          continue;
+        }
         this.state.attachments.push(attachment);
         this.state.draft.attachments.push(attachment.id);
         this.changed();
