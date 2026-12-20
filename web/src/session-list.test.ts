@@ -4,6 +4,7 @@ import { create } from '@bufbuild/protobuf';
 import { PreparationSchema } from './gen/bbflow/v1/model_pb.js';
 import { readPreparation } from './gen/api.js';
 import { mountPage, node } from './test/page.js';
+import type { OrderRow } from './reorder.js';
 import { RowMenus } from './row-menu.js';
 import { mergeSessions } from './projects.js';
 import { SessionList } from './session-list.js';
@@ -21,6 +22,7 @@ function fixture() {
   const statuses = new Map<string, string>();
   const menus = new RowMenus(() => list.update(state), node('row-menu-status'));
   const actions: string[] = [];
+  const orders: OrderRow[][] = [];
   const list = new SessionList(root, {
     menus, step: 5, status: session => statuses.get(session.id) ?? session.status,
     open: session => actions.push(session.id), pin: (_, keyboard) => actions.push(keyboard ? 'key' : 'pointer'),
@@ -29,13 +31,13 @@ function fixture() {
     add: project => actions.push(project.id), editProject() {}, copyFolder() {}, removeProject() {},
     searchProject: project => actions.push('text:' + project.id),
     smartSearch: project => actions.push('smart:' + project.id),
-    newProject: () => actions.push('new'), reorderProjects: () => actions.push('reorder'),
+    newProject: () => actions.push('new'), reorder(group, rows) { actions.push(group); orders.push(rows); },
     collapseAll: ids => { state.collapsed = new Set(ids); },
   });
   const render = () => list.update(state);
   render();
   const button = (key: string) => root.querySelector<HTMLButtonElement>(`[data-focus="${key}"]`)!;
-  return { root, button, render, statuses, state, actions };
+  return { root, button, render, statuses, state, actions, orders };
 }
 
 test('project headings, pinned sessions and sub-sessions use the same three-dot button', () => {
@@ -87,7 +89,7 @@ test('drafts stay with their projects before and after launch and leave pinned f
   state.sessions.push(draft);
   state.collapsed.add('p');
   render();
-  assert.deepEqual([...root.querySelectorAll('section > h2')].map(h => h.textContent), ['Pinned 1']);
+  assert.deepEqual([...root.querySelectorAll('.session-section h2')].map(h => h.textContent), ['Pinned 1']);
   assert.equal(button('session:a').closest('.project-group'), null);
   assert.equal(button('session:a').querySelector('small')?.textContent, 'Example');
   assert.ok(button('session:d').closest('#project-sessions-p'));
@@ -161,7 +163,7 @@ test('Projects keeps the selected folder visible when collapsed and leaves pins 
   const { state, root, render, button, actions } = fixture();
   const items = () => {
     button('projects-menu').click();
-    return [...root.querySelectorAll<HTMLButtonElement>('.projects-bar .row-menu button')];
+    return [...root.querySelectorAll<HTMLButtonElement>('.section-bar .row-menu button')];
   };
   const start = items();
   assert.ok(start[2]!.disabled);
@@ -184,7 +186,7 @@ test('Projects keeps the selected folder visible when collapsed and leaves pins 
   render();
   assert.equal(button('toggle:q').getAttribute('aria-expanded'), 'true');
   items()[2]!.click();
-  assert.deepEqual(actions, ['new', 'reorder']);
+  assert.deepEqual(actions, ['new', 'projects']);
 });
 
 test('Show more counts families and a collapsed folder hides its selected child', () => {
@@ -223,4 +225,23 @@ test('Show more hides when the selected family completes the first or next page'
   show(true);
   assert.ok(!button('more:p'));
   assert.ok(button('session:10'));
+});
+
+test('Pinned offers to reorder two or more families by their top-level sessions', () => {
+  const { state, render, button, root, actions, orders } = fixture();
+  assert.ok(!button('pinned-menu'));
+  state.sessions.push({ ...state.sessions[0]!, id: 'solo', projectId: '', title: '', status: 'draft', workspace: '/solo' });
+  render();
+  button('pinned-menu').click();
+  const action = root.querySelector<HTMLButtonElement>('.open .row-menu button')!;
+  assert.equal(action.textContent, 'Reorder pinned sessions');
+  action.click();
+  assert.deepEqual(actions, ['pinned']);
+  assert.deepEqual(orders[0], [
+    { id: 'a', name: 'Parent', detail: 'Example' },
+    { id: 'solo', name: 'Untitled draft', detail: '/solo' },
+  ]);
+  state.archived = true;
+  render();
+  assert.ok(!button('pinned-menu'));
 });

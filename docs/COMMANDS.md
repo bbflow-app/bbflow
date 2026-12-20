@@ -337,7 +337,9 @@ A standalone session has an empty project name. Use the ID as `SESSION` in the o
 commands. A title can be empty. See [Session status](PROTOCOL.md#session-status) for
 the meaning of each status. An idle agent can still be working.
 
-The default list includes drafts and pinned sessions. Use `--project` to select one
+The default list includes drafts. Pinned sessions come first in their saved order.
+Use the [Pinned menu](GUIDE.md#pin-a-session) to change that order.
+Use `--project` to select one
 project, including its pinned sessions. Use `--archived` to list only archived sessions.
 Use `--json` for an array of session summaries with the project name in `project`.
 The CLI reads all pages. Changes during the read can move a session past a page boundary.

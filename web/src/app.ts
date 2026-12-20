@@ -77,7 +77,7 @@ const elements = {
   'remove-worktree': element('remove-worktree', HTMLButtonElement),
   'terminal-pane': element('terminal-pane', HTMLElement),
   'draft-entry': element('draft-entry', HTMLTextAreaElement),
-  'reorder-projects-dialog': element('reorder-projects-dialog', HTMLDialogElement),
+  'reorder-dialog': element('reorder-dialog', HTMLDialogElement),
   'project-dialog': element('project-dialog', HTMLDialogElement),
   'remove-project-dialog': element('remove-project-dialog', HTMLDialogElement),
   'row-menu-status': element('row-menu-status', HTMLElement),
@@ -957,20 +957,21 @@ const sessionList = new SessionList($('sessions'), {
   searchProject: project => searchProject(project.id, project.name),
   smartSearch: project => action(() => newDraft(project, true), `Could not open a search draft in ${project.name}.`),
   newProject: () => showProject(),
-  reorderProjects() {
-    dialogs.show({ kind: 'reorder-projects', order: projects, save(ids) {
+  reorder(group, order) {
+    dialogs.show({ kind: 'reorder', group, order, save(ids) {
       void action(async () => {
         if (!server) return;
         try {
-          await call(server, { operation: 'project-reorder', projects: ids });
+          if (group === 'pinned') await call(server, { operation: 'session-reorder-pins', sessions: ids });
+          else await call(server, { operation: 'project-reorder', projects: ids });
         } catch (error) {
           dialogs.error(errorMessage(error));
           return;
         }
-        $('reorder-projects-dialog').close();
+        $('reorder-dialog').close();
         await refreshSessions();
-      }, 'Could not reorder projects.').then(() => {
-        if (!$('reorder-projects-dialog').open) refocusSidebar('projects-menu');
+      }, group === 'pinned' ? 'Could not reorder pinned sessions.' : 'Could not reorder projects.').then(() => {
+        if (!$('reorder-dialog').open) refocusSidebar(`${group}-menu`);
       });
     } });
   },

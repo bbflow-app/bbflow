@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { placeText, sessionGroups, shownChildren, type Family, type SessionGroup } from './projects.js';
 import { sessionTitle, type Project, type SessionInfo } from './protocol.js';
+import type { OrderRow } from './reorder.js';
 import { RowMenus, type RowAction } from './row-menu.js';
 import { forkShows, listStatusLabel, listStatusText, live, statusIcon, stopShows, workspacePathShows } from './session-status.js';
 
@@ -34,12 +35,16 @@ interface Host {
   searchProject(project: Project): void;
   smartSearch(project: Project): void;
   newProject(): void;
-  reorderProjects(): void;
+  reorder(group: 'projects' | 'pinned', rows: OrderRow[]): void;
   collapseAll(ids: string[]): void;
   removeProject(project: Project, keyboard: boolean): void;
   toggle(id: string): void;
   expand(id: string, focus: string | undefined): void;
   loadMore(id: string, name: string, keyboard: boolean): void;
+}
+
+function rowTitle(session: SessionInfo): string {
+  return sessionTitle(session) || (session.status === 'draft' ? 'Untitled draft' : 'Untitled session');
 }
 
 // An open menu holds its row in place. The status watch can still change which
@@ -63,13 +68,13 @@ export class SessionList {
     const { host } = this;
     render(<>
       {pinned && this.pinned(pinned.families, state)}
-      {!archived && <div class="project-heading projects-bar">
+      {!archived && <div class="project-heading section-bar">
         <h2>Projects</h2>
         {host.menus.render('Projects', 'projects-menu', [
           { label: 'New project', run: () => host.newProject() },
           { label: collapsed && ids.length ? 'Expand all' : 'Collapse all', disabled: !ids.length,
             run: () => host.collapseAll(collapsed ? [] : ids) },
-          { label: 'Reorder projects', disabled: projects.length < 2, run: () => host.reorderProjects() },
+          { label: 'Reorder projects', disabled: projects.length < 2, run: () => host.reorder('projects', projects) },
         ])}
       </div>}
       {regular.map(group => this.group(group, state))}
@@ -83,14 +88,17 @@ export class SessionList {
   }
 
   private pinned(families: Family[], state: ListState) {
+    const location = (session: SessionInfo) => state.projects.find(p => p.id === session.projectId)?.name ?? session.workspace;
     return (
       <section key="pinned" class="session-section" aria-label="Pinned">
-        <h2>Pinned <span>{families.length}</span></h2>
-        {families.map(family => {
-          const { projectId, workspace } = family.root;
-          const project = state.projects.find(p => p.id === projectId);
-          return this.family(family, state, project?.name ?? workspace);
-        })}
+        <div class="project-heading section-bar">
+          <h2>Pinned <span>{families.length}</span></h2>
+          {families.length > 1 && this.host.menus.render('Pinned', 'pinned-menu', [
+            { label: 'Reorder pinned sessions', run: () => this.host.reorder('pinned', families.map(({ root }) =>
+              ({ id: root.id, name: rowTitle(root), detail: location(root) }))) },
+          ])}
+        </div>
+        {families.map(family => this.family(family, state, location(family.root)))}
       </section>
     );
   }
@@ -180,7 +188,7 @@ export class SessionList {
     const selected = session.id === state.selected;
     const place = child ? placeText(session, family.root) : '';
     const status = context ? session.status : host.status(session);
-    const title = sessionTitle(session) || (session.status === 'draft' ? 'Untitled draft' : 'Untitled session');
+    const title = rowTitle(session);
     const text = listStatusText(status, session, place);
     const tip = `${sessionTitle(session)}\n${text}\n${session.workspace}\n${session.id}\n${session.updated}`;
     return (

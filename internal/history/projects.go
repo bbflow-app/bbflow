@@ -95,26 +95,32 @@ func (s *Store) EditProject(id ProjectID, name, workspace *string) error {
 // ReorderProjects changes only positions. Reject a stale list if another view
 // added or removed a project while the user arranged the rows.
 func (s *Store) ReorderProjects(ids []ProjectID) error {
-	tx, err := s.db.Begin()
+	return reorder(s.db, ids, "SELECT count(*) FROM projects", "UPDATE projects SET position=? WHERE id=?",
+		"project list changed. Reopen Reorder projects and try again")
+}
+
+// Save the order only if the request names every current item exactly once.
+func reorder[ID ~string](db *sql.DB, ids []ID, countQuery, update, stale string) error {
+	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	var count int
-	if err := tx.QueryRow("SELECT count(*) FROM projects").Scan(&count); err != nil {
+	if err := tx.QueryRow(countQuery).Scan(&count); err != nil {
 		return err
 	}
-	changed := errors.New("project list changed. Reopen Reorder projects and try again")
+	changed := errors.New(stale)
 	if count != len(ids) {
 		return changed
 	}
-	seen := make(map[ProjectID]bool, count)
+	seen := make(map[ID]bool, count)
 	for position, id := range ids {
 		if seen[id] {
-			return errors.New("duplicate project ID")
+			return errors.New("duplicate ID")
 		}
 		seen[id] = true
-		result, err := tx.Exec("UPDATE projects SET position=? WHERE id=?", position, id)
+		result, err := tx.Exec(update, position, id)
 		if err != nil {
 			return err
 		}

@@ -28,6 +28,7 @@ service WorkspaceService {
   rpc SessionRename(SessionRenameRequest) returns (.bbflow.v1.Renamed);
   rpc SessionArchive(SessionArchiveRequest) returns (.bbflow.v1.Archived);
   rpc SessionPin(SessionPinRequest) returns (.bbflow.v1.Pinned);
+  rpc SessionReorderPins(SessionReorderPinsRequest) returns (.bbflow.v1.Edited);
   rpc SessionStop(SessionStopRequest) returns (.bbflow.v1.Stopped);
   rpc SideTerminalStop(SideTerminalStopRequest) returns (.bbflow.v1.Stopped);
   rpc SessionTerminals(SessionTerminalsRequest) returns (.bbflow.v1.Terminals);
@@ -203,6 +204,10 @@ message SessionArchiveRequest {
 message SessionPinRequest {
   string session = 1;
   bool pinned = 2;
+}
+
+message SessionReorderPinsRequest {
+  repeated string sessions = 1;
 }
 
 message SessionStopRequest {
