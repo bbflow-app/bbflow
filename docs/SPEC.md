@@ -4519,6 +4519,10 @@ prompts](#saved-prompts) and their groups. Web fixtures check the [Add to messag
 menu](#add-to-message-menu) with its groups, keys, and disabled items, and the Prompts
 card with moves, removals, and revision conflicts.
 
+In a draft with 12 lines of text, upload one file on desktop and on a phone with
+the keyboard open. Check that the whole upload row fits without scrolling.
+Tap **×** and check that the draft keeps all 12 lines.
+
 ### Checks of sent messages in the terminal
 
 Web fixtures check the search of sent messages in the terminal rows: the prompt
