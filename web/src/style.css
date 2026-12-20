@@ -134,12 +134,16 @@ button.text-button { padding: 4px 8px; border-color: transparent; background: tr
   }
   #chat-view:focus-visible, #preview-body:focus-visible { background-size: 3px 30px; }
   pre:focus-visible, code:focus-visible { outline: none; box-shadow: inset 3px 0 var(--accent); }
-  /* Keep the line clear of table cells and status text without padding. */
-  table:focus-visible, #composer-status:focus-visible, #settings-status:focus-visible { outline: none; box-shadow: -3px 0 var(--accent); }
-  .setting-label:focus-visible { outline: none; color: var(--primary); }
-  input:is([type="checkbox"], [type="radio"]):focus-visible, .switch:focus-visible::before {
+  /* Keep the line clear of table cells and text without padding. */
+  table:focus-visible, .chat-permission pre:focus-visible, #composer-status:focus-visible, #settings-status:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 34%, transparent);
+    box-shadow: -3px 0 var(--accent);
+  }
+  .setting-label:focus-visible { outline: none; color: var(--primary); }
+  /* WebKit drops box shadows on native checkboxes and radio buttons. */
+  input:is([type="checkbox"], [type="radio"]):focus-visible, .switch:focus-visible::before {
+    outline: 4px solid color-mix(in srgb, var(--accent) 34%, transparent);
+    outline-offset: 0;
   }
   button:not(.switch):focus-visible, .project-order li:focus-visible {
     outline: none;
