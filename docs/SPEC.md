@@ -1167,10 +1167,13 @@ Focus also changes the stroke and color of the Messages icon and sidebar footer
 icons.
 
 A short line on the left marks keyboard focus in the chat transcript and Markdown
-preview. Scrollable code, output and tables use a line along the left edge.
-Links and expandable summaries use an underline. Section headings in Settings
-change color. Checkboxes, radio buttons and switches use a soft ring.
+preview. Scrollable code, output, tables, handoff text, chat details and status
+messages use a line along the left edge. Links and expandable summaries use an
+underline. Links that already have an underline also get a background tint.
+Section headings in Settings change color. Checkboxes, radio buttons and switches
+use a soft ring.
 The message editor and other text fields keep their accent border on focus.
+Elements without a specific focus style keep the muted outline.
 A background tint marks the chat turn selected from search results, independently
 of keyboard focus. In forced colors, system outlines mark focus and the matching turn.
 

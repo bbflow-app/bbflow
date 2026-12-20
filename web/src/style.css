@@ -122,18 +122,20 @@ button.primary { background: var(--primary); border-color: var(--primary); color
 button.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
 button.danger { color: var(--danger); }
 button.text-button { padding: 4px 8px; border-color: transparent; background: transparent; font-size: 20px; }
+:focus-visible { outline: 2px solid var(--text-muted); outline-offset: 3px; }
 @media (forced-colors: none) {
   dialog:focus-visible, .switch:focus-visible, #diff-editor .cm-focused { outline: none; }
-  #chat-view:focus-visible, #preview-body:focus-visible {
+  :is(#chat-view, #preview-body, .composer-handoff-text, .chat-details):focus-visible {
     outline: none;
     background-image: linear-gradient(var(--accent), var(--accent));
     background-repeat: no-repeat;
     background-position: left center;
-    background-size: 3px 30px;
+    background-size: 3px 100%;
   }
+  #chat-view:focus-visible, #preview-body:focus-visible { background-size: 3px 30px; }
   pre:focus-visible, code:focus-visible { outline: none; box-shadow: inset 3px 0 var(--accent); }
-  /* The table cells would cover an inset shadow. */
-  table:focus-visible { outline: none; box-shadow: -3px 0 var(--accent); }
+  /* Keep the line clear of table cells and status text without padding. */
+  table:focus-visible, #composer-status:focus-visible, #settings-status:focus-visible { outline: none; box-shadow: -3px 0 var(--accent); }
   .setting-label:focus-visible { outline: none; color: var(--primary); }
   input:is([type="checkbox"], [type="radio"]):focus-visible, .switch:focus-visible::before {
     outline: none;
@@ -153,7 +155,7 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
    Forced colors replace the accent color. In that mode, a system color shows the focus. */
 :is(input:not([type="checkbox"], [type="radio"]), textarea, select):focus-visible { outline: none; border-color: var(--accent); }
 @media (forced-colors: active) {
-  :focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
+  :focus-visible { outline-color: Highlight; }
   :is(input:not([type="checkbox"], [type="radio"]), textarea, select):focus-visible { border-color: Highlight; outline: 1px solid Highlight; outline-offset: 0; }
 }
 .sidebar { width: var(--sidebar-width, clamp(278px, 20vw, 360px)); flex-shrink: 0; padding: 16px 8px 8px; background: var(--sidebar); border-right: 1px solid var(--divider); display: flex; flex-direction: column; gap: 12px; }
@@ -1196,6 +1198,9 @@ body.resizing-file-list, body.resizing-file-list * { cursor: col-resize !importa
 .markdown-body :is(a, button[data-html-path]):hover { text-decoration-color: currentColor; }
 @media (forced-colors: none) {
   .brand:focus-visible, summary:focus-visible { color: var(--primary); }
+  a:not(.brand):focus-visible, .markdown-body button[data-html-path]:focus-visible {
+    background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+  }
   a:focus-visible, .markdown-body :is(a, button[data-html-path]):focus-visible, summary:focus-visible {
     outline: none;
     text-decoration: underline 2px currentColor;
