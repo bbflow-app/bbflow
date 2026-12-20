@@ -10,6 +10,7 @@ Usage: wait-for-pr.sh review|fix PR --until EPOCH [options]
   review              Wait as the reviewer.
   fix                 Wait as the implementer.
   PR                  A pull request number or URL.
+  --reviewer K        Reviewer number for either role. Default: 1.
   --until EPOCH       The loop deadline, in seconds since the epoch. Required.
   --slice SECONDS     The longest time that one call waits. 0 waits until the
                       deadline. Default: 540.
@@ -17,8 +18,8 @@ Usage: wait-for-pr.sh review|fix PR --until EPOCH [options]
   --settle SECONDS    review only. Without a READY comment for the head commit,
                       a review starts after the head commit stays the same for
                       this time. Default: 180. Calls with the same PR, role,
-                      account, and deadline share this observation through a
-                      private folder in TMPDIR.
+                      reviewer, account, and deadline share this observation
+                      through a private folder in TMPDIR.
   --max-rounds N      The largest number of review rounds. Minimum: 1.
                       Default: 10.
   --author LOGIN      The account that posts the round comments. Default: the
@@ -43,7 +44,7 @@ fail() {
 }
 
 finish() {
-	printf '%s\n' "$2"
+	printf '%s reviewer=%s\n' "$2" "$reviewer"
 	exit "$1"
 }
 
@@ -58,6 +59,7 @@ slice=540
 interval=60
 settle=180
 max_rounds=10
+reviewer=1
 author=''
 while [ $# -gt 0 ]; do
 	[ $# -ge 2 ] || usage
@@ -67,11 +69,13 @@ while [ $# -gt 0 ]; do
 	--interval) interval=$2 ;;
 	--settle) settle=$2 ;;
 	--max-rounds) max_rounds=$2 ;;
+	--reviewer) reviewer=$2 ;;
 	--author) author=$2 ;;
 	*) usage ;;
 	esac
 	shift 2
 done
+case $reviewer in '' | 0* | *[!0-9]*) usage ;; esac
 for value in "$deadline" "$slice" "$interval" "$settle" "$max_rounds"; do
 	case $value in '' | *[!0-9]*) usage ;; esac
 done
@@ -91,31 +95,35 @@ filter='"state\t\(.state)", "head\t\(.headRefOid)", (.comments | sort_by(.create
 # Print: state, head commit, round and commit and verdict of the latest review, the
 # commit of the READY comment that answers this review, and the kind of a round comment
 # with an incorrect first line. A round of 0 means that no review exists. A READY
-# comment answers a review when it has the same round number and comes after it.
+# comment answers a review only for the same reviewer and round, after the review.
 snapshot() {
 	raw=$(gh pr view "$pr" --json state,headRefOid,comments --jq "$filter") || return 1
-	printf '%s\n' "$raw" | awk -F '\t' '
+	printf '%s\n' "$raw" | awk -F '\t' -v reviewer="$reviewer" '
 		function part(line, pattern, skip) {
 			return match(line, pattern) ? substr(line, RSTART + skip, RLENGTH - skip) : ""
 		}
 		function first(role, result) {
-			return "**[review-loop " role "] round " number ", commit " id ": " result "**"
+			return "**[review-loop " role " " reviewer "] round " number ", commit " id ": " result "**"
 		}
 		$1 == "state" { state = $2 }
 		$1 == "head" { head = $2 }
 		$1 == "mark" {
 			# The comment text can contain tabs. Keep all text after the first tab.
 			line = substr($0, 6)
+			# Identify the reviewer inside the marker before checking the rest of the line.
+			marker = substr(line, 1, index(line, "]"))
+			split(marker, words, " ")
+			if (words[3] != (reviewer "]")) next
 			number = part(line, "round [0-9]+", 6)
 			id = part(line, "commit [0-9a-f]+", 7)
 			if (number !~ /^[1-9][0-9]*$/ || length(id) != 40) number = ""
-			if (index(line, "**[review-loop reviewer] ") == 1) {
+			if (marker == "**[review-loop reviewer " reviewer "]") {
 				result = ""
 				if (number != "" && line == first("reviewer", "LGTM")) result = "lgtm"
 				if (number != "" && line == first("reviewer", "CHANGES REQUESTED")) result = "changes"
 				badReview = (result == "")
 				if (!badReview) { round = number + 0; commit = id; verdict = result; answer = "-"; badRole = 0 }
-			} else if (index(line, "**[review-loop implementer] ") == 1) {
+			} else if (marker == "**[review-loop implementer " reviewer "]") {
 				badReply = (number == "" || line != first("implementer", "READY"))
 				if (!badReply) badRole = 0
 				if (!badReply && number + 0 == round) answer = id
@@ -142,7 +150,7 @@ failures=0
 # The reviewer waits until a new head commit stays the same for the settle time. Save
 # the observation in a private folder, so that the next call with the same deadline
 # continues it. Without a usable folder, each call starts a new observation.
-key=$(printf '%s-%s-%s-%s' "$pr" "$role" "$author" "$deadline" | tr -c 'A-Za-z0-9-' '_')
+key=$(printf '%s-%s-%s-%s-%s' "$pr" "$role" "$reviewer" "$author" "$deadline" | tr -c 'A-Za-z0-9-' '_')
 folder=${TMPDIR:-/tmp}/review-loop-$key
 mkdir -m 700 "$folder" 2>/dev/null || :
 if [ -d "$folder" ] && [ ! -L "$folder" ] && [ -O "$folder" ]; then

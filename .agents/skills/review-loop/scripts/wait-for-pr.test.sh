@@ -74,15 +74,15 @@ soon() {
 	echo $(($(date +%s) + ${1:-60}))
 }
 
-review1="tester|2026-01-01T00:00:01Z|**[review-loop reviewer] round 1, commit $A: CHANGES REQUESTED**\nTool: Claude Code. Model: Claude Opus 5.5. Reasoning effort: unknown.\n\n## Findings\n- R1-1"
-reply1="tester|2026-01-01T00:00:02Z|**[review-loop implementer] round 1, commit $B: READY**\nTool: Codex. Model: GPT-6.1 Sol. Reasoning effort: Extra High.\n\n- R1-1 fixed"
-reply1_old="tester|2026-01-01T00:00:02Z|**[review-loop implementer] round 1, commit $A: READY**\nTool: Codex. Model: GPT-6."
-lgtm2="tester|2026-01-01T00:00:03Z|**[review-loop reviewer] round 2, commit $B: LGTM**\nTool: Claude Code. Model: Claude Opus 5.5. Reasoning effort: unknown.\n\nLGTM."
-review2="tester|2026-01-01T00:00:03Z|**[review-loop reviewer] round 2, commit $A: CHANGES REQUESTED**"
-review5="tester|2026-01-01T00:00:09Z|**[review-loop reviewer] round 5, commit $A: CHANGES REQUESTED**"
-review10="tester|2026-01-01T00:00:19Z|**[review-loop reviewer] round 10, commit $A: CHANGES REQUESTED**"
-reply10="tester|2026-01-01T00:00:20Z|**[review-loop implementer] round 10, commit $B: READY**"
-lgtm10="tester|2026-01-01T00:00:19Z|**[review-loop reviewer] round 10, commit $A: LGTM**"
+review1="tester|2026-01-01T00:00:01Z|**[review-loop reviewer 1] round 1, commit $A: CHANGES REQUESTED**\nTool: Claude Code. Model: Claude Opus 5.5. Reasoning effort: unknown.\n\n## Findings\n- V1-R1-1"
+reply1="tester|2026-01-01T00:00:02Z|**[review-loop implementer 1] round 1, commit $B: READY**\nTool: Codex. Model: GPT-6.1 Sol. Reasoning effort: Extra High.\n\n- V1-R1-1 fixed"
+reply1_old="tester|2026-01-01T00:00:02Z|**[review-loop implementer 1] round 1, commit $A: READY**\nTool: Codex. Model: GPT-6."
+lgtm2="tester|2026-01-01T00:00:03Z|**[review-loop reviewer 1] round 2, commit $B: LGTM**\nTool: Claude Code. Model: Claude Opus 5.5. Reasoning effort: unknown.\n\nLGTM."
+review2="tester|2026-01-01T00:00:03Z|**[review-loop reviewer 1] round 2, commit $A: CHANGES REQUESTED**"
+review5="tester|2026-01-01T00:00:09Z|**[review-loop reviewer 1] round 5, commit $A: CHANGES REQUESTED**"
+review10="tester|2026-01-01T00:00:19Z|**[review-loop reviewer 1] round 10, commit $A: CHANGES REQUESTED**"
+reply10="tester|2026-01-01T00:00:20Z|**[review-loop implementer 1] round 10, commit $B: READY**"
+lgtm10="tester|2026-01-01T00:00:19Z|**[review-loop reviewer 1] round 10, commit $A: LGTM**"
 
 fixture OPEN $A
 check 'review without a round comment' 0 "event=review reason=first round=1 head=$A" review --until "$(soon)"
@@ -124,7 +124,7 @@ unset SHARED
 
 # The observation is private to the user. Find its folder from the key of the script.
 folder_of() {
-	printf '%s/review-loop-%s' "$1" "$(printf '%s-%s-%s-%s' 32 review tester "$2" | tr -c 'A-Za-z0-9-' '_')"
+	printf '%s/review-loop-%s' "$1" "$(printf '%s-%s-%s-%s-%s' 32 review 1 tester "$2" | tr -c 'A-Za-z0-9-' '_')"
 }
 expect() {
 	if eval "$2"; then
@@ -141,6 +141,10 @@ folder=$(folder_of "$SHARED" "$deadline")
 check 'observation, private folder' 13 'event=waiting' review --until "$deadline" --settle 30 --slice 1
 expect 'the folder has mode 700' '[ "$(ls -ld "$folder" | cut -c1-10)" = drwx------ ]'
 expect 'the record is complete' 'read -r h t <"$folder/observation" && [ "$h" = $B ] && [ -n "$t" ]'
+fixture OPEN $C "tester|2026-01-01T00:00:01Z|**[review-loop reviewer 2] round 1, commit $A: CHANGES REQUESTED**"
+check 'another reviewer starts a separate observation' 13 'event=waiting reviewer=2' review --reviewer 2 --until "$deadline" --settle 30 --slice 1
+expect 'the first observation stays intact' 'read -r h t <"$folder/observation" && [ "$h" = $B ]'
+fixture OPEN $B "$review1"
 # An incomplete record does not start a review immediately.
 printf '%s\n' $B >"$folder/observation"
 check 'observation, record without a time' 13 'event=waiting' review --until "$deadline" --settle 30 --slice 1
@@ -179,18 +183,70 @@ check 'done after the deadline' 10 'event=done' fix --until "$(soon 0)"
 fixture OPEN $B "$lgtm2" "$reply1" "$review1"
 check 'comments sorted by time' 10 'event=done round=2' fix --until "$(soon)"
 
+# Each reviewer starts with the full PR, even on the same head and account.
+check 'second reviewer starts after LGTM' 0 "event=review reason=first round=1 head=$B reviewer=2" review --reviewer 2 --until "$(soon)"
+check 'implementer waits for the second reviewer' 13 'event=waiting reviewer=2' fix --reviewer 2 --until "$(soon)" --slice 1
+check 'first reviewer still done' 10 "event=done round=2 head=$B reviewer=1" fix --until "$(soon)"
+
+second="tester|2026-01-01T00:00:04Z|**[review-loop reviewer 2] round 1, commit $B: CHANGES REQUESTED**\n\n- V2-R1-1"
+ready="tester|2026-01-01T00:00:05Z|**[review-loop implementer 2] round 1, commit $C: READY**\n\n- V2-R1-1 fixed"
+done2="tester|2026-01-01T00:00:06Z|**[review-loop reviewer 2] round 2, commit $C: LGTM**"
+fixture OPEN $B "$review1" "$reply1" "$lgtm2" "$second"
+check 'second reviewer requests changes' 0 "event=fix round=1 head=$B author=tester reviewer=2" fix --reviewer 2 --until "$(soon)"
+check 'first reviewer keeps LGTM' 10 'event=done round=2' review --until "$(soon)"
+fixture OPEN $C "$review1" "$reply1" "$lgtm2" "$second" "$ready"
+check 'resume second reviewer after READY' 0 "event=review reason=ready round=2 head=$C previous=$B reviewer=2" review --reviewer 2 --until "$(soon)"
+check 'resume implementer without repeating a fix' 13 'event=waiting reviewer=2' fix --reviewer 2 --until "$(soon)" --slice 1
+fixture OPEN $C "$review1" "$reply1" "$lgtm2" "$second" "$ready" "$done2"
+check 'second reviewer finishes' 10 "event=done round=2 head=$C reviewer=2" fix --reviewer 2 --until "$(soon)"
+check 'first LGTM does not cover final head' 0 "reason=commits round=3 head=$C previous=$B reviewer=1" review --until "$(soon)" --settle 0
+
+# A late comment cannot answer or close another review.
+fixture OPEN $B "$second" "tester|2026-01-01T00:00:05Z|**[review-loop implementer 1] round 1, commit $B: READY**"
+check 'wrong reviewer READY' 0 'event=fix round=1' fix --reviewer 2 --until "$(soon)"
+check 'reviewer ignores wrong READY' 13 'event=waiting' review --reviewer 2 --until "$(soon)" --slice 1
+fixture OPEN $B "$second" "tester|2026-01-01T00:00:06Z|**[review-loop reviewer 1] round 1, commit $B: LGTM**"
+check 'another LGTM leaves a finding open' 0 'event=fix round=1' fix --reviewer 2 --until "$(soon)"
+fixture OPEN $A "$review10"
+check 'round limits are independent' 0 'reason=first round=1' review --reviewer 2 --until "$(soon)"
+fixture OPEN $A "$review1" "tester|2026-01-01T00:00:02Z|**[review-loop reviewer 11] round 1, commit $A: LGTM**"
+check 'reviewer 11 differs from 1' 0 'event=fix round=1' fix --until "$(soon)"
+check 'multi-digit reviewer' 10 "event=done round=1 head=$A reviewer=11" fix --reviewer 11 --until "$(soon)"
+fixture OPEN $B "$second" 'tester|2026-01-01T00:00:07Z|**[review-loop reviewer 1] LGTM**'
+check 'malformed review is local to its reviewer' 0 'event=fix round=1' fix --reviewer 2 --until "$(soon)"
+check 'malformed review still fails for its reviewer' 2 'reviewer role has an incorrect first line' fix --until "$(soon)"
+fixture OPEN $B "$second" "tester|2026-01-01T00:00:06Z|**[review-loop implementer 2] round 1, commit $B: READY**"
+check 'same head after a decline' 0 "reason=ready round=2 head=$B previous=$B reviewer=2" review --reviewer 2 --until "$(soon)"
+fixture OPEN $B "$second" "other|2026-01-01T00:00:06Z|**[review-loop reviewer 2] round 2, commit $B: LGTM**"
+check 'another account cannot finish reviewer 2' 0 'event=fix round=1' fix --reviewer 2 --until "$(soon)"
+fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer 01] round 1, commit $A: LGTM**"
+check 'noncanonical number cannot grant LGTM' 0 'event=review reason=first' review --until "$(soon)"
+unnumbered="tester|2026-01-01T00:00:01Z|**[review-loop reviewer] round 1, commit $B: LGTM**"
+fixture OPEN $B "$unnumbered"
+check 'start after an unnumbered review' 0 'event=review reason=first round=1' review --until "$(soon)"
+check 'wait after an unnumbered review' 13 'event=waiting' fix --until "$(soon)" --slice 1
+fixture OPEN $B "$unnumbered" "$lgtm2"
+check 'numbered LGTM counts' 10 'event=done round=2' fix --until "$(soon)"
+check 'next reviewer starts after correction' 0 'event=review reason=first round=1' review --reviewer 2 --until "$(soon)"
+check 'wait for next reviewer after correction' 13 'event=waiting' fix --reviewer 2 --until "$(soon)" --slice 1
+fixture OPEN $B "$second" "tester|2026-01-01T00:00:05Z|**[review-loop implementer] round 1, commit $B: READY**"
+check 'unnumbered READY cannot answer a review' 0 'event=fix round=1' fix --reviewer 2 --until "$(soon)"
+for invalid in 0 01 -1 x ''; do
+	check "invalid reviewer '$invalid'" 2 'Usage' review --reviewer "$invalid" --until "$(soon)"
+done
+
 # An LGTM for an earlier commit does not end the loop for one role only.
-fixture OPEN $B "tester|2026-01-01T00:00:01Z|**[review-loop reviewer] round 1, commit $A: LGTM**"
+fixture OPEN $B "tester|2026-01-01T00:00:01Z|**[review-loop reviewer 1] round 1, commit $A: LGTM**"
 check 'fix waits after LGTM for an earlier commit' 13 'event=waiting' fix --until "$(soon)" --slice 1
 check 'review after LGTM for an earlier commit' 0 'event=review reason=commits round=2' review --until "$(soon)" --settle 1
 
 # A READY comment answers only the review that has the same round number.
-fixture OPEN $A "$review1" "$review2" "tester|2026-01-01T00:00:04Z|**[review-loop implementer] round 1, commit $A: READY**"
+fixture OPEN $A "$review1" "$review2" "tester|2026-01-01T00:00:04Z|**[review-loop implementer 1] round 1, commit $A: READY**"
 check 'late READY does not start a review' 13 'event=waiting' review --until "$(soon)" --slice 1
 check 'late READY does not answer the new round' 0 'event=fix round=2' fix --until "$(soon)"
 
 # A READY comment answers only a review that comes before it.
-fixture OPEN $A "$review1" "tester|2026-01-01T00:00:02Z|**[review-loop implementer] round 2, commit $A: READY**" "$review2"
+fixture OPEN $A "$review1" "tester|2026-01-01T00:00:02Z|**[review-loop implementer 1] round 2, commit $A: READY**" "$review2"
 check 'early READY does not start a review' 13 'event=waiting' review --until "$(soon)" --slice 1
 check 'early READY does not answer the review' 0 'event=fix round=2' fix --until "$(soon)"
 
@@ -217,45 +273,56 @@ fixture OPEN $B "$lgtm10"
 check 'review limit after LGTM for an earlier commit' 14 'event=limit round=10' review --until "$(soon)" --settle 1
 check 'fix limit after LGTM for an earlier commit' 14 'event=limit round=10' fix --until "$(soon)"
 
-fixture OPEN $A "other|2026-01-01T00:00:01Z|**[review-loop reviewer] round 1, commit $A: LGTM**"
+fixture OPEN $A "other|2026-01-01T00:00:01Z|**[review-loop reviewer 1] round 1, commit $A: LGTM**"
 check 'other account ignored' 0 'event=review reason=first' review --until "$(soon)"
 check 'selected account' 10 'event=done' review --until "$(soon)" --author other
 
-fixture OPEN $A "tester|2026-01-01T00:00:01Z|A quotation:\n**[review-loop reviewer] round 1, commit $A: LGTM**"
+fixture OPEN $A "tester|2026-01-01T00:00:01Z|A quotation:\n**[review-loop reviewer 1] round 1, commit $A: LGTM**"
 check 'first line only' 0 'event=review reason=first' review --until "$(soon)"
 
-fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer] round 1, commit $A: CHANGES REQUESTED**\r\nBody"
+fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer 1] round 1, commit $A: CHANGES REQUESTED**\r\nBody"
 check 'CRLF line end' 0 'event=fix round=1' fix --until "$(soon)"
 
 # The first line must have the complete format.
 bad='reviewer role has an incorrect first line'
-fixture OPEN $A 'tester|2026-01-01T00:00:01Z|**[review-loop reviewer] LGTM**'
+fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer 1]: round 1, commit $A: LGTM**"
+check 'punctuation after reviewer marker' 2 "$bad" fix --until "$(soon)"
+check 'another reviewer ignores bad punctuation' 0 'reason=first' review --reviewer 2 --until "$(soon)"
+fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer 1]round 1, commit $A: LGTM**"
+check 'no space after reviewer marker' 2 "$bad" review --until "$(soon)"
+fixture OPEN $A "$review1" "tester|2026-01-01T00:00:02Z|**[review-loop implementer 1]: round 1, commit $A: READY**"
+check 'punctuation after implementer marker' 2 'implementer role has an incorrect first line' fix --until "$(soon)"
+check 'reviewer detects a malformed reply' 2 'implementer role has an incorrect first line' review --until "$(soon)"
+check 'another reviewer ignores a malformed reply' 0 'reason=first' review --reviewer 2 --until "$(soon)"
+fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer] 1] round 1, commit $A: LGTM**"
+check 'number outside the marker' 0 'reason=first' review --until "$(soon)"
+fixture OPEN $A 'tester|2026-01-01T00:00:01Z|**[review-loop reviewer 1] LGTM**'
 check 'reviewer line without round and commit' 2 "$bad" review --until "$(soon)"
-fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer] round 1, commit $A: NOT LGTM**"
+fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer 1] round 1, commit $A: NOT LGTM**"
 check 'reviewer line with an unknown result' 2 "$bad" fix --until "$(soon)"
-fixture OPEN $A 'tester|2026-01-01T00:00:01Z|**[review-loop reviewer] round 1, commit aaaaaaa1: LGTM**'
+fixture OPEN $A 'tester|2026-01-01T00:00:01Z|**[review-loop reviewer 1] round 1, commit aaaaaaa1: LGTM**'
 check 'reviewer line with a short commit ID' 2 "$bad" review --until "$(soon)"
-fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer] round 1, commit $A: LGTM** and more"
+fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer 1] round 1, commit $A: LGTM** and more"
 check 'reviewer line with more text' 2 "$bad" review --until "$(soon)"
-fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer] round 1, commit $A: LGTM**\tand more"
+fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer 1] round 1, commit $A: LGTM**\tand more"
 check 'reviewer line with text after a tab' 2 "$bad" review --until "$(soon)"
-fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer] round 0, commit $A: CHANGES REQUESTED**"
+fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer 1] round 0, commit $A: CHANGES REQUESTED**"
 check 'reviewer line with round 0' 2 "$bad" review --until "$(soon)"
-fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer] round 01, commit $A: CHANGES REQUESTED**"
+fixture OPEN $A "tester|2026-01-01T00:00:01Z|**[review-loop reviewer 1] round 01, commit $A: CHANGES REQUESTED**"
 check 'reviewer line with a leading zero' 2 "$bad" review --until "$(soon)"
-fixture OPEN $A "$review1" "tester|2026-01-01T00:00:02Z|**[review-loop implementer] round 1, commit $A: READY**\tand more"
+fixture OPEN $A "$review1" "tester|2026-01-01T00:00:02Z|**[review-loop implementer 1] round 1, commit $A: READY**\tand more"
 check 'implementer line with text after a tab' 2 'implementer role has an incorrect first line' review --until "$(soon)"
-fixture OPEN $A "$review1" 'tester|2026-01-01T00:00:02Z|**[review-loop implementer] round 1**'
+fixture OPEN $A "$review1" 'tester|2026-01-01T00:00:02Z|**[review-loop implementer 1] round 1**'
 check 'implementer line without commit and result' 2 'implementer role has an incorrect first line' review --until "$(soon)"
-fixture OPEN $A "$review1" 'tester|2026-01-01T00:00:02Z|**[review-loop helper] round 1**'
+fixture OPEN $A "$review1" 'tester|2026-01-01T00:00:02Z|**[review-loop helper 1] round 1**'
 check 'unknown role' 2 'unknown role has an incorrect first line' fix --until "$(soon)"
-fixture OPEN $A 'tester|2026-01-01T00:00:00Z|**[review-loop reviewer] LGTM**' "$review1"
+fixture OPEN $A 'tester|2026-01-01T00:00:00Z|**[review-loop reviewer 1] LGTM**' "$review1"
 check 'corrected reviewer line' 0 'event=fix round=1' fix --until "$(soon)"
-fixture OPEN $A 'tester|2026-01-01T00:00:00Z|**[review-loop reviwer] round 1**' "tester|2026-01-01T00:00:01Z|**[review-loop reviewer] round 1, commit $A: LGTM**"
+fixture OPEN $A 'tester|2026-01-01T00:00:00Z|**[review-loop reviwer 1] round 1**' "tester|2026-01-01T00:00:01Z|**[review-loop reviewer 1] round 1, commit $A: LGTM**"
 check 'corrected unknown role' 10 'event=done round=1' fix --until "$(soon)"
 
 # A closed PR ends the loop also when a first line is incorrect.
-fixture CLOSED $A 'tester|2026-01-01T00:00:01Z|**[review-loop reviewer] LGTM**'
+fixture CLOSED $A 'tester|2026-01-01T00:00:01Z|**[review-loop reviewer 1] LGTM**'
 check 'closed with an incorrect first line' 11 'event=closed state=CLOSED' review --until "$(soon)"
 
 fixture OPEN $A
