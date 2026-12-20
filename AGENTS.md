@@ -60,7 +60,7 @@ code.
 | Document | Owns |
 | --- | --- |
 | [README.md](README.md) | A short introduction for new users, with links to the other documents. |
-| [website/index.html](website/index.html) | The public Home and Docs views, the handoff example and the steps to install bbflow in Chrome on Mac. Keep both views in sync with the README, UI tasks and labels in `GUIDE.md`, Tailscale setup in `REMOTE.md`, and notification behavior in `SPEC.md`. See [Logo](docs/DEVELOPMENT.md#logo) for the logo, favicon, and agent icons. |
+| [website/index.html](website/index.html) | The public Home and Docs views and the steps to install bbflow in Chrome on Mac. Keep both views in sync with the README, UI tasks and labels in `GUIDE.md`, Tailscale setup in `REMOTE.md`, and notification behavior in `SPEC.md`. See [Logo](docs/DEVELOPMENT.md#logo) for the logo and favicon. |
 | [docs/GUIDE.md](docs/GUIDE.md) | The steps and the UI labels of user tasks in the web UI. |
 | [docs/REMOTE.md](docs/REMOTE.md) | The setup of remote access with Tailscale Serve. |
 | [docs/GOAL.md](docs/GOAL.md) | Product intent. |
