@@ -2304,9 +2304,9 @@ the folder trust of Antigravity in a managed worktree. See
 - The editor uploads one file at a time. It disables Send and the controls for
   adding and removing files.
   A progress bar and percentage show how much of the file the server has received.
-  Each time a file starts uploading, the editor scrolls the attachment list to
-  the top and shows the upload before the saved attachments. Progress updates
-  preserve manual scrolling.
+  The editor shows the upload before the saved attachments. It scrolls the
+  upload into view when each file starts. Progress updates preserve manual
+  scrolling.
   **Cancel upload** stops only the current file. The editor keeps the draft and
   earlier attachments and continues with the next file. Once the server receives
   all bytes, the editor disables cancellation and shows **Saving…** until confirmation.
