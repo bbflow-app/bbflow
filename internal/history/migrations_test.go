@@ -2129,8 +2129,12 @@ func TestDiffBaseUpgradeRollsBack(t *testing.T) {
 
 func TestUpgradeKeepsPinOrder(t *testing.T) {
 	path, db := oldDatabase(t, 44)
+	// Pin order must differ from creation order in both directions.
+	execSQL(t, db, `INSERT INTO sessions(id,title,workspace,created)
+		VALUES('third','Third','/missing/third','2026-10-01T02:30:00Z')`)
 	execSQL(t, db, `UPDATE sessions SET archived=0, pinned_at=CASE id
-		WHEN 'active' THEN '2026-10-01T03:00:00.000000002Z'
+		WHEN 'saved' THEN '2026-10-01T03:00:00.000000003Z'
+		WHEN 'third' THEN '2026-10-01T03:00:00.000000002Z'
 		ELSE '2026-10-01T03:00:00.000000001Z' END`)
 	before := sqlRows(t, db, "SELECT id,pinned_at FROM sessions ORDER BY pinned_at DESC")
 	db.Close()

@@ -678,7 +678,7 @@ form input, form textarea, form select { margin-top: 8px; font-weight: 400; }
 
 .project-group { margin-bottom: 12px; }
 .project-heading { display: flex; align-items: center; border-radius: 7px; }
-.section-bar { justify-content: space-between; margin-bottom: 5px; padding: 0 0 5px 6px; color: var(--text-muted); }
+.section-bar { justify-content: space-between; min-height: calc(var(--row-action-size) + 5px); margin-bottom: 5px; padding: 0 0 5px 6px; color: var(--text-muted); }
 .section-bar h2 { margin: 0; font-size: 11px; letter-spacing: 1.2px; font-weight: 650; text-transform: uppercase; }
 .section-bar .row-menu { color: var(--text); white-space: nowrap; }
 .project-toggle {
