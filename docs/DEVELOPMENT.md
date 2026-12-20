@@ -186,12 +186,16 @@ and colors.
 `website/index.html` contains Home and Docs. Keep the favicon and screenshots in
 `website/images/`. Update the website artwork when its sources change.
 
-- Use `web/src/bbflow.svg` for `website/images/favicon.svg` and the icon in the handoff example.
+- Use `web/src/bbflow.svg` for `website/images/favicon.svg`.
 - Use the paths from both wordmark files in `docs/images/` for the header and footer.
-- Copy the Claude Code and Codex icons from `web/src/tool-icons/claude.svg` and
-  `web/src/tool-icons/codex.svg`.
 
 ## Screenshots
+
+For the website, capture the same Codex chat in dark mode on both screens. Use
+the [demo instance](../.agents/skills/demo-instance/SKILL.md) with sample data.
+Capture at twice the viewport resolution. Save the 1150 × 820 view as
+`website/images/chat-desktop.webp` and the 390 × 814 view as
+`website/images/chat-phone.webp`. Check both images for private information.
 
 The README and `GUIDE.md` show screenshots of the web UI from `docs/images/`. They are
 the only committed PNG files. `scripts/screenshots.mjs` captures them in the dark

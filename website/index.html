@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Gather sources with one agent and write with another. Keep the conversation in one place on your Mac.">
-  <title>bbflow — Many agents, one workspace.</title>
+  <meta name="description" content="Use Claude Code, Codex, and Antigravity in one workspace. Search your chats and logs by project.">
+  <title>bbflow — Switch agents without switching apps.</title>
   <link rel="icon" href="images/favicon.svg">
   <style>
     :root {
@@ -22,13 +22,12 @@
     [hidden] { display:none !important }
     html { scroll-padding-top:32px }
     body {
+      --header:min(86px,10svh);
       margin:0; background:var(--paper); color:var(--ink);
       font:16px/1.55 var(--sans); -webkit-font-smoothing:antialiased; overflow-wrap:break-word;
     }
     h1,h2,h3,p { margin:0 }
     h1,h2,h3 { line-height:1.06; letter-spacing:-.035em; text-wrap:balance }
-    h1 { font-size:clamp(60px,min(6.25vw,10svh),96px); line-height:1.025; font-weight:600 }
-    h1 span { display:block; color:var(--accent) }
     h2 { font-size:clamp(35px,3.7vw,54px); font-weight:540 }
     h3 { font-size:clamp(21px,1.8vw,28px); font-weight:570; letter-spacing:-.02em; margin-bottom:14px }
     p { text-wrap:pretty }
@@ -39,34 +38,33 @@
     :focus-visible { outline:3px solid currentColor; outline-offset:4px }
     svg { display:block; height:auto }
     .wrap { width:min(1190px,88%); margin-inline:auto }
-    .row,.actions,.btn,.text-link,nav,header,footer { display:flex; align-items:center; gap:12px }
+    nav,header,footer { display:flex; align-items:center; gap:12px }
     header,footer { justify-content:space-between }
-    header { height:86px; position:relative; z-index:2 }
+    header { height:var(--header); position:relative; z-index:2 }
     .logo { width:110px; color:#efeff1; --prompt:#6ee7a8 }
     nav { font-size:14px; gap:clamp(20px,3vw,42px); font-weight:520 }
     nav a { display:inline-flex; align-items:center; gap:6px }
-    nav a:hover,.text-link:hover { text-decoration:underline; text-underline-offset:5px }
+    nav a:hover { text-decoration:underline; text-underline-offset:5px }
     footer { border-top:1px solid var(--line); padding-block:36px }
     footer .logo { width:90px }
     footer nav { gap:22px }
     .tag { color:var(--accent); font:550 11px/1.5 var(--mono); text-transform:uppercase; letter-spacing:.14em; margin-bottom:22px }
-    .lead { font-size:clamp(17px,1.45vw,21px); line-height:1.5; margin-top:22px; text-wrap:balance }
-    .actions { flex-wrap:wrap; gap:24px; margin-top:23px; justify-content:center }
+    .hero h1 { font-size:min(5.75vw,9svh,96px); line-height:1.025; letter-spacing:-.055em; font-weight:600 }
+    .lead { font-size:clamp(16px,min(1.58vw,2.4svh),22px); line-height:1.48; margin-top:min(20px,2.2svh); letter-spacing:-.018em; text-wrap:balance }
     .btn {
-      gap:10px; justify-content:center; background:var(--accent); color:var(--on-accent);
-      border-radius:28px; padding:14px 21px; font-size:15px; font-weight:590; line-height:1.35;
+      display:inline-flex; align-items:center; gap:10px; margin-top:min(26px,2.8svh); background:var(--accent); color:var(--on-accent);
+      border-radius:32px; padding:15px 23px; font-size:15px; font-weight:570; line-height:1.25;
     }
     .btn:hover { filter:brightness(1.06) }
     .btn svg { width:1.2em; flex:none }
-    .text-link { font-size:15px; width:fit-content; font-weight:540; gap:8px }
 
     .hero {
       position:relative; isolation:isolate; overflow:hidden; text-align:center;
-      height:100vh; height:100svh; margin-top:-86px; padding-top:86px;
+      min-height:100svh; margin-top:calc(-1 * var(--header));
+      padding-top:min(14svh,clamp(116px,10vw,162px));
       mask-image:linear-gradient(#000 84%,#000e 88%,#0006 95%,transparent);
     }
-    .hero .copy { padding-top:clamp(20px,4svh,58px) }
-    .hero .lead { max-width:26em; margin-inline:auto; color:#dbe1e1 }
+    .hero .lead { max-width:30em; margin-inline:auto; color:#dbe1e1 }
     .view,.view canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
     /* Brightness 58 uses different exposure settings for night and day. */
     .hero { --exposure:contrast(.992) brightness(1.112) }
@@ -82,136 +80,55 @@
     html:not(.reading) .sunny header .logo { color:#232a30; --prompt:#277a58 }
     .sunny .hero { --exposure:contrast(.976) brightness(1.032); --accent:#12536a; --on-accent:#f4fbfa }
     .sunny .hero .lead { color:#17394e }
-    .sunny .btn { background:#133e55 }
+    .sunny .btn { background:#12384b }
 
-    .band { padding-block:clamp(60px,7.5vw,104px) }
-    .split { display:grid; grid-template-columns:1fr 1fr; gap:6%; align-items:center }
-    .split > *, .grid > * { min-width:0 }
-    .split .lead { max-width:26em; font-size:clamp(17px,1.28vw,20px); color:var(--soft) }
-    .split .text-link { margin-top:22px; color:var(--accent) }
-    .rule { border-top:1px solid var(--line) }
-    .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:4%; padding:56px 0 90px }
-    .grid p { color:var(--soft); line-height:1.65 }
-    .sample { grid-row:1; border-radius:15px; background:#ffffff05; border:1px solid var(--line); overflow:hidden }
-    .sample .bar { display:flex; padding:18px 22px; border-bottom:1px solid var(--line); align-items:center; justify-content:space-between; gap:15px; font-size:14px; font-weight:570 }
-    .sample .tag { font-size:10px; margin:0 }
-    .sample article { min-height:222px; padding:26px 24px; font-size:17px }
-    .sample article p { margin-top:16px }
-    .sample .row svg { width:28px; height:28px }
-    .sample .row { font-size:15px; font-weight:570 }
-    .segment { display:flex; gap:4px; padding:12px; border-top:1px solid var(--line) }
-    .segment button { flex:1; padding:11px; font-size:14px; font-weight:550; line-height:1.35; border-radius:6px }
-    .segment button[aria-pressed=true] { background:var(--accent); color:var(--on-accent) }
-    .segment button:hover:not([aria-pressed=true]) { background:var(--line) }
-    .install { max-width: 900px; margin-inline: auto }
-    .install, .guide { container-type: inline-size }
-    .install p { margin: 16px 0; color: var(--soft) }
-    .command { display: flex; align-items: center; gap: 16px; padding: 16px 20px; justify-content: space-between; border: 1px solid var(--line); border-radius: 10px; text-align: left; margin-top: 12px; background: color-mix(in srgb, var(--ink) 4%, transparent) }
-    .command code { font: 14px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; color:var(--accent) }
-    .command button { flex-shrink: 0; min-width: 5.25em; font: 600 13px var(--sans); padding: 9px 8px; border: 1px solid var(--line); border-radius: inherit }
-    .command button:hover { background: var(--line) }
-    .install .privacy { margin-top: 32px; font-size: 14px; line-height: 1.65 }
-    .install a { text-decoration: underline; text-underline-offset: 3px }
-    .install .tag { margin-bottom: 18px }
-    [role=status]:not(:empty) { display: block; margin-top: 8px }
-    .copied { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+    .shots { position:relative; max-width:1000px; margin-top:max(-10svh,-10vw,-84px); padding-bottom:40px }
+    .shots button { display:block; cursor:zoom-in; border-radius:12px; box-shadow:0 16px 46px #04122230,0 1px 5px #07162847 }
+    .shots img { display:block; width:100%; height:auto; border-radius:inherit }
+    .shots .desktop { width:90% }
+    .shots .phone { position:absolute; right:0; bottom:0; width:22%; border:6px solid #2a3038; border-radius:clamp(14px,2.6vw,32px); background:#151924 }
 
-    @media(min-width:761px) and (min-height:741px) {
-      .hero .copy { padding-top:clamp(25px,4svh,62px) }
-      h1 { font-size:clamp(65px,6.45vw,96px) }
-    }
-    @media(min-width:761px) and (max-height:820px) {
-      .hero .lead { font-size:18px; margin-top:18px }
-    }
-    @media(min-width:761px) and (max-width:1000px) {
-      .actions { gap:14px }
-      .hero .lead { font-size:17px }
-      .view { width:114%; left:-7% }
-    }
+    #features { max-width:1120px; padding-block:clamp(56px,7vw,104px) }
+    #features h2 { font-size:clamp(36px,4.5vw,64px); letter-spacing:-.047em; margin-bottom:58px }
+    .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:60px 5% }
+    .grid svg { width:25px; stroke:#a7ded5; fill:none; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; margin-bottom:20px }
+    .grid h3 { font-size:clamp(20px,1.8vw,25px); font-weight:570; letter-spacing:-.03em; text-wrap:pretty }
+    .grid p { color:var(--soft); line-height:1.56 }
+
     @media(max-width:900px) {
-      .split { gap:4% }
+      .grid { grid-template-columns:1fr 1fr; gap:44px 6% }
     }
     @media(max-width:760px) {
+      body { --header:min(72px,10svh) }
+      .logo { width:94px }
+      nav { gap:16px; font-size:14px }
+      .hero h1 { font-size:min(7.75vw,8.25svh) }
+      .hero .lead { font-size:clamp(15px,2.5svh,17px) }
+      .btn { padding:14px 18px }
       body:not(.twilight) .hero::before { content:none }
       body.twilight .hero::before { background:linear-gradient(#10182344,#10182388 60%,transparent 85%) }
-      header { height:72px }
-      .logo { width:94px }
-      nav { gap:16px }
-      header nav .optional { display:none }
-      .hero { margin-top:-72px; padding-top:72px; mask-image:linear-gradient(#000 92%,#000c 95%,transparent) }
-      .hero .copy { padding-top:32px }
-      .hero .lead { margin:18px auto 0; max-width:27em; font-size:16px }
-      .view { width:120%; left:-10% }
-      h1 { font-size:clamp(37px,11vw,68px) }
-      .actions { gap:16px }
-      .btn { padding:13px 16px }
-      .split,.grid { grid-template-columns:1fr; gap:36px }
-      .tag { margin-bottom:16px }
-      .sample { grid-row:auto }
-      .sample article { padding:20px; font-size:16px }
-      .sample button { padding-inline:5px; font-size:13px }
-      .sample .tag { font-size:9px }
-      .grid { padding:40px 0 65px }
+      .shots { padding-bottom:8vw }
+      .shots .desktop { width:88%; border-radius:6px }
+      .shots .phone { width:26%; border-width:3px; border-radius:12px }
+      #features { padding-block:56px }
+      #features h2 { margin-bottom:38px }
+      .grid { grid-template-columns:1fr; gap:40px }
+      .grid svg { float:left; width:21px; margin:0 12px 0 0 }
+      .grid p { clear:both }
       footer { flex-direction:column; gap:20px }
       footer nav { gap:18px }
     }
-    @media(max-width:400px) {
-      .btn,.text-link { font-size:14px }
-      .btn { padding:13px 14px }
+    @media(max-width:760px) and (max-aspect-ratio:4/5) {
+      .hero { min-height:calc(100svh - 10vw) }
+      .shots { padding-bottom:12vw }
     }
-    @media(max-width:380px) {
-      .actions { gap:12px }
-      .btn,.text-link { font-size:13px }
+    @media(max-height:550px) {
+      .hero .lead { font-size:14px; line-height:1.25; max-width:33em }
+      .btn { padding:9px 14px; font-size:14px }
+      .logo { width:86px }
     }
-    @media(max-width:365px) {
-      .actions { gap:8px }
-      .btn { padding-inline:10px }
-    }
-    @media(max-width:760px) and (orientation:portrait) and (pointer:coarse) {
-      /* Leave room for the floating toolbar without resizing the canvas. */
-      .hero { margin-bottom:max(48px, 100lvh - 100svh) }
-    }
-    @media(max-width:760px) and (orientation:landscape) {
-      .view { width:100%; left:0 }
-    }
-    @media(min-width:761px) and (max-height:740px) {
-      header { height:64px }
-      .hero { margin-top:-64px; padding-top:64px }
-      .hero .copy { padding-top:2vh }
-      h1 { font-size:min(7vw,9vh,64px) }
-      .hero .lead { font-size:16px; margin-top:14px; line-height:1.4 }
-      .actions { margin-top:16px }
-    }
-    @media(max-width:1000px) and (max-height:680px) {
-      header { height:56px }
-      .hero { margin-top:-56px; padding-top:56px }
-      .hero .copy { padding-top:10px }
-      h1 { font-size:min(11vw,8.5svh) }
-      .hero .lead { font-size:15px; margin-top:12px }
-      .actions { margin-top:14px }
-      .btn { padding:10px 12px }
-    }
-    @media(max-width:1000px) and (max-height:650px) and (orientation:landscape) {
-      .view { width:100%; left:0 }
-    }
-    @media(max-height:500px) and (orientation:landscape) {
-      header { height:46px }
-      .hero { margin-top:-46px; padding-top:46px }
-      .hero .copy { padding-top:2vh }
-      h1 { font-size:min(6vw,9vh) }
-      .hero .lead { font-size:14px; line-height:1.25; margin-top:8px; max-width:32em }
-      .actions { margin-top:10px }
-      .btn { padding:8px 14px }
-    }
-    @media(max-width:1000px) and (max-height:500px) and (orientation:landscape) {
-      header { height:38px }
-      .hero { margin-top:-38px; padding-top:38px }
-      .hero .copy { padding-top:2svh }
-      h1 { font-size:min(5.2vw,10svh) }
-      .hero .lead { max-width:46vw; font-size:13px }
-      .actions { gap:10px; margin-top:8px }
-      .btn { padding:7px 9px }
-      .btn,.text-link { font-size:12px }
+    @media(max-height:550px) and (orientation:landscape) {
+      .hero .lead { max-width:min(33em,54vw) }
     }
     @media(prefers-reduced-motion:no-preference) {
       html { scroll-behavior:smooth }
@@ -219,31 +136,14 @@
       .btn:hover { transform:translateY(-2px) }
     }
 
-    .devices { display:grid; grid-template-columns:1fr 1fr; gap:5%; margin-top:clamp(28px,3.1vw,46px) }
-    .devices h3 { display:flex; align-items:center; gap:12px; margin-bottom:19px; font-size:clamp(19px,1.8vw,27px) }
-    .devices svg { width:1.15em; flex:none; fill:none; stroke:var(--accent); stroke-linecap:round; stroke-linejoin:round; stroke-width:1.6 }
-    .devices img { display:block; width:100%; height:auto; border-radius:15px }
-    .devices p { margin-block:20px; font-size:clamp(16px,1.3vw,19px); color:var(--soft) }
-    .devices a { color:var(--accent); font-weight:600 }
-    @media(max-width:760px) {
-      .devices { grid-template-columns:1fr; gap:42px }
-      .devices p { margin-block:14px }
-    }
-    #commitment { align-items:start; grid-template-columns: 43% 1fr }
-    #commitment .lead { margin-top:20px; font-size:clamp(17px,1.35vw,20px); line-height:1.6; max-width:37ch }
-    #commitment .text-link { display:inline-block; color:var(--accent) }
-    .commitments { display:grid; gap:28px }
-    .commitments article { display:grid; grid-template-columns:26px 1fr; column-gap:16px; row-gap:8px }
-    .commitments svg { width:26px; stroke:var(--accent); stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; fill:none }
-    .commitments h3 { margin:0; font-size:clamp(20px,1.7vw,24px); line-height:1.2 }
-    .commitments p { grid-column:2; line-height:1.6; color:var(--soft) }
-    @media(max-width:900px) {
-      #commitment { grid-template-columns:1fr; gap:34px }
-      #commitment .lead { max-width:58ch }
-      .commitments article { column-gap:12px }
-    }
-
     /* Documentation */
+    .command { display: flex; align-items: center; gap: 16px; padding: 16px 20px; justify-content: space-between; border: 1px solid var(--line); border-radius: 10px; text-align: left; margin-top: 12px; background: color-mix(in srgb, var(--ink) 4%, transparent) }
+    .command code { font: 14px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; color:var(--accent) }
+    .command button { flex-shrink: 0; min-width: 5.25em; font: 600 13px var(--sans); padding: 9px 8px; border: 1px solid var(--line); border-radius: inherit }
+    .command button:hover { background: var(--line) }
+    [role=status]:not(:empty) { display: block; margin-top: 8px }
+    .copied { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+
     html.reading { --bar:76px; --offset:calc(var(--bar) + 36px); scroll-padding-top:var(--offset); scroll-behavior:auto }
     .reading header { position:sticky; top:0; height:var(--bar); background:var(--paper); border-bottom:1px solid var(--line) }
     .reading header::before { content:""; position:absolute; inset:0 calc(-6% / .88); background:var(--paper); z-index:-1 }
@@ -258,7 +158,7 @@
     #topics a { display:block; padding:5px 12px; color:var(--soft); border-radius:6px; line-height:1.42 }
     #topics a:hover { text-decoration:none; color:var(--ink); background:#ffffff08 }
     #topics a[aria-current] { color:#c3eee2; background:#a0e4d51a }
-    .guide { color:var(--soft); font-size:17px; line-height:1.66; overflow-wrap:anywhere }
+    .guide { container-type:inline-size; color:var(--soft); font-size:17px; line-height:1.66; overflow-wrap:anywhere }
     .guide section + section { margin-top:56px; border-top:1px solid var(--line); padding-top:46px; scroll-margin-top:-46px }
     .guide :is(h1,h2,h3,strong,summary) { color:var(--ink) }
     .guide h1 { font-size:clamp(40px,4.7vw,67px) }
@@ -341,130 +241,62 @@
     </svg></a>
     <nav aria-label="Main">
       <a href="#top" hidden>Home</a>
-      <a class="optional" href="#features">Features</a>
       <a href="#docs">Docs</a>
       <a href="https://github.com/bbflow-app/bbflow">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
   <main id="home">
     <section class="hero">
-      <div class="copy wrap">
-        <h1>Many agents, <span>one workspace.</span></h1>
-        <p class="lead">Gather sources with one agent and write with another. Keep the conversation in one place on your Mac.</p>
-        <div class="actions">
-          <a href="#install" class="btn"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 12.5c0 3.4 3 4.5 3 4.5s-.5 1.6-1.6 3.1c-.9 1.4-1.8 2.7-3.3 2.7s-2-.9-3.6-.9-2.2.9-3.6.9-2.5-1.4-3.4-2.7c-1.9-2.7-3.3-7.7-1.4-11a5.4 5.4 0 0 1 4.5-2.8c1.5 0 2.8 1 3.6 1s2.4-1.2 4-1c.7 0 2.6.2 3.9 2.1 0 0-2.1 1.2-2.1 4.1zM14.6 4.5c.7-1 1.2-2.2 1.1-3.5a5 5 0 0 0-3.2 1.7c-.7.8-1.4 2.1-1.2 3.3 1.2.1 2.5-.6 3.3-1.5z"/></svg>Install for macOS</a>
-          <a class="text-link" href="#features">See a handoff ↓</a>
-        </div>
+      <div class="wrap">
+        <h1>Switch agents without <br>switching apps.</h1>
+        <p class="lead">Use Claude Code, Codex, and Antigravity in one workspace. Search your chats and logs by project.</p>
+        <a href="#get-started" class="btn"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 12.5c0 3.4 3 4.5 3 4.5s-.5 1.6-1.6 3.1c-.9 1.4-1.8 2.7-3.3 2.7s-2-.9-3.6-.9-2.2.9-3.6.9-2.5-1.4-3.4-2.7c-1.9-2.7-3.3-7.7-1.4-11a5.4 5.4 0 0 1 4.5-2.8c1.5 0 2.8 1 3.6 1s2.4-1.2 4-1c.7 0 2.6.2 3.9 2.1 0 0-2.1 1.2-2.1 4.1zM14.6 4.5c.7-1 1.2-2.2 1.1-3.5a5 5 0 0 0-3.2 1.7c-.7.8-1.4 2.1-1.2 3.3 1.2.1 2.5-.6 3.3-1.5z"/></svg>Get started on macOS</a>
       </div>
       <div class="view" role="img" aria-label="A lone lighthouse and sailboats in a mountain harbor">
         <canvas id="harbor"></canvas>
         <canvas id="beam" hidden></canvas>
       </div>
     </section>
-    <section class="band wrap split" id="features">
-      <div>
-        <div class="tag">Agent handoff</div>
-        <h2>From research to a first draft.</h2>
-        <p class="lead">Use one agent to gather notes and another to write. When the first terminal ends, choose the next agent. The handoff prompt tells it where to read the earlier conversation.</p>
-        <a class="text-link" href="#handoff">How handoff works →</a>
-      </div>
-      <div class="sample">
-        <div class="bar">Weekend field guide <span class="tag">Example</span></div>
-        <div aria-live="polite">
-          <article data-panel="notes">
-            <div class="row"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="#db6841">
-              <rect width="32" height="32" rx="11" fill="#ffe8dc"/>
-              <rect x="6" y="9" width="20" height="14" rx="5"/>
-              <rect x="11" y="5.5" width="10" height="2.5" rx="1.25"/>
-              <path d="M13 14v4m6-4v4" stroke="#17212a" stroke-width="2.5" stroke-linecap="round"/>
-              <circle cx="10" cy="23" r="2"/>
-              <circle cx="22" cy="23" r="2"/>
-            </svg>Claude Code</div>
-            <p>I read the trip notes. The east trail opens at sunrise, the last ferry leaves at six, and the pier is a ten-minute walk from the trail.</p>
-          </article>
-          <article data-panel="handoff" hidden>
-            <div class="row"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-              <path fill="#efeff1" fill-rule="evenodd" d="M2.5 6.9A1.9 1.9 0 0 1 6.3 6.9V12.976A7.5 7.5 0 1 1 6.3 26.024V27H4A1.5 1.5 0 0 1 2.5 25.5ZM13.65 19.5A3.65 3.65 0 1 0 6.35 19.5A3.65 3.65 0 1 0 13.65 19.5Z"/>
-              <path fill="none" stroke="#6ee7a8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M21.5 13L28.2 19.5L21.5 26"/>
-            </svg>You · New terminal</div>
-            <p>Read the earlier notes. Write a short introduction for first-time visitors and leave them enough time to catch the ferry.</p>
-          </article>
-          <article data-panel="draft" hidden>
-            <div class="row"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-              <linearGradient id="sky" x2=".25" y2="1">
-                <stop stop-color="#43afff"/>
-                <stop offset="1" stop-color="#145ede"/>
-              </linearGradient>
-              <rect width="32" height="32" rx="11" fill="#deefff"/>
-              <path d="M10 24C3 24 2 14 9 13C10 4 22 4 23 13C30 14 29 24 22 24Z" fill="url(#sky)"/>
-              <path d="M11.6 15l2.6 2.6-2.6 2.6M17 20.2h4" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>Codex</div>
-            <p>Start on the east trail at sunrise. For a relaxed trip home, leave the trail by 5:30. The walk to the pier takes ten minutes, and the last ferry leaves at six.</p>
-          </article>
-        </div>
-        <div class="segment" role="group" aria-label="Example handoff">
-          <button data-show="notes" aria-pressed="true">1. Notes</button>
-          <button data-show="handoff" aria-pressed="false">2. Handoff</button>
-          <button data-show="draft" aria-pressed="false">3. Draft</button>
-        </div>
-      </div>
+    <section class="wrap shots" aria-label="Chat on desktop and phone">
+      <button class="desktop">
+        <img src="images/chat-desktop.webp" width="2300" height="1640" alt="Codex reviewing the tide chart in bbflow Chat on a Mac">
+      </button>
+      <button class="phone">
+        <img src="images/chat-phone.webp" width="780" height="1628" alt="The same Codex review in bbflow Chat on a phone">
+      </button>
     </section>
-    <section class="wrap grid rule">
-      <article><h3>Use your tools</h3><p>Start a terminal with the CLI you already use. Keep its sign-in, options, and permission prompts.</p></article>
-      <article><h3>Close the browser</h3><p>A server on your Mac keeps your agents running. Reopen a session to read the output or send a reply.</p></article>
-      <article><h3>Search your history</h3><p>Find a phrase across sessions and projects. Open a match to see the original message or terminal output.</p></article>
-    </section>
-    <section class="wrap band rule" id="install">
-      <div class="install">
-        <div class="tag">macOS · Apple Silicon</div>
-        <h2>Install bbflow</h2>
-        <p>Run these commands in Terminal. Install and sign in to your agent CLI before starting a session.</p>
-        <div class="command"><code>curl -fsSL https://github.com/bbflow-app/bbflow/releases/latest/download/install.sh | sh</code><button aria-label="Copy install command">Copy</button></div>
-        <div class="command"><code>bbflow server start
-bbflow ui</code><button aria-label="Copy startup commands">Copy</button></div>
-        <span role="status"></span>
-        <p>If needed, add <code>~/.local/bin</code> to your <code>PATH</code>. <a href="#tools">Set up your tools →</a></p>
-        <p class="privacy">bbflow records terminal input and output, including secrets. It does not redact or encrypt these recordings. <a href="#commitment">Privacy commitment ↓</a></p>
-      </div>
-    </section>
-    <section class="wrap rule band" id="app-setup">
-      <h2>Keep bbflow handy.</h2>
-      <div class="devices">
+    <section class="wrap" id="features">
+      <h2>Why bbflow?</h2>
+      <div class="grid">
         <article>
-          <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v14H3zM1 21h22"/></svg>Add to the Mac Dock</h3>
-          <img width="1130" height="480" loading="lazy" alt="bbflow in the Mac Dock below a chat" src="images/mac-dock.jpg">
-          <p>Install bbflow with Chrome and turn on notifications on your Mac.</p>
-          <a class="text-link" href="#mac">Set up on Mac →</a>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z M7 9l3 3-3 3m6 0h4"/></svg>
+          <h3>Use your own agents</h3>
+          <p>Run Codex, Claude Code, Antigravity, and Pi in one workspace. Keep each CLI’s sign-in and settings.</p>
         </article>
         <article>
-          <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 19h2"/></svg>Add to the iPhone Home Screen</h3>
-          <img width="1130" height="480" loading="lazy" alt="Safari, Messages, and bbflow in the iPhone Dock" src="images/iphone-dock.jpg">
-          <p>Add bbflow with Safari and turn on notifications on your iPhone.</p>
-          <a class="text-link" href="#iphone">Set up on iPhone →</a>
-        </article>
-      </div>
-    </section>
-    <section id="commitment" class="wrap rule band split" aria-labelledby="privacy-title">
-      <div>
-        <h2 id="privacy-title">Privacy commitment</h2>
-        <p class="lead">bbflow is open source and runs on your Mac. The agent tools you choose may send your prompts and code to their providers.</p>
-        <a class="text-link" href="#privacy">Privacy details →</a>
-      </div>
-      <div class="commitments">
-        <article>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3.5 5.5V11c0 4.5 3.7 8.6 8.5 11 4.8-2.4 8.5-6.5 8.5-11V5.5Z M8.5 11.8l2.4 2.4 4.9-5"/></svg>
-          <h3>No telemetry</h3>
-          <p>bbflow collects no usage analytics and sends no crash reports.</p>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3z M3 9h18M9 9v11"/></svg>
+          <h3>One set of controls</h3>
+          <p>Start chats and review changes the same way with every agent. Search a project’s chats and terminal logs in one place.</p>
         </article>
         <article>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3.5" width="20" height="14" rx="2"/><path d="M12 17.5V21 M7.5 21h9"/></svg>
-          <h3>Local session history</h3>
-          <p>bbflow stores your session history on your Mac and does not sync it to the cloud.</p>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18a10 10 0 1 1 18 0H3z M12 15l5-6M6 13h1M9 9l-.6-1M12 7V6"/></svg>
+          <h3>Keep going when you hit a limit</h3>
+          <p>Open Usage to compare limits and reset times across supported agents. Choose another agent for the next turn and share the chat history.</p>
         </article>
         <article>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9a7 7 0 0 1 14 0c0 5 2 5 2 8H3c0-3 2-3 2-8ZM10 20a2.3 2.3 0 0 0 4 0"/></svg>
-          <h3>No prompts in notifications</h3>
-          <p>bbflow encrypts the status and session link. Push notifications exclude session titles, prompts, and replies.</p>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0M15 15l6 6"/></svg>
+          <h3>Review with a second model</h3>
+          <p>Ask Claude Code to make a change. Fork the session in the same workspace and ask Codex to review the code against your original request.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg>
+          <h3>Keep the task in view</h3>
+          <p>bbflow keeps the interface simple so you can focus on the conversation. Open files, changes, or a shell when you need them.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M11 19h2"/></svg>
+          <h3>Reply from your phone</h3>
+          <p>Set up Tailscale Serve to open the same sessions on your phone. Your agents keep running on your Mac when you close the tab.</p>
         </article>
       </div>
     </section>
@@ -480,9 +312,11 @@ bbflow ui</code><button aria-label="Copy startup commands">Copy</button></div>
         <p class="intro">Run bbflow on your Mac and open the same sessions on your iPhone.</p>
         <h3>1. Install bbflow on an Apple Silicon Mac</h3>
         <p>Open Terminal and run the installer. If your shell can’t find <code>bbflow</code>, add <code>~/.local/bin</code> to your <code>PATH</code>.</p>
-        <div id="install-command"></div>
+        <div class="command"><code>curl -fsSL https://github.com/bbflow-app/bbflow/releases/latest/download/install.sh | sh</code><button aria-label="Copy install command">Copy</button></div>
         <h3>2. Start the server and open the web UI</h3>
-        <div id="start-command"></div>
+        <div class="command"><code>bbflow server start
+bbflow ui</code><button aria-label="Copy startup commands">Copy</button></div>
+        <span role="status"></span>
         <p>The server runs in the background. To reopen the web UI, click the bbflow icon in the Mac menu bar and choose <strong>Open UI</strong>.</p>
         <h3>3. Start your first session</h3>
         <ol>
@@ -754,15 +588,15 @@ bbflow plugin add --enable ./plugin.json</code></div>
         </ul>
       </section>
     </article>
-    <dialog id="screenshot" aria-label="iPhone setup screenshot">
-      <button aria-label="Close screenshot"><img alt=""><span aria-hidden="true">×</span></button>
-    </dialog>
   </main>
+  <dialog id="screenshot" aria-label="Enlarged screenshot">
+    <button aria-label="Close screenshot"><img alt=""><span aria-hidden="true">×</span></button>
+  </dialog>
 
   <footer class="wrap"><a href="#top" aria-label="bbflow"><svg class="logo" viewBox="0 -4 137 40" aria-hidden="true">
         <use href="#wordmark"/>
       </svg></a><nav aria-label="Footer">
-    <a href="https://github.com/bbflow-app/bbflow/blob/main/LICENSE">MIT License</a><a href="#docs">Docs</a><a href="https://github.com/bbflow-app/bbflow/releases">Releases</a>
+    <a href="https://github.com/bbflow-app/bbflow/blob/main/LICENSE">MIT License</a><a href="#privacy">Privacy</a><a href="https://github.com/bbflow-app/bbflow/releases">Releases</a>
   </nav></footer>
   <script>
     const header = document.querySelector('header');
@@ -775,10 +609,6 @@ bbflow plugin add --enable ./plugin.json</code></div>
     const sections = [...docs.querySelectorAll('section')];
     const screenshot = document.getElementById('screenshot');
 
-    // Use the same install and startup commands in both views.
-    const commands = home.querySelectorAll('.command');
-    document.getElementById('install-command').replaceWith(commands[0].cloneNode(true));
-    document.getElementById('start-command').replaceWith(commands[1].cloneNode(true));
     for (const command of docs.querySelectorAll('.command')) {
       if (command.querySelector('button')) continue;
       const button = document.createElement('button');
@@ -848,7 +678,7 @@ bbflow plugin add --enable ./plugin.json</code></div>
       }
     });
 
-    for (const button of docs.querySelectorAll('.steps button')) {
+    for (const button of document.querySelectorAll('.steps button, .shots button')) {
       const photo = button.querySelector('img');
       button.setAttribute('aria-label', 'Enlarge screenshot of ' + photo.alt);
       button.onclick = () => {
@@ -870,7 +700,6 @@ bbflow plugin add --enable ./plugin.json</code></div>
       document.title = reading ? 'Docs — bbflow' : homeTitle;
       const nav = header.querySelector('nav');
       nav.querySelector('[href="#top"]').hidden = !reading;
-      nav.querySelector('[href="#features"]').hidden = reading;
       const docsLink = nav.querySelector('[href="#docs"]');
       if (reading) docsLink.setAttribute('aria-current', 'page');
       else docsLink.removeAttribute('aria-current');
@@ -921,16 +750,6 @@ bbflow plugin add --enable ./plugin.json</code></div>
           selection.addRange(range);
           message.textContent = 'Press Command+C or use the system copy menu.';
         }
-      };
-    }
-
-
-    const choices = document.querySelectorAll('[data-show]');
-    const panels = document.querySelectorAll('[data-panel]');
-    for (const button of choices) {
-      button.onclick = () => {
-        for (const item of choices) item.setAttribute('aria-pressed', item === button);
-        for (const panel of panels) panel.hidden = panel.dataset.panel !== button.dataset.show;
       };
     }
 
@@ -1010,8 +829,9 @@ bbflow plugin add --enable ./plugin.json</code></div>
       const closeUp = mobile && matchMedia('(max-aspect-ratio:4/5)').matches;
       const widePhone = landscapePhone.matches;
       const frameWidth = closeUp ? 1080 : 1440;
-      const sceneHeight = widePhone ? Math.min(w * 900 / frameWidth, h * 1.15)
-        : mobile ? w * 900 / frameWidth : Math.min(h, w * .86);
+      // Leave sky above the harbor for the headline on short portrait screens.
+      const sceneHeight = widePhone ? Math.min(w * 900 / frameWidth, h)
+        : mobile ? Math.min(w * 900 / frameWidth, h * .56) : Math.min(h, w * .86);
       const skyHeight = 900 * (h / sceneHeight - 1);
       c.scale(d, d);
       c.scale(w / frameWidth, sceneHeight / 900);
@@ -1196,11 +1016,12 @@ bbflow plugin add --enable ./plugin.json</code></div>
         pine(u,615+u*.11,Math.max(16,20+rand(69)-end*.26),rock);
       }
 
-      // Split the aspect correction between both axes to preserve silhouette area.
-      const ratio = sceneHeight * 16 / (w * 9);
-      const fit = widePhone ? Math.sqrt(ratio) : mobile ? 1 : Math.sqrt(Math.max(1, ratio));
+      // Keep the tower and boats in proportion, even on very wide screens.
+      const ratio = sceneHeight * frameWidth / (w * H);
+      const scaleY = Math.min(1.35, 1 / Math.sqrt(ratio));
+      const scaleX = ratio * scaleY;
       c.translate(410,657);
-      c.scale(fit,1/fit);
+      c.scale(scaleX,scaleY);
       c.translate(-410,-657);
       const towerTransform = c.getTransform();
       const [wall,shade,stripe]=day?['#f2ebd6','#a6bcbc','#c0644d']:
@@ -1225,7 +1046,7 @@ bbflow plugin add --enable ./plugin.json</code></div>
         :widePhone?[[1092,716,.9],[1280,724,.6]]
         :[[1160,711,1],[1260,735,.67],[749,707,.43]];
       for(const [u,v,s] of boats)at(u,v,s,()=>{
-        c.scale(fit,1/fit);
+        c.scale(scaleX,scaleY);
         poly([[-49,0],[48,-5],[32,14],[-26,14]],rock);
         line(0,0,0,-117,rock,3);
         poly([[-4,-107],[-4,-12],[-42,-8]],day?'#fff2cf':'#aaada8');
