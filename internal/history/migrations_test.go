@@ -2127,6 +2127,22 @@ func TestDiffBaseUpgradeRollsBack(t *testing.T) {
 	assertSnapshot(t, rawDatabase(t, path), before, true)
 }
 
+func TestMissingPinPositionRejectsOpen(t *testing.T) {
+	path, db := oldDatabase(t, 44)
+	execSQL(t, db, "PRAGMA user_version=45")
+	before := snapshotDatabase(t, db)
+	db.Close()
+	store, err := Open(path)
+	if err == nil {
+		store.Close()
+		t.Fatal("accepted format 45 without pin_position")
+	}
+	if !strings.Contains(err.Error(), "pin_position") {
+		t.Fatal(err)
+	}
+	assertSnapshot(t, rawDatabase(t, path), before, true)
+}
+
 func TestUpgradeKeepsPinOrder(t *testing.T) {
 	path, db := oldDatabase(t, 44)
 	// Pin order must differ from creation order in both directions.
