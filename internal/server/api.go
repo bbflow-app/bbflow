@@ -128,7 +128,7 @@ func (s *workspaceAPI) SessionList(ctx context.Context, req *pb.SessionListReque
 	}
 	v, err := s.listSessions(history.SessionFilter{
 		Limit: int(req.Limit), Groups: req.Groups, Offset: int(req.Offset),
-		Include: history.SessionID(req.Session), Archived: req.Archived, Query: req.Query,
+		Include: history.SessionID(req.Session), Archived: req.Archived,
 	})
 	return bridge.ToSessionPage(v), err
 }

@@ -30,7 +30,7 @@ func TestIndependentDraftsArchiveAndRestoreAcrossRestart(t *testing.T) {
 	}
 	config := preparationConfig(*first.Preparation)
 	config.Branch = "unfinished branch name"
-	first = bridge.FromSessionDetail(testRPC(t, target, rpc.WorkspaceServiceClient.SessionConfig, &pb.SessionConfigRequest{Session: string(first.ID), Name: "Find me later", Preparation: bridge.ToPreparationConfig(config)})).Session
+	first = bridge.FromSessionDetail(testRPC(t, target, rpc.WorkspaceServiceClient.SessionConfig, &pb.SessionConfigRequest{Session: string(first.ID), Name: "First draft", Preparation: bridge.ToPreparationConfig(config)})).Session
 	file := uploadFile(t, directory, first.ID, "note.txt", []byte("durable attachment"))
 	testRPC(t, target, rpc.WorkspaceServiceClient.ComposerDraft, &pb.ComposerDraftRequest{Session: string(first.ID), Draft: &pb.Draft{Text: "first unsent message", Attachments: []int64{file.ID}}})
 	testRPC(t, target, rpc.WorkspaceServiceClient.ComposerDraft, &pb.ComposerDraftRequest{Session: string(second.ID), Draft: &pb.Draft{Text: "second unsent message"}})
@@ -45,7 +45,7 @@ func TestIndependentDraftsArchiveAndRestoreAcrossRestart(t *testing.T) {
 	if output, err := testCommand("server", "restart").CombinedOutput(); err != nil {
 		t.Fatalf("restart: %s %v", output, err)
 	}
-	page := bridge.FromSessionPage(testRPC(t, target, rpc.WorkspaceServiceClient.SessionList, &pb.SessionListRequest{Archived: true, Query: "FIND ME", Groups: sessionGroups(t, testTarget(t))}))
+	page := bridge.FromSessionPage(testRPC(t, target, rpc.WorkspaceServiceClient.SessionList, &pb.SessionListRequest{Archived: true, Groups: sessionGroups(t, testTarget(t))}))
 	if found := page.Sessions; len(found) != 1 || found[0].ID != first.ID || !found[0].Archived || found[0].Status != "draft" {
 		t.Fatal("archived draft missing after restart", page)
 	}

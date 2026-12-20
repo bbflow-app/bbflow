@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func TestArchivePersistenceAndSearchAcrossPages(t *testing.T) {
+func TestArchivePersistenceAcrossPages(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "history.sqlite")
 	s, err := Open(path)
 	if err != nil {
@@ -21,7 +21,7 @@ func TestArchivePersistenceAndSearchAcrossPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := s.CreatePreparation("Old 100%_draft", project.Workspace, project.ID, Preparation{ToolName: "Shell", Base: "unfinished base"})
+	first, err := s.CreatePreparation("Old draft", project.Workspace, project.ID, Preparation{ToolName: "Shell", Base: "unfinished base"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,18 +64,6 @@ func TestArchivePersistenceAndSearchAcrossPages(t *testing.T) {
 	page, err = s.ListSessions(SessionFilter{Limit: 100, Groups: []string{string(project.ID)}, Offset: 100, Archived: true})
 	if err != nil || len(page.Sessions) != 6 || page.Sessions[5].ID != first.ID || len(page.More) != 0 {
 		t.Fatal("old drafts are not reachable", page, err)
-	}
-	for _, query := range []string{"OLD", "100%_", string(first.ID)} {
-		found, err := s.ListSessions(SessionFilter{Limit: 1, Archived: true, Query: query})
-		if err != nil || len(found.Sessions) != 1 || found.Sessions[0].ID != first.ID {
-			t.Fatal("search did not find old draft", query, found, err)
-		}
-	}
-	for _, query := range []string{"saved WORK", "/workspace"} {
-		found, err := s.ListSessions(SessionFilter{Limit: 100, Groups: []string{string(project.ID)}, Offset: 6, Archived: true, Query: query})
-		if err != nil || len(found.Sessions) != 100 || found.Sessions[99].ID != first.ID {
-			t.Fatal("project search failed", query, len(found.Sessions), err)
-		}
 	}
 	if err = s.RemoveProject(project.ID); err != nil {
 		t.Fatal(err)

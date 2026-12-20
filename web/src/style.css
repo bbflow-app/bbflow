@@ -147,7 +147,6 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
 /* The open drawer takes the focus when no row can take it. It is not a control. */
 .sidebar:focus { outline: none; }
 .brand { display: flex; align-items: center; gap: 9px; padding: 0 8px; color: inherit; text-decoration: none; font-size: 23px; font-weight: 650; letter-spacing: -1px; }
-.search-label input { background: var(--inset); font-size: 12px; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; color: var(--text-muted); font-size: 10px; font-weight: 600; letter-spacing: 1.2px; margin-bottom: -12px; padding-left: 8px; }
 .section-heading button { padding: 4px 8px; border-color: transparent; background: transparent; color: var(--accent-text); font-size: 11px; font-weight: 500; letter-spacing: 0; }
 #sessions {
@@ -159,7 +158,6 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
 .session-section { padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--divider); }
 .session-section h2 { margin: 4px 8px 8px; color: var(--text-muted); font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; }
 .session-section h2 span { padding: 2px 6px; margin-left: 4px; background: var(--hover); border-radius: 5px; }
-.other-list { width: 100%; min-height: var(--action-size); white-space: normal; color: var(--accent-text); font-size: 13px; }
 /* Align top-level session titles with the project name. */
 .family {
   --axis: 16px; --indent: 16px; --center: 17px;
@@ -688,7 +686,6 @@ form input, form textarea, form select { margin-top: 8px; font-weight: 400; }
   flex: 1; min-width: 0; display: flex; align-items: center; text-align: left;
   background: transparent; border: 0; padding: 0; min-height: var(--row-action-size);
 }
-.project-toggle[data-disabled] { opacity: 1; }
 .project-toggle svg, .session-line .draft svg, .project-more svg {
   flex: none; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round;
 }
@@ -725,7 +722,7 @@ form input, form textarea, form select { margin-top: 8px; font-weight: 400; }
   border-color: transparent; background: transparent; font-size: 11px; color: var(--text-muted); text-align: left;
 }
 .family-more:hover:not(:disabled) { color: var(--text); background: var(--hover); border-color: transparent; }
-/* A context row shows the parent of a match from the other collection or the search. */
+/* A context row shows a parent from the other collection. */
 .session-row.context > .session-item { opacity: .72; }
 .session-item small.context-tag { font-size: 9px; letter-spacing: .7px; text-transform: uppercase; margin-top: 4px; }
 /* A sub-session draft chooses the parent workspace or a new worktree. */

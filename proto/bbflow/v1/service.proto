@@ -186,7 +186,7 @@ message SessionListRequest {
   int32 offset = 3;
   string session = 4;
   bool archived = 5;
-  string query = 6;
+  reserved 6;
 }
 
 message SessionRenameRequest {

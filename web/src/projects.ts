@@ -1,8 +1,7 @@
 import type { Project, SessionInfo, SessionPage } from './protocol.js';
 
-// A family is a top-level session and its sub-sessions in the list. A context family
-// shows its top-level session only as the parent of matching sub-sessions.
-export interface Family { root: SessionInfo; children: SessionInfo[]; context: boolean }
+// A family is a top-level session and its sub-sessions in the list.
+export interface Family { root: SessionInfo; children: SessionInfo[] }
 // Pinned spans projects. Standalone has no project.
 export interface SessionGroup { project: Project | null; families: Family[]; pinned?: boolean }
 
@@ -26,7 +25,7 @@ export function families(sessions: SessionInfo[]): Family[] {
   for (const session of sessions) {
     if (!session.parentId) {
       if (byRoot.has(session.id)) continue;
-      const family = { root: session, children: [], context: !!session.context };
+      const family = { root: session, children: [] };
       byRoot.set(session.id, family);
       result.push(family);
     } else {
@@ -37,26 +36,14 @@ export function families(sessions: SessionInfo[]): Family[] {
   return result;
 }
 
-// Apply the filter immediately while the server processes a new search. A parent
-// match shows the family. A child match keeps its parent as context.
-export function sessionGroups(projects: Project[], sessions: SessionInfo[], filter: string, archived = false): SessionGroup[] {
-  const query = filter.trim().toLowerCase();
-  const matches = (session: SessionInfo) => `${session.title} ${session.autoTitle} ${session.workspace} ${session.id}`.toLowerCase().includes(query);
-  const projectMatches = (project: Project | undefined) => !!project && `${project.name} ${project.workspace}`.toLowerCase().includes(query);
-  const byId = new Map(projects.map(project => [project.id, project]));
-  const filtered = (list: Family[]) => list.flatMap(family => {
-    if (!query || projectMatches(byId.get(family.root.projectId)) || matches(family.root)) return [family];
-    const children = family.children.filter(matches);
-    return children.length ? [{ root: family.root, children, context: true }] : [];
-  });
-  const known = new Set(byId.keys());
+export function sessionGroups(projects: Project[], sessions: SessionInfo[], archived = false): SessionGroup[] {
+  const known = new Set(projects.map(project => project.id));
   const all = families(sessions);
   const inGroup = (key: string) => all.filter(family => familyGroup(family.root, known, archived) === key);
-  const groups: SessionGroup[] = projects.map(project => ({ project, families: filtered(inGroup(project.id)) }))
-    .filter(group => !query || group.families.length || projectMatches(group.project!));
-  const pinned = filtered(inGroup(pinnedGroup));
+  const groups: SessionGroup[] = projects.map(project => ({ project, families: inGroup(project.id) }));
+  const pinned = inGroup(pinnedGroup);
   if (pinned.length) groups.unshift({ project: null, families: pinned, pinned: true });
-  const standalone = filtered(inGroup(''));
+  const standalone = inGroup('');
   if (standalone.length) groups.push({ project: null, families: standalone });
   return groups;
 }
@@ -72,8 +59,7 @@ export function placeText(session: SessionInfo, parent: SessionInfo): string {
 export const familyStep = 5;
 
 // Return the sub-sessions that a family shows, and the count of the others. all shows
-// every sub-session, for a search or after Show more. A selected sub-session after the
-// first ones shows too.
+// every sub-session after Show more. A selected sub-session always shows.
 export function shownChildren(children: SessionInfo[], all: boolean, selected = ''): { shown: SessionInfo[]; hidden: number } {
   const shown = all ? children : children.filter((child, index) => index < familyStep || child.id === selected);
   return { shown, hidden: children.length - shown.length };

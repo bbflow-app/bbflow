@@ -1,4 +1,3 @@
-.search-label input { border-color: var(--divider); background: var(--surface); }
 .sidebar .session-item.selected small { color: inherit; }
 
 .toolbar:has(#launch-name:not([hidden])) {

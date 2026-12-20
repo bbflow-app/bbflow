@@ -319,12 +319,9 @@ func TestSessionTitlesKeepUserAndDerivedValues(t *testing.T) {
 	if err != nil || got.Title != "My name" || got.AutoTitle != "Fix login redirect" || got.DisplayTitle() != "My name" {
 		t.Fatalf("session: %+v, %v", got, err)
 	}
-	// Search matches both titles.
-	for _, query := range []string{"my name", "LOGIN"} {
-		page, err := store.ListSessions(SessionFilter{Query: query})
-		if err != nil || len(page.Sessions) != 1 || page.Sessions[0].AutoTitle != "Fix login redirect" {
-			t.Fatalf("search %q: %+v, %v", query, page, err)
-		}
+	page, err := store.ListSessions(SessionFilter{})
+	if err != nil || len(page.Sessions) != 1 || page.Sessions[0].Title != got.Title || page.Sessions[0].AutoTitle != got.AutoTitle {
+		t.Fatalf("listed titles: %+v, %v", page, err)
 	}
 	if err = store.RenameSession(session.ID, ""); err != nil {
 		t.Fatal(err)

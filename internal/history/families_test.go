@@ -140,25 +140,6 @@ func TestFamiliesListTogetherAndPageAsOne(t *testing.T) {
 	}
 }
 
-func TestFamilySearchShowsParentAsContext(t *testing.T) {
-	f := newFamilyStore(t)
-	// A match of a sub-session shows its parent as context.
-	titles, _ := f.list(t, SessionFilter{Query: "review"})
-	if want := []string{"~Parent", "-Reviewer"}; !reflect.DeepEqual(titles, want) {
-		t.Fatal(titles)
-	}
-	// A match of the parent shows the whole family.
-	titles, _ = f.list(t, SessionFilter{Query: "parent"})
-	if want := []string{"Parent", "-Reviewer", "-Docs"}; !reflect.DeepEqual(titles, want) {
-		t.Fatal(titles)
-	}
-	// Sub-session titles are not inherited. "Docs" matches only itself.
-	titles, _ = f.list(t, SessionFilter{Query: "doc"})
-	if want := []string{"~Parent", "-Docs"}; !reflect.DeepEqual(titles, want) {
-		t.Fatal(titles)
-	}
-}
-
 func TestFamilyArchive(t *testing.T) {
 	f := newFamilyStore(t)
 	// Archive of a sub-session changes only that session. The archived list shows its
@@ -173,11 +154,6 @@ func TestFamilyArchive(t *testing.T) {
 		t.Fatal(titles)
 	}
 	titles, _ = f.list(t, SessionFilter{Archived: true})
-	if want := []string{"~Parent", "-Reviewer"}; !reflect.DeepEqual(titles, want) {
-		t.Fatal(titles)
-	}
-	// A search for the context parent in the archived list finds its archived sub-sessions.
-	titles, _ = f.list(t, SessionFilter{Archived: true, Query: "parent"})
 	if want := []string{"~Parent", "-Reviewer"}; !reflect.DeepEqual(titles, want) {
 		t.Fatal(titles)
 	}
@@ -263,8 +239,8 @@ func TestSubSessionDraftRules(t *testing.T) {
 	if err = f.RemoveProject(f.work.ID); err != nil {
 		t.Fatal(err)
 	}
-	titles, _ := f.list(t, SessionFilter{Groups: []string{""}, Query: "parent"})
-	if want := []string{"Parent", "-Reviewer", "-Docs", "-"}; !reflect.DeepEqual(titles, want) {
+	titles, _ := f.list(t, SessionFilter{Groups: []string{""}})
+	if want := []string{"Parent", "-Reviewer", "-Docs", "-", "Solo"}; !reflect.DeepEqual(titles, want) {
 		t.Fatal(titles)
 	}
 }

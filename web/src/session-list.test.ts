@@ -16,13 +16,12 @@ function fixture() {
   const parent: SessionInfo = { id: 'a', projectId: 'p', parentId: '', title: 'Parent', autoTitle: '', workspace: '/project',
     archived: false, pinned: true, viewers: 0, updated: '', status: 'ended' };
   const child = { ...parent, id: 'b', parentId: 'a', title: 'Child', pinned: false };
-  const state = { projects: [project], sessions: [parent, child], archived: false, query: '', selected: 'b', selectedProject: 'p',
+  const state = { projects: [project], sessions: [parent, child], archived: false, selected: 'b', selectedProject: 'p',
     collapsed: new Set<string>(), expanded: new Set<string>(), more: new Set<string>(), totals: { p: 125 } };
   const statuses = new Map<string, string>();
   const menus = new RowMenus(() => list.update(state), node('row-menu-status'));
   const actions: string[] = [];
   const list = new SessionList(root, {
-    otherList: () => actions.push('switch'),
     menus, step: 5, status: session => statuses.get(session.id) ?? session.status,
     open: session => actions.push(session.id), pin: (_, keyboard) => actions.push(keyboard ? 'key' : 'pointer'),
     copyID() {}, copyPath() {}, addChild() {}, fork() {}, archive() {}, stop() {}, toggle(id) { actions.push(id); },
@@ -56,7 +55,7 @@ test('the sidebar keeps the open menu and updates stop actions until the menu cl
   const items = () => [...menu.querySelectorAll('button:not([hidden])')].map(button => button.textContent);
   assert.ok(!items().includes('Stop family'));
   statuses.set('b', 'running');
-  state.query = 'no matches';
+  state.sessions = [];
   render();
   assert.ok(button('menu:a') === trigger);
   assert.equal(menu.hidden, false);
@@ -65,35 +64,16 @@ test('the sidebar keeps the open menu and updates stop actions until the menu cl
   assert.equal(document.activeElement?.textContent, 'Unpin');
   menu.querySelector('button')!.click();
   assert.deepEqual(actions, ['key']);
-  assert.equal(root.querySelector('p')?.textContent, 'No matching projects or sessions.');
+  assert.equal(root.querySelector('p')?.textContent, 'No sessions yet.');
 });
 
-test('an empty filter result offers the other list with the same query', () => {
-  const { root, state, render, actions } = fixture();
-  const other = () => root.querySelector<HTMLButtonElement>('.other-list');
-  state.query = 'child';
-  render();
-  assert.equal(other(), null);
-  state.query = 'missing';
-  render();
-  assert.equal(other()?.textContent, 'Filter archived sessions');
-  other()!.click();
-  assert.deepEqual(actions, ['switch']);
-  state.archived = true;
-  render();
-  assert.equal(state.query, 'missing');
-  assert.equal(other()?.textContent, 'Filter unarchived sessions');
-  state.sessions = [];
-  state.query = ' ';
-  render();
-  assert.equal(other(), null);
-});
-
-test('a child match keeps the parent as context and opens the selected child', () => {
+test('Archived shows the parent of an archived child as context', () => {
   const { root, button, render, state, actions } = fixture();
-  state.query = 'child';
+  state.archived = true;
+  state.sessions[0]!.context = true;
+  state.sessions[1]!.archived = true;
   render();
-  assert.equal(root.querySelector('.context-tag')?.textContent, 'Parent of a match');
+  assert.equal(root.querySelector('.context-tag')?.textContent, 'Not archived');
   assert.ok(!button('menu:a'));
   assert.equal(button('session:b').getAttribute('aria-current'), 'true');
   button('session:b').click();
@@ -203,11 +183,7 @@ test('Projects keeps the selected folder visible when collapsed and leaves pins 
   closed[1]!.click();
   render();
   assert.equal(button('toggle:q').getAttribute('aria-expanded'), 'true');
-  state.query = 'Example';
-  render();
-  const filtered = items();
-  assert.ok(filtered[1]!.disabled);
-  filtered[2]!.click();
+  items()[2]!.click();
   assert.deepEqual(actions, ['new', 'reorder']);
 });
 
@@ -247,25 +223,4 @@ test('Show more hides when the selected family completes the first or next page'
   show(true);
   assert.ok(!button('more:p'));
   assert.ok(button('session:10'));
-});
-
-test('filtering keeps the active project and preserves open and closed folders', () => {
-  const { state, render, button, actions } = fixture();
-  state.sessions = [{ ...state.sessions[0]!, pinned: false, title: 'Another session' }];
-  for (const closed of [false, true]) {
-    if (closed) state.collapsed.add('p');
-    state.query = 'Another';
-    render();
-    const toggle = button('toggle:p');
-    assert.ok(!button('session:b') && button('session:a'));
-    assert.ok(toggle.closest('.current-project'));
-    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
-    assert.ok(toggle.disabled && toggle.hasAttribute('data-disabled'));
-    toggle.click();
-    assert.deepEqual(actions, []);
-    state.query = '';
-    render();
-    assert.ok(!toggle.disabled && !toggle.hasAttribute('data-disabled'));
-    assert.equal(toggle.getAttribute('aria-expanded'), String(!closed));
-  }
 });

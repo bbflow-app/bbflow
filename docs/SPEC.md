@@ -46,7 +46,7 @@ The Web client section has these features:
 | [Page and connection](#page-and-connection) | The page URL, the server check, RPCs, the favicon, and the home screen icon. |
 | [Page messages](#page-messages) | The place of each warning and error. |
 | [Mobile layout](#mobile-layout) | The layout of a very narrow window: the sidebar drawer, the short toolbar, the message editor, the file list, the on-screen keyboard, and the terminal keys. |
-| [Sidebar](#sidebar) | Projects, session groups, width, search, refresh, the open of a session, and stops from the row menu. |
+| [Sidebar](#sidebar) | Projects, session groups, width, refresh, the open of a session, and stops from the row menu. |
 | [Home](#home) | The page at `/` groups the live sessions of all projects by status. |
 | [Session families](#session-families) | Sub-sessions and their parent. |
 | [Pinned sessions](#pinned-sessions) | The Pinned section of the sidebar and the pin rules. |
@@ -646,7 +646,7 @@ inside native dialogs. An error leaves the edits in place for a retry.
 The sidebar lists projects in the order that the server saves for all clients.
 New projects come last. A rename keeps the position of the project.
 [Pinned](#pinned-sessions) appears above the projects when at least
-one pinned family matches. The heading shows the count. Each pinned row shows its
+one family has a pin. The heading shows the count. Each pinned row shows its
 project or workspace. Each project lists drafts and started sessions together in
 [session list order](#session-list-order). Sub-sessions stay with their parent.
 Archived keeps its project groups.
@@ -663,10 +663,8 @@ A closed project hides its sessions and shows only the project row.
 The **Projects** menu offers **New project**, **Collapse all** and **Reorder projects**.
 **Collapse all** closes the projects and Standalone. **Pinned** stays open.
 When all groups are closed, the action becomes **Expand all**.
-A filter keeps matching groups open and disables individual and bulk toggles.
-Clearing it restores the previous open and closed groups.
 
-**Reorder projects** lists all saved projects, even with a filter. It requires at
+**Reorder projects** lists all saved projects. It requires at
 least two projects. Users drag a row or move it with the arrow keys, Home or End.
 **Done** saves the order in [one transaction](PROTOCOL.md#projects).
 **Cancel** and Escape discard the changes.
@@ -675,7 +673,7 @@ The user can resize and hide the sidebar. A reload resets both. On macOS, Comman
 available to terminal programs.
 
 The sidebar keeps the resize area clear of the session scrollbar.
-When the scrollbar takes no layout space, rows can extend past the right edge of the filter and footer.
+When the scrollbar takes no layout space, rows can extend past the right edge of the footer.
 An overlay scrollbar can cover part of a row.
 
 The sidebar footer keeps **Archived**, **Usage**, and **Settings** in
@@ -685,19 +683,15 @@ buttons share the width equally, even when **Usage** is hidden. See the
 
 #### Refresh and selection
 
-- Each project and **Standalone** show the first 5 matching
+- Each project and **Standalone** show the first 5
   [session families](#session-families). **Show more** lists the visible and total family counts
-  and adds up to 5 more families to that group. It disappears when all matching
+  and adds up to 5 more families to that group. It disappears when all
   families are visible, including any extra family shown for the selection.
   **Pinned** shows every pinned family.
 - A [`session-list`](PROTOCOL.md#session-list) reply holds at most 100 families, plus
   the family of the selected session. Thus one request reads 5 families of 20 groups.
   The later families of a group come in windows of at most 100 families. The family of
   the selected session stays in its group, even when it is older than the shown ones.
-- The sidebar filters names and folders on the server before the group limits. It does
-  not search message or terminal contents. When no sessions match, a button applies the
-  same filter to the other list. The filter stays when the selected session returns
-  from **Archived**.
 - The list refreshes every 5 seconds while it is visible. It also refreshes when the
   status watch reports the start or the end of a terminal, or a title change. Each
   refresh reads the most recent sessions again. A change of [recency](#recency) can thus
@@ -789,8 +783,7 @@ actions on a family, see [Stop from the sidebar](#stop-from-the-sidebar) and
 - The store keeps this rule: the parent is a top-level session of the same project that
   is not archived. Removal of a project moves the whole family to Standalone.
 - The sidebar lists the top-level session, then its first 5 sub-sessions in creation
-  order. **Show N more** shows the others. A search shows each matching sub-session, and
-  a selected sub-session always shows.
+  order. **Show N more** shows the others. The selected sub-session always shows.
 
 #### New sub-session
 
@@ -817,8 +810,7 @@ pins after its next list refresh.
 
 - Recency does not change the order of **Pinned**. An unpin returns the family to
   its [usual position](#session-list-order) in its project or **Standalone**.
-- Search filters **Pinned** like a project group. Archived ignores pins. See
-  [Session pins](PROTOCOL.md#session-pins).
+- Archived ignores pins. See [Session pins](PROTOCOL.md#session-pins).
 - The user can pin any top-level session outside Archived, including a draft.
   Starting a pinned draft keeps its pin and its position in **Pinned**.
 - Archive removes the pin. Restore does not add it again. A pin stays after the removal
@@ -834,7 +826,7 @@ pins after its next list refresh.
 ### Archive
 
 **Archive** hides a draft or an ended session from the normal list. **Archived** shows
-the archived sessions with the same filter and groups. **Restore** returns a session to
+archived sessions by project. **Restore** returns a session to
 its project, or to Standalone after the removal of that project, and launches nothing.
 Archive keeps all recorded data. There is no permanent delete action.
 
@@ -908,7 +900,7 @@ In a larger panel, the tool list sits to the left of the options. The two areas
 scroll separately. A tool change keeps the panel size and scrolls the options to the top.
 
 The **＋** button beside a project name creates a draft in that project without
-starting a process. It expands the project and clears the sidebar filter.
+starting a process. It expands the project.
 A draft keeps the project chosen at creation. Removing a project moves its drafts
 to **Standalone**.
 
@@ -1949,7 +1941,7 @@ selects. The title tool runs once for each session, outside the session terminal
 
 `sessions.title` holds the title that the user set, and it is empty without one.
 `sessions.auto_title` holds a derived title. The UI shows the user title, or else the
-derived title, and search matches both fields. Each launch writes the tool name and the
+derived title. Each launch writes the tool name and the
 workspace basename to the derived title, also under a user title. A rename to an empty
 title removes the user title, and neither field ever changes the other.
 
@@ -4334,9 +4326,9 @@ proxy replaces a login header of the client.
 
 ### Checks of the sidebar and archive
 
-Archive fixtures cover search before paging, literal wildcard characters, a restore
-after project removal, preserved draft revisions and attachment bytes, and the rejection
-of an archive with a live run or an unfinished launch claim. A test of a real temporary
+Archive fixtures cover paging, a restore after project removal, and preserved draft
+revisions and attachment bytes. They also check that a live run or an unfinished
+launch claim blocks an archive. A test of a real temporary
 server restores an archived draft after a restart, and replays the output of an archived
 shell session. A restore starts no process. Web fixtures check the default sidebar
 width, and overlapping opens of sessions and drafts, which show the latest open.
@@ -4359,7 +4351,7 @@ agent terminals. Check that Home keeps its scroll position as the rows move to
 
 ### Checks of session families
 
-Family fixtures check the order and the paging of families, search context, a family
+Family fixtures check the order and the paging of families, a family
 archive and restore, an archive that a live member or a changed list of sub-sessions
 blocks, and the rules of a sub-session draft. Server fixtures with a Git repository
 check the base and the workspace of a sub-session from its parent, also after a branch
@@ -4371,12 +4363,11 @@ sub-sessions, the stop items of the row menus, and when a stop asks first.
 
 Draft fixtures check project order across pages and the return of an unpinned family.
 Pin fixtures check the order of the **Pinned** group, the families that leave their
-project groups, search context, paging, and Archived, which ignores pins. They also
+project groups, paging, and Archived, which ignores pins. They also
 check the sessions that can have a pin, the limit of pins, and the removal of a pin at
 an archive. A test of a real temporary server pins a draft with a sub-session,
 checks the pin after launch and restart, and removes it with an archive.
-Web fixtures check the **Pinned** group in the
-list and in search, and `TestDemo` checks the pins of the demo.
+Web fixtures check the **Pinned** group, and `TestDemo` checks the pins of the demo.
 
 ### Checks of projects and launches
 
@@ -4488,7 +4479,7 @@ In Codex, Claude Code and Antigravity chats, check both **Allow once** and **Den
 
 ### Checks of session titles
 
-Title fixtures check the user and derived titles and search on both. Synthetic title
+Title fixtures check the user and derived titles. Synthetic title
 commands check standard input, path masking, the temporary folder, the marker rule,
 escape sequences, failures, cancel, and a missing CLI. Send fixtures check that only the
 receipt of the first send with text runs the command. Store, server, and web fixtures

@@ -6,15 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"bbflow/internal/plugin"
 )
 
-// ListedSession is a session in a sidebar page. Context is true for a top-level session
-// that shows only as the parent of listed sub-sessions: it is not in the archive
-// collection of the page, or it does not match the search.
+// ListedSession is a session in a sidebar page. Context marks a top-level
+// session from the other collection that appears with its sub-sessions.
 type ListedSession struct {
 	Session
 	Updated string
@@ -31,12 +29,11 @@ type SessionFilter struct {
 	Offset   int       // The families to skip. It needs exactly one group.
 	Include  SessionID // A session ID whose family is listed outside its group limit. It needs no Offset.
 	Archived bool
-	Query    string
 }
 
-// SessionPage lists matching families in sidebar order. Each family lists its
+// SessionPage lists families in sidebar order. Each family lists its
 // top-level session first, then its sub-sessions in creation order. More holds the keys
-// of the groups that have more matching families after the listed ones.
+// of the groups that have more families after the listed ones.
 type SessionPage struct {
 	Sessions []ListedSession
 	More     []string
@@ -66,12 +63,8 @@ const pinFormat = "2006-01-02T15:04:05.000000000Z07:00"
 // not count. SQLite compares these times in whole milliseconds. For equal times, the
 // event sequence and then the creation order decide. The rowid keeps the creation order.
 // The Pinned group orders its families by the time of the pin, newest first, and recency
-// does not change that order. Search and archive filters apply to each member
-// before the group limits, including to old sessions. A family is listed when one of its
-// members in the collection matches. A match of the top-level session lists all members
-// in the collection. Otherwise the top-level session shows as context for the matching
-// sub-sessions. A sub-session in the collection can thus list a top-level session from
-// the other collection.
+// does not change that order. The archive flag selects members before pagination.
+// Each family includes its top-level session, even if only a sub-session is archived.
 func (s *Store) ListSessions(filter SessionFilter) (SessionPage, error) {
 	if filter.Limit == 0 {
 		filter.Limit = 10
@@ -79,19 +72,19 @@ func (s *Store) ListSessions(filter SessionFilter) (SessionPage, error) {
 	// Division keeps the check free of integer overflow.
 	valid := filter.Limit >= 1 && filter.Limit <= MaxSessionLimit/max(1, len(filter.Groups)) && filter.Offset >= 0 &&
 		(filter.Offset == 0 || (len(filter.Groups) == 1 && filter.Include == "")) &&
-		len(filter.Include) <= 200 && len(filter.Query) <= 800
+		len(filter.Include) <= 200
 	for _, group := range filter.Groups {
 		valid = valid && len(group) <= 200
 	}
 	if !valid {
-		return SessionPage{}, errors.New("invalid session filter: limit times groups must be 1–100, offset needs one group and no include, and query must be at most 800 bytes")
+		return SessionPage{}, errors.New("invalid session filter: limit times groups must be 1–100 and offset needs one group and no include")
 	}
 	groups, err := json.Marshal(filter.Groups)
 	if err != nil {
 		return SessionPage{}, err
 	}
 	// Each group reads one family more than its limit to report more families.
-	rows, err := s.db.Query(listSessionsSQL, filter.Archived, strings.TrimSpace(filter.Query), filter.Offset, filter.Limit,
+	rows, err := s.db.Query(listSessionsSQL, filter.Archived, filter.Offset, filter.Limit,
 		filter.Groups == nil, string(groups), filter.Include)
 	if err != nil {
 		return SessionPage{}, err
@@ -158,15 +151,12 @@ func family(session Session) SessionID {
 	return session.ID
 }
 
-// The parameters are ?1 archived, ?2 query, ?3 offset, ?4 limit, ?5 all groups, ?6 the
-// group keys as JSON, and ?7 the included session ID.
+// The parameters are ?1 archived, ?2 offset, ?3 limit, ?4 all groups, ?5 the
+// group keys as JSON, and ?6 the included session ID.
 //
 // recent holds the latest recency of each session with runs. listed holds the sessions
-// of the collection and the top-level sessions of its sub-sessions. A member is in the
-// collection and matches, or its top-level session matches. A family with a member is
-// listed. Its latest member in the collection gives its position in its group. The
-// top-level session always shows with a listed family. Its group applies to every
-// member before pagination.
+// of the collection and the top-level sessions of its sub-sessions. The latest member
+// in the collection gives the family its position. The top-level session sets its group.
 // Only Pinned uses the pin time to sort. pinFormat makes the text order exact.
 const listSessionsSQL = `WITH recent AS (
         SELECT session_id,time,seq FROM (
@@ -183,32 +173,26 @@ const listSessionsSQL = `WITH recent AS (
             CASE WHEN NOT ?1 THEN pinned_at END AS pin,
             CASE WHEN NOT ?1 AND pinned_at IS NOT NULL THEN '` + PinnedGroup + `'
                 WHEN EXISTS (SELECT 1 FROM projects WHERE projects.id=project_id) THEN project_id ELSE '' END AS grp,
-            archived=?1 AS shown,
-            (?2='' OR instr(lower(title),lower(?2))>0 OR instr(lower(auto_title),lower(?2))>0
-                OR instr(lower(workspace),lower(?2))>0 OR instr(lower(sessions.id),lower(?2))>0
-                OR EXISTS (SELECT 1 FROM projects WHERE projects.id=project_id
-                    AND (instr(lower(projects.name),lower(?2))>0 OR instr(lower(projects.workspace),lower(?2))>0))) AS hit
+            archived=?1 AS shown
         FROM sessions LEFT JOIN recent ON recent.session_id=sessions.id
         WHERE archived=?1 OR sessions.id IN (SELECT parent_id FROM sessions WHERE archived=?1 AND parent_id IS NOT NULL)
-    ), members AS (
-        SELECT *,shown AND (hit OR MAX(parent='' AND hit) OVER (PARTITION BY family)) AS member FROM listed
     ), ranked AS (
-        SELECT *,MAX(member) OVER (PARTITION BY family) AS listed_family,
+        SELECT *,
             MAX(CASE WHEN parent='' THEN grp END) OVER (PARTITION BY family) AS family_group,
             MAX(CASE WHEN parent='' THEN pin END) OVER (PARTITION BY family) AS family_pin,
             ROW_NUMBER() OVER (PARTITION BY family ORDER BY shown DESC,day DESC,recency DESC,creation DESC) AS latest
-        FROM members
+        FROM listed
     ), positions AS (
         SELECT family,family_group,family_pin AS pin,day,recency,creation,
             COUNT(*) OVER (PARTITION BY family_group) AS total,
             ROW_NUMBER() OVER (PARTITION BY family_group ORDER BY family_pin DESC,day DESC,recency DESC,creation DESC) AS position
-        FROM ranked WHERE latest=1 AND listed_family
+        FROM ranked WHERE latest=1
     )
-    SELECT r.id,r.title,r.auto_title,r.workspace,r.created,r.project,r.archived,r.updated,r.parent,r.pinned,NOT r.member,
-        p.family_group,p.position>?3+?4,p.total
+    SELECT r.id,r.title,r.auto_title,r.workspace,r.created,r.project,r.archived,r.updated,r.parent,r.pinned,NOT r.shown,
+        p.family_group,p.position>?2+?3,p.total
     FROM ranked AS r JOIN positions AS p ON p.family=r.family
-    WHERE (r.member OR r.parent='') AND (?5 OR p.family_group IN (SELECT value FROM json_each(?6)))
-        AND p.position>?3 AND (p.position<=?3+?4+1 OR r.family IN (SELECT COALESCE(parent_id,id) FROM sessions WHERE id=?7))
+    WHERE (?4 OR p.family_group IN (SELECT value FROM json_each(?5)))
+        AND p.position>?2 AND (p.position<=?2+?3+1 OR r.family IN (SELECT COALESCE(parent_id,id) FROM sessions WHERE id=?6))
     ORDER BY p.pin DESC,p.day DESC,p.recency DESC,p.creation DESC,r.parent<>'',r.creation`
 
 // SetSessionArchived archives or restores a session and returns the IDs of the changed

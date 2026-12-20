@@ -8,7 +8,6 @@ interface ListState {
   projects: Project[];
   sessions: SessionInfo[];
   archived: boolean;
-  query: string;
   selected: string | undefined;
   selectedProject: string | undefined;
   collapsed: Set<string>;
@@ -20,7 +19,6 @@ interface ListState {
 interface Host {
   menus: RowMenus;
   step: number;
-  otherList(keyboard: boolean): void;
   status(session: SessionInfo): string;
   open(session: SessionInfo): void;
   pin(session: SessionInfo, keyboard: boolean): void;
@@ -56,8 +54,8 @@ export class SessionList {
   update(next: ListState): void {
     if (!this.state || !this.host.menus.open) this.state = { ...next };
     const state = this.state;
-    const { projects, sessions, query, archived } = state;
-    const groups = sessionGroups(projects, sessions, query, archived).filter(group => !archived || group.families.length);
+    const { projects, sessions, archived } = state;
+    const groups = sessionGroups(projects, sessions, archived).filter(group => !archived || group.families.length);
     const pinned = groups.find(group => group.pinned);
     const regular = groups.filter(group => !group.pinned);
     const ids = regular.map(group => group.project?.id ?? '');
@@ -69,17 +67,13 @@ export class SessionList {
         <h2>Projects</h2>
         {host.menus.render('Projects', 'projects-menu', [
           { label: 'New project', run: () => host.newProject() },
-          { label: collapsed && ids.length ? 'Expand all' : 'Collapse all', disabled: !ids.length || !!query.trim(),
+          { label: collapsed && ids.length ? 'Expand all' : 'Collapse all', disabled: !ids.length,
             run: () => host.collapseAll(collapsed ? [] : ids) },
           { label: 'Reorder projects', disabled: projects.length < 2, run: () => host.reorderProjects() },
         ])}
       </div>}
       {regular.map(group => this.group(group, state))}
-      {!groups.length && <p class="muted">{archived ? 'No archived sessions found.' : query.trim() ? 'No matching projects or sessions.' : 'No projects yet.'}</p>}
-      {!!query.trim() && !groups.some(group => group.families.length) &&
-        <button class="other-list" onClick={event => this.host.otherList(event.detail === 0)}>
-          {archived ? 'Filter unarchived sessions' : 'Filter archived sessions'}
-        </button>}
+      {!groups.length && <p class="muted">{archived ? 'No archived sessions found.' : 'No projects yet.'}</p>}
     </>, this.root);
   }
 
@@ -106,14 +100,12 @@ export class SessionList {
     const id = project?.id ?? '';
     const name = project?.name ?? 'Standalone';
     const list = `project-sessions-${id || 'standalone'}`;
-    const filtered = !!state.query.trim();
-    const collapsed = !filtered && state.collapsed.has(id);
+    const collapsed = state.collapsed.has(id);
     return (
       <section key={id} class="project-group">
         <div class={id === state.selectedProject ? 'project-heading current-project' : 'project-heading'}>
           <button class="project-toggle" title={project?.workspace ?? 'Sessions without a saved project'} data-focus={`toggle:${id}`} aria-controls={list} aria-expanded={!collapsed}
-            disabled={filtered} data-disabled={filtered || undefined}
-            aria-label={filtered ? name : `${collapsed ? 'Expand' : 'Collapse'} ${name}`} onClick={() => host.toggle(id)}>
+            aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${name}`} onClick={() => host.toggle(id)}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               {collapsed ? <path d="M2 18V6a2 2 0 0 1 2-2h5l2.5 3H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z" /> : <>
                 <path d="M2 18V6a2 2 0 0 1 2-2h5l2.5 3H18a2 2 0 0 1 2 2v2" />
@@ -131,7 +123,7 @@ export class SessionList {
         <div class="project-sessions" id={list} hidden={collapsed}>
           {families.map(family => this.family(family, state, project ? '' : family.root.workspace))}
           {state.more.has(id) && this.more(id, name, families.length, state.totals[id])}
-          {!families.length && <p class="project-empty">{state.query ? 'No matching sessions.' : 'No sessions yet.'}</p>}
+          {!families.length && <p class="project-empty">No sessions yet.</p>}
         </div>
       </section>
     );
@@ -161,7 +153,7 @@ export class SessionList {
 
   private family(family: Family, state: ListState, subtitle: string) {
     const { root, children } = family;
-    const all = !!state.query.trim() || state.expanded.has(root.id);
+    const all = state.expanded.has(root.id);
     const { shown, hidden } = shownChildren(children, all, state.selected);
     return (
       <div key={root.id} class="family">
@@ -184,7 +176,7 @@ export class SessionList {
   private row(session: SessionInfo, state: ListState, family: Family, subtitle: string) {
     const { host } = this;
     const child = family.root !== session;
-    const context = !child && family.context;
+    const context = session.context;
     const selected = session.id === state.selected;
     const place = child ? placeText(session, family.root) : '';
     const status = context ? session.status : host.status(session);
@@ -207,7 +199,7 @@ export class SessionList {
               title={place === 'new worktree' ? 'Starts in a new worktree' : 'Own worktree'}>⑂</span>}
           </span>
           <span class="sr-only">, {listStatusLabel(status, session, place)}</span>
-          {context && <small class="context-tag">{session.archived === state.archived ? 'Parent of a match' : session.archived ? 'Archived' : 'Not archived'}</small>}
+          {context && <small class="context-tag">{session.archived ? 'Archived' : 'Not archived'}</small>}
           {subtitle && <small>{subtitle}</small>}
         </button>
         {!context && host.menus.render(title, `menu:${session.id}`, this.actions(session, state, family, status))}
