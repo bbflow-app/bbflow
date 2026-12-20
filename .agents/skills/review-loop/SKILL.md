@@ -1,36 +1,40 @@
 ---
 name: review-loop
-description: Run one role of a two-session pull request (PR) review loop on GitHub. The reviewer role reviews a PR, posts findings, waits for fixes, and reviews again until it posts LGTM. The implementer role reads the review findings, fixes or declines each one, pushes, and waits for the next review. Use when the user asks to review a PR again and again until LGTM, to watch a PR for new commits or review notes, or to fix review notes in a loop. Do not use for one review without a wait.
-argument-hint: review|fix <PR number or URL> [minutes] [rounds]
+description: Run a GitHub pull request review loop until LGTM. Review a PR and wait for fixes, or fix findings and wait for reviews. As the implementer, coordinate one or more requested bbflow reviewers in sequence. Use for repeated reviews, watching for commits or findings, and fixing review notes in a loop. Do not use for a single review without a wait.
+argument-hint: review|fix <PR number or URL> [minutes] [rounds] [--reviewer K]
 ---
 
 # Review loop
 
-Two sessions work on one pull request (PR):
+The **implementer** wrote the change. Each **reviewer** starts in a separate session
+and reviews the full pull request (PR) independently. The reviewer posts findings.
+The implementer fixes or declines each finding and replies. Both roles use GitHub PR
+comments for findings, replies and verdicts.
 
-- The **reviewer** is a new session. It knows only the PR and the repository.
-- The **implementer** is the session that wrote the change. It has the full context.
-
-The reviewer posts findings. Each finding is a request for a change. The implementer
-fixes or declines each finding and replies. The loop continues until the reviewer posts
-LGTM ("looks good to me"). The two sessions communicate only through PR comments.
+Run one reviewer at a time in the order the user requests. Each reviewer works until
+it posts LGTM ("looks good to me") for the current head or reaches a stop condition.
+Later fixes can change the head. An earlier LGTM covers only the commit it names.
 
 ## Start
 
-1. Get the role and the PR from the request. `review` selects the reviewer. `fix`
-   selects the implementer. If the role or the PR is not clear, ask the user.
-2. Get the time limit from the request. The default is 180 minutes (3 hours).
-3. Calculate the deadline one time. Replace `MINUTES` with the time limit. Keep the
-   number for all later commands.
+1. Get the role and PR from the request. Use `review` for a reviewer and `fix` for
+   the implementer. A request to delegate reviews and handle fixes selects `fix`.
+   If the user also requests a new PR, follow the
+   [PR procedure](../../../docs/DEVELOPMENT.md#pull-requests) first.
+   Ask if the role or PR remains unclear.
+2. Use the assigned reviewer number `K` for both roles. The default is 1.
+   The implementer numbers new reviewers in order, starting at 1 on a new PR.
+   For another review, use the next unused number, even for the same model.
+   Keep the number when resuming a review.
+3. Use the supplied deadline. Otherwise calculate it once when each reviewer starts.
+   Replace `MINUTES` with the requested time limit (default 180 minutes).
 
    ```sh
    echo $(( $(date +%s) + MINUTES * 60 ))
    ```
 
-4. Get the round limit from the request. The default is 10 review rounds. The two
-   sessions must use the same round limit. If they do not, one role stops at its limit
-   and the other role waits until its deadline. If the request sets a round limit, tell
-   the user to give the same limit to the other session.
+4. Use the requested round limit (default 10) for each reviewer. Both roles must
+   use the same limit. Share the deadline and limit with each delegated reviewer.
 5. Copy the wait script to a temporary folder one time. Keep the printed path. Use
    this copy for each wait. A checkout of a different commit can remove the script.
 
@@ -71,26 +75,28 @@ pass. If a local setup problem blocks the checks, resolve it or stop and tell th
 
 ## Round comments
 
-Both sessions usually post from the same GitHub account. Thus GitHub approvals are not
-available, and the author name does not identify the role. Each role posts one **round
-comment** for each round. The first line of a round comment identifies the role, the
-round, the commit, and the result.
+All sessions must post from the same GitHub account. Each role posts one **round
+comment** per round. The number after either role identifies the reviewer.
 
 | Role | First line |
 | --- | --- |
-| Reviewer | `**[review-loop reviewer] round N, commit SHA: CHANGES REQUESTED**` |
-| Reviewer | `**[review-loop reviewer] round N, commit SHA: LGTM**` |
-| Implementer | `**[review-loop implementer] round N, commit SHA: READY**` |
+| Reviewer | `**[review-loop reviewer K] round N, commit SHA: CHANGES REQUESTED**` |
+| Reviewer | `**[review-loop reviewer K] round N, commit SHA: LGTM**` |
+| Implementer | `**[review-loop implementer K] round N, commit SHA: READY**` |
 
 - Write the first line exactly, with no other text. The wait script reads it.
+  A marker without a reviewer number cannot identify a review. Do not mix comment
+  formats during a loop.
 - The reviewer uses LGTM only when no finding is open. If not, it uses CHANGES
   REQUESTED. A finding stays open until the reviewer confirms the fix or accepts the
   decline.
 - Put the findings of a round under `## Findings` in the reviewer round comment. Do
   not sort them by severity. The wait script does not read this section.
-- `N` is the round number. The reviewer starts at 1 and adds 1 for each review. The
-  implementer uses the round number of the latest review. A READY comment answers a
-  review only when it has the same round number and comes after that review.
+- `K` and `N` are positive decimal integers without leading zeros. Each reviewer
+  starts at round `N = 1` and adds 1 for each review. READY answers only a preceding
+  review with the same reviewer number and round.
+- Give each finding the ID `VK-RN-I`. Replace `I` with a counter starting at 1 in
+  each round. Keep the original ID in all replies and later rounds.
 - `SHA` is the full 40-character commit ID. For the reviewer, it is the commit that the
   review examined. For the implementer, it is the head commit after the push.
 - Check the active session's model and effort before each post. In Codex, use the
@@ -147,35 +153,36 @@ path from [Start](#start) step 5. `DEADLINE` is the number from step 3. `ROUNDS`
 round limit from step 4.
 
 ```sh
-sh COPY ROLE PR --until DEADLINE --max-rounds ROUNDS
+sh COPY ROLE PR --reviewer K --until DEADLINE --max-rounds ROUNDS
 ```
 
-`ROLE` is `review` or `fix`. The script examines the PR each minute. It stops when you
-must do something. It prints one line and sets its exit status.
+`ROLE` is `review` or `fix`. The script checks GitHub each minute. Each event
+includes `reviewer=K`. Only the selected reviewer's rounds and replies count.
 
 | Output | Exit status | Meaning | Action |
 | --- | --- | --- | --- |
 | `event=review` | 0 | The reviewer must review `head`. | Do a review round. |
 | `event=fix` | 0 | The reviewer requested changes. | Do a fix round. |
-| `event=waiting` | 13 | One call ended. Nothing changed. | Run the same command again. |
-| `event=done` | 10 | The reviewer posted LGTM for the head commit. | Stop. Report to the user. |
+| `event=waiting` | 13 | One call ended. Nothing changed. | Check any delegated session, then repeat the wait. |
+| `event=done` | 10 | The reviewer posted LGTM for the head commit. | Finish this reviewer. See [Stop rules](#stop-rules). |
 | `event=closed` | 11 | The PR is merged or closed. | Stop. Report to the user. |
 | `event=timeout` | 12 | The deadline passed. | Stop. Report to the user. |
 | `event=limit` | 14 | Review round `ROUNDS` ended without LGTM for the head commit. | Stop. Report to the user. |
 | An error message | 2 | The arguments or `gh` failed, or the first line of the latest round comment is incorrect. | Correct the cause. For a first line, post a new round comment with a correct first line. It replaces the incorrect one. If you cannot, tell the user. |
 
-One call waits for a maximum of 9 minutes, then prints `event=waiting`. Set the command
-time limit to 10 minutes. If your tool can run a command in the background and tell you
-when it ends, add `--slice 0`. The script then waits until the deadline in one call.
+By default a call waits up to 9 minutes, then prints `event=waiting`. Set the command
+time limit to 10 minutes. When monitoring a bbflow reviewer, use `--slice 60` to check
+the session each minute. Otherwise, a tool with background completion notifications
+can use `--slice 0` to wait until the deadline.
 
 Use the same deadline for each call of one loop. The reviewer script saves its
 observation of a new head commit in a private folder in `TMPDIR`. The next call with the
-same PR, role, account, and deadline continues that observation. The observation ends
-when the head returns to the reviewed commit.
+same PR, role, reviewer number, account and deadline continues that observation.
+The observation ends when the head returns to the reviewed commit.
 
 `event=review` has a `reason`:
 
-- `first`: the PR has no review.
+- `first`: this reviewer has no review yet. Review the full PR.
 - `ready`: the implementer answered the latest review. If the READY comment names an
   earlier commit, the review starts only after the head commit stays the same for 3
   minutes.
@@ -186,12 +193,16 @@ other role uses a different account, the script does not support the loop.
 
 ## Stop rules
 
-Stop when the script prints `done`, `closed`, `timeout`, or `limit`. Also stop when a
-decision needs the user. When you stop, tell the user:
+On `done`, the reviewer stops. An implementer with delegated reviewers
+[verifies the result](implementer.md#verify-each-review) before advancing.
+Stop the whole sequence on `closed`, `timeout`, `limit` or a decision for the user.
+Never skip an unfinished reviewer.
 
-- The last round number and its result.
-- The findings that are open, declined, or not reviewed.
-- The checks that you ran and their results.
+Each reviewer reports its own result. The implementer reports all requested reviewers.
+Include the reviewer number, model, last round, verdict, reviewed commit and comment
+link. Mark unfinished and unstarted reviews explicitly. Report open, declined or
+unreviewed findings and your checks and results. Read the final head from GitHub
+and identify which reviewers gave LGTM on that commit.
 
 At `limit`, the two roles stop together. The findings of the last review stay open. A
 fix for them needs a new loop.

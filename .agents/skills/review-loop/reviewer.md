@@ -15,12 +15,12 @@ for context. If the PR does not explain a decision, that is a finding.
 
 ## Loop
 
-1. Run the copy of the wait script with `review`. See
+1. Run the copy of the wait script with `review PR --reviewer K`. See
    [SKILL.md](SKILL.md#wait-for-the-other-role).
 2. On `event=review`, do a review round. Use `round` and `head` from the output.
 3. After you post the round comment, go to step 1.
-4. Stop on the other events. See the [stop rules](SKILL.md#stop-rules). Tell the user
-   that the checkout is at the PR head, without a branch.
+4. On `waiting`, repeat step 1. On other events follow the [stop rules](SKILL.md#stop-rules).
+   Report the actual checkout and your last comment URL, round, verdict and commit.
 
 ## Review round
 
@@ -32,22 +32,23 @@ for context. If the PR does not explain a decision, that is a finding.
    gh pr checkout PR --detach
    ```
 
-3. Read the PR head, title, body, and comments. Read the diff. Do not use
-   `gh pr view PR --comments` for this. Without a terminal, it prints only the comments.
+3. Read the PR head, title, body and full diff. On your first round, form your own
+   assessment before reading earlier reviews.
 
    ```sh
-   gh pr view PR --json headRefOid,title,body,comments --jq '.headRefOid, "# \(.title)\n\n\(.body)", (.comments[] | "\n--- \(.author.login), \(.createdAt)\n\(.body)")'
+   gh pr view PR --json headRefOid,title,body
    gh pr diff PR
    ```
 
 4. Review the change.
-   - **Round 1:** review the full diff. Read `AGENTS.md` first. Its rules and
-     invariants are review criteria. Examine correctness, durable data and migrations,
-     tests, and the owner documents.
-   - **Later rounds:** first examine each open finding. Read the reply of the
-     implementer and confirm each fix in the code. Then review the new commits with
-     `git diff PREVIOUS..HEAD`, where `PREVIOUS` comes from the script output. If
-     `PREVIOUS` is not an ancestor of `HEAD`, review the full diff again.
+   - **Your round 1:** read `AGENTS.md` and review the full diff, even if another
+     reviewer gave LGTM on this commit. Examine correctness, durable data, migrations,
+     tests and owner documents. Then read the comments with the command in step 7.
+     Check earlier fixes. Give any problem you find your own finding ID.
+   - **Later rounds:** read the comments first. Reconstruct your open findings and
+     replies from your numbered rounds, including after a restart. Confirm each fix
+     in the code. Run `git diff PREVIOUS..HEAD` using your own `previous` from the
+     event. Review the full diff if that commit is missing or is not an ancestor.
    - **Every round:** compare the title and body with the full PR diff for `head`.
      Apply the rules for pull requests in `docs/DEVELOPMENT.md`. Check that the
      description covers important fixes from earlier rounds and reports passing
@@ -66,10 +67,14 @@ for context. If the PR does not explain a decision, that is a finding.
      validation result is also a finding.
    - Report an improvement only when this PR must include it. Do not report optional
      ideas.
-7. Read the head commit, title, body, and comments again with the first command in
-   step 3. If the head differs from `head`, return to loop step 1. If the title or body
-   changed, check the new text and update your findings. If the implementer posted a
-   new round comment, include its replies in your review.
+7. Recheck the head, title, body and comments before posting.
+
+   ```sh
+   gh pr view PR --json headRefOid,title,body,comments --jq '.headRefOid, .title, .body, (.comments[] | "\(.author.login) \(.createdAt)\n\(.body)")'
+   ```
+
+   If the head changed or your round already exists, return to loop step 1.
+   Check any new title, body or replies and update your findings.
 
 8. Post the round comment. Use LGTM when no finding is open. If not, use
    CHANGES REQUESTED.
@@ -88,25 +93,24 @@ for context. If the PR does not explain a decision, that is a finding.
 
 ## Round comment
 
-Give each finding an ID: `R` + the round number + `-` + a counter. Keep the ID in later
-rounds. Omit a section that has no items. Follow the shared
-[round comment rules](SKILL.md#round-comments) for the second line.
+Use the [round comment rules](SKILL.md#round-comments) for the header and finding IDs.
+Omit empty sections. This example shows reviewer 2 in round 2.
 
 ```markdown
-**[review-loop reviewer] round 2, commit 0123456789abcdef0123456789abcdef01234567: CHANGES REQUESTED**
+**[review-loop reviewer 2] round 2, commit 0123456789abcdef0123456789abcdef01234567: CHANGES REQUESTED**
 Tool: <tool>. Model: <full model name or ID>. Reasoning effort: <effort>.
 
 ## Findings
 
-- **R2-1** `internal/server/launch.go:120`: <the problem and its effect>. <The evidence.>
+- **V2-R2-1** `internal/server/launch.go:120`: <the problem and its effect>. <The evidence.>
   <A possible fix, if you know one.>
-- **R2-2** `docs/SPEC.md:88`: <the necessary change and its reason>.
+- **V2-R2-2** `docs/SPEC.md:88`: <the necessary change and its reason>.
 
 ## Earlier findings
 
-- **R1-1** fixed.
-- **R1-2** open: <what is not correct now>.
-- **R1-3** declined. Accepted.
+- **V2-R1-1** fixed.
+- **V2-R1-2** open: <what is not correct now>.
+- **V2-R1-3** declined. Accepted.
 
 ## Checks
 
