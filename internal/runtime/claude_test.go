@@ -10,6 +10,38 @@ import (
 	"bbflow/internal/history"
 )
 
+func TestClaudeExitsBeforeReadingMessage(t *testing.T) {
+	// The message cannot fit in the pipe, even if the write starts before the shell exits.
+	message := `{"type":"user","message":{"role":"user","content":"` + strings.Repeat("x", 2<<20) + `"}}`
+	for _, code := range []int{127, 0} {
+		t.Run(fmt.Sprintf("exit%d", code), func(t *testing.T) {
+			store, session := chatStore(t)
+			var sent []error
+			launch := Launch{
+				Shell:   "/bin/sh",
+				Command: fmt.Sprintf("exit %d", code),
+				Chat:    &Chat{Claude: message},
+				After:   func(err error) { sent = append(sent, err) },
+			}
+			exit, err := RunChat(t.Context(), store, session, launch)
+			if len(sent) != 1 || sent[0] == nil {
+				t.Fatalf("send results = %v", sent)
+			}
+			run, lookupErr := store.LatestRun(session.ID)
+			if lookupErr != nil || run == nil {
+				t.Fatalf("LatestRun = %v, %v", run, lookupErr)
+			}
+			if code == 0 {
+				if err == nil || run.Status != history.RunFailed || run.Detail != sent[0].Error() {
+					t.Fatalf("lost write failure: run = %+v, error = %v", run, err)
+				}
+			} else if err != nil || exit != code || run.Status != history.RunExited || run.Detail != "exit status 127" {
+				t.Fatalf("exit = %d, run = %+v, error = %v", exit, run, err)
+			}
+		})
+	}
+}
+
 func TestClaudePermissionTurn(t *testing.T) {
 	store, s := chatStore(t)
 	c := &Connection{}
