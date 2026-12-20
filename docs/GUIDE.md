@@ -587,7 +587,8 @@ see how much of each limit is left, do these steps:
 
 1. Click **Usage** at the bottom of the sidebar, next to **Settings**.
 2. Read the section of each agent. Each limit shows the part that is left and when it
-   resets.
+   resets. For Codex, **Manual resets** shows how many resets you have left and
+   when they expire, if Codex provides those details.
 3. To ask the agents again, click **Check now**.
 
 bbflow shows each plugin tool that is on and has a usage check, such as Codex, Claude

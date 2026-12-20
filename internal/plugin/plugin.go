@@ -144,10 +144,17 @@ type UsageGroup struct {
 	Windows []UsageWindow `json:"windows"`
 }
 
+// ResetCredits counts available manual resets. Codex may return fewer dates than resets.
+type ResetCredits struct {
+	AvailableCount int32    `json:"availableCount"`
+	Expirations    []string `json:"expirations"`
+}
+
 // UsageReport is the usage of the account of one CLI.
 type UsageReport struct {
-	Plan   string       `json:"plan,omitempty"`
-	Groups []UsageGroup `json:"groups"`
+	Plan         string        `json:"plan,omitempty"`
+	Groups       []UsageGroup  `json:"groups"`
+	ResetCredits *ResetCredits `json:"resetCredits,omitempty"`
 }
 
 // Manifest declares a CLI plugin in two parts. Models, Permissions, and Inputs are the

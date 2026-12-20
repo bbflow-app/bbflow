@@ -29,7 +29,7 @@ The CLI reads `GET /client-config` on the TCP connection that will carry the RPC
 The reported `dataDir` must match the canonical selected directory. The `protocol`,
 `instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
 
-Each unary request carries `Bbflow-Protocol: bbflow/84` and `Bbflow-Instance` with
+Each unary request carries `Bbflow-Protocol: bbflow/85` and `Bbflow-Instance` with
 the verified instance ID. A missing or mismatched header returns HTTP 409 with
 Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -57,7 +57,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/84' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/85' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -614,6 +614,9 @@ that cannot read the settings. A disconnect stops a running check.
 
 In a usage reply, `plan` is absent when the CLI does not tell it. `groups` is empty
 without a report. `used` is a percent from 0 to 100, with at most one decimal.
+The reply includes `resetCredits` when Codex reports a count, including zero.
+`availableCount` gives the total number of available manual resets.
+`expirations` lists known expiration times in RFC 3339 format, earliest first.
 
 ### Title tool change
 
@@ -1186,7 +1189,7 @@ the transfer. Send the file bytes as the body of this request:
 
 ```text
 POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/84
+Bbflow-Protocol: bbflow/85
 Bbflow-Instance: INSTANCE
 Content-Type: MEDIA-TYPE
 ```
@@ -1427,6 +1430,7 @@ starts at protocol 15.
 - 82: Adds the `waiting` session status, `waits` in `status-watch` and `input-viewed`.
 - 83: Replaces `project-move` with `project-reorder` and adds `totals` to `session-list`.
 - 84: Replaces the `acp` plugin flag with `chatApprovals`, renames the live snapshot to `agent` and adds `forTurn` to approval requests.
+- 85: Adds optional `resetCredits` to the `tool-usage` reply for Codex.
 
 ## Source files
 

@@ -89,6 +89,7 @@ function LimitRow({ window, now }: { window: UsageWindow, now: Date }) {
 function ToolSection({ check, now }: { check: Check, now: Date }) {
   const { tool, pending, report, failure } = check;
   const groups = report?.groups ?? [];
+  const resets = report?.resetCredits;
   const state = pending ? 'Checking…' : report?.checked ? `Checked ${checkedText(report.checked)}` : '';
   const error = failure || report?.error;
   return (
@@ -102,6 +103,15 @@ function ToolSection({ check, now }: { check: Check, now: Date }) {
         {group.name && groups.length > 1 && <h4 class="usage-group">{group.name}</h4>}
         {group.windows.map(window => <LimitRow window={window} now={now} />)}
       </>)}
+      {resets && <div class="usage-window">
+        <span class="usage-name">Manual resets</span>
+        <div class="usage-expirations">
+          {resets.expirations.map(expiry => <time dateTime={expiry}>
+            Expires {new Date(expiry).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+          </time>)}
+        </div>
+        <span class="usage-left">{resets.availableCount} left</span>
+      </div>}
       {error && (!failure && groups.length > 0
         ? <p class="form-warning">The last check failed. These values are from {checkedText(report?.checked)}. {error}</p>
         : <p class="form-error">{error}</p>)}

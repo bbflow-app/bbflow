@@ -1754,7 +1754,7 @@ the plugin tool. See [Commands that bbflow runs](PLUGIN.md#commands-that-bbflow-
 
 | Type | Command | Output |
 | --- | --- | --- |
-| Codex | `codex app-server`, format `codex-usage`. Standard input gets the JSON-RPC requests `initialize`, `initialized`, and `account/rateLimits/read`. | The reply of `account/rateLimits/read`: the used percent, the length, and the reset time of each window, and the plan. |
+| Codex | `codex app-server`, format `codex-usage`. Standard input gets the JSON-RPC requests `initialize`, `initialized`, and `account/rateLimits/read`. | The plan, the used percent, length and reset time of each window, and any manual reset count and expiration times. |
 | Claude Code | `claude -p /usage --no-session-persistence`, format `claude-usage` | Text. bbflow reads the lines that start with `Current session` and `Current week`. |
 | Antigravity | `agy -p /usage --output-format json`, format `agy-usage` | JSON: the model groups, and the remaining part and the reset time of each limit. |
 | External plugin | `usage.command` | See [Output formats](PLUGIN.md#output-formats). |
@@ -1764,6 +1764,9 @@ the plugin tool. See [Commands that bbflow runs](PLUGIN.md#commands-that-bbflow-
   seconds after bbflow closes standard input, bbflow stops its process group and uses
   the reply. A process that ends with an error fails the check, also after its reply.
   A stopped check also stops the process group.
+- The dialog shows **Manual resets** when Codex reports `rateLimitResetCredits.availableCount`,
+  including zero. It shows the expiration times of available resets in local time.
+  Codex can omit some or all dates. The check never uses a reset.
 - An output without any limit is an error.
 - Claude Code prints its reset times without a year. bbflow uses the first such time
   after one day ago. A time without a date is today, or tomorrow when it is more than an
@@ -1791,12 +1794,12 @@ the plugin tool. See [Commands that bbflow runs](PLUGIN.md#commands-that-bbflow-
 
 #### Limits
 
-- The checks were verified with Codex 0.174.0, Claude Code 2.1.345, and agy 1.5.25.
+- The checks were verified with Codex 0.177.3, Claude Code 2.1.345, and agy 1.5.25.
   `codex app-server` is an experimental interface of Codex. The output of
   `claude -p /usage` is text for people. A changed output shows as an error.
 - Pi 1.8.0 has no command that reports the limits of a plan, so the Pi tool has no
   check.
-- bbflow reads only the default limit of Codex, `rateLimits`.
+- For Codex usage windows, bbflow reads only the default limit, `rateLimits`.
 - An account without plan limits, such as a login with an API key, shows the error of
   the CLI.
 - A change of the tools in another tab, or by `bbflow tool enable` or
@@ -4449,8 +4452,8 @@ a message, and check that the agent gets it. Only Codex and Pi have had this che
 
 ### Checks of usage limits
 
-Usage fixtures parse synthetic output of each usage format, with the windows, the plan,
-the reset times, and each error. Server fixtures with scripts in place of the CLIs check
+Usage fixtures check each format with synthetic output. They cover the windows, plan,
+reset times, manual resets, and errors. Server fixtures with scripts in place of the CLIs check
 the cache, one check for requests that wait together, failed and canceled checks, and
 the rejection of a tool that is off or has no check. A script that acts like
 `codex app-server` checks that standard input stays open until the answer. Web fixtures

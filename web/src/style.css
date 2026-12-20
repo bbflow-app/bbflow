@@ -854,8 +854,14 @@ button.primary.danger-action:hover:not(:disabled) { background: var(--danger); b
 .usage-window.empty .usage-left { color: var(--danger); }
 .usage-reset { grid-column: 2 / -1; font-size: 11px; color: var(--text-muted); }
 .usage-reset:empty { display: none; }
+.usage-expirations { display: grid; gap: 2px; font-size: 11px; color: var(--text-muted); }
 .usage-tool .form-help, .usage-tool .form-error, .usage-tool .form-warning { margin: 0; }
-@media (max-width: 620px) { .usage-window { grid-template-columns: minmax(80px, 110px) minmax(40px, 1fr) 64px; gap: 2px 8px; } }
+@media (max-width: 620px) {
+  .usage-window { grid-template-columns: minmax(80px, 110px) minmax(40px, 1fr) 64px; gap: 2px 8px; }
+  .usage-expirations { grid-row: 2; grid-column: 1 / -1; }
+  .usage-expirations:empty { display: none; }
+  .usage-left { grid-column: 3; }
+}
 /* A new terminal shares the draft tool cards and options. */
 .mode-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .mode-card { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 12px; background: var(--surface); font-size: 14px; font-weight: 600; text-align: left; }

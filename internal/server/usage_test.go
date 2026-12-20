@@ -170,7 +170,7 @@ func TestToolUsageNeedsAPluginToolThatIsOn(t *testing.T) {
 const fakeCodex = `while IFS= read -r line; do
   case "$line" in
     *'"id":0'*) echo '{"id":0,"result":{"userAgent":"fake"}}' ;;
-    *'"id":1'*) (sleep 0.3; echo '{"method":"account/updated","params":{}}'; echo '{"id":1,"result":{"rateLimits":{"primary":{"usedPercent":100,"windowDurationMins":300,"resetsAt":1795617124},"planType":"pro"}}}') & ;;
+    *'"id":1'*) (sleep 0.3; echo '{"method":"account/updated","params":{}}'; echo '{"id":1,"result":{"rateLimits":{"primary":{"usedPercent":100,"windowDurationMins":300,"resetsAt":1795617124},"planType":"pro"},"rateLimitResetCredits":{"availableCount":1}}}') & ;;
   esac
 done
 kill $! 2>/dev/null
@@ -184,6 +184,9 @@ func TestToolUsageKeepsTheInputOfCodexOpenUntilTheAnswer(t *testing.T) {
 	reply, err := s.toolUsage(context.Background(), codexID, false)
 	if err != nil || reply.Error != "" || reply.Plan != "pro" || reply.Groups[0].Windows[0].Used != 100 {
 		t.Fatalf("got %+v %v", reply, err)
+	}
+	if reply.ResetCredits == nil || reply.ResetCredits.AvailableCount != 1 {
+		t.Fatalf("got reset credits %+v", reply.ResetCredits)
 	}
 	// With its input closed at once, the fake drops the request, like Codex.
 	reqs := "{\"method\":\"initialize\",\"id\":0,\"params\":{\"clientInfo\":{\"name\":\"bbflow\",\"version\":\"1\"}}}\n{\"method\":\"initialized\"}\n{\"method\":\"account/rateLimits/read\",\"id\":1}\n"

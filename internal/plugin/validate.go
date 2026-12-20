@@ -894,8 +894,9 @@ func ValidateUsageReport(report UsageReport) (UsageReport, error) {
 		return UsageReport{}, errors.New("usage command printed no usage limits")
 	}
 	out := UsageReport{
-		Plan:   strings.TrimSpace(report.Plan),
-		Groups: make([]UsageGroup, 0, len(report.Groups)),
+		Plan:         strings.TrimSpace(report.Plan),
+		Groups:       make([]UsageGroup, 0, len(report.Groups)),
+		ResetCredits: report.ResetCredits,
 	}
 	if out.Plan != "" {
 		if _, err := ValidName(out.Plan); err != nil {
