@@ -128,6 +128,28 @@ func TestCodexReadsTheRateLimitReply(t *testing.T) {
 	}
 }
 
+func TestCodexResetCredits(t *testing.T) {
+	for summary, want := range map[string]*ResetCredits{
+		`null`:                                nil,
+		`{}`:                                  nil,
+		`{"availableCount":0,"credits":[]}`:   {},
+		`{"availableCount":2,"credits":null}`: {AvailableCount: 2},
+		`{"availableCount":4,"credits":[` +
+			`{"status":"available","expiresAt":1796114125},` +
+			`{"status":"redeemed","expiresAt":1795617124},` +
+			`{"status":"available","expiresAt":null},` +
+			`{"status":"available","expiresAt":1795617124}]}`: {
+			AvailableCount: 4, Expirations: []string{"2026-11-25T14:32:04Z", "2026-12-01T08:35:25Z"},
+		},
+	} {
+		output := `{"id":1,"result":{"rateLimits":{"primary":{"usedPercent":10}},"rateLimitResetCredits":` + summary + `}}`
+		report, err := parseCodexUsage([]byte(output))
+		if err != nil || !reflect.DeepEqual(report.ResetCredits, want) {
+			t.Errorf("summary %s: got %+v, %v, want %+v", summary, report.ResetCredits, err, want)
+		}
+	}
+}
+
 func TestCodexReportsErrorsAndMissingLimits(t *testing.T) {
 	for output, message := range map[string]string{
 		`{"id":1,"error":{"code":-32600,"message":"not logged in"}}`:         "not logged in",
@@ -323,6 +345,11 @@ func TestPluginReadsTheFormatOfItsCommands(t *testing.T) {
 	report, err := formatManifest(t, FormatCodexModels, FormatClaudeUsage).CheckUsage(ctx, reply("Current session: 40% used\n", nil), "")
 	if err != nil || report.Groups[0].Windows[0].Used != 40 {
 		t.Fatalf("claude-usage: %+v %v", report, err)
+	}
+	plain := `{"groups":[{"windows":[{"label":"Daily","used":10}]}],"resetCredits":{"availableCount":1}}`
+	report, err = formatManifest(t, "", "").CheckUsage(ctx, reply(plain, nil), "")
+	if err != nil || report.ResetCredits != nil {
+		t.Fatalf("unexpected manual resets in the JSON format: %+v %v", report, err)
 	}
 	// The output of a failed command is not read, even when it has a valid list.
 	if _, err := formatManifest(t, FormatAgyModels, "").ListModels(ctx, reply("gemini-4-neon-high\tGemini 4 Neon (High)\n", errors.New("the command ended with exit status 1")), ""); err == nil {

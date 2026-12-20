@@ -74,6 +74,13 @@ type codexReply struct {
 			Secondary *codexWindow `json:"secondary"`
 			PlanType  string       `json:"planType"`
 		} `json:"rateLimits"`
+		ResetCredits struct {
+			AvailableCount *int32 `json:"availableCount"`
+			Credits        []struct {
+				Status    string `json:"status"`
+				ExpiresAt int64  `json:"expiresAt"`
+			} `json:"credits"`
+		} `json:"rateLimitResetCredits"`
 	} `json:"result"`
 	Error *struct {
 		Message string `json:"message"`
@@ -115,7 +122,19 @@ func parseCodexUsage(output []byte) (UsageReport, error) {
 		if plan == "unknown" {
 			plan = ""
 		}
-		return UsageReport{Plan: plan, Groups: []UsageGroup{{Windows: windows}}}, nil
+		report := UsageReport{Plan: plan, Groups: []UsageGroup{{Windows: windows}}}
+		if summary := reply.Result.ResetCredits; summary.AvailableCount != nil && *summary.AvailableCount >= 0 {
+			resets := &ResetCredits{AvailableCount: *summary.AvailableCount}
+			for _, credit := range summary.Credits {
+				if credit.Status == "available" && credit.ExpiresAt > 0 {
+					expiry := time.Unix(credit.ExpiresAt, 0).UTC().Format(time.RFC3339)
+					resets.Expirations = append(resets.Expirations, expiry)
+				}
+			}
+			slices.Sort(resets.Expirations)
+			report.ResetCredits = resets
+		}
+		return report, nil
 	}
 	return UsageReport{}, errors.New("Codex did not answer the rate limit request")
 }

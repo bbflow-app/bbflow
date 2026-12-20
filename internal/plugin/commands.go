@@ -90,8 +90,16 @@ func (p *Plugin) CheckUsage(ctx context.Context, run Runner, program string) (Us
 		if raw, err = parse([]byte(output), now); err != nil {
 			return UsageReport{}, err
 		}
-	} else if err := json.Unmarshal([]byte(output), &raw); err != nil {
-		return UsageReport{}, fmt.Errorf("cannot read the usage of %s: %w", p.manifest.Name, err)
+	} else {
+		// The JSON format accepts only the plan and groups.
+		var data struct {
+			Plan   string       `json:"plan"`
+			Groups []UsageGroup `json:"groups"`
+		}
+		if err := json.Unmarshal([]byte(output), &data); err != nil {
+			return UsageReport{}, fmt.Errorf("cannot read the usage of %s: %w", p.manifest.Name, err)
+		}
+		raw.Plan, raw.Groups = data.Plan, data.Groups
 	}
 	return ValidateUsageReport(raw)
 }

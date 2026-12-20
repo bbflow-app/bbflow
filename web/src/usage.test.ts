@@ -146,6 +146,31 @@ test('checks finish independently and show earlier values with a warning', async
   assert.equal(dialog.querySelector('[role="meter"]'), meter);
 });
 
+test('manual resets show the reported count and known dates and disappear without a count', async t => {
+  const { dialog, usage, calls, check } = fixture(t);
+  await usage.open();
+  const expiry = '2026-12-25T17:15:00Z';
+  const report = { type: a.type, groups: [{ windows: [{ label: 'Weekly', used: 20 }] }] };
+  calls[0]!.resolve({ ...report, resetCredits: { availableCount: 3, expirations: [expiry] } });
+  calls[1]!.resolve({ type: b.type, groups: [] });
+  await Promise.resolve();
+  assert.match(dialog.textContent, /Manual resets/);
+  assert.equal(dialog.querySelector('time')?.dateTime, expiry);
+  assert.equal(dialog.querySelector('time')?.textContent,
+    `Expires ${new Date(expiry).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`);
+  assert.deepEqual([...dialog.querySelectorAll('.usage-left')].map(e => e.textContent), ['80% left', '3 left']);
+  check().click();
+  calls[2]!.resolve({ ...report, resetCredits: { availableCount: 0, expirations: [] } });
+  calls[3]!.resolve({ type: b.type, groups: [] });
+  await Promise.resolve();
+  assert.equal(dialog.querySelector('time'), null);
+  assert.equal(dialog.querySelector('.usage-expirations + .usage-left')?.textContent, '0 left');
+  check().click();
+  calls[4]!.resolve(report);
+  await Promise.resolve();
+  assert.doesNotMatch(dialog.textContent, /Manual resets/);
+});
+
 test('closing Usage ignores late replies and reopening starts fresh checks', async t => {
   const { dialog, usage, calls } = fixture(t);
   await usage.open();

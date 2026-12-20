@@ -785,6 +785,12 @@ message ToolUsage {
   repeated UsageGroup groups = 3;
   optional string checked = 4;
   optional string error = 5;
+  ResetCredits resetCredits = 6;
+}
+
+message ResetCredits {
+  int32 availableCount = 1;
+  repeated string expirations = 2;
 }
 
 message Update {
