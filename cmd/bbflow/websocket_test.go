@@ -149,7 +149,7 @@ func TestEmbeddedWebUI(t *testing.T) {
 		return data, response
 	}
 	page, _ := get("/", "no-store")
-	protected := []string{"/", "/client-config"}
+	protected := []string{"/", rpc.WorkspaceServiceGetServerInfoProcedure}
 	for ext, contentType := range map[string]string{"css": "text/css", "js": "text/javascript"} {
 		path := regexp.MustCompile(`/assets/app-[0-9a-f]{32}\.` + ext).FindString(string(page))
 		if path == "" {
@@ -168,7 +168,7 @@ func TestEmbeddedWebUI(t *testing.T) {
 			t.Fatal("browser protocol differs from server")
 		}
 	}
-	for _, path := range []string{"/manifest.webmanifest", "/push.js", "/assets/favicon.svg", "/assets/apple-touch-icon.png", "/assets/menubar.png", "/assets/licenses.txt", "/client-config"} {
+	for _, path := range []string{"/manifest.webmanifest", "/push.js", "/assets/favicon.svg", "/assets/apple-touch-icon.png", "/assets/menubar.png", "/assets/licenses.txt"} {
 		data, response := get(path, "no-store")
 		if path == "/manifest.webmanifest" && (!strings.Contains(response.Header.Get("Content-Type"), "application/manifest+json") || !json.Valid(data)) {
 			t.Fatal("invalid web app manifest")
@@ -181,12 +181,6 @@ func TestEmbeddedWebUI(t *testing.T) {
 				if !strings.Contains(string(data), notice) {
 					t.Fatalf("embedded license notices omit %q", notice)
 				}
-			}
-		}
-		if path == "/client-config" {
-			var info protocol.ServerInfo
-			if json.Unmarshal(data, &info) != nil || info.Protocol != protocol.Version || info.Instance == "" {
-				t.Fatal("invalid browser connection information")
 			}
 		}
 	}
@@ -227,6 +221,8 @@ func TestWebSocketEndpointAndBrowserOrigins(t *testing.T) {
 		{"browser", address, "http://" + address, viewPath, 101},
 		{"localhost browser", "localhost:" + port, "http://localhost:" + port, viewPath, 101},
 		{"foreign origin", address, "https://example.com", viewPath, 403},
+		{"upload foreign origin", address, "https://example.com", rpc.WorkspaceServiceUploadProcedure, 403},
+		{"upload opaque origin", address, "null", rpc.WorkspaceServiceUploadProcedure, 403},
 		{"different port", address, "http://127.0.0.1:1", viewPath, 403},
 		{"opaque origin", address, "null", viewPath, 403},
 		{"foreign host", "example.com:" + port, "http://example.com:" + port, viewPath, 403},

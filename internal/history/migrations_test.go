@@ -487,7 +487,7 @@ func inferredType(command string) string {
 }
 
 func TestMigrationsPreserveReleasedArchives(t *testing.T) {
-	for _, version := range []int{3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44} {
+	for _, version := range []int{3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) {
 			path, db := oldDatabase(t, version)
 			before := snapshotDatabase(t, db)
@@ -498,6 +498,12 @@ func TestMigrationsPreserveReleasedArchives(t *testing.T) {
 			}
 			defer store.Close()
 			assertSnapshot(t, store.db, before, version == schemaVersion)
+			if version == 45 {
+				got := sqlRows(t, store.db, "SELECT message_seq FROM chat_turns WHERE run_id='finished'")
+				if !reflect.DeepEqual(got, [][]any{{int64(45)}}) {
+					t.Fatal("lost chat message reference", got)
+				}
+			}
 			if got := sqlRows(t, store.db, "PRAGMA user_version"); got[0][0] != int64(schemaVersion) {
 				t.Fatal("wrong version", got)
 			}
@@ -600,8 +606,8 @@ func TestMigrationsPreserveReleasedArchives(t *testing.T) {
 }
 
 // A checkout with CRLF line endings gets the same repairs as a checkout with LF.
-func TestSubqueryRepairsMatchCRLFScripts(t *testing.T) {
-	for _, format := range []int{9, 17} {
+func TestScriptRepairsMatchCRLFScripts(t *testing.T) {
+	for _, format := range []int{9, 17, 38} {
 		data, err := migrations.ReadFile(fmt.Sprintf("migrations/%03d.sql", format))
 		if err != nil {
 			t.Fatal(err)
@@ -630,6 +636,7 @@ func TestMigrationFailureRollsBackEntireUpgrade(t *testing.T) {
 		{"pin-script", "ALTER TABLE sessions ADD COLUMN pinned_at TEXT", "apply history migration 19"},
 		{"quiet-script", "ALTER TABLE events ADD COLUMN quiet INTEGER", "apply history migration 21"},
 		{"pin-position", "ALTER TABLE sessions ADD COLUMN pin_position INTEGER", "apply history migration 45"},
+		{"session-data", "CREATE TABLE new_session_event_data (original TEXT)", "apply history migration 46"},
 		{"artifacts", "CREATE TABLE artifacts (original TEXT)", "apply history migration 44"},
 		{"push-script", "CREATE TABLE push_subscriptions (original TEXT)", "apply history migration 39"},
 		{"schema-validation", "ALTER TABLE events RENAME COLUMN data TO evidence", "apply history migration 38"},
@@ -1530,7 +1537,7 @@ func TestUnsupportedDatabasesRemainUnchanged(t *testing.T) {
 }
 
 func TestConcurrentUpgrade(t *testing.T) {
-	for _, version := range []int{3, 6, 7, 8, 9, 11, 12, 17, 18, 19, 20, 21, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44} {
+	for _, version := range []int{3, 6, 7, 8, 9, 11, 12, 17, 18, 19, 20, 21, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) { concurrentUpgrade(t, version) })
 	}
 }

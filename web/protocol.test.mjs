@@ -2,7 +2,7 @@ import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import { ControlSchema } from './dist/gen/bbflow/v1/view_pb.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { call, Peer, VERSION, responseLimit, modelListLimit, titleTestLimit, upload } from './dist/protocol.js';
+import { call, getServerInfo, Peer, VERSION, responseLimit, modelListLimit, titleTestLimit, transport } from './dist/protocol.js';
 import { composeInput, sendShortcut } from './dist/composer.js';
 
 class Socket {
@@ -207,63 +207,132 @@ test('the browser waits for a model list and a title test longer than for other 
   assert.equal(responseLimit({ operation: 'settings-get' }), 12000);
 });
 
-// withFetch runs work with reply as the fetch of the page. requests gets each request.
-async function withFetch(reply, work) {
-  const original = globalThis.fetch;
-  const requests = [];
-  globalThis.fetch = (url, init) => { requests.push({ url, init }); return reply(init); };
-  try { await work(requests); } finally { globalThis.fetch = original; }
+function rpcFetch(t, reply) {
+  globalThis.location = { origin: 'http://localhost:1234' };
+  t.after(() => { delete globalThis.location; });
+  t.mock.method(globalThis, 'fetch', reply);
 }
 
-const photo = { name: 'my photo #1.jpg', size: 125000, type: 'image/jpeg' };
-
-test('an upload sends the file in an HTTP request with the protocol version', async () => {
-  const attachment = { id: 7, name: photo.name, mediaType: 'image/jpeg', size: 125000, path: '/fixture/7/my photo #1.jpg' };
-  await withFetch(async () => ({ ok: true, text: async () => JSON.stringify(attachment) }), async requests => {
-    assert.deepEqual(await upload(server, 'one', photo, new AbortController().signal), attachment);
-    const [{ url, init }] = requests;
-    assert.equal(url, '/upload?session=one&name=my+photo+%231.jpg');
+test('GetServerInfo needs no identity headers', async t => {
+  const { getServerInfo: greeting } = (await import('./dist/gen/bbflow/v1/service_pb.js')).WorkspaceService.method;
+  const info = { ...server, pid: 2, executable: '/fixture/bbflow' };
+  rpcFetch(t, async (url, init) => {
+    assert.equal(url, location.origin + '/bbflow.v1.WorkspaceService/GetServerInfo');
     assert.equal(init.method, 'POST');
-    assert.equal(init.body, photo);
-    assert.deepEqual(init.headers, { 'Bbflow-Protocol': VERSION, 'Bbflow-Instance': 'instance' });
+    assert.equal(init.redirect, 'error');
+    assert.equal(init.headers.has('Bbflow-Protocol'), false);
+    assert.equal(init.headers.has('Bbflow-Instance'), false);
+    return new Response(toBinary(greeting.output, create(greeting.output, info)), { headers: { 'Content-Type': 'application/proto' } });
   });
+  assert.deepEqual(await getServerInfo(), info);
 });
 
-test('an upload shows the error of the server, and a failed connection', async () => {
-  const rejected = async () => ({ ok: false, statusText: 'Bad Request', text: async () => 'invalid file name or file larger than 32 MiB\n' });
-  await withFetch(rejected, async () => {
-    await assert.rejects(upload(server, 'one', photo, new AbortController().signal), { message: 'invalid file name or file larger than 32 MiB', fromServer: true });
-  });
-  await withFetch(async () => { throw new TypeError('Failed to fetch'); }, async () => {
-    await assert.rejects(upload(server, 'one', photo, new AbortController().signal), { message: 'Connection failed. The file was not attached.', retryable: true });
-  });
+async function uploadSocket(t, greeting = server) {
+  const { upload } = (await import('./dist/gen/bbflow/v1/service_pb.js')).WorkspaceService.method;
+  const old = globalThis.WebSocket;
+  globalThis.location = { origin: 'https://fixture.test' };
+  t.after(() => { globalThis.WebSocket = old; delete globalThis.location; });
+  const opened = Promise.withResolvers();
+  globalThis.WebSocket = class extends EventTarget {
+    requests = [];
+    constructor(url, [protocol]) {
+      super();
+      this.protocol = protocol;
+      this.url = url;
+      queueMicrotask(() => this.dispatchEvent(new Event('open')));
+    }
+    reply(data) { this.dispatchEvent(new MessageEvent('message', { data })); }
+    body(field, value) {
+      const msg = create(upload.output, { body: { case: field, value } });
+      this.reply(Uint8Array.of(66, ...toBinary(upload.output, msg)).buffer);
+    }
+    send(data) {
+      if (data === 'M[]') {
+        this.reply(data);
+        this.body('server', greeting);
+        opened.resolve(this);
+      } else {
+        this.requests.push(data === 'C' ? 'end' : fromBinary(upload.input, data.subarray(1)).body);
+      }
+    }
+    close() { this.closed = true; this.dispatchEvent(new Event('close')); }
+  };
+  return { opened: opened.promise };
+}
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('Upload waits for each acknowledgement before reading the next slice', async t => {
+  const chunk = 1024 * 1024;
+  const file = new File([new Uint8Array(chunk).fill(255), new Uint8Array([0, 128, 13])], 'raw #1.mov', { type: 'video/quicktime' });
+  const slice = t.mock.method(file, 'slice');
+  const { opened } = await uploadSocket(t);
+  const progress = [];
+  const sent = transport.upload(server, 'one', file, new AbortController().signal, n => progress.push(n));
+  const ws = await opened;
+  await tick();
+  assert.equal(new URL(ws.url).pathname, '/bbflow.v1.WorkspaceService/Upload');
+  assert.equal(ws.requests[0].case, 'start');
+  const start = ws.requests[0].value;
+  assert.deepEqual([start.instance, start.protocol, start.session, start.name, start.mediaType, start.size],
+    [server.instance, VERSION, 'one', file.name, file.type, file.size]);
+  assert.equal(slice.mock.callCount(), 0);
+  ws.body('received', 0);
+  await tick();
+  assert.equal(slice.mock.callCount(), 1);
+  assert.equal(ws.requests[1].value.length, chunk);
+  assert.equal(ws.requests[1].value[chunk-1], 255);
+  ws.body('received', chunk);
+  await tick();
+  assert.equal(slice.mock.callCount(), 2);
+  assert.deepEqual(ws.requests[2].value, new Uint8Array([0, 128, 13]));
+  ws.body('received', file.size);
+  await tick();
+  assert.equal(ws.requests[3], 'end');
+  assert.deepEqual(progress, [0, chunk, file.size]);
+  ws.body('attachment', { id: 7n, name: file.name, size: file.size });
+  ws.reply('S{}');
+  assert.equal((await sent).id, 7);
 });
 
-// The fetch of an abort test ends only at an abort of its request.
-const untilAbort = init => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
-
-test('an abort stops the request of an upload', async () => {
-  await withFetch(untilAbort, async requests => {
-    const controller = new AbortController();
-    const sent = upload(server, 'one', photo, controller.signal);
-    controller.abort();
-    await assert.rejects(sent, { name: 'AbortError' });
-    assert.equal(requests[0].init.signal.aborted, true);
-  });
+test('a replacement receives no upload data', async t => {
+  const { opened } = await uploadSocket(t, { ...server, instance: 'replacement' });
+  await assert.rejects(transport.upload(server, 'one', new File(['abc'], 'file'), new AbortController().signal, () => {}), /bbflow restarted/);
+  assert.deepEqual((await opened).requests, []);
 });
 
-test('the browser waits for an upload as long as its data takes at 1 Mbit/s', async t => {
+test('aborting an upload closes the socket and stops further reads', async t => {
+  const { opened } = await uploadSocket(t);
+  const controller = new AbortController();
+  const sent = transport.upload(server, 'one', new File(['abc'], 'file'), controller.signal, () => {});
+  const ws = await opened;
+  await tick();
+  controller.abort();
+  await assert.rejects(sent, { name: 'AbortError' });
+  assert.equal(ws.closed, true);
+  assert.equal(ws.requests.length, 1);
+});
+
+test('a failed upload reports the server error', async t => {
+  const { opened } = await uploadSocket(t);
+  const sent = transport.upload(server, 'one', new File(['abc'], 'file'), new AbortController().signal, () => {});
+  const ws = await opened;
+  await tick();
+  ws.reply('S{"error":{"code":"invalid_argument","message":"invalid file name"}}');
+  await assert.rejects(sent, { message: 'invalid file name', fromServer: true });
+});
+
+test('the browser allows an upload rate of 1 Mbit/s', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  await withFetch(untilAbort, async requests => {
-    const sent = upload(server, 'one', photo, new AbortController().signal);
-    const failed = assert.rejects(sent, { message: 'Server response timed out.' });
-    // 125000 bytes take one second at 1 Mbit/s.
-    t.mock.timers.tick(12999);
-    assert.equal(requests[0].init.signal.aborted, false);
-    t.mock.timers.tick(1);
-    assert.equal(requests[0].init.signal.aborted, true);
-    await failed;
-  });
+  const { opened } = await uploadSocket(t);
+  const file = new File([new Uint8Array(125000)], 'sample.bin');
+  const sent = transport.upload(server, 'one', file, new AbortController().signal, () => {});
+  const ws = await opened;
+  await tick();
+  t.mock.timers.tick(12999);
+  assert.ok(!ws.closed);
+  t.mock.timers.tick(1);
+  await assert.rejects(sent, { message: 'Server response timed out.' });
 });
 
 test('unary RPCs use protobuf, instance headers and independent cancellation', async t => {

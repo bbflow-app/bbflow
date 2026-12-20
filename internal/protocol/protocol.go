@@ -6,12 +6,12 @@ import (
 	"bbflow/internal/plugin"
 )
 
-const Version = "bbflow/87"
+const Version = "bbflow/88"
 const MaxMessage = 16 << 20
 
-// UploadPath is the HTTP path of an upload. In an upload, ProtocolHeader carries Version,
-// and InstanceHeader carries the instance ID of the server that the client expects.
-const UploadPath = "/upload"
+const MaxAttachment = 128 << 20
+const UploadChunk = 1 << 20
+
 const ProtocolHeader = "Bbflow-Protocol"
 const InstanceHeader = "Bbflow-Instance"
 

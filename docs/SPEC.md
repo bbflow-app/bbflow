@@ -75,12 +75,11 @@ bbflow is one self-contained Go executable. A detached server owns the pseudo-te
 executable embeds the web UI, so the deployed binary needs no other files.
 
 - Clients use [Connect RPC](PROTOCOL.md#transport) with Protobuf over HTTP.
-  Terminals and subscriptions use Connect bidirectional streams over WebSocket.
+  Terminals, subscriptions, and uploads use bidirectional streams over WebSocket.
   The [build](DEVELOPMENT.md#connect-rpc) generates field assignments between Go
   models and Protobuf messages. It also generates typed calls and model readers
   for the browser. The browser rejects integers outside the safe JavaScript range.
-  HTTP also serves the web UI, [client configuration](PROTOCOL.md#client-configuration),
-  and [uploads](PROTOCOL.md#uploads).
+  HTTP also serves the web UI and the [artifact viewer](PROTOCOL.md#artifact-viewer).
 - The server owns the terminal screens in a headless emulator, independently of client
   connections.
 - Database access stays inside the history package. Ordinary client commands do not
@@ -91,8 +90,7 @@ executable embeds the web UI, so the deployed binary needs no other files.
 
 Clients and the server use `connectrpc.com/connect/v2` and
 `google.golang.org/protobuf`. Connect uses `github.com/coder/websocket` for
-bidirectional streams. Only tests and the CLI code that identifies and stops
-an older server use `github.com/gorilla/websocket`.
+bidirectional streams. Only tests use `github.com/gorilla/websocket`.
 
 The core uses `github.com/creack/pty`, `golang.org/x/sys`, `golang.org/x/term`,
 and the pure Go SQLite driver
@@ -372,7 +370,7 @@ protocol version.
 A server shuts down in this order:
 
 1. It closes the listener and allows one second for HTTP responses to finish.
-2. It waits for RPC handlers, uploads, and agent cleanup. Each view has up to five
+2. It waits for RPC handlers and agent cleanup. Each view has up to five
    seconds to finish before the server cancels the stream.
 3. It closes SQLite.
 4. It closes the pipe to its [menu companion](#macos-menu-bar) and waits for it.
@@ -509,7 +507,7 @@ messages. See [Session views](#session-views).
 [`bbflow ui`](COMMANDS.md#open-the-web-ui) and the **Open UI** menu item open the page.
 The favicon and the iOS home screen icon show the [logo](DEVELOPMENT.md#logo).
 
-The page checks each WebSocket greeting against `/client-config`. A changed server
+The page checks each WebSocket greeting against the `GetServerInfo` reply. A changed server
 requires a reload from its current URL. A content security policy limits scripts and
 network access to the origin of the page, and it blocks framing. The server serves the
 terminal libraries locally. See [Browser access](PROTOCOL.md#browser-access).
@@ -1013,12 +1011,10 @@ glide.
 
 A server restart or update keeps the port, unless Settings names another port or
 another program holds it. See [Port selection](#port-selection). With the same port,
-tabs that use Connect reconnect at the same address. A tab reloads once for a
-replacement server and keeps its path. Tabs from before protocol 69 retry the
-removed `/ws` endpoint and cannot detect the replacement. Copy unsaved edits
-and reload those tabs manually once. A tab cannot follow a new port. A new port, an incomplete
-greeting, or a greeting with another directory needs manual recovery: open the UI again
-with `bbflow ui` or **Open UI**. See [Reconnection](PROTOCOL.md#reconnection) for the
+tabs reconnect at the same address. A tab reloads once for a replacement server and
+keeps its path. A tab cannot follow a new port. If the port changes or the greeting
+is incomplete or names another directory, open the UI again with `bbflow ui` or
+**Open UI**. See [Reconnection](PROTOCOL.md#reconnection) for the
 greeting rules.
 
 - A tab with an edit that the old server did not save does not reload. The page asks the
@@ -2297,6 +2293,11 @@ event in SQLite, with the filename, the media type, and the size. A draft can re
 only the attachments of its own session. The removal of a reference keeps the archived
 copy.
 
+The server writes incoming chunks to a private temporary file. It removes the
+directory entry as soon as it opens the file. After the transfer ends, the server
+copies the complete file into SQLite in one transaction. Closing the temporary
+file discards its contents.
+
 The server writes private, read-only copies to
 `<instance>/attachment-cache/<event-sequence>/<filename>`, and it replaces them
 atomically. This cache is not authoritative: the server can make it again from SQLite,
@@ -2309,14 +2310,21 @@ the folder trust of Antigravity in a managed worktree. See
 #### Limits
 
 - Draft text has at most 64 KiB and 8 attachment references. Each file has at most
-  32 MiB. A filename cannot contain path separators or control characters.
+  128 MiB. A filename cannot contain path separators or control characters.
 - An upload needs an average upload rate of at least about 1 Mbit/s. For example, a
-  32 MiB file can take about four and a half minutes.
-- During an upload, the editor keeps Send and the files off, and the status shows the
-  file that it copies. The other controls of the page stay on. The open of another
-  session or of Home stops the transfer. Settings does not stop it. The server keeps no
-  part of a file that did not finish. A file that reached the server before the stop
-  stays in the archive, but not in the draft.
+  128 MiB file can take about 18 minutes.
+- The editor uploads one file at a time. It disables Send and the controls for
+  adding and removing files.
+  A progress bar and percentage show how much of the file the server has received.
+  The editor shows the upload before the saved attachments. It scrolls the
+  upload into view when each file starts. Progress updates preserve manual
+  scrolling.
+  **Cancel upload** stops only the current file. The editor keeps the draft and
+  earlier attachments and continues with the next file. Once the server receives
+  all bytes, the editor disables cancellation and shows **Saving…** until confirmation.
+  Opening another session or Home stops the transfer. Opening Settings does not.
+  The server discards partial files. A file that the server saved before the stop
+  stays in the archive but does not enter the draft.
 - Other views show a draft after each save, about half a second after typing stops,
   not on each keystroke.
 - When two views edit at the same time, the latest save wins, without a merge. The
@@ -4133,8 +4141,8 @@ reader reads the blocks and the rows of a run together.
 ### Database upgrades
 
 The server upgrades the database by itself at start, in one transaction. A failed
-upgrade changes nothing and stops the start. The current format is 45, and formats 3
-through 45 are supported. See [Database migrations](DEVELOPMENT.md#database-migrations)
+upgrade changes nothing and stops the start. The current format is 46, and formats 3
+through 46 are supported. See [Database migrations](DEVELOPMENT.md#database-migrations)
 for the procedure of a new migration.
 
 - The server opens the archive after it takes the exclusive instance lock, before
@@ -4148,6 +4156,12 @@ for the procedure of a new migration.
 - SQLite 3.54.1 and later remove the JSON type from a subquery value. Thus the runner
   wraps the `json_group_array` subqueries of migrations 9 and 17 in `json(...)` when it
   loads them. The embedded files stay as released.
+- The upgrade to format 46 rewrites `session_event_data`, including all attachments.
+  Allow time for the copy and free disk space for the new table and the write-ahead
+  log. On a Mac with 2 GiB of attachments, startup took about 14 seconds and used
+  about 4 GiB of extra space at peak. Larger archives and slower disks can take longer.
+  When the upgrade includes format 38, the runner defers its attachment copy until
+  format 46 so it can stream the bytes. The released script stays unchanged.
 - The upgrade preserves IDs, timestamps, event sequences, the highest allocated
   sequence, original blobs, text, drafts, and attachments. It starts no agents and
   replays no input. Repeated or concurrent opens see the committed version and skip
@@ -4158,7 +4172,7 @@ for the procedure of a new migration.
 
 #### Formats
 
-An empty database runs the format 3 baseline and migrations 4 through 45. A new database
+An empty database runs the format 3 baseline and migrations 4 through 46. A new database
 also sets `use_worktree` to 1, so new installations select **Use worktree**. In the
 table, a format is the format before its migration. Unless the table says otherwise, an
 upgrade keeps existing records, IDs, order, and revisions, and each launch submits the
@@ -4209,6 +4223,7 @@ changes.
 | 42 | 43 | Adds `diff_bases` for the choice of diff base in each session. |
 | 43 | 44 | Adds an empty `artifacts` table for [HTML artifacts](#html-artifacts). |
 | 44 | 45 | Adds `sessions.pin_position` in the existing order of pins, newest first. |
+| 45 | 46 | Moves `data` to the end of `session_event_data` so SQLite can write large attachments incrementally. |
 
 Format 33 can also hold `session.inputs` in a saved manifest and `inputs` in a
 preparation, for [launch inputs](PLUGIN.md#launch-inputs), without a new format. bbflow
@@ -4520,6 +4535,13 @@ send with a slow or failed first save. Go fixtures check the rules of the [saved
 prompts](#saved-prompts) and their groups. Web fixtures check the [Add to message
 menu](#add-to-message-menu) with its groups, keys, and disabled items, and the Prompts
 card with moves, removals, and revision conflicts.
+
+In a draft with 12 lines of text, upload one file on desktop and on a phone with
+the keyboard open. Repeat with a file already attached. Check that the whole
+upload row fits without scrolling.
+Tap **×** and check that the draft keeps all 12 lines. In chat and terminal
+sessions, scroll down a list of attachments and upload another file. Check
+that the progress bar and cancel button appear in full at the top.
 
 ### Checks of sent messages in the terminal
 

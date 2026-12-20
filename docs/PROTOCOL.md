@@ -13,25 +13,28 @@ The CLI reads the port from `<instance>/server.json` and connects to
 
 - A unary RPC uses HTTP POST at `/bbflow.v1.WorkspaceService/METHOD`.
   The clients use binary Protobuf. Connect also accepts ProtoJSON.
-- Each terminal or subscription uses a bidirectional `View` RPC at
-  `/bbflow.v1.WorkspaceService/View`. Connect carries it over a WebSocket.
-- A message has a limit of 16 MiB. Protobuf carries input and frame data as bytes.
+- Connect carries bidirectional RPCs over WebSocket at `/bbflow.v1.WorkspaceService/METHOD`.
+  Each terminal or subscription uses `View`. Each file uses [`Upload`](#uploads).
+- Messages have a 16 MiB limit.
+  Protobuf carries input and frame data as bytes.
   ProtoJSON uses base64 for bytes and decimal strings for 64-bit integers.
   The server replaces invalid UTF-8 in outgoing text with U+FFFD. This leaves
   the archived data and the bytes of terminal frames unchanged.
-- HTTP also serves the embedded web UI, `GET /client-config`, and [uploads](#uploads).
+- HTTP also serves the embedded web UI and the [artifact viewer](#artifact-viewer).
 
 ## Connections and requests
 
 ### Greeting
 
-The CLI reads `GET /client-config` on the TCP connection that will carry the RPC.
-The reported `dataDir` must match the canonical selected directory. The `protocol`,
-`instance`, `pid`, and `port` must match `server.json`. The CLI rejects redirects.
+The CLI calls `GetServerInfo` on the TCP connection that will carry the unary
+operation. The reported `dataDir` must match the canonical selected directory.
+The `protocol`, `instance`, `pid`, and `port` must match `server.json`.
+The CLI rejects redirects and never opens another connection for the verified call.
 
-Each unary request carries `Bbflow-Protocol: bbflow/87` and `Bbflow-Instance` with
-the verified instance ID. A missing or mismatched header returns HTTP 409 with
-Connect code `aborted` before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
+`GetServerInfo` needs no identity headers. All other unary requests carry
+`Bbflow-Protocol: bbflow/88` and `Bbflow-Instance` with the verified instance ID.
+A missing or mismatched header returns HTTP 409 with Connect code `aborted`
+before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
 A `View` sends a `server` event first. The client verifies its `ServerInfo` before it
 sends the opening `Control`. That control selects one operation and supplies `protocol`
@@ -44,10 +47,14 @@ again and calls `Stop` with the expected `instance`. Require `stopping` to be tr
 Wait for the archive lock before starting a replacement. Never kill a stored PID.
 The menu companion verifies the original identity even if `server.json` changes.
 
-The CLI uses the verified server protocol for shutdown. It uses Connect from protocol
-69 onward and the original WebSocket greeting and stop for earlier servers. Other
-operations require the current protocol. The current server does not expose the old
-endpoint.
+The CLI can identify and stop a server that uses a different protocol version.
+For protocols 69 through 87, it reads the greeting from `GET /client-config`
+on the same connection. The CLI sends the verified server protocol for `Stop`.
+Other operations require the current protocol.
+
+Servers before protocol 69 lack the Connect `Stop` RPC. Use the previous executable
+to stop them before upgrading. If the new executable is already installed,
+follow the [recovery steps](COMMANDS.md#update-bbflow).
 
 ### Request
 
@@ -57,7 +64,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/87' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/88' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -73,7 +80,7 @@ reattach after an uncertain start.
 
 The tables use the operation names of the application. A unary RPC capitalizes each
 word and drops the hyphens. For example, `project-list` calls `ProjectList`.
-A stream selects the lower camel case field of `Control.body`, such as
+A `View` stream selects the lower camel case field of `Control.body`, such as
 `sessionStart` or `statusWatch`. Event names follow the same rule in `Event.body`.
 The lists of `project-list` and `session-terminals` use the fields `projects` and
 `terminals`. Each row of `query` holds a JSON array in bytes to preserve SQL types,
@@ -83,6 +90,7 @@ nulls, and 64-bit integers.
 
 | Operation | Purpose |
 | --- | --- |
+| `get-server-info` | Return `ServerInfo` for the [greeting](#greeting). The request has no fields. |
 | `stop` | Stop the server. Send the `instance` of the verified greeting. The reply has `stopping`, and then the server shuts down. |
 | `update-check` | Start a [release check](SPEC.md#release-check) at once, also while the daily check setting is off. The reply has `checking`. A running check answers the request. The status watch sends the result. The server rejects a check if neither bbflow nor any plugin supports it. |
 | `update-start` | Install the [release offer](#release-check-state) that the user confirmed. Send its `available` version as `version`, and its `revision`. The reply has `updating`. The server installs the release in the background and then restarts, which ends all live sessions. With `pluginId`, the server updates just that plugin without a restart. It rejects another version, an earlier revision, and a second update. |
@@ -154,6 +162,7 @@ nulls, and 64-bit integers.
 
 | Operation | Purpose |
 | --- | --- |
+| `upload` | Stream one file for a session and return its `Attachment`. See [Uploads](#uploads). |
 | `composer-draft` | Read or save the draft of a session. See [Drafts and file references](#drafts-and-file-references). |
 | `composer-watch` | Stream the latest draft, and then each newer saved draft. |
 | `composer-handoff` | Put the offered handoff prompt at the top of the draft revision that the view shows, and return the latest draft. See [composer-handoff](#composer-handoff). |
@@ -1168,7 +1177,7 @@ seconds and gets `pong`. Closing the stream only removes the watch.
 ### Limits and attachments
 
 Draft text is at most 64 KiB of UTF-8, with at most 8 distinct attachments from that
-session. An upload is at most 32 MiB, and its name must be a single base name without
+session. An upload is at most 128 MiB, and its name must be a single base name without
 control characters. The attachment `path` points to a private copy in the attachment
 cache of the instance. See [Attachments](SPEC.md#attachments). An upload does not add
 itself to a draft: add the returned ID with `composer-draft`. Uploads are not retried
@@ -1176,42 +1185,22 @@ automatically, and unused uploads stay in the archive.
 
 ### Uploads
 
-An upload is an HTTP request outside Connect, so that a client can stop
-the transfer. Send the file bytes as the body of this request:
+The bidirectional `Upload` RPC carries one file in binary Protobuf messages.
 
-```text
-POST /upload?session=SESSION&name=NAME
-Bbflow-Protocol: bbflow/87
-Bbflow-Instance: INSTANCE
-Content-Type: MEDIA-TYPE
-```
+1. The server sends `server`. The client verifies its `ServerInfo` before sending
+   `start` with `protocol`, `instance`, `session`, `name`, `mediaType`, and `size` in bytes.
+   The server allows five seconds for this message. The name can have up to 255
+   bytes. The media type can be empty and has a limit of 200 bytes.
+2. The server validates the request and sends `received: 0`. The client sends
+   `data` in 1 MiB chunks. Only the last chunk can be smaller. The server replies
+   with the total bytes received after each chunk. The client checks this count
+   before reading the next chunk. The server allows 30 seconds per message.
+3. When `received` equals `size`, the client ends its request stream. An empty file
+   needs no chunks. The server saves the file and returns `attachment`. The client
+   waits for the stream to end successfully.
 
-- `session` is the session ID, and `name` is the file name. Encode both as URL query
-  values.
-- `Content-Type` is the media type of the file, at most 200 bytes. It can be absent.
-- `Bbflow-Protocol` must be the protocol version of the server.
-- `Bbflow-Instance` must be the instance ID of the server. A page has it from
-  `GET /client-config`. Thus a page of an earlier server cannot upload to a restarted
-  server with the same protocol.
-- A local request can omit `Origin`. If it has one, it must be exactly `http://` and the
-  Host. A remote request needs exactly one `Origin`, `https://` and the Host. See
-  [Host and Origin](#host-and-origin) and [Remote host](#remote-host).
-- The data must not stop for five seconds, also when the server rejects the request
-  before it reads the body. A large upload on a slow link can take minutes.
-- A remote request needs remote access at its start and again after the end of the
-  body.
-
-The server reads the whole body before it stores the file. A request that ends early
-stores nothing. A success has status 200 and the JSON attachment metadata, as in a
-draft. An error has a text message and one of these statuses:
-
-| Status | Cause |
-| --- | --- |
-| 400 | Another protocol, a missing session, an invalid name, or a body that stopped. |
-| 403 | An Origin or a Host that the checks reject, or remote access that ended. |
-| 409 | Another server instance. Reload the page. |
-| 413 | A file of more than 32 MiB. |
-| 503 | The server is stopping. |
+The server discards partial transfers. After the request stream ends with the
+declared size, cancellation can leave an unused attachment.
 
 ### Pending drafts and sent messages
 
@@ -1237,7 +1226,7 @@ hexadecimal digits. The write operations accept bytes, never a server file path.
 
 Each HTTP request, including a WebSocket upgrade, must be local, or it must pass the
 checks of the [remote host](#remote-host) while remote access is on.
-RPCs and uploads also check the Origin header.
+RPCs also check the Origin header.
 These checks stop other web sites. They do not authenticate local programs.
 
 ### Host and Origin
@@ -1254,7 +1243,7 @@ checks of the [remote host](#remote-host). A reverse proxy keeps the Host that i
 client sent, and a client can send a loopback Host. Thus the Host alone does not make a
 request local.
 
-A local RPC or upload can omit Origin. When present, the only allowed value is
+A local RPC can omit Origin. When present, the only allowed value is
 `http://` followed by the exact Host. The CLI omits Origin. Browsers send it
 automatically. A different port, a foreign site, and an opaque origin such as a
 `file:` page fail this check.
@@ -1277,7 +1266,7 @@ of these conditions are true:
 
 Each other request gets status 403. The body is `invalid host`, `remote access is off`,
 or `remote access needs the Tailscale login of Settings`, for the first check that
-failed. A remote RPC or upload also needs exactly one Origin header, with
+failed. A remote RPC also needs exactly one Origin header, with
 `https://` and the Host of the same request. An HTTP origin of the same host, another
 port, and a missing Origin get status 403.
 
@@ -1287,11 +1276,11 @@ port, and a missing Origin get status 403.
   `Tailscale-User-Login`, on each request. Tailscale Serve does all of this. A TCP
   forwarder, such as `tailscale serve --tcp`, does not, so it must never forward to the
   port of the server. See [REMOTE.md](REMOTE.md).
-- A browser client on an HTTPS page connects to `wss://HOST/bbflow.v1.WorkspaceService/View`, and on an HTTP page to
-  `ws://HOST/bbflow.v1.WorkspaceService/View`. A remote page must be an HTTPS page.
+- For `View` and `Upload`, a browser uses `wss://HOST` on an HTTPS page and
+  `ws://HOST` on an HTTP page. A remote page must use HTTPS.
 - The `connect-src` of the content security policy names only `wss://HOST` for a remote
   page, and the two loopback addresses for a local page.
-- The greeting and `GET /client-config` are the same as for a local request. They name
+- The stream greetings and `GetServerInfo` reply are the same as for a local request. They name
   the loopback port of the server, not the remote host.
 - A change of `remoteOn`, `remoteHost`, or `remoteLogin` is in effect before the reply
   of its `settings-save`. Before that reply, it closes each other open connection of a
@@ -1301,10 +1290,10 @@ port, and a missing Origin get status 403.
 
 ### Client configuration
 
-The embedded UI reads `GET /client-config` for the current `ServerInfo`. Before it sends
-a request, it checks the protocol, directory, instance ID, and port of each WebSocket
-greeting against that information. Unary calls and uploads send the instance ID
-and protocol in headers. The UI requires a reload when the identity changes.
+The embedded UI calls `GetServerInfo` at startup. It checks the protocol,
+directory, instance ID, and port of each WebSocket greeting against that reply.
+After an `aborted` or `failed_precondition` error, it calls `GetServerInfo` again
+to check for a replacement. The UI requires a reload when the identity changes.
 The UI serves static assets under `/assets/` and two files at the root.
 `GET /manifest.webmanifest` returns the web app manifest for standalone installation.
 `GET /push.js` returns the service worker for [chat notifications](SPEC.md#chat-notifications).
@@ -1391,8 +1380,7 @@ starts at protocol 15.
 - 65: Adds chat sessions: `chat-turns`, `chat` in preparations, in `session-config`, in
   the settings, and in plugin descriptors, `resume` in `session-handoff`, and `chat` in
   the matches of `history-search`. SQLite format 36.
-- 66: Removes `composer-attach`. An upload is the HTTP request `POST /upload`, and it can
-  have 32 MiB.
+- 66: Removes `composer-attach` and raises the file limit to 32 MiB.
 - 67: Adds `started`, `ended`, and `durationMs` to the tool steps of `chat-turns`.
 - 68: The `plugins` of the settings have manifests of `apiVersion` 2, with `terminal`
   and `chat` in place of `session`. `plugin-check` and `plugin-add` take a manifest of
@@ -1425,6 +1413,8 @@ starts at protocol 15.
 - 85: Adds optional `resetCredits` to the `tool-usage` reply for Codex.
 - 86: Removes `query` from `session-list`.
 - 87: Adds `session-reorder-pins`. SQLite format 45.
+- 88: Adds `GetServerInfo` and streams files over `Upload` in 1 MiB chunks.
+  Raises the file limit to 128 MiB. SQLite format 46.
 
 ## Source files
 

@@ -164,9 +164,9 @@ Starts, run states, notices, drafts, attachments and title requests.
 | Column | Meaning |
 | --- | --- |
 | `seq` | Event sequence in `event_log`. |
-| `data` | Original bytes. See the event kinds below. |
 | `text` | Derived text or attachment metadata when available. |
 | `quiet` | 0. |
+| `data` | Original bytes. See the event kinds below. |
 
 ### `chat_turns`
 

@@ -1,4 +1,4 @@
-import { clientConfig, call, errorMessage, sessionTitle, VERSION } from './protocol.js';
+import { getServerInfo, call, errorMessage, sessionTitle, VERSION } from './protocol.js';
 import type { ChatTurns, Handoff, HistoryHit, InputValues, PreparedSession, Project, StartedChat, Preparation, Run, Settings, TerminalInfo, Tool, Worktree, ServerInfo, SessionInfo, Size, StreamRequest } from './protocol.js';
 import { ChatView, queueRun, workingTime } from './chat.js';
 import { ComposerMenu } from './composer-menu.js';
@@ -2584,9 +2584,7 @@ async function initialize() {
   followKeyboard();
   window.addEventListener('pagehide', () => connection?.close());
   try {
-    const response = await fetch('/client-config', { cache: 'no-store' });
-    if (!response.ok) throw new Error('Cannot read the local server configuration.');
-    const info = await clientConfig(response);
+    const info = await getServerInfo();
     if (info.protocol !== VERSION) throw new Error('Unsupported server protocol. Rebuild and restart bbflow.');
     server = info;
     $('instance-dir').textContent = server.dataDir;

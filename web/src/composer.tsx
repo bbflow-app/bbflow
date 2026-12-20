@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { element } from './dom.js';
 import { operationPrompt, readContextPrompts, searchPrompt } from './context-prompts.js';
 import { DraftWatch } from './draft-watch.js';
-import { call, errorMessage, upload as sendFile } from './protocol.js';
+import { call, errorMessage, maxAttachment, transport } from './protocol.js';
 import type { ChatTurns, Attachment, ComposerState, Draft, Peer, ServerInfo } from './protocol.js';
 
 const encoder = new TextEncoder();
@@ -122,7 +122,7 @@ export class Composer {
   private blocked = false;
   // The upload that runs, or undefined. It is not an action of the page.
   private upload: AbortController | undefined;
-  private copying = ''; // The name of the file that the upload copies now.
+  private copying: { name: string; percent: number; cancel: AbortController } | undefined;
   private active = false;
   private loaded = false;
   private watch: DraftWatch | null = null;
@@ -343,7 +343,7 @@ export class Composer {
     this.review.hidden = !this.state.draft.pending || waiting;
     this.review.textContent = draft?.chat ? 'I checked the chat · edit message' : 'I checked the terminal · edit draft';
     this.review.disabled = unavailable;
-    for (const button of this.files.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('button,select')) button.disabled = this.filesOff;
+    for (const button of this.files.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('button:not(.cancel-upload),select')) button.disabled = this.filesOff;
     const summary = this.hasContext ? [
       this.block && 'Handoff prompt', this.search && 'Search prompt', this.search && this.searchLabel(this.search.project),
       this.operation && 'Operation prompt', this.text.value,
@@ -707,7 +707,7 @@ export class Composer {
     if (this.state.queued) return 'Queued';
     if (this.state.draft.pending && this.host.draft?.()?.chat) return 'Delivery is uncertain. Check the chat and file changes before sending again.';
     if (this.state.draft.pending) return 'Submission may have reached the terminal. Check it before editing and submitting again.';
-    if (this.copying) return `Copying ${this.copying}…`;
+    if (this.copying) return '';
     return this.host.draft?.()?.chat === 'continue' ? 'Message saved' : 'Draft saved';
   }
 
@@ -759,7 +759,7 @@ export class Composer {
   async select(session: string, initial?: ComposerState, current?: () => boolean, project = ''): Promise<void> {
     this.upload?.abort();
     this.upload = undefined;
-    this.copying = '';
+    this.copying = undefined;
     await this.flush();
     if (current && !current()) return;
     this.finishLoading();
@@ -896,6 +896,13 @@ export class Composer {
           }}>×</button>
         </span>
       )}
+      {this.copying && <span class="composer-file uploading" title={this.copying.name}>
+        <span>{this.copying.name}</span>
+        <progress aria-label={`Uploading ${this.copying.name}`} value={this.copying.percent} max={100} />
+        <span>{this.copying.percent === 100 ? 'Saving…' : `${this.copying.percent}%`}</span>
+        <button type="button" class="cancel-upload" title="Cancel upload" aria-label={`Cancel upload of ${this.copying.name}`}
+          disabled={this.copying.percent === 100} onClick={() => this.copying?.cancel.abort()}>×</button>
+      </span>}
     </>, this.files);
   }
 
@@ -907,9 +914,8 @@ export class Composer {
     void this.copy(files);
   }
 
-  // An upload on a slow link can take minutes. Thus it is not an action of the page, and
-  // only the editor waits: Send and the files stay off until the files are stored. The
-  // open of another session or of Home stops the upload.
+  // An upload can take minutes. Keep the page usable while the editor waits.
+  // Cancel stops one file. Opening another session or Home stops the whole batch.
   private async copy(files: File[]): Promise<void> {
     const server = this.host.server();
     if (!server) return;
@@ -918,15 +924,29 @@ export class Composer {
     this.controls();
     try {
       if (files.length + this.state.attachments.length > 8) throw new Error('Attach up to 8 files per message.');
-      if (files.some(file => file.size > 32 * 1024 * 1024)) throw new Error('Each file must be 32 MiB or smaller.');
+      if (files.some(file => file.size > maxAttachment)) throw new Error('Each file must be 128 MiB or smaller.');
       await this.flush();
       for (const file of files) {
         if (upload.signal.aborted) return;
-        this.copying = file.name;
+        const cancel = new AbortController();
+        const signal = AbortSignal.any([upload.signal, cancel.signal]);
+        this.copying = { name: file.name, percent: 0, cancel };
+        this.renderFiles();
+        this.files.querySelector('.uploading')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         this.message(this.savedMessage());
-        const attachment = await sendFile(server, session, file, upload.signal);
+        const attachment = await transport.upload(server, session, file, signal, received => {
+          if (signal.aborted || !this.copying) return;
+          this.copying.percent = file.size ? Math.floor(received * 100 / file.size) : 100;
+          this.renderFiles();
+        }).catch(error => {
+          if (!signal.aborted) throw error;
+        });
         if (upload.signal.aborted) return;
-        this.copying = '';
+        this.copying = undefined;
+        if (!attachment || cancel.signal.aborted) {
+          if (!this.status.textContent) this.message(this.savedMessage());
+          continue;
+        }
         this.state.attachments.push(attachment);
         this.state.draft.attachments.push(attachment.id);
         this.changed();
@@ -935,11 +955,12 @@ export class Composer {
       }
     } catch (error) {
       if (upload.signal.aborted) return;
-      this.copying = '';
       this.message(errorMessage(error), true);
     } finally {
       if (this.upload === upload) {
         this.upload = undefined;
+        this.copying = undefined;
+        this.renderFiles();
         this.controls();
       }
     }

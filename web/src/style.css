@@ -641,11 +641,27 @@ button.chat-info { font-variant-numeric: tabular-nums; }
 .chat-commands button { display: block; width: 100%; padding: 6px; text-align: left; border: none; background: transparent; overflow-wrap: anywhere; }
 .chat-commands button.selected, .chat-commands button:hover { background: var(--selected); }
 .chat-commands button span { color: var(--text-muted); font-size: 12px; }
-#composer-files { display: flex; flex-wrap: wrap; gap: 6px; }
+#composer-files { --upload-button-size: 32px; display: flex; flex-wrap: wrap; gap: 6px; }
+@media (pointer: coarse) {
+  #composer-files { --upload-button-size: var(--action-size); }
+}
 #session-view:not(.chat-mode) > #composer #composer-files { max-height: calc(var(--viewport-height, 100dvh) * .25); overflow-y: auto; }
 #composer-files:empty { display: none; }
+#composer-files:has(.uploading) { min-height: calc(var(--upload-button-size) + 2px); }
 .composer-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 1px solid var(--border); border-radius: 6px; padding-left: 9px; background: var(--inset); font-size: 11px; }
 .composer-file > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-file.uploading { order: -1; }
+.composer-file.uploading progress {
+  appearance: none; flex: none; width: 72px; height: 6px; border: 0; border-radius: 3px;
+  overflow: hidden; background: var(--border);
+}
+.composer-file.uploading progress::-webkit-progress-bar { background: transparent; }
+.composer-file.uploading progress::-webkit-progress-value { background: var(--accent); border-radius: 3px; }
+.composer-file.uploading progress::-moz-progress-bar { background: var(--accent); border-radius: 3px; }
+.composer-file.uploading > span:last-of-type { flex: none; min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+.composer-file.uploading > button {
+  flex: none; min-width: var(--upload-button-size); min-height: var(--upload-button-size);
+}
 .composer-file > button { padding: 3px 8px; background: transparent; border: 0; font-size: 17px; }
 .composer-handoff { border-color: color-mix(in srgb, var(--info) 35%, transparent); background: var(--info-surface); color: var(--info); }
 .composer-handoff > button { color: inherit; }

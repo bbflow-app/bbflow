@@ -79,11 +79,13 @@ func (s *Server) rpcHandler(local func(*http.Request) bool) http.Handler {
 			return
 		}
 		view := r.URL.Path == rpc.WorkspaceServiceViewProcedure
-		if view && r.Method != http.MethodGet || !view && r.Method != http.MethodPost {
+		stream := view || r.URL.Path == rpc.WorkspaceServiceUploadProcedure
+		if stream && r.Method != http.MethodGet || !stream && r.Method != http.MethodPost {
 			http.Error(w, "invalid method", http.StatusMethodNotAllowed)
 			return
 		}
-		if !view && (!matches(r.Header, protocol.ProtocolHeader, protocol.Version) ||
+		greeting := r.URL.Path == rpc.WorkspaceServiceGetServerInfoProcedure
+		if !stream && !greeting && (!matches(r.Header, protocol.ProtocolHeader, protocol.Version) ||
 			!matches(r.Header, protocol.InstanceHeader, s.info.Instance)) {
 			failures.Write(w, r, connect.NewError(connect.CodeAborted, "server changed; reload the page"))
 			return
@@ -102,7 +104,7 @@ func (s *Server) rpcHandler(local func(*http.Request) bool) http.Handler {
 		ctx, cancel := context.WithCancel(r.Context())
 		defer cancel()
 		conn := &protocol.Conn{Cancel: cancel}
-		if view {
+		if stream {
 			defer conn.Close()
 		} else {
 			controller := http.NewResponseController(w)
@@ -126,8 +128,10 @@ func (s *Server) rpcHandler(local func(*http.Request) bool) http.Handler {
 			}
 			defer s.remote.remove(conn)
 		}
-		if view {
+		if stream {
 			conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		}
+		if view {
 			// Give attachments time to deliver their last frame and exit status.
 			defer context.AfterFunc(s.ctx, func() {
 				select {

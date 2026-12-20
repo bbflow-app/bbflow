@@ -16,6 +16,10 @@ import (
 // controls its lifetime, even if the client disconnects before the reply.
 type workspaceAPI struct{ *Server }
 
+func (s *workspaceAPI) GetServerInfo(context.Context, *pb.GetServerInfoRequest) (*pb.ServerInfo, error) {
+	return bridge.ToServerInfo(s.info), nil
+}
+
 func (s *workspaceAPI) Stop(ctx context.Context, request *pb.StopRequest) (*pb.StopResult, error) {
 	if request.Instance != s.info.Instance {
 		return nil, errors.New("server instance changed; retry stop")
