@@ -136,9 +136,15 @@ func TestPinnedSessionsListInTheirOwnGroupAcrossRestart(t *testing.T) {
 	if got := list(history.PinnedGroup); !slices.Equal(got, []history.SessionID{first.ID, child.ID}) {
 		t.Fatal("starting a pinned draft moved its family", got)
 	}
+	testRPC(t, target, rpc.WorkspaceServiceClient.SessionPin, &pb.SessionPinRequest{Session: string(second.ID), Pinned: true})
+	testRPC(t, target, rpc.WorkspaceServiceClient.SessionReorderPins, &pb.SessionReorderPinsRequest{Sessions: []string{string(first.ID), string(second.ID)}})
 	if output, err := testCommand("server", "restart").CombinedOutput(); err != nil {
 		t.Fatalf("restart: %s %v", output, err)
 	}
+	if got := list(history.PinnedGroup); !slices.Equal(got, []history.SessionID{first.ID, child.ID, second.ID}) {
+		t.Fatal("lost pin order after restart", got)
+	}
+	testRPC(t, target, rpc.WorkspaceServiceClient.SessionPin, &pb.SessionPinRequest{Session: string(second.ID)})
 	detail := bridge.FromSessionDetail(testRPC(t, target, rpc.WorkspaceServiceClient.SessionConfig, &pb.SessionConfigRequest{Session: string(first.ID)})).Session
 	if !detail.Pinned {
 		t.Fatal("lost the pin after a restart", detail)

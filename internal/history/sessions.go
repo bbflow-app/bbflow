@@ -62,8 +62,7 @@ const pinFormat = "2006-01-02T15:04:05.000000000Z07:00"
 // its start time. Output, run status changes, view changes, quiet input, and drafts do
 // not count. SQLite compares these times in whole milliseconds. For equal times, the
 // event sequence and then the creation order decide. The rowid keeps the creation order.
-// The Pinned group orders its families by the time of the pin, newest first, and recency
-// does not change that order. The archive flag selects members before pagination.
+// Pinned uses the saved positions. The archive flag selects members before pagination.
 // Each family includes its top-level session, even if only a sub-session is archived.
 func (s *Store) ListSessions(filter SessionFilter) (SessionPage, error) {
 	if filter.Limit == 0 {
@@ -157,7 +156,6 @@ func family(session Session) SessionID {
 // recent holds the latest recency of each session with runs. listed holds the sessions
 // of the collection and the top-level sessions of its sub-sessions. The latest member
 // in the collection gives the family its position. The top-level session sets its group.
-// Only Pinned uses the pin time to sort. pinFormat makes the text order exact.
 const listSessionsSQL = `WITH recent AS (
         SELECT session_id,time,seq FROM (
             SELECT session_id,CASE WHEN recency_seq>0 THEN recency ELSE started END AS time,recency_seq AS seq,
@@ -170,7 +168,7 @@ const listSessionsSQL = `WITH recent AS (
             COALESCE(parent_id,'') AS parent,COALESCE(parent_id,sessions.id) AS family,
             COALESCE(recent.time,sessions.created) AS updated,julianday(COALESCE(recent.time,sessions.created)) AS day,
             COALESCE(recent.seq,0) AS recency,sessions.rowid AS creation,pinned_at IS NOT NULL AS pinned,
-            CASE WHEN NOT ?1 THEN pinned_at END AS pin,
+            CASE WHEN NOT ?1 THEN pin_position END AS pin,
             CASE WHEN NOT ?1 AND pinned_at IS NOT NULL THEN '` + PinnedGroup + `'
                 WHEN EXISTS (SELECT 1 FROM projects WHERE projects.id=project_id) THEN project_id ELSE '' END AS grp,
             archived=?1 AS shown
@@ -185,7 +183,7 @@ const listSessionsSQL = `WITH recent AS (
     ), positions AS (
         SELECT family,family_group,family_pin AS pin,day,recency,creation,
             COUNT(*) OVER (PARTITION BY family_group) AS total,
-            ROW_NUMBER() OVER (PARTITION BY family_group ORDER BY family_pin DESC,day DESC,recency DESC,creation DESC) AS position
+            ROW_NUMBER() OVER (PARTITION BY family_group ORDER BY family_pin ASC NULLS LAST,day DESC,recency DESC,creation DESC) AS position
         FROM ranked WHERE latest=1
     )
     SELECT r.id,r.title,r.auto_title,r.workspace,r.created,r.project,r.archived,r.updated,r.parent,r.pinned,NOT r.shown,
@@ -193,7 +191,7 @@ const listSessionsSQL = `WITH recent AS (
     FROM ranked AS r JOIN positions AS p ON p.family=r.family
     WHERE (?4 OR p.family_group IN (SELECT value FROM json_each(?5)))
         AND p.position>?2 AND (p.position<=?2+?3+1 OR r.family IN (SELECT COALESCE(parent_id,id) FROM sessions WHERE id=?6))
-    ORDER BY p.pin DESC,p.day DESC,p.recency DESC,p.creation DESC,r.parent<>'',r.creation`
+    ORDER BY p.pin ASC NULLS LAST,p.day DESC,p.recency DESC,p.creation DESC,r.parent<>'',r.creation`
 
 // SetSessionArchived archives or restores a session and returns the IDs of the changed
 // sessions. Archive changes affect visibility only.
@@ -276,7 +274,9 @@ func (s *Store) SetSessionArchived(id SessionID, archived bool, live func(id Ses
 		}
 	}
 	for _, member := range ids {
-		if _, err = tx.Exec("UPDATE sessions SET archived=?1,pinned_at=CASE WHEN ?1 THEN NULL ELSE pinned_at END WHERE id=?2", archived, member); err != nil {
+		if _, err = tx.Exec(`UPDATE sessions SET archived=?1,
+			pinned_at=CASE WHEN ?1 THEN NULL ELSE pinned_at END,
+			pin_position=CASE WHEN ?1 THEN NULL ELSE pin_position END WHERE id=?2`, archived, member); err != nil {
 			return nil, err
 		}
 	}
@@ -304,15 +304,16 @@ func (s *Store) SetSessionPinned(id SessionID, pinned bool) error {
 	case pin.Valid == pinned:
 		return nil
 	case !pinned:
-		_, err = tx.Exec("UPDATE sessions SET pinned_at=NULL WHERE id=?", id)
+		_, err = tx.Exec("UPDATE sessions SET pinned_at=NULL,pin_position=NULL WHERE id=?", id)
 	case parent.Valid:
 		return errors.New("a sub-session cannot have a pin; pin its top-level session")
 	case archived:
 		return errors.New("restore the session before you pin it")
 	default:
-		var count int
+		var count, position int
 		var latest sql.NullString
-		if err = tx.QueryRow("SELECT count(pinned_at),MAX(pinned_at) FROM sessions").Scan(&count, &latest); err != nil {
+		if err = tx.QueryRow(`SELECT count(pinned_at),MAX(pinned_at),COALESCE(MIN(pin_position)-1,0)
+			FROM sessions`).Scan(&count, &latest, &position); err != nil {
 			return err
 		}
 		if count >= MaxPinned {
@@ -322,12 +323,19 @@ func (s *Store) SetSessionPinned(id SessionID, pinned bool) error {
 		if last, err := time.Parse(time.RFC3339Nano, latest.String); err == nil && !now.After(last) {
 			now = last.Add(time.Nanosecond)
 		}
-		_, err = tx.Exec("UPDATE sessions SET pinned_at=? WHERE id=?", now.Format(pinFormat), id)
+		_, err = tx.Exec("UPDATE sessions SET pinned_at=?,pin_position=? WHERE id=?", now.Format(pinFormat), position, id)
 	}
 	if err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// ReorderPins moves whole families and keeps their original pin times.
+func (s *Store) ReorderPins(ids []SessionID) error {
+	return reorder(s.db, ids, "SELECT count(pinned_at) FROM sessions",
+		"UPDATE sessions SET pin_position=? WHERE id=? AND pinned_at IS NOT NULL",
+		"pinned sessions changed. Reopen Reorder pinned sessions and try again")
 }
 
 // ErrFamilyChanged reports that the sub-sessions of a family are not the ones that the

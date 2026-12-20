@@ -186,13 +186,12 @@ func enableWAL(db *sql.DB) error {
 func checkSchema(ctx context.Context, conn *sql.Conn) error {
 	for _, query := range []string{
 		"SELECT id,name,workspace,created,position FROM projects INDEXED BY projects_name LIMIT 0",
-		"SELECT " + sessionColumns + " FROM sessions LIMIT 0",
+		"SELECT " + sessionColumns + ",mode,pin_position FROM sessions LIMIT 0",
 		"SELECT " + runColumns + ",row_log,blocks,recency,recency_seq FROM runs LIMIT 0",
 		"SELECT run_id,row,wrapped,text,seq FROM terminal_rows LIMIT 0",
 		"SELECT run_id,first_seq,last_seq,events,bytes,meta,data FROM terminal_blocks LIMIT 0",
 		"SELECT " + eventColumns + ",quiet FROM events LIMIT 0",
 		"SELECT revision,appearance,default_tool_id,shell_enabled,default_mode,use_worktree,git_base,title_plugin_id,title_model,title_effort,check_tools,check_updates,port,remote_enabled,remote_host,remote_login FROM settings LIMIT 0",
-		"SELECT mode FROM sessions LIMIT 0",
 		"SELECT id,position,plugin_id,origin,name,enabled,path,command,first_message,default_profile_id FROM tools LIMIT 0",
 		"SELECT id,tool_id,position,name,model,effort,permission FROM tool_profiles LIMIT 0",
 		"SELECT id,position,name FROM prompt_groups LIMIT 0",

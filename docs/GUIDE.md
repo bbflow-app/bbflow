@@ -405,9 +405,14 @@ projects. A draft stays pinned when you start it.
    button always shows.
 2. Click **Pin**.
 
-The session and its sub-sessions move to **Pinned**. Each pinned session shows the name
-of its project below its title. The newest pin comes first. To return a session to its
-project, click **Unpin** in the same menu. **Pin** and **Unpin** are also in the
+The session and its sub-sessions move to the top of **Pinned**. Each pinned session
+shows its project or workspace below its title.
+
+With two or more pins, click **⋯** beside **Pinned** and choose **Reorder pinned sessions**.
+Drag a handle or use the arrow keys. Click **Done** to save the order across devices.
+Sub-sessions move with their parent.
+
+To return a session to its project, click **Unpin** in the session menu. **Pin** and **Unpin** are also in the
 **More actions** (⋯) menu of the toolbar. Archive removes the pin. See
 [Pinned sessions](SPEC.md#pinned-sessions) for the rules and limits.
 

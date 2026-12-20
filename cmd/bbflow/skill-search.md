@@ -89,10 +89,11 @@ One row for each session, including drafts.
 | `archived` | `1` when the user archived the session, else `0`. |
 | `auto_title` | Derived title: the tool and folder at launch, then a summary from the title tool. It is empty for sessions from before automatic titles. |
 | `parent_id` | ID of the parent session of a sub-session, or NULL for a top-level session. It is set at creation and does not change. A parent has no parent. A sub-session inherits no history from its parent. |
-| `pinned_at` | Time of the pin when the user pinned the session to the top of the sidebar, else NULL. Only a top-level session that is not archived has a pin. |
+| `pinned_at` | Time of the pin, or NULL. Only a top-level session outside the archive can have a pin. |
 | `fork_source` | ID of the source session of a fork, or NULL for a session that is not a fork. It is set at creation and does not change. The source can be a fork too. |
 | `fork_cutoff` | For a fork, the last event `seq` of the history that it inherits from its source. It is 0 for a session that is not a fork. Events of the source with a larger `seq` are not part of the fork. |
 | `mode` | `terminal` or `chat`. A draft can change mode until it starts. |
+| `pin_position` | Saved position in Pinned, lowest first. NULL for a session without a pin. |
 
 ### `artifacts`
 
@@ -271,7 +272,7 @@ before the `quiet` column have `0`.
 The session list orders sessions by the latest `recency` of their terminals. A terminal
 with `recency_seq` 0 gives its `started` time, and a session without terminals gives
 its `created` time. Output and status events do not change the order. The Pinned group
-orders by `pinned_at` instead.
+orders by `pin_position` instead.
 
 ### `search_rows`
 
