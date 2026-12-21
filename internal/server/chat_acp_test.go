@@ -258,7 +258,7 @@ func TestExternalACPChat(t *testing.T) {
 	// The terminal of this plugin types the issue at a prompt, and it takes no first
 	// message. The chat passes the issue as an option, and a permission mode as an ACP
 	// session mode.
-	manifest := `{"apiVersion":2,"id":"acme/ticket","name":"Ticket Agent","program":"` + program + `",` +
+	manifest := `{"apiVersion":3,"id":"acme/ticket","name":"Ticket Agent","program":"` + program + `",` +
 		`"permissions":[{"id":"careful","label":"Careful"}],"inputs":[{"id":"issue","label":"Issue"}],` +
 		`"terminal":{"permissions":{"careful":{"args":["--careful"]}},"startup":[{"expect":"Issue:","send":"{input.issue}","confirm":"Tracking {input.issue}"}]},` +
 		`"chat":{"protocol":"acp","permissions":{"careful":{"mode":"ask"}},"inputs":{"issue":{"args":["--issue","{value}"]}},"argsSuffix":["acp"]}}`
@@ -360,7 +360,7 @@ func TestACPChatKeepsTheMessageOfAFailedSetup(t *testing.T) {
 	if err := os.WriteFile(program, []byte(script), 0755); err != nil {
 		t.Fatal(err)
 	}
-	manifest := `{"apiVersion":2,"id":"acme/old","name":"Old Agent","program":"` + program + `","terminal":{},"chat":{"protocol":"acp","args":["acp"]}}`
+	manifest := `{"apiVersion":3,"id":"acme/old","name":"Old Agent","program":"` + program + `","terminal":{},"chat":{"protocol":"acp","args":["acp"]}}`
 	if _, err := s.addPlugin(&pb.PluginAddRequest{Plugin: []byte(manifest), Enable: true}); err != nil {
 		t.Fatal(err)
 	}

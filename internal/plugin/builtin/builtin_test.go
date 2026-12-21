@@ -1,10 +1,6 @@
 package builtin
 
 import (
-	"encoding/json"
-
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -155,35 +151,6 @@ func TestBuiltinCommandEquivalence(t *testing.T) {
 	pi := reg.Get(PiID)
 	if got := plugin.TitleCommand(pi.Manifest(), "", "openai/gpt-6-luna", "low"); got != "pi -p --no-session --no-tools --no-extensions --no-skills --no-prompt-templates --no-context-files --no-mcp --no-approve --offline --model openai/gpt-6-luna --thinking low" {
 		t.Fatalf("pi title = %q", got)
-	}
-}
-
-// Check the conversion of the frozen bbflow 0.0.40 manifests against the current
-// built-ins. Account for the chat commands and the model list that changed since that
-// release.
-func TestBuiltinManifestsMatchTheirVersion2Files(t *testing.T) {
-	for _, current := range Manifests() {
-		data, err := os.ReadFile(filepath.Join("testdata", "v2", string(current.ID)+".json"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		converted, err := plugin.DecodeManifest(data)
-		if err != nil {
-			t.Fatalf("%s: %v", current.ID, err)
-		}
-		if current.ID == CodexID {
-			// The frozen command uses exec. Only the chat binding changed.
-			converted.Chat = current.Chat
-		}
-		if current.ID == ClaudeID {
-			// The frozen list is static.
-			converted.Models = current.Models
-		}
-		got, _ := json.Marshal(converted)
-		want, _ := json.Marshal(current)
-		if string(got) != string(want) {
-			t.Errorf("%s: the version 2 file converts to\n%s\nthe built-in manifest is\n%s", current.ID, got, want)
-		}
 	}
 }
 

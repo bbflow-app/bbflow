@@ -12,7 +12,7 @@ func stepsManifest(terminal, rest string) string {
 	if rest != "" {
 		rest = "," + rest
 	}
-	return `{"apiVersion":2,"id":"acme/steps","name":"Steps","program":"steps","terminal":{` + terminal + `}` + rest + `}`
+	return `{"apiVersion":3,"id":"acme/steps","name":"Steps","program":"steps","terminal":{` + terminal + `}` + rest + `}`
 }
 
 const (
@@ -153,7 +153,7 @@ func TestStartupStepRules(t *testing.T) {
 }
 
 func TestEnvironmentOfEachMode(t *testing.T) {
-	m, err := ParseManifest([]byte(`{"apiVersion":2,"id":"acme/env","name":"Env","program":"env-agent",
+	m, err := ParseManifest([]byte(`{"apiVersion":3,"id":"acme/env","name":"Env","program":"env-agent",
 "terminal":{"args":["--tui"],"env":{"ZED":"last","ACME_MODE":"deep work","ACME_EMPTY":""}},
 "chat":{"env":{"ACME_CHAT":"1"},"args":["run"],"message":{"style":"positional-after-dash"},"resume":["--resume","{id}"]},
 "title":{"env":{"ACME_TITLE":"1"},"args":["-p"]}}`))
@@ -179,7 +179,7 @@ func TestEnvironmentOfEachMode(t *testing.T) {
 		"title control":  {`"title":{"env":{"ACME":"a\nb"}}`, "title.env ACME: argument tokens must be valid UTF-8 without control characters"},
 		"not text":       {`"terminal":{"env":{"ACME":1}}`, "cannot unmarshal number"},
 	} {
-		_, err := ParseManifest([]byte(`{"apiVersion":2,"id":"acme/env","name":"Env","program":"env-agent",` + c.fields + `}`))
+		_, err := ParseManifest([]byte(`{"apiVersion":3,"id":"acme/env","name":"Env","program":"env-agent",` + c.fields + `}`))
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: error %v, want one with %q", name, err, c.want)
 		}

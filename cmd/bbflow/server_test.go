@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,54 +24,54 @@ import (
 	"bbflow/internal/protocol"
 )
 
-func TestServerMigratesArchiveBeforeServingAndRecovery(t *testing.T) {
+// A server start marks a run without a recorded exit as interrupted, one time. The
+// recorded bytes stay as they are.
+func TestServerRecoversAnInterruptedRunOnce(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
-	db, err := sql.Open("sqlite3", filepath.Join(directory, "history.sqlite"))
+	store, err := history.Open(filepath.Join(directory, "history.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	for _, name := range []string{"format-3.sql", "records.sql"} {
-		fixture, err := os.ReadFile(filepath.Join("..", "..", "internal", "history", "testdata", name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err = db.Exec(string(fixture)); err != nil {
-			t.Fatal(err)
-		}
+	session, err := store.CreateSession("Interrupted work", t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
 	}
-	db.Close()
+	run, err := store.NewRun(session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.Append(session.ID, run.ID, "output", []byte("\x1b[32mcaf\xc3\xa9\x1b[0m\r\n"), "café"); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.Close(); err != nil {
+		t.Fatal(err)
+	}
 	startTestServer(t, directory)
-	query := `SELECT
- (SELECT hex(data) FROM terminal_events('finished') WHERE seq=42),
- (SELECT hex(data) FROM terminal_events('finished') WHERE seq=43),
- (SELECT status FROM runs WHERE id='unfinished'),
+	query := fmt.Sprintf(`SELECT
+ (SELECT hex(data) FROM terminal_events('%[1]s') WHERE kind='output'),
+ (SELECT status FROM runs WHERE id='%[1]s'),
  (SELECT count(*) FROM events WHERE kind='notice'),
- (SELECT count(*) FROM projects),
- (SELECT revision FROM settings WHERE id=1),
- (SELECT count(*) FROM preparations),
- (SELECT count(*) FROM worktrees),
- (SELECT count(*) FROM runs)`
+ (SELECT count(*) FROM runs)`, run.ID)
 	var first string
 	for attempt := range 2 {
 		output, err := testCommand("--dir", directory, "query", query).CombinedOutput()
 		var result history.QueryResult
 		if err != nil || json.Unmarshal(output, &result) != nil {
-			t.Fatalf("query after upgrade: %s %v", output, err)
+			t.Fatalf("query after recovery: %s %v", output, err)
 		}
-		want := `[["68656C6C6F0D0300","1B5B33326D636166C3A91B5B306D0D0A","interrupted",1,0,0,0,0,2]]`
+		want := `[["1B5B33326D636166C3A91B5B306D0D0A","interrupted",1,1]]`
 		got, err := json.Marshal(result.Rows)
 		if err != nil || string(got) != want {
-			t.Fatalf("migration/recovery result: %s %v", got, err)
+			t.Fatalf("recovery result: %s %v", got, err)
 		}
 		if attempt == 0 {
 			first = string(output)
 			if output, err = testCommand("--dir", directory, "server", "restart").CombinedOutput(); err != nil {
-				t.Fatalf("restart upgraded server: %s %v", output, err)
+				t.Fatalf("restart server: %s %v", output, err)
 			}
 		} else if string(output) != first {
-			t.Fatal("restart changed migrated data or repeated recovery")
+			t.Fatal("restart changed the data or repeated the recovery")
 		}
 	}
 }

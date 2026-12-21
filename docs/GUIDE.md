@@ -3,7 +3,7 @@
 This guide tells you how to use the bbflow web UI, from the first start to a handoff
 between agents. See [README.md](../README.md) for installation. See
 [COMMANDS.md](COMMANDS.md) for each `bbflow` command. See [SPEC.md](SPEC.md) for the
-exact rules and the limits.
+design and the limits.
 
 ## Start the server
 
@@ -72,14 +72,14 @@ To start each new Codex session in **Approve for me**, make a Codex profile with
 **Approve for me** in **Permissions**, and select it in **Default profile**. The help of
 Codex says that this mode routes approval requests through an automatic review. The
 `/permissions` menu of Codex describes it as "Only ask for actions detected as
-potentially unsafe." See [Permission modes](SPEC.md#permission-modes) for the options
+potentially unsafe." See [Permission modes](notes/tools.md#permission-modes) for the options
 of each mode.
 
 **First message of a session** chooses what **Start terminal** does with the message that
 you wrote in the editor. **Pass in the startup command** gives the message to the agent
 when it starts. **Keep in the message editor** starts the agent without the message, and
 you click **Send** when the agent is ready. See [Message at the
-start](SPEC.md#message-at-the-start) for the command and the limits.
+start](notes/launch.md#message-at-the-start) for the command and the limits.
 
 A plugin can type the message at a prompt of its CLI. Its first choice is then
 **Send at the prompt of the CLI**. After **Start terminal**, the message stays in the
@@ -92,7 +92,7 @@ session. Thus Antigravity does not ask about each new worktree. It does this als
 you did not trust the project folder in Antigravity. Antigravity can then read, edit,
 and run the files of the worktree without a question. Use a worktree with Antigravity
 only for a repository whose files you trust. See
-[Tool types and models](SPEC.md#tool-types-and-models).
+[Tool types and models](notes/tools.md#tool-types-and-models).
 
 Pi asks **Trust project folder?** when the folder has project files of Pi, such as
 `.pi/settings.json`, or when the folder or a parent folder has `.agents/skills`. A
@@ -121,7 +121,7 @@ click **Next** and choose a profile in the tool panel to apply all three choices
 To edit a profile, click its name. Click **⋯** beside a profile to choose **Move up**,
 **Move down**, or **Remove**. Confirm a removal with **Remove profile**. Drafts and
 sessions keep their own choices. A tool without a default profile starts with
-**CLI default**, the configuration of its CLI. See [Profiles](SPEC.md#profiles) for
+**CLI default**, the configuration of its CLI. See [Profiles](notes/settings.md#profiles) for
 the rules and limits.
 
 ### Add a CLI plugin
@@ -174,7 +174,7 @@ in to it.
 
 **Cancel** shows the saved title tool again. **Test** tries the saved title tool again.
 When the tool fails, sessions keep their current titles.
-**None** turns automatic titles off. See [Session titles](SPEC.md#session-titles) for
+**None** turns automatic titles off. See [Session titles](notes/titles.md#session-titles) for
 the rules. To make titles with another command, [add a CLI plugin](#add-a-cli-plugin)
 with `title`.
 
@@ -217,7 +217,7 @@ Click the ⋯ button beside a project. Then click one of these items:
   bbflow keeps their history, running processes, and files. It does not delete the
   folder.
 
-See [Project menu](SPEC.md#project-menu) for the rules.
+See [Project menu](notes/projects.md#project-menu) for the rules.
 
 ## Start a session
 
@@ -286,7 +286,7 @@ Antigravity trusts that folder for this session. Answer any CLI prompts yourself
   Search for a branch and select it, or enter a unique commit ID and press Enter.
   The session keeps this choice. Click **Refresh** after a rebase to update a
   branch comparison. **Worktree base** selects the original commit of a managed
-  worktree. **Default** restores the [automatic choice](SPEC.md#scopes).
+  worktree. **Default** restores the [automatic choice](notes/workspace.md#scopes).
 - In **Changes**, select **Split** for a side-by-side diff. If the view stays on
   **Unified**, widen the pane or narrow its file list. The layout switches automatically.
 - Click **Show shell** in the toolbar, or **Shell** in a narrow window, to open a
@@ -304,12 +304,12 @@ Antigravity trusts that folder for this session. Answer any CLI prompts yourself
 - Each project lists drafts and started sessions together, newest first. A draft
   keeps its creation time when you edit it. Starting a terminal or sending input
   moves the session up. Agent output and stopping a session do not move it.
-  See [Session list order](SPEC.md#session-list-order).
+  See [Session list order](notes/sidebar.md#session-list-order).
 - Follow the line from a parent to find its sub-sessions. Point to a session icon
   to see its status.
 - An amber exclamation mark means **Needs approval** in chat or **Needs input**
   in a terminal. Open the session to review the prompt. Terminal detection can
-  miss a prompt or mistake output for one. See [Waiting for input](SPEC.md#waiting-for-input).
+  miss a prompt or mistake output for one. See [Waiting for input](notes/status.md#waiting-for-input).
 - To end the session, click **Stop session** in the **More actions** (⋯) menu.
 - To end a session or a sub-session from the sidebar, point to it and click its ⋯
   button. Click **Stop session**.
@@ -346,7 +346,7 @@ heading of the terminal that you see has the label **Shown**.
   terminal has ended, the button is **Back to latest terminal**.
 
 On a small screen, **Sent** opens **Messages**. Text typed directly in the terminal is not in the list. See
-[Sent messages in the terminal](SPEC.md#sent-messages-in-the-terminal) for the rules
+[Sent messages in the terminal](notes/message-editor.md#sent-messages-in-the-terminal) for the rules
 and limits.
 
 ### Ask an agent to operate bbflow
@@ -381,7 +381,7 @@ The prompt goes in at the cursor, or in place of the selected text. Text that is
 already in the editor stays. bbflow does not send the prompt until you click **Send**.
 Click **＋**, then **Manage prompts…** to open **Prompts**. Click a name to edit
 a prompt or rename a group. Click **⋯** to change the order or remove an item. See
-[Saved prompts](SPEC.md#saved-prompts) for the rules and limits.
+[Saved prompts](notes/message-editor.md#saved-prompts) for the rules and limits.
 
 ### Group your saved prompts
 
@@ -419,7 +419,7 @@ Sub-sessions move with their parent.
 
 To return a session to its project, click **Unpin** in the session menu. **Pin** and **Unpin** are also in the
 **More actions** (⋯) menu of the toolbar. Archive removes the pin. See
-[Pinned sessions](SPEC.md#pinned-sessions) for the rules and limits.
+[Pinned sessions](notes/sidebar.md#pinned-sessions) for the rules and limits.
 
 ## Work in a chat
 
@@ -488,7 +488,7 @@ After the first turn, type `/` in an empty editor to see available commands.
 ACP agents supply their commands. Claude Code can offer `/context` and `/usage`.
 Select a command or use the arrow keys and Tab. Add arguments if needed, then click **Send**.
 
-Use **＋** to attach an image to a message. See [Turn process](SPEC.md#turn-process)
+Use **＋** to attach an image to a message. See [Turn process](notes/chat.md#turn-process)
 for supported files and limits.
 
 When the agent reports a plan, follow its progress under **Plan**.
@@ -496,14 +496,14 @@ Open a tool call to see its output and any recorded edits. Expand **Arguments**
 to inspect the input. Codex can report changed paths without a patch.
 
 To view an interactive page on your phone, ask the agent to create a
-[bbflow artifact](SPEC.md#html-artifacts) and include its link in the reply.
+[bbflow artifact](notes/artifacts.md#html-artifacts) and include its link in the reply.
 Connect through [Tailscale](REMOTE.md) and tap the link. Reload the page after
 the agent updates it. In the Home Screen web app, tap **Back to bbflow** to
 return to the home page.
 
 On a local connection, click an HTML file link in a reply to open the file in
 your default browser. The file must be in the session workspace. See the
-[file menu limits](SPEC.md#file-menu).
+[file menu limits](notes/workspace.md#file-menu).
 
 To see when you sent a message, hover over it or tap it with a finger or pen.
 Click **Copy message** beside the time to copy the full message.
@@ -552,7 +552,7 @@ A chat has no **Messages** view, because the chat shows your messages. **Changes
 **Files**, and **Shell** work as in a terminal session. When one of these views
 fills the page, click **Chat** to return to the conversation. In search, a result of a chat
 has **Show in chat**, which scrolls the chat to the turn of the result. See
-[Chat sessions](SPEC.md#chat-sessions) for the rules and the limits.
+[Chat sessions](notes/chat.md#chat-sessions) for the rules and the limits.
 
 ### Turn on chat notifications
 
@@ -571,7 +571,7 @@ Click a notification to open its session. Connect Tailscale first on a remote de
 To stop notifications, turn off **Chat notifications** at the same address in the same
 browser profile or Home Screen app. Use only one local address to avoid duplicate
 notifications. If the server changes ports, turn on notifications at the new address.
-See [Chat notifications](SPEC.md#chat-notifications) for the delay and delivery limits.
+See [Chat notifications](notes/settings.md#chat-notifications) for the delay and delivery limits.
 
 ## See the live sessions on Home
 
@@ -589,7 +589,7 @@ Click the bbflow name in the sidebar to open Home.
 - **Last used** measures time since the terminal started or last received your input.
   It does not measure time since the last output.
 
-See [Home](SPEC.md#home) for the rules.
+See [Home](notes/sidebar.md#home) for the rules.
 
 ## Check your usage limits
 
@@ -607,7 +607,7 @@ Code, and Antigravity. Pi has no usage check. bbflow hides **Usage** when none o
 is on. It asks each CLI for the limits of your account. Checking sends no prompt, so it
 does not use your limits. A limit with less than 20% left is amber, and an empty limit
 is red. If a section shows an error, sign in to the agent in a terminal, or set its
-**CLI path** in Settings. See [Usage limits](SPEC.md#usage-limits) for the rules.
+**CLI path** in Settings. See [Usage limits](notes/usage.md#usage-limits) for the rules.
 
 ## Continue with a different agent
 
@@ -672,7 +672,7 @@ the prompt, click its **×**.
 The fork has the history of the first session only up to the time of step 2. Later work
 of the first session is not part of the fork. The prompt gives the new agent a record of
 the earlier work. It does not copy the internal state of the first agent. See
-[Session forks](SPEC.md#session-forks) for the rules and the limits.
+[Session forks](notes/forks.md#session-forks) for the rules and the limits.
 
 ## Search the history
 
@@ -716,7 +716,7 @@ learn these queries. See [COMMANDS.md](COMMANDS.md).
    In a draft, click **Next**, check the chat tool and click **Start chat**.
 
 The agent needs permission to run the [search command](COMMANDS.md#search-history)
-and reach the local server. See [Smart search](SPEC.md#smart-search) for limits.
+and reach the local server. See [Smart search](notes/search.md#smart-search) for limits.
 
 ## Use bbflow from another device
 
@@ -766,7 +766,7 @@ button, bbflow knows no newer version now. To check again, click **Check now**.
 
 To find the instance directory, read the path below the version in the **Updates** card.
 
-See [Update from the web UI](SPEC.md#update-from-the-web-ui) for the rules, and
+See [Update from the web UI](notes/install-update.md#update-from-the-web-ui) for the rules, and
 [Update bbflow](COMMANDS.md#update-bbflow) for the `bbflow update` command.
 
 ## Tips
@@ -776,7 +776,7 @@ See [Update from the web UI](SPEC.md#update-from-the-web-ui) for the rules, and
   Codex, use `codex --no-alt-screen`. For Claude Code, keep the fullscreen renderer off.
   A long session can still exceed the scrollback of its terminal. The handoff transcript
   then omits the oldest rows. The original recording keeps them. See the limits of
-  [Continue in a new terminal](SPEC.md#continue-in-a-new-terminal).
+  [Continue in a new terminal](notes/continue.md#continue-in-a-new-terminal).
 - **Resize the panes.** Drag the edge of the sidebar, of the workspace pane, or of the
   file list. When an edge has the focus, press Left or Right to resize. Double-click
   the edge of the sidebar or of the file list to reset its width.
@@ -796,9 +796,9 @@ See [Privacy](../README.md#privacy) in the README for what bbflow records and se
 - Backup and restore are not available. A copy of `history.sqlite` alone can miss
   committed data while the server runs.
 - The server upgrades the database automatically when it starts. See
-  [database upgrades](SPEC.md#database-upgrades).
+  [database upgrades](notes/storage.md#database-upgrades).
 - After a terminal ends, the server compresses its recording and keeps every byte. The
   first start after the upgrade compresses the earlier terminals, so it can take up to
-  about one minute. See [compacted terminals](SPEC.md#compacted-terminals).
+  about one minute. See [compacted terminals](notes/storage.md#compacted-terminals).
 
-See [Data handling](SPEC.md#data-handling) for the exact rules.
+See [Data handling](notes/storage.md#data-handling) for the exact rules.

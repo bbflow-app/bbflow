@@ -102,16 +102,15 @@ func TestProjectOrderAndValidation(t *testing.T) {
 }
 
 func TestProjectMoves(t *testing.T) {
-	path, db := oldDatabase(t, 41)
-	execSQL(t, db, `INSERT INTO projects VALUES
-	 ('z','Zulu','/z','2026-10-02'), ('a','alpha','/a','2026-10-03'),
-	 ('b','Beta','/b','2026-10-04');`)
-	db.Close()
+	path := filepath.Join(t.TempDir(), "history.sqlite")
 	s, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	execSQL(t, s.db, `INSERT INTO projects(id,name,workspace,created,position) VALUES
+	 ('a','alpha','/a','2026-10-03',0), ('b','Beta','/b','2026-10-04',1),
+	 ('project','Saved project','/missing/workspace','2026-10-01',2), ('z','Zulu','/z','2026-10-02',3);`)
 	check := func(store *Store, want ...ProjectID) {
 		t.Helper()
 		list, err := store.Projects()
@@ -164,18 +163,6 @@ func TestProjectMoves(t *testing.T) {
 	check(reopened, "a", "z", "project", added.ID)
 }
 
-func TestProjectPositionUpgradeRollback(t *testing.T) {
-	path, db := oldDatabase(t, 41)
-	execSQL(t, db, `CREATE TRIGGER fail_update BEFORE UPDATE ON projects BEGIN SELECT RAISE(ABORT,'stop'); END;`)
-	before := snapshotDatabase(t, db)
-	db.Close()
-	if s, err := Open(path); err == nil {
-		s.Close()
-		t.Fatal("expected the position update to fail")
-	}
-	assertSnapshot(t, rawDatabase(t, path), before, true)
-}
-
 func TestUniqueProjectNames(t *testing.T) {
 	s := testStore(t)
 	a, err := s.CreateProject("Backend", "/a")
@@ -198,55 +185,4 @@ func TestUniqueProjectNames(t *testing.T) {
 	if got, err := s.Project(b.ID); err != nil || got.Name != "Web" {
 		t.Fatal(got, err)
 	}
-}
-
-func TestProjectNameUpgrade(t *testing.T) {
-	for _, version := range []int{37, 38, 39} {
-		path, db := oldDatabase(t, version)
-		execSQL(t, db, `INSERT INTO projects VALUES
-		  ('b','saved PROJECT','/b','2026-10-02'),
-		  ('c','Saved project (2)','/c','2026-10-03'),
-		  ('d','Saved project','/d','2026-10-04');
-		  UPDATE sessions SET project_id='b' WHERE id='active';`)
-		long := strings.Repeat("界", 200)
-		if _, err := db.Exec("INSERT INTO projects VALUES ('e',?,'/e','e'),('f',?,'/f','f')", long, long); err != nil {
-			t.Fatal(err)
-		}
-		db.Close()
-		for range 2 {
-			s, err := Open(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for id, want := range map[ProjectID]string{
-				"project": "Saved project",
-				"b":       "saved PROJECT (3)",
-				"c":       "Saved project (2)",
-				"d":       "Saved project (4)",
-				"e":       long,
-				"f":       strings.Repeat("界", 196) + " (2)",
-			} {
-				if p, err := s.Project(id); err != nil || p.Name != want {
-					t.Fatal(id, p, err)
-				}
-			}
-			if session, err := s.Session("active"); err != nil || session.ProjectID != "b" {
-				t.Fatal(session, err)
-			}
-			s.Close()
-		}
-	}
-}
-
-func TestProjectNameUpgradeRollback(t *testing.T) {
-	path, db := oldDatabase(t, 39)
-	execSQL(t, db, `INSERT INTO projects VALUES ('b','Saved project','/b','2026-10-02');
-	CREATE INDEX projects_name ON projects(created);`)
-	before := snapshotDatabase(t, db)
-	db.Close()
-	if s, err := Open(path); err == nil {
-		s.Close()
-		t.Fatal("expected a failed index creation")
-	}
-	assertSnapshot(t, rawDatabase(t, path), before, true)
 }

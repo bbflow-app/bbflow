@@ -76,11 +76,11 @@ const (
 func TestParseManifestStrict(t *testing.T) {
 	// Minimal terminal-only, title-only, and terminal+title external manifests are all valid.
 	validCases := []string{
-		`{"apiVersion":2,"id":"acme/terminal-only","name":"Terminal Only","program":"minimal","terminal":{}}`,
-		`{"apiVersion":2,"id":"acme/title-only","name":"Title Only","program":"/usr/local/bin/titler","title":{"args":["--short"]}}`,
-		`{"apiVersion":2,"id":"acme/both","name":"Both","program":"both",` + testModels + `,"terminal":{"args":["-i"],` + testModel + `},"title":{"name":"Both Short","args":["-p"],` + testModel + `,"argsSuffix":["-"],"defaultModel":"m1"}}`,
-		`{"apiVersion":2,"id":"acme/suffix","name":"Suffix","program":"x",` + testModels + `,"terminal":{` + testModel + `,"effort":{"style":"model-suffix"}}}`,
-		`{"apiVersion":2,"id":"acme/plain","name":"Plain","program":"x","permissions":[{"id":"default","label":"Default"}],"terminal":{"permissions":{"default":{}}}}`,
+		`{"apiVersion":3,"id":"acme/terminal-only","name":"Terminal Only","program":"minimal","terminal":{}}`,
+		`{"apiVersion":3,"id":"acme/title-only","name":"Title Only","program":"/usr/local/bin/titler","title":{"args":["--short"]}}`,
+		`{"apiVersion":3,"id":"acme/both","name":"Both","program":"both",` + testModels + `,"terminal":{"args":["-i"],` + testModel + `},"title":{"name":"Both Short","args":["-p"],` + testModel + `,"argsSuffix":["-"],"defaultModel":"m1"}}`,
+		`{"apiVersion":3,"id":"acme/suffix","name":"Suffix","program":"x",` + testModels + `,"terminal":{` + testModel + `,"effort":{"style":"model-suffix"}}}`,
+		`{"apiVersion":3,"id":"acme/plain","name":"Plain","program":"x","permissions":[{"id":"default","label":"Default"}],"terminal":{"permissions":{"default":{}}}}`,
 	}
 	for _, body := range validCases {
 		if _, err := ParseManifest([]byte(body)); err != nil {
@@ -89,15 +89,15 @@ func TestParseManifestStrict(t *testing.T) {
 	}
 
 	// Unknown fields and invalid capability combinations are rejected.
-	head := `{"apiVersion":2,"id":"acme/x","name":"X","program":"x",`
+	head := `{"apiVersion":3,"id":"acme/x","name":"X","program":"x",`
 	badCases := map[string]string{
-		"no capability":    `{"apiVersion":2,"id":"acme/x","name":"X","program":"x"}`,
+		"no capability":    `{"apiVersion":3,"id":"acme/x","name":"X","program":"x"}`,
 		"unknown field":    head + `"terminal":{},"permission":[]}`,
 		"version 1 field":  head + `"session":{}}`,
 		"no version":       `{"id":"acme/x","name":"X","program":"x","terminal":{}}`,
 		"newer version":    `{"apiVersion":4,"id":"acme/x","name":"X","program":"x","terminal":{}}`,
-		"bare id":          `{"apiVersion":2,"id":"codex","name":"X","program":"x","terminal":{}}`,
-		"reserved ns":      `{"apiVersion":2,"id":"bbflow/x","name":"X","program":"x","terminal":{}}`,
+		"bare id":          `{"apiVersion":3,"id":"codex","name":"X","program":"x","terminal":{}}`,
+		"reserved ns":      `{"apiVersion":3,"id":"bbflow/x","name":"X","program":"x","terminal":{}}`,
 		"trailing json":    head + `"terminal":{}} {}`,
 		"empty static":     head + `"models":{"source":"static","items":[]},"terminal":{` + testModel + `}}`,
 		"missing cmd":      head + `"models":{"source":"command"},"terminal":{` + testModel + `}}`,
@@ -108,13 +108,13 @@ func TestParseManifestStrict(t *testing.T) {
 		"title bad model":  head + `"title":{"defaultModel":"m1"}}`,
 		"usage title-only": head + `"title":{},"usage":{"command":"echo ok"}}`,
 		"chat title-only":  head + `"title":{},"chat":{"args":["-p"],"message":{"style":"positional-after-dash"},"resume":["{id}"]}}`,
-		"bad program":      `{"apiVersion":2,"id":"acme/x","name":"X","program":"x; id","terminal":{}}`,
-		"rel program":      `{"apiVersion":2,"id":"acme/x","name":"X","program":"./x","terminal":{}}`,
+		"bad program":      `{"apiVersion":3,"id":"acme/x","name":"X","program":"x; id","terminal":{}}`,
+		"rel program":      `{"apiVersion":3,"id":"acme/x","name":"X","program":"./x","terminal":{}}`,
 		"suffix args":      head + testModels + `,"terminal":{` + testModel + `,"effort":{"style":"model-suffix","args":["--effort","{effort}"]}}}`,
 		"empty usage":      head + `"terminal":{},"usage":{}}`,
 		"bad first":        head + `"terminal":{"message":{"style":"positional"}}}`,
 		"bad flag":         head + `"terminal":{"message":{"style":"flag-equals","flag":"prompt"}}}`,
-		"spaced name":      `{"apiVersion":2,"id":"acme/x","name":"  X  ","program":"x","terminal":{}}`,
+		"spaced name":      `{"apiVersion":3,"id":"acme/x","name":"  X  ","program":"x","terminal":{}}`,
 		"spaced title":     head + `"title":{"name":"X "}}`,
 		"spaced label":     head + `"permissions":[{"id":"ask","label":" Ask"}],"terminal":{"permissions":{"ask":{}}}}`,
 		"spaced model":     head + `"models":{"source":"static","items":[{"id":"m","name":"M "}]},"terminal":{` + testModel + `}}`,
@@ -132,7 +132,7 @@ func TestParseManifestStrict(t *testing.T) {
 func TestEachModeBindsEachChoice(t *testing.T) {
 	const chat = `"message":{"style":"positional-after-dash"},"resume":["--resume","{id}"]`
 	manifest := func(body string) string {
-		return `{"apiVersion":2,"id":"acme/x","name":"X","program":"x",` + body + `}`
+		return `{"apiVersion":3,"id":"acme/x","name":"X","program":"x",` + body + `}`
 	}
 	valid := manifest(testModels[:len(testModels)-1] + `,"efforts":["low"]},` +
 		`"permissions":[{"id":"ask","label":"Ask"}],"inputs":[{"id":"issue","label":"Issue"}],` +
@@ -219,7 +219,7 @@ func TestFormatArgCrossShell(t *testing.T) {
 
 func TestCommandsOfEachMode(t *testing.T) {
 	m, err := ParseManifest([]byte(`{
-		"apiVersion": 2,
+		"apiVersion": 3,
 		"id": "acme/demo",
 		"name": "Demo",
 		"program": "demo",
@@ -315,7 +315,7 @@ func TestCommandsOfEachMode(t *testing.T) {
 
 	// Title-only plugin ignores any path argument and keeps manifest.Program.
 	titleOnly, err := ParseManifest([]byte(`{
-		"apiVersion": 2,
+		"apiVersion": 3,
 		"id": "acme/titler",
 		"name": "Titler",
 		"program": "/usr/local/bin/titler",
@@ -335,7 +335,7 @@ func TestCommandsOfEachMode(t *testing.T) {
 // With the model-suffix style, the effort is a part of the model ID, and an effort
 // needs a model.
 func TestModelSuffixEffort(t *testing.T) {
-	m, err := ParseManifest([]byte(`{"apiVersion":2,"id":"acme/suffix","name":"Suffix","program":"x",` + testModels + `,"terminal":{` + testModel + `,"effort":{"style":"model-suffix"}}}`))
+	m, err := ParseManifest([]byte(`{"apiVersion":3,"id":"acme/suffix","name":"Suffix","program":"x",` + testModels + `,"terminal":{` + testModel + `,"effort":{"style":"model-suffix"}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -353,7 +353,7 @@ func TestModelSuffixEffort(t *testing.T) {
 	}
 	// A view offers one list of efforts for a tool, so each mode has the same style.
 	chat := `,"chat":{"args":["-p"],"message":{"style":"positional-after-dash"},"resume":["--resume","{id}"],` + testModel + `,` + testEffort + `}`
-	_, err = ParseManifest([]byte(`{"apiVersion":2,"id":"acme/suffix","name":"Suffix","program":"x",` + testModels + `,"terminal":{` + testModel + `,"effort":{"style":"model-suffix"}}` + chat + `}`))
+	_, err = ParseManifest([]byte(`{"apiVersion":3,"id":"acme/suffix","name":"Suffix","program":"x",` + testModels + `,"terminal":{` + testModel + `,"effort":{"style":"model-suffix"}}` + chat + `}`))
 	if err == nil || !strings.Contains(err.Error(), `chat.effort.style must be "model-suffix", as in the other modes`) {
 		t.Fatalf("a chat with another effort style: %v", err)
 	}
@@ -361,7 +361,7 @@ func TestModelSuffixEffort(t *testing.T) {
 
 func TestTitleMessage(t *testing.T) {
 	manifest := func(title string) string {
-		return `{"apiVersion":2,"id":"acme/puppy","name":"Puppy","program":"puppy",` +
+		return `{"apiVersion":3,"id":"acme/puppy","name":"Puppy","program":"puppy",` +
 			`"models":{"source":"static","items":[{"id":"gpt-6-luna","name":"Luna"}],"efforts":["low"]},` +
 			`"terminal":{` + testModel + `,` + testEffort + `},"title":{` + testModel + `,` + testEffort + `,` + title + `}}`
 	}
@@ -415,7 +415,7 @@ func TestTitleMessage(t *testing.T) {
 
 func TestInputs(t *testing.T) {
 	manifest := func(inputs, bindings string) string {
-		return `{"apiVersion":2,"id":"acme/ticket","name":"Ticket","program":"ticket",` + testModels + `,` +
+		return `{"apiVersion":3,"id":"acme/ticket","name":"Ticket","program":"ticket",` + testModels + `,` +
 			`"permissions":[{"id":"auto","label":"Auto"}],"inputs":` + inputs + `,` +
 			`"terminal":{` + testModel + `,"permissions":{"auto":{"args":["--auto"]}},"inputs":` + bindings + `,` +
 			`"message":{"style":"positional-after-dash"}}}`
@@ -531,7 +531,7 @@ func (s stubRunner) ExecUntil(_ context.Context, command, input string, done fun
 
 func TestExternalCommandsAndValidation(t *testing.T) {
 	m, err := ParseManifest([]byte(`{
-		"apiVersion": 2,
+		"apiVersion": 3,
 		"id": "acme/runner",
 		"name": "Runner",
 		"program": "runner",
@@ -694,7 +694,7 @@ func TestChatSpecIsChecked(t *testing.T) {
 // permission mode has arguments, or the ACP session mode that the turn sets.
 func TestACPChatIsChecked(t *testing.T) {
 	manifest := func(terminal, chat string) string {
-		return `{"apiVersion":2,"id":"acme/acp","name":"ACP","program":"x",` +
+		return `{"apiVersion":3,"id":"acme/acp","name":"ACP","program":"x",` +
 			`"models":{"source":"static","items":[{"id":"m1","name":"M1"}],"efforts":["low"]},` +
 			`"permissions":[{"id":"auto","label":"Auto"},{"id":"skip","label":"Skip"}],"inputs":[{"id":"issue","label":"Issue"}],` +
 			`"terminal":{` + testModel + `,"effort":{"style":"model-suffix"},"inputs":{"issue":{"args":["--issue","{value}"]}},` + terminal + `},` +

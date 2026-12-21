@@ -2,14 +2,14 @@
 
 The browser and the CLI use the Connect service `bbflow.v1.WorkspaceService`.
 The [Protobuf definitions](#source-files) give the fields and types of each RPC.
-See [COMMANDS.md](COMMANDS.md) for user commands and [SPEC.md](SPEC.md) for storage
-and runtime behavior.
+See [COMMANDS.md](COMMANDS.md) for user commands and [SPEC.md](SPEC.md) for the design.
+The [notes](notes/) hold the storage and runtime details.
 
 ## Transport
 
 The CLI reads the port from `<instance>/server.json` and connects to
 `http://127.0.0.1:PORT`. The browser uses the page origin. See
-[port selection](SPEC.md#port-selection) and [browser access](#browser-access).
+[port selection](notes/server.md#port-selection) and [browser access](#browser-access).
 
 - A unary RPC uses HTTP POST at `/bbflow.v1.WorkspaceService/METHOD`.
   The clients use binary Protobuf. Connect also accepts ProtoJSON.
@@ -32,7 +32,7 @@ The `protocol`, `instance`, `pid`, and `port` must match `server.json`.
 The CLI rejects redirects and never opens another connection for the verified call.
 
 `GetServerInfo` needs no identity headers. All other unary requests carry
-`Bbflow-Protocol: bbflow/90` and `Bbflow-Instance` with the verified instance ID.
+`Bbflow-Protocol: bbflow/91` and `Bbflow-Instance` with the verified instance ID.
 A missing or mismatched header returns HTTP 409 with Connect code `aborted`
 before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -47,14 +47,14 @@ again and calls `Stop` with the expected `instance`. Require `stopping` to be tr
 Wait for the archive lock before starting a replacement. Never kill a stored PID.
 The menu companion verifies the original identity even if `server.json` changes.
 
-The CLI can identify and stop a server that uses a different protocol version.
-For protocols 69 through 87, it reads the greeting from `GET /client-config`
-on the same connection. The CLI sends the verified server protocol for `Stop`.
-Other operations require the current protocol.
+The CLI can identify and stop a server that uses a different protocol version, so an
+update can stop the server of the release before it. The CLI sends the verified server
+protocol for `Stop`. Other operations require the current protocol. After a protocol
+change, restart the server and reload the browser.
 
-Servers before protocol 69 lack the Connect `Stop` RPC. Use the previous executable
-to stop them before upgrading. If the new executable is already installed,
-follow the [recovery steps](COMMANDS.md#update-bbflow).
+A server from before protocol 88 has no `GetServerInfo`, so the CLI cannot verify it.
+Use the previous executable to stop it before upgrading. If the new executable is
+already installed, follow the [recovery steps](COMMANDS.md#update-bbflow).
 
 ### Request
 
@@ -64,7 +64,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/90' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/91' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -92,10 +92,10 @@ nulls, and 64-bit integers.
 | --- | --- |
 | `get-server-info` | Return `ServerInfo` for the [greeting](#greeting). The request has no fields. |
 | `stop` | Stop the server. Send the `instance` of the verified greeting. The reply has `stopping`, and then the server shuts down. |
-| `update-check` | Start a [release check](SPEC.md#release-check) at once, also while the daily check setting is off. The reply has `checking`. A running check answers the request. The status watch sends the result. The server rejects a check if neither bbflow nor any plugin supports it. |
+| `update-check` | Start a [release check](notes/install-update.md#release-check) at once, also while the daily check setting is off. The reply has `checking`. A running check answers the request. The status watch sends the result. The server rejects a check if neither bbflow nor any plugin supports it. |
 | `update-start` | Install the [release offer](#release-check-state) that the user confirmed. Send its `available` version as `version`, and its `revision`. The reply has `updating`. The server installs the release in the background and then restarts, which ends all live sessions. With `pluginId`, the server updates just that plugin without a restart. It rejects another version, an earlier revision, and a second update. |
 | `query` | Run the read-only SQL of `sql`. The reply has `columns`, `rows`, and `truncated`. |
-| `storage-report` | Read the [storage report](SPEC.md#storage-report): database facts, `total`, `columns`, session counts, and the `kinds`, `days`, `projects`, and `sessions` lists. `sessions` has only the largest sessions. The other lists have one entry for each kind, day, or project. Each usage has `compacted`, the part in the blocks of compacted terminals. Above 16 MiB, the reply is an `error`. Closing the connection cancels the read. |
+| `storage-report` | Read the [storage report](notes/storage.md#storage-report): database facts, `total`, `columns`, session counts, and the `kinds`, `days`, `projects`, and `sessions` lists. `sessions` has only the largest sessions. The other lists have one entry for each kind, day, or project. Each usage has `compacted`, the part in the blocks of compacted terminals. Above 16 MiB, the reply is an `error`. Closing the connection cancels the read. |
 | `status-watch` | Stream the [session status](#session-status) of each live terminal and the [release check state](#release-check-state). |
 
 ### Project operations
@@ -132,10 +132,10 @@ nulls, and 64-bit integers.
 | `chat-permission` | Answer a live request. See [chat-permission](#chat-permission). |
 | `chat-send` | Start the next turn of an ended chat. See [chat-start and chat-send](#chat-start-and-chat-send). |
 | `input-viewed` | Send `session` and the `wait` ID from [status-watch](#status-watch) when the web view shows the prompt. A matching wait returns `viewed: true` and cancels its pending alert. |
-| `chat-viewed` | Report the visible result of `run` in `session`. The server cancels a pending [chat notification](SPEC.md#chat-notifications) for that turn and returns `viewed`. |
+| `chat-viewed` | Report the visible result of `run` in `session`. The server cancels a pending [chat notification](notes/settings.md#chat-notifications) for that turn and returns `viewed`. |
 | `chat-queue` | Queue or unqueue the current draft for a running chat turn. See [chat-queue](#chat-queue). |
 | `chat-turns` | List the turns of a chat session in start order, with their derived steps and replies. See [chat-turns](#chat-turns). |
-| `session-handoff` | Read the handoff `folder`, `prompt`, `alternatePrompt`, `available`, `offer`, and `resume` of a session. It writes no files and starts no process. See [Handoff folder](#handoff-folder). |
+| `session-handoff` | Read the handoff `folder`, `prompt`, `available`, `offer`, and `resume` of a session. It writes no files and starts no process. See [Handoff folder](#handoff-folder). |
 | `session-continue` | Write the handoff folder, start one new terminal in an ended terminal session, and stream it. See [session-continue](#session-continue). |
 
 ### History operations
@@ -184,10 +184,10 @@ nulls, and 64-bit integers.
 | `plugin-add` | Install or update an external plugin without a server restart. |
 | `plugin-remove` | Remove an external plugin and its plugin tool. |
 | `tool-preview` | Build the exact startup, chat, or title command with the command builder of the server. |
-| `tool-check` | Report in `installed` the plugin IDs whose [program](SPEC.md#tool-program) the server finds, such as `{"codex": true}`. It finds only the CLI. |
+| `tool-check` | Report in `installed` the plugin IDs whose [program](notes/tools.md#tool-program) the server finds, such as `{"codex": true}`. It finds only the CLI. |
 | `tool-models` | Read the model list of an active plugin. See [Model lists and usage limits](#model-lists-and-usage-limits). |
 | `tool-usage` | Read the last usage check of an active plugin. |
-| `title-tools` | List the title tools of the built-in and installed external plugins, and the `sample` message of a title test. The `command` of a tool has the default model and the [program](SPEC.md#tool-program) of its plugin. |
+| `title-tools` | List the title tools of the built-in and installed external plugins, and the `sample` message of a title test. The `command` of a tool has the default model and the [program](notes/tools.md#tool-program) of its plugin. |
 | `title-test` | Run a title tool once with the sample message. It saves nothing. |
 | `title-tool-set` | Test and save a title tool. See [Title tool change](#title-tool-change). |
 
@@ -206,7 +206,7 @@ A session belongs to a project, or it is standalone. A new session is first a dr
 it. Clients supply no shell settings or environment.
 
 A terminal `size` has 2–512 columns and 1–256 rows. Show `title`, the title that the
-user set, or else `autoTitle`. See [session titles](SPEC.md#session-titles).
+user set, or else `autoTitle`. See [session titles](notes/titles.md#session-titles).
 
 ### Projects
 
@@ -244,7 +244,7 @@ session in the project of the source. Its `forkSource` is the ID of the source. 
 `forkCutoff` is the sequence of the latest archive event at the request, and the fork
 inherits the events of the source up to it. Neither value changes. Other sessions have
 an empty `forkSource` and the `forkCutoff` 0. See
-[Session forks](SPEC.md#session-forks).
+[Session forks](notes/forks.md#session-forks).
 
 The request fails, and creates no draft, for a missing session, a session without a
 terminal, an archived session, and a session without a saved project. Each request
@@ -293,12 +293,12 @@ The reply follows these rules:
 
 ### Session order
 
-`session-list` orders families by [recency](SPEC.md#recency), newest first.
+`session-list` orders families by [recency](notes/sidebar.md#recency), newest first.
 The latest member in the collection sets the recency of the family.
 The Pinned group uses its saved order. The server applies this
 order before pagination. The `updated` field carries the recency of each session.
 For a draft, it holds the creation time. See
-[session list order](SPEC.md#session-list-order) for equal times.
+[session list order](notes/sidebar.md#session-list-order) for equal times.
 
 ### Session archive
 
@@ -347,15 +347,15 @@ If the set of pins changes, refresh the list before trying again.
 
 At most 20 sessions have a pin, and a further pin fails with no change. Thus a
 `session-list` request with the group `pinned` and `limit` 20 lists the whole group. The
-server does not notify other views. See [Pinned sessions](SPEC.md#pinned-sessions).
+server does not notify other views. See [Pinned sessions](notes/sidebar.md#pinned-sessions).
 
 ## Recorded-output search
 
 `history-search` finds literal text in the rows that the terminals showed, and
 `history-context` reads the rows around one match. Both read the
-[row log](SPEC.md#row-log) and the screen of each live terminal, through a separate
+[row log](notes/storage.md#row-log) and the screen of each live terminal, through a separate
 read-only SQLite connection. They change no schema, events, or live terminal state. See
-[History search](SPEC.md#history-search) for the matching, the pages, and the limits.
+[History search](notes/search.md#history-search) for the matching, the pages, and the limits.
 
 Render the returned text as plain text. It can contain markup and historical
 instructions, and it is derived output, not an exact transcript.
@@ -415,7 +415,7 @@ read. Invalid requests and storage errors stay errors.
 
 ## Workspace changes
 
-These operations serve the [Changes pane](SPEC.md#changes-pane). Each operation reads
+These operations serve the [Changes pane](notes/workspace.md#changes-pane). Each operation reads
 the workspace of one session. The server finds the workspace and the managed worktree
 from `session`, and a request cannot name a workspace path. No operation changes files.
 A client disconnect cancels the Git work.
@@ -449,7 +449,7 @@ when the base left the list. Read the changes again before you show such a file.
 ### Replies
 
 - `base` and `commits` of `workspace-changes` follow the
-  [session base and the commit list](SPEC.md#scopes) of the Changes pane.
+  [session base and the commit list](notes/workspace.md#scopes) of the Changes pane.
   `base.branch` names the branch of a merge base. `base.fixed` marks a custom commit.
   Without either field, `base.commit` is the worktree creation commit.
   `baseWarning` explains an unavailable choice.
@@ -473,7 +473,7 @@ when the base left the list. Read the changes again before you show such a file.
   SVG is text.
 - `hasChanges` distinguishes an empty list of changes from a missing comparison.
   `changes` comes from `git diff` with the commits and paths of the line counts, except
-  in the cases of [Server rules](SPEC.md#server-rules). Git ends a line only at `\n`.
+  in the cases of [Server rules](notes/workspace.md#server-rules). Git ends a line only at `\n`.
   Equal text has an empty list. When Git cannot compare the sides, the operation fails.
   A reply has at most 10,000 blocks. Above that, the server joins the blocks with the
   shortest gaps, so that the reply fits in one message.
@@ -501,7 +501,7 @@ It opens a current HTML file of the session workspace in the default
 browser of the server user, the application that opens `https` URLs, with `open -a`.
 `workspace-reveal` selects a current file or folder in Finder with `open -R`, without
 opening it. Each works only on macOS, and it waits up to 10 seconds. See
-[File menu](SPEC.md#file-menu).
+[File menu](notes/workspace.md#file-menu).
 
 `diff.path` has the rules of `path`, and no part of it can be a symlink. For
 `workspace-open`, it must name a regular file with the extension `.html` or `.htm`, in
@@ -521,23 +521,23 @@ operations do not install or authenticate tools.
 The server owns `origin`, `plugins`, and `checkTools`. `checkTools` is true
 until the server runs its first tool check. In `settings-save`, `chat` sets the mode of
 new drafts. True selects Chat. False or an omitted value selects Terminal. See
-[Session mode](SPEC.md#session-mode). `plugin-add`, `plugin-remove` and a successful
+[Session mode](notes/chat.md#session-mode). `plugin-add`, `plugin-remove` and a successful
 plugin update change `plugins`. Only tools with sessions get rows in `tools`.
-See [Limits of CLI plugins](SPEC.md#limits-of-cli-plugins).
+See [Limits of CLI plugins](notes/tools.md#limits-of-cli-plugins).
 
 `settings-save` keeps `plugins` and restores omitted tool rows, with the built-in plugin
 rows before the external ones. It cannot remove a row or change its type, name, or
 command. It fails for a tool that is not a saved plugin tool, and for a value that
-breaks a rule of these sections of SPEC.md:
+breaks a rule of these sections of the notes:
 
 | Values | Rules |
 | --- | --- |
-| `defaultTool`, `shellOff`, and the tools | [Tool types and models](SPEC.md#tool-types-and-models). `defaultTool` names a tool that is on. Its empty value is Shell, which `shellOff` turns off. A save that removes the default tool must select another default. |
-| `profiles` and `defaultProfile` | [Profiles](SPEC.md#profiles). `defaultProfile` is a profile of its tool. |
-| `firstMessage` | [Message at the start](SPEC.md#message-at-the-start). `argument` fails for a tool without startup first-message support. An omitted value saves `argument` for a plugin that declares `firstMessage`, and `manual` for other plugins. |
-| `port` | [Port selection](SPEC.md#port-selection). The port is from 1024 to 65535, or 0 for the automatic port. A save of a new port fails when another program holds it at `127.0.0.1` or `::1`, and for a bad port of the Fetch Standard, which browsers refuse to open, such as 6000. A saved port does not move the running server. |
-| `remoteOn`, `remoteHost`, and `remoteLogin` | [Remote access](SPEC.md#remote-access). `remoteHost` is a DNS name with at least two labels and an optional port, and the server saves it in lower case. `remoteLogin` has at most 254 printable ASCII characters, without spaces. The server does not change `remoteOn` when a save changes a value. A change closes the [remote connections](#remote-host). |
-| `prompts` and `promptGroups` | [Saved prompts](SPEC.md#saved-prompts) and their [limits](SPEC.md#limits-of-saved-prompts). A save replaces each whole list, and an omitted list removes all of its items. In the top level and in each group, the prompts have the order of `prompts`. A prompt of a group that is not in `promptGroups` fails. The server removes the spaces around each name. A save with a list that breaks a limit fails and saves nothing. |
+| `defaultTool`, `shellOff`, and the tools | [Tool types and models](notes/tools.md#tool-types-and-models). `defaultTool` names a tool that is on. Its empty value is Shell, which `shellOff` turns off. A save that removes the default tool must select another default. |
+| `profiles` and `defaultProfile` | [Profiles](notes/settings.md#profiles). `defaultProfile` is a profile of its tool. |
+| `firstMessage` | [Message at the start](notes/launch.md#message-at-the-start). `argument` fails for a tool without startup first-message support. An omitted value saves `argument` for a plugin that declares `firstMessage`, and `manual` for other plugins. |
+| `port` | [Port selection](notes/server.md#port-selection). The port is from 1024 to 65535, or 0 for the automatic port. A save of a new port fails when another program holds it at `127.0.0.1` or `::1`, and for a bad port of the Fetch Standard, which browsers refuse to open, such as 6000. A saved port does not move the running server. |
+| `remoteOn`, `remoteHost`, and `remoteLogin` | [Remote access](notes/server.md#remote-access). `remoteHost` is a DNS name with at least two labels and an optional port, and the server saves it in lower case. `remoteLogin` has at most 254 printable ASCII characters, without spaces. The server does not change `remoteOn` when a save changes a value. A change closes the [remote connections](#remote-host). |
+| `prompts` and `promptGroups` | [Saved prompts](notes/message-editor.md#saved-prompts) and their [limits](notes/message-editor.md#limits-of-saved-prompts). A save replaces each whole list, and an omitted list removes all of its items. In the top level and in each group, the prompts have the order of `prompts`. A prompt of a group that is not in `promptGroups` fails. The server removes the spaces around each name. A save with a list that breaks a limit fails and saves nothing. |
 
 `appearance` is `system`, `light`, or `dark`, and an empty or omitted value saves
 `system`. The client gives each new profile, prompt, and prompt group its ID.
@@ -584,7 +584,7 @@ command for the plugin.
   built-in or unknown plugin, and its `titleReset` is true when the removal turned
   automatic titles off. Both increment `pluginsRevision` and notify the `status-watch`
   streams. See
-  [Plugin install, update, and removal](SPEC.md#plugin-install-update-and-removal).
+  [Plugin install, update, and removal](notes/tools.md#plugin-install-update-and-removal).
 
 `tool-preview` returns a validation error in the `error` field of its `result`. With
 `titleTool`, it builds the exact title command for `titleTool`, `model`, and `effort`.
@@ -600,15 +600,15 @@ title-only plugin gives an error.
 ### Model lists and usage limits
 
 `tool-models` runs the model source of an active plugin with its
-[program](SPEC.md#tool-program). See [Model lists](SPEC.md#model-lists) for the sources
+[program](notes/tools.md#tool-program). See [Model lists](notes/tools.md#model-lists) for the sources
 and the cache, which `refresh` skips. A failed command, an empty type, an unknown
 plugin, and a plugin without `models` return an error. A disconnect stops a running
 command. For `agy`, `efforts` is empty, and a model ID has no effort, such as
 `gemini-4-neon`. The launch adds the effort to the ID.
 
-`tool-usage` runs the [usage check](SPEC.md#checks-of-each-cli) of an active plugin with
-the [program](SPEC.md#tool-program) of its plugin tool, which must be on. See
-[Cache of the server](SPEC.md#cache-of-the-server) for the reuse of a check, which
+`tool-usage` runs the [usage check](notes/usage.md#checks-of-each-cli) of an active plugin with
+the [program](notes/tools.md#tool-program) of its plugin tool, which must be on. See
+[Cache of the server](notes/usage.md#cache-of-the-server) for the reuse of a check, which
 `refresh` skips. A failed check is a `result` with `error`, not an `error` message. An
 `error` message rejects a type without a check, a plugin tool that is off, and a request
 that cannot read the settings. A disconnect stops a running check.
@@ -622,7 +622,7 @@ The reply includes `resetCredits` when Codex reports a count, including zero.
 ### Title tool change
 
 `title-tool-set` changes the title tool with these rules. See
-[Title models](SPEC.md#title-models).
+[Title models](notes/titles.md#title-models).
 
 - For a tool other than `none`, it first runs the same test as `title-test`. A failed
   test saves nothing, and its error names the tool that is saved after the test.
@@ -640,7 +640,7 @@ A `session-config` save sends the current preparation revision. The project,
 workspace path, `toolName`, `toolType`, `command`, and `state` are not writable.
 A session that started before SQLite format 34 can keep the `toolType` `custom`. Message drafts
 and attachments keep the same session ID before and after the launch. See
-[Plugin commands and Start](SPEC.md#plugin-commands-and-start).
+[Plugin commands and Start](notes/tools.md#plugin-commands-and-start).
 
 - A change of `toolId` copies the name, type, and command of the selected tool from
   Settings. An empty ID selects Shell and clears the command. Keeping the same tool
@@ -648,7 +648,7 @@ and attachments keep the same session ID before and after the launch. See
 - The save takes `model`, `effort`, and `permission` from the request, also for a new
   `toolId`, and an omitted value is empty. Thus the client sends the choices of the
   default profile of a newly selected tool.
-- `chat` is true for a [chat session](SPEC.md#chat-sessions), and omitted for a
+- `chat` is true for a [chat session](notes/chat.md#chat-sessions), and omitted for a
   terminal session. A start fails for a chat with a tool without chat.
   A mode change applies only to this draft.
 - `inputs` maps the ID of each [launch input](PLUGIN.md#launch-inputs) to its value. A
@@ -682,8 +682,8 @@ For a plugin with `terminal.message`, the message is in the startup command. The
 start saves the draft as pending, and then the clear draft after the PTY accepts the
 command. `composer-watch` pushes both drafts, and `composer-sent` lists the message as a
 confirmed send of that terminal. See
-[Send](SPEC.md#send) for the characters that fail, and
-[Message at the start](SPEC.md#message-at-the-start) for a draft that another view
+[Send](notes/message-editor.md#send) for the characters that fail, and
+[Message at the start](notes/launch.md#message-at-the-start) for a draft that another view
 saves during the start.
 
 For a plugin with a `{message}` step, the draft stays as it is after the start. The step
@@ -697,7 +697,7 @@ can use the local tracking ref of a remote-tracking base, because the fetch fail
 fetch refspec maps to it. Then the `session` message has a `notice` with the reason and
 the commit of the worktree record. `worktree-remove` rejects active bbflow workspaces
 and modified, untracked, or ignored files. See
-[SPEC.md](SPEC.md#session-preparation-settings-and-worktrees).
+[SPEC.md](notes/settings.md#session-preparation-settings-and-worktrees).
 
 ## New terminals in ended sessions
 
@@ -714,7 +714,7 @@ managed worktree that is not `ready`, a missing workspace, and an unknown tool.
   start. Shell takes none of them, and it submits no startup command. The web UI sends
   the choices and the input values of the latest terminal when it used the same tool,
   and otherwise the choices of the default profile of the tool. See
-  [Continue in a new terminal](SPEC.md#continue-in-a-new-terminal).
+  [Continue in a new terminal](notes/continue.md#continue-in-a-new-terminal).
 - `message` names a draft revision. The startup command or a startup step passes it to
   the agent, with the rules of the `message` of `session-start`. See
   [First message](#first-message).
@@ -726,13 +726,13 @@ managed worktree that is not `ready`, a missing workspace, and an unknown tool.
   (`model`, `effort`, and `permission`), `inputs` (for a tool with inputs), `continues`
   (the previous run ID), and `handoff` (the folder). The start event of the first run of
   a draft records `choices` too.
-- The server rejects a [chat session](SPEC.md#chat-sessions). `chat-send` starts the
+- The server rejects a [chat session](notes/chat.md#chat-sessions). `chat-send` starts the
   next turn of a chat.
 
 ### Handoff folder
 
 Before the process starts, the server rebuilds the
-[handoff folder](SPEC.md#handoff-folder) `<instance>/handoff/<session-id>/` from SQLite,
+[handoff folder](notes/continue.md#handoff-folder) `<instance>/handoff/<session-id>/` from SQLite,
 with the earlier terminals and messages. The folder of a fork also has the history that
 the fork inherits, up to the cutoff. The server writes it at the start of the draft, at
 each `session-continue` of the fork, and at each `chat-send` of the fork that does not
@@ -740,18 +740,17 @@ resume the native session. `session-handoff` returns the folder and its
 prompt without side effects. For the draft of a fork, the prompt names the source and
 the fork.
 
-- For a chat outside a fork, `prompt` uses the wording of the current draft, or the
-  current chat wording if the draft has no prompt. `alternatePrompt` gives the other
-  wording so a view can recognize both in sent messages. Other sessions omit it.
+- For a chat outside a fork, `prompt` uses the chat wording, which describes the
+  previous turn.
 - `available` is true when the folder has its `README.md`, when the latest terminal of
   an unarchived session ended, and for the draft of a fork. The next start writes the
   folder, except a chat turn that resumes.
 - `offer` is true when the latest terminal ended and the draft has no revision after its
   end, and while the draft of a fork has no saved draft. A client then puts the prompt
-  at the top of the message by itself. See [Handoff block](SPEC.md#handoff-block). After
+  at the top of the message by itself. See [Handoff block](notes/continue.md#handoff-block). After
   a chat turn, `offer` is false when a turn can resume. Otherwise it is true until a
   draft after the end of the turn starts with the prompt, also when the draft has other
-  text. See [Next turn](SPEC.md#next-turn).
+  text. See [Next turn](notes/chat.md#next-turn).
 - `resume` is the tool ID whose next chat turn resumes the native session of the chat.
   It is absent outside a chat and when no turn can resume. A turn that resumes writes no
   folder. The user must remove the prompt or choose another tool before sending.
@@ -774,7 +773,7 @@ from the start event of the run.
 
 ### chat-start and chat-send
 
-A turn of a [chat session](SPEC.md#chat-sessions) has no terminal and no stream. The
+A turn of a [chat session](notes/chat.md#chat-sessions) has no terminal and no stream. The
 request starts the turn and replies when the process starts or the server reuses it.
 A view reads the turn with `chat-turns`. The [status watch](#status-watch) shows
 that the session runs.
@@ -812,7 +811,7 @@ Use `true` to queue a nonempty draft and `false` to unqueue it. The server rejec
 a stale run or revision, a pending send, and a request that repeats the current state.
 The reply and `composer-watch` carry the new composer revision. The optional `queued`
 flag on the composer is true while the live turn holds the message. See
-[Chat sessions](SPEC.md#chat-sessions) for delivery and recovery.
+[Chat sessions](notes/chat.md#chat-sessions) for delivery and recovery.
 
 ### chat-permission
 
@@ -822,7 +821,7 @@ ID or an approval the agent did not offer. Never retry a lost answer automatical
 
 ### chat-turns
 
-`chat-turns` lists turns of a [chat session](SPEC.md#chat-sessions) in start order.
+`chat-turns` lists turns of a [chat session](notes/chat.md#chat-sessions) in start order.
 Each run is one turn. The server derives turns from the recorded lines of their runs.
 A read can rebuild missing or stale derived rows in SQLite. It starts no process.
 A disconnect cancels the read.
@@ -833,7 +832,7 @@ A disconnect cancels the read.
   values, and pending `requests` with the tool call JSON. The `allow` flag enables
   approval. With `forTurn`, approval grants the listed permissions for the current
   turn. Otherwise approval authorizes one tool call. The effects of that call
-  can persist, as when Claude Code [exits plan mode](SPEC.md#approvals-in-a-chat).
+  can persist, as when Claude Code [exits plan mode](notes/chat.md#approvals-in-a-chat).
   Codex and Claude Code omit the
   snapshot when no request remains. Earlier pages carry no live state.
 - The reply has `turns`, a list of `ChatTurn` objects. A session that is not a chat has
@@ -875,7 +874,7 @@ A disconnect cancels the read.
 
 ## Side terminals
 
-A [side terminal](SPEC.md#side-terminal) is a shell in the workspace of a session. The
+A [side terminal](notes/workspace.md#side-terminal) is a shell in the workspace of a session. The
 server starts it with the `$SHELL -i`, the environment, `BBFLOW_SESSION`, and
 `BBFLOW_DIR` of a session terminal, without a startup command. A session has at most one
 live side terminal. The server records nothing of it in SQLite. It has no session
@@ -912,12 +911,12 @@ run and the state of a preparation keep their values.
 | --- | --- |
 | `draft` | The session did not start. |
 | `running` | A live terminal had application output in the last 10 seconds, or a chat turn runs. Worktree creation and process start also show as `running`. |
-| `waiting` | A live session [needs input](SPEC.md#waiting-for-input). This overrides `running` and `idle`. |
+| `waiting` | A live session [needs input](notes/status.md#waiting-for-input). This overrides `running` and `idle`. |
 | `idle` | A live terminal had no application output in the last 10 seconds. |
 | `ended` | No terminal is live. The latest run `exited`, `stopped`, `failed`, or was `interrupted`, or the launch made no process. |
 
 The server derives `running` and `idle` from the times of application output, in memory,
-also without views. See [activity detection](SPEC.md#activity-detection). `idle` means
+also without views. See [activity detection](notes/status.md#activity-detection). `idle` means
 only that there was no recent application output. The application can be complete, can
 wait for an answer, or can work without a change on the screen. Thus do not send input
 automatically because of this status. The `status` of a `session-terminals` entry, of an
@@ -946,7 +945,7 @@ ended `session` message, and of an `exit` message is the stored run status inste
 ### Release check state
 
 Each `statuses` message has a `release` object with the state of the
-[release check](SPEC.md#release-check). The server sends the message again when the
+[release check](notes/install-update.md#release-check). The server sends the message again when the
 state changes. The fields follow these rules:
 
 | Field | Rules |
@@ -992,7 +991,7 @@ There is no controller role.
 A session terminal starts with the `size` of the request that starts it. Each `resize`
 from any view resizes the PTY. A join, `input`, and `signal` do not resize it. A web
 client sends `resize` for a session terminal only when the user chooses
-[Fit to this view](SPEC.md#terminal-size). Each view gets its frames at the PTY size. A
+[Fit to this view](notes/terminal.md#terminal-size). Each view gets its frames at the PTY size. A
 view with another size shows the terminal at that size, and its terminal area scrolls.
 
 Closing the socket removes the view, but the PTY keeps its size, and no process stops.
@@ -1005,7 +1004,7 @@ terminal of the view made, not for a paste or a message with the same bytes. The
 does not write a mouse report outside the terminal, except for the end of a gesture. The
 record of a report has the bytes that the PTY gets. Other input, also marked input that
 is not a report, is written and recorded without change. See
-[reports of a view](SPEC.md#reports-of-a-view).
+[reports of a view](notes/terminal.md#reports-of-a-view).
 
 ### Stream messages
 
@@ -1021,7 +1020,7 @@ is not a report, is written and recorded without change. See
 | Server → client | `frame` | Rendered ANSI bytes in `data`, `size`, `revision`, and optional `full` |
 | Server → client | `status` | The session `status` of a live process: `running`, `waiting` or `idle` |
 | Server → client | `startup` | The state of the [startup steps](#startup-steps) of the terminal in `status`, and an optional `notice` |
-| Server → client | `input-ack` | Matching `id`. An optional `error` indicates uncertain delivery. A message editor send uses the `id` `draft-REVISION`, with its pending draft revision. A receipt without `error` for such an `id` can start the [automatic title](SPEC.md#session-titles), when the accepted bytes are exactly the editor input for that revision. |
+| Server → client | `input-ack` | Matching `id`. An optional `error` indicates uncertain delivery. A message editor send uses the `id` `draft-REVISION`, with its pending draft revision. A receipt without `error` for such an `id` can start the [automatic title](notes/titles.md#session-titles), when the accepted bytes are exactly the editor input for that revision. |
 | Server → client | `exit` | Exit `code`, the recorded run `status` (`exited`, `stopped`, or `failed`), the `run` ID, and optional `error`. `status` and `run` are absent when the terminal failed before its run started. Each view gets the same message. Follows the final frame acknowledgment. |
 | Server → client | `history-end` | End of a read-only ended-session view |
 | Server → client | `error` | Error description in `error` |
@@ -1045,7 +1044,7 @@ messages. `status` has the state of the steps:
 - The steps record each typed line as input before the write, as `input` does.
 - A `{message}` step sends the draft revision that `message` of `session-start` or
   `session-continue` named. It stops when the latest draft has another revision. See
-  [Message of a startup step](SPEC.md#message-of-a-startup-step).
+  [Message of a startup step](notes/launch.md#message-of-a-startup-step).
 
 ### Frames
 
@@ -1064,7 +1063,7 @@ scrollback rows that do not fit.
 The first frame is always full. It has the normal-buffer scrollback rows that the view
 keeps, and the visible screen, also an active alternate screen. A full frame has the
 rendered cell styles, the cursor position, and the supported input modes. Its row limit
-depends on its width. See [terminal scrollback](SPEC.md#terminal-scrollback). Later
+depends on its width. See [terminal scrollback](notes/terminal.md#terminal-scrollback). Later
 frames have only the changed rows, the scrollback additions, the changed input modes,
 and the cursor position.
 
@@ -1105,14 +1104,14 @@ same `dataDir` and `port` and another `instance` shows a replacement server. The
 `dataDir` is a claim of the server, not an authentication of the program that owns the
 port. During shutdown, the server gives connections up to five seconds to receive
 completion, and then it closes them. See
-[Reconnection after a server restart](SPEC.md#reconnection-after-a-server-restart) for
+[Reconnection after a server restart](notes/terminal.md#reconnection-after-a-server-restart) for
 the browser.
 
 ### Ended sessions
 
 - An ended session sends one full frame of its latest run, with the recorded dimensions
   and styles. It waits for the acknowledgment, and then it sends `history-end`. See
-  [Display of an ended session](SPEC.md#display-of-an-ended-session).
+  [Display of an ended session](notes/terminal.md#display-of-an-ended-session).
 - A request with `run` gets the same reply for that run, also while a later run is live,
   with the `status` of that run in `session`. The view then never joins the live
   process. Without `run`, or with the ID of the live run, the view joins the live
@@ -1127,7 +1126,7 @@ An input `id` is an opaque correlation value of up to 80 bytes. A receipt withou
 error means that the input was recorded and written to the PTY. It does not mean that
 the application accepted or completed a message. For an input with the `id`
 `draft-REVISION`, the server writes the last carriage return alone after a pause, and
-the receipt comes after both writes. See [Send](SPEC.md#send).
+the receipt comes after both writes. See [Send](notes/message-editor.md#send).
 
 The server does not write each mouse [report](#terminal-size) to the PTY. For such a
 report, a receipt without an error means that the server completed the input.
@@ -1140,7 +1139,7 @@ do not prevent duplicate input. Never resend input automatically. A reconnection
 
 The message editor saves one draft for each session. No operation of this section sends
 terminal input, and the server never replays draft text or uploaded files as input. See
-[Pending draft and receipt](SPEC.md#pending-draft-and-receipt).
+[Pending draft and receipt](notes/message-editor.md#pending-draft-and-receipt).
 
 ### composer-draft
 
@@ -1180,7 +1179,7 @@ seconds and gets `pong`. Closing the stream only removes the watch.
 Draft text is at most 64 KiB of UTF-8, with at most 8 distinct attachments from that
 session. An upload is at most 128 MiB, and its name must be a single base name without
 control characters. The attachment `path` points to a private copy in the attachment
-cache of the instance. See [Attachments](SPEC.md#attachments). An upload does not add
+cache of the instance. See [Attachments](notes/message-editor.md#attachments). An upload does not add
 itself to a draft: add the returned ID with `composer-draft`. Uploads are not retried
 automatically, and unused uploads stay in the archive.
 
@@ -1217,7 +1216,7 @@ is empty and not pending, which the browser saves only after an input receipt.
 
 ## Artifact viewer
 
-`GET /artifacts/{id}` returns a [sandboxed page](SPEC.md#html-artifacts) or
+`GET /artifacts/{id}` returns a [sandboxed page](notes/artifacts.md#html-artifacts) or
 HTTP 404 for an unknown ID. The [browser access](#browser-access) rules apply.
 The URL uses the remote HTTPS host when remote access is on and the local HTTP
 address otherwise. Both addresses use the same path. The ID has 32 lowercase
@@ -1255,7 +1254,7 @@ is no authentication token or TLS.
 
 ### Remote host
 
-[Remote access](SPEC.md#remote-access) admits the requests that a reverse proxy on the
+[Remote access](notes/server.md#remote-access) admits the requests that a reverse proxy on the
 computer of the server forwards to the loopback port. The supported proxy is Tailscale
 Serve. The server answers a request that is not [local](#host-and-origin) only when all
 of these conditions are true:
@@ -1297,7 +1296,7 @@ After an `aborted` or `failed_precondition` error, it calls `GetServerInfo` agai
 to check for a replacement. The UI requires a reload when the identity changes.
 The UI serves static assets under `/assets/` and two files at the root.
 `GET /manifest.webmanifest` returns the web app manifest for standalone installation.
-`GET /push.js` returns the service worker for [chat notifications](SPEC.md#chat-notifications).
+`GET /push.js` returns the service worker for [chat notifications](notes/settings.md#chat-notifications).
 
 A UI that the instance serves uses its own local origin. A client that connects to an
 endpoint that it found elsewhere must also verify the expected instance identity.
@@ -1311,114 +1310,6 @@ status 200, 206, or 304 carry
 `Cache-Control: private, max-age=31536000, immutable` and `Vary: Accept-Encoding`.
 It serves the gzip copy when the client accepts gzip. Each page load gets the current
 bundle URLs from the HTML.
-
-## Protocol versions
-
-Database compatibility is separate from the client protocol version. After a protocol
-change, rebuild the executable, start the new server, and reload the browser. The list
-starts at protocol 15.
-
-- 15: Several drafts in a project, archive and restore, and paged search.
-  SQLite format 6.
-- 16: Removes the controller role. Adds `composer-watch` and the latest-save rule of
-  drafts.
-- 17: Adds `composer-sent`.
-- 18: Adds `session-handoff` and `session-continue`, so a session can have several runs.
-- 19: Adds `session-terminals` and the `run` field of `session-resume`.
-- 20: Adds `history-search` and `history-context`. SQLite format 7.
-- 21: Adds `workspace-changes`, `workspace-files`, and `workspace-file`.
-- 22: Adds the derived `status` of a session.
-- 23: Adds `workspace-folders`. `workspace-file` also works without Git.
-- 24: Adds `side-terminal-open`, `side-terminal-resume`, and `side-terminal-stop`.
-- 25: Removes `continueCommand` from tools. SQLite format 9.
-- 26: Changes `session-list` to `groups`, a `limit` for each group, `session`, and
-  `more`.
-- 27: Adds automatic titles, `title-tools`, and `title-test`. SQLite format 10.
-- 28: Adds the `commit` baseline of the workspace operations.
-- 29: Adds `storage-report`.
-- 30: Adds `update-start` and the `updateCheck` setting. SQLite format 12.
-- 31: Adds session families and the `parent` of `project-draft`. SQLite format 13.
-- 32: Adds the `port` setting. SQLite format 14.
-- 33: Makes the `base` of `workspace-changes` an object, and adds `to` and commit
-  `files`.
-- 34: Adds the `image` side of `workspace-file`.
-- 35: Adds `workspace-open`.
-- 36: Adds `title-tool-set` and the `titleCommand` setting. SQLite format 15.
-- 37: Adds `workspace-reveal`.
-- 38: Adds `remoteHost`, `remoteLogin`, and the remote host checks. SQLite format 16.
-- 39: Adds the `report` field of `input`.
-- 40: Adds tool types, models, efforts, `tool-models`, and `tool-check`.
-  SQLite format 17.
-- 41: Adds the `remoteOn` setting. SQLite format 18.
-- 42: Adds `session-pin` and the `pinned` group. SQLite format 19.
-- 43: Adds the `prompts` setting. SQLite format 20.
-- 44: Adds `tool-usage`.
-- 45: Adds `model` and `effort` to `session-continue`, and `toolId` to
-  `session-terminals`.
-- 46: Adds `update-check`. The `release` object of `statuses` replaces `update`.
-- 47: Adds `members` to `session-stop`.
-- 48: Adds the `permission` mode. SQLite format 22.
-- 49: Adds `promptGroups`. SQLite format 23.
-- 50: Adds `codeMode`. SQLite format 24.
-- 51: Search reads the row log, with row anchors and cursors. SQLite format 25.
-- 52: Adds the shared connection.
-- 53: Adds `compacted` storage usage and the `terminal_events` function.
-  SQLite format 26.
-- 54: Removes built-in Code Puppy support. SQLite format 27.
-- 55: Adds the start `message` and `firstMessage`, and removes `codeMode`.
-  SQLite format 28.
-- 56: Adds `session-fork`. SQLite format 29.
-- 57: Adds the plugin operations, `tool-preview`, and tool `origin`. SQLite format 30.
-- 58: Removes the size owner. Each `resize` from any view resizes the PTY.
-- 59: Adds `changes` to the `workspace-file` reply.
-- 60: Replaces the model choices of each tool with `profiles`. SQLite format 32.
-- 61: Adds `titleInArguments` to plugin descriptors. SQLite format 33.
-- 62: Adds the launch `inputs`.
-- 63: Removes custom tools and the custom title tool. SQLite format 34.
-- 64: Adds `message` to `session-continue`, `choices` to start events and
-  `session-terminals`, `offer` to `session-handoff`, and `composer-handoff`.
-  `available` is also true after the latest terminal ended.
-- 65: Adds chat sessions: `chat-turns`, `chat` in preparations, in `session-config`, in
-  the settings, and in plugin descriptors, `resume` in `session-handoff`, and `chat` in
-  the matches of `history-search`. SQLite format 36.
-- 66: Removes `composer-attach` and raises the file limit to 32 MiB.
-- 67: Adds `started`, `ended`, and `durationMs` to the tool steps of `chat-turns`.
-- 68: The `plugins` of the settings have manifests of `apiVersion` 2, with `terminal`
-  and `chat` in place of `session`. `plugin-check` and `plugin-add` take a manifest of
-  version 1 or 2. Adds `chat` to `tool-preview`. Adds the `startup` stream message, and
-  `startupSteps` and `messageStep` to plugin descriptors. Adds `chat-start` and
-  `chat-send`. A chat turn runs without a terminal, and `session-start`,
-  `session-continue`, and `session-resume` reject a chat. SQLite format 37.
-- 69: Uses Connect RPC and Protobuf for unary calls and bidirectional views.
-  SQLite format 37 stays the same.
-- 70: Adds `since` and `through` to `chat-turns` for incremental reads.
-- 71: Adds `chat-viewed`, `push-key`, `push-status`, `push-subscribe`, `push-unsubscribe`
-  and `push-test` for chat notifications.
-- 72: Adds `chat-queue`, `queued` on the composer, and optional `run` on `session-stop`.
-- 73: Replaces `project-rename` with `project-edit` to change a project name or folder.
-- 74: Requires unique project names for project lookup by name. Adds `latest` to
-  `composer-draft`, `screenOnly` to `session-resume`, and the `submit` terminal control.
-  SQLite format 40.
-- 75: Adds the `acp` plugin flag, `chat-permission`, live ACP state and print mode commands in `chat-turns`, and `config` in `chat-send`.
-- 76: Adds executable plugins, tool icons, plugin release checks, compatibility warnings
-  and `pluginId` in `update-start`. Settings returns version 3 manifests. Uses SQLite format 41.
-- 77: Adds `project-move`. The project list follows the saved order. Uses SQLite format 42.
-- 78: Adds `alternatePrompt` to `session-handoff` for earlier chat messages.
-- 79: Adds `workspace-bases`, `workspace-base-set`, `base.fixed`, and `baseWarning`.
-  Uses SQLite format 43.
-- 80: Adds `keepDefaultMode` to `session-config`.
-- 81: Adds `artifact-create`, `artifact-update`, and the [artifact viewer](#artifact-viewer). SQLite format 44.
-- 82: Adds the `waiting` session status, `waits` in `status-watch` and `input-viewed`.
-- 83: Replaces `project-move` with `project-reorder` and adds `totals` to `session-list`.
-- 84: Replaces the `acp` plugin flag with `chatApprovals`, renames the live snapshot to `agent` and adds `forTurn` to approval requests.
-- 85: Adds optional `resetCredits` to the `tool-usage` reply for Codex.
-- 86: Removes `query` from `session-list`.
-- 87: Adds `session-reorder-pins`. SQLite format 45.
-- 88: Adds `GetServerInfo` and streams files over `Upload` in 1 MiB chunks.
-  Raises the file limit to 128 MiB. SQLite format 46.
-- 89: Makes `chat` writable in `settings-save`. `session-config` no longer changes the
-  default session mode and drops `keepDefaultMode`.
-- 90: Adds optional `lastUpdate`, `retry` and `reviewing` to live Codex turns in `chat-turns`.
 
 ## Source files
 

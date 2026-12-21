@@ -132,7 +132,9 @@ reviewers.
    - **Fix** it when the finding is correct.
    - **Decline** it when it is incorrect, out of scope, or against a decision of the
      user or a rule in `AGENTS.md`. Give the technical reason.
-4. Make the changes. Add or update tests and owner documents as `AGENTS.md` requires.
+4. Make the changes. Add or update tests. Change documents as
+   [When to change a document](../../../docs/DEVELOPMENT.md#when-to-change-a-document)
+   says.
 5. If you made changes, commit them. Do not push at this time.
 6. Run the [local checks](SKILL.md#local-checks) on the local head before you push
    or post READY. If a check fails, fix the problem, commit the fix and check again.

@@ -202,7 +202,6 @@ message Handoff {
   bool available = 3;
   bool offer = 4;
   optional string resume = 5;
-  optional string alternatePrompt = 6;
 }
 
 message Input {

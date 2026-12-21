@@ -152,15 +152,15 @@ directory. If the start fails, read the printed log.
 On macOS, each new server also starts a menu bar companion from the same executable.
 The menu has **Open UI** and **Quit bbflow**, which stops the server and its sessions.
 If the menu fails, the server continues and writes the error to `server.log`. A restart
-of the server restores the menu. See [macOS menu bar](SPEC.md#macos-menu-bar).
+of the server restores the menu. See [macOS menu bar](notes/server.md#macos-menu-bar).
 
 **Impact:** creates or opens the database, and appends server output to `server.log`.
 It creates private data and lock files as needed. Before it serves requests, it
 upgrades a supported older database format in one transaction. A failure rolls the
 upgrade back and stops the start. Then it compacts the ended terminals that wait, for
 at most one minute, and returns free pages of the file to the system. See
-[database upgrades](SPEC.md#database-upgrades) and
-[compacted terminals](SPEC.md#compacted-terminals).
+[database upgrades](notes/storage.md#database-upgrades) and
+[compacted terminals](notes/storage.md#compacted-terminals).
 
 ## Open the web UI
 
@@ -258,7 +258,7 @@ browser tabs reconnect. After a port change, open the UI again with `bbflow ui` 
   `update.log` has its output.
 
 The web UI can start the same update from Settings. See
-[Update from the web UI](SPEC.md#update-from-the-web-ui).
+[Update from the web UI](notes/install-update.md#update-from-the-web-ui).
 
 **Impact:** contacts GitHub and replaces the executable. When a server runs, it stops
 that server after the confirmation, which ends its sessions and saves their partial
@@ -379,7 +379,7 @@ on success, except for `attach`. They write notices to standard error.
 | Message | `--message TEXT`, `--attach FILE` | Save text, files, or both. Use `-` for text from standard input. Repeat `--attach` for each file. |
 | Message | `--handoff` | Print the available handoff prompt to standard error and include it before the text. |
 
-Omitted options keep the saved settings. See [Preparation](SPEC.md#preparation) for
+Omitted options keep the saved settings. See [Preparation](notes/launch.md#preparation) for
 new draft defaults. A command can save settings or upload a file before a later step
 fails. Check the session ID in the error before creating another draft.
 
@@ -469,7 +469,7 @@ bbflow [--dir DIR] session send [OPTIONS] --send-draft SESSION
 Give text as an argument in place of `--message`. Use `-` for standard input.
 Other message [options](#session-options) apply. A chat also accepts launch options
 for the next turn. Wait for the previous turn to end first.
-A Codex, Claude Code or ACP turn can wait for [approval in the web UI](SPEC.md#approvals-in-a-chat).
+A Codex, Claude Code or ACP turn can wait for [approval in the web UI](notes/chat.md#approvals-in-a-chat).
 
 **Impact:** Saves and submits the message. In a chat, returns when the server accepts
 the new turn. In a live terminal, sends the message and Enter to the current prompt.
@@ -573,7 +573,7 @@ include every project and standalone session. An unknown ID returns an error.
 Quote the text as one argument. Use
 `--` before text that starts with a dash.
 
-The command uses [history search](SPEC.md#history-search) with case matching off.
+The command uses [history search](notes/search.md#history-search) with case matching off.
 It returns a JSON page of up to 20 matches with session and run IDs, dates and
 context. If `more` is true, repeat the same search with `--cursor` and the `cursor`
 object as one quoted JSON argument. `incomplete` means the scan hit a limit.
@@ -591,7 +591,7 @@ bbflow [--dir DIR] artifact create FILE.html
 Run the command in a bbflow session. It uses `BBFLOW_SESSION` for the session ID.
 The CLI reads a regular `.html` or `.htm` file and sends its contents to the server.
 For a file name that starts with a dash, use `bbflow artifact create -- -report.html`.
-Use a [self-contained page](SPEC.md#html-artifacts). The command prints its URL.
+Use a [self-contained page](notes/artifacts.md#html-artifacts). The command prints its URL.
 With remote access on, it uses the configured HTTPS host. Otherwise it uses localhost.
 
 **Impact:** Saves a private copy in the selected instance. The source file stays
@@ -618,7 +618,7 @@ bbflow [--dir DIR] query SQL
 
 Pass one quoted SQL query. SQL chooses the sessions and records to read. There is no
 implicit session filter, also inside an agent. The query goes through the server, so
-you need no SQLite program. It cannot read the [push credential tables](../cmd/bbflow/skill-search.md#push-credentials).
+you need no SQLite program. It cannot read the [push credential tables](../cmd/bbflow/skill-search.md#other-tables).
 
 ```sh
 bbflow query "SELECT id,title,workspace FROM sessions ORDER BY created DESC LIMIT 10"
@@ -670,7 +670,7 @@ bbflow [--dir DIR] storage [--redact]
 The command prints a Markdown report of the space that the database uses: totals,
 bytes by column, event kinds, projects, the largest sessions, and growth by day. Event
 counts and column bytes are exact. The sizes of each kind, project, session, and day
-are estimates. See [Storage report](SPEC.md#storage-report) for the method.
+are estimates. See [Storage report](notes/storage.md#storage-report) for the method.
 
 ```sh
 bbflow storage --redact > storage-report.md
@@ -702,7 +702,7 @@ bbflow tool enable 'Claude Code'
 bbflow settings set default-tool 'Claude Code'
 ```
 
-Each instance has a [built-in tool](SPEC.md#built-in-tools) for Codex, Claude Code,
+Each instance has a [built-in tool](notes/tools.md#built-in-tools) for Codex, Claude Code,
 Antigravity, and Pi, and a plugin tool for each external [CLI plugin](PLUGIN.md) with
 sessions. A title-only plugin, such as Apple, has no tool. To add a tool, such as
 `codex --search`, install a CLI plugin with [`bbflow plugin add`](#manage-plugins).
@@ -770,7 +770,7 @@ remove the whole plugin. The command leaves its executable on disk.
 `validate --test-commands` checks model lists and usage for each tool.
 
 See
-[Plugin install, update, and removal](SPEC.md#plugin-install-update-and-removal)
+[Plugin install, update, and removal](notes/tools.md#plugin-install-update-and-removal)
 for the effects on saved settings.
 
 **Impact:** `add` and `remove` change the saved plugins and tools and notify open
@@ -800,12 +800,12 @@ which the server can normalize.
 | Key | Value |
 | --- | --- |
 | `appearance` | `system`, `light`, or `dark`. |
-| `default-mode` | `terminal` or `chat` for new drafts. In JSON, `chat` is true for Chat and absent for Terminal. See [Session mode](SPEC.md#session-mode). |
+| `default-mode` | `terminal` or `chat` for new drafts. In JSON, `chat` is true for Chat and absent for Terminal. See [Session mode](notes/chat.md#session-mode). |
 | `default-tool` | The name of a tool. `""` selects the built-in Shell. When two tools have the name, rename one in Settings. |
 | `worktree` | `true` or `false`. `true` selects **Use worktree** for new drafts in Git folders. A new installation starts with `true`. |
 | `base` | The default starting branch or commit. `""` selects `HEAD`. |
 | `shell` | `true` or `false`. `false` turns off the built-in Shell. When Shell is the default tool, the first tool that is on becomes the default tool. |
-| `update-check` | `true` or `false`. `true` lets the server check bbflow and executable plugins at its start and once a day. `false` stops only the daily check, and **Check now** in Settings still checks. A new installation and an upgrade start with `true`. See [Release check](SPEC.md#release-check). |
+| `update-check` | `true` or `false`. `true` lets the server check bbflow and executable plugins at its start and once a day. `false` stops only the daily check, and **Check now** in Settings still checks. A new installation and an upgrade start with `true`. See [Release check](notes/install-update.md#release-check). |
 | `port` | A port from 1024 to 65535, or `0` for an automatic port. The server uses it from its next start. The save fails when another program holds the port, or when browsers refuse it, such as 6000. |
 | `remote` | `true` or `false`. The switch of remote access. `false` keeps the host and the login. A new installation starts with `false`. |
 | `remote-host` | The host name of this computer in Tailscale Serve, with an optional port. `""` removes it. |
@@ -815,7 +815,7 @@ Remote access is on only while `remote` is `true` and `remote-host` and `remote-
 are both set. After a save of one of these keys, the command prints the status of
 remote access. A change applies at once and closes the open remote connections. While
 remote access is on, each device where that Tailscale user is signed in can run
-commands on this computer as you. See [Remote access](SPEC.md#remote-access) and
+commands on this computer as you. See [Remote access](notes/server.md#remote-access) and
 [REMOTE.md](REMOTE.md).
 
 The title tool is not a settings key; use [`title-tool`](#title-tool).
@@ -853,7 +853,7 @@ title-only CLI plugin. See [Title command](PLUGIN.md#title-command).
   without a test.
 - `--model` and `--effort` select the model and effort of a tool that supports models.
   Without them, `set` uses the defaults that `list` shows. An empty value adds no
-  option. See [Title models](SPEC.md#title-models).
+  option. See [Title models](notes/titles.md#title-models).
 - `test` runs the saved tool once and saves nothing. Use it after a sign-out or a CLI
   update.
 
@@ -885,7 +885,7 @@ the installed version.
   It covers session inspection, sub-sessions, workspaces, starts and follow-ups.
 
 The top-level help points to the overview. A handoff folder points to the
-search guide. The [message editor](SPEC.md#add-to-message-menu) lets the user
+search guide. The [message editor](notes/message-editor.md#add-to-message-menu) lets the user
 include a short prompt that names a guide.
 
 **Impact:** Each command prints text only. It reads no history, contacts no

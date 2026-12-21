@@ -27,7 +27,7 @@ func TestManifestErrorsReportsEachMistake(t *testing.T) {
 "startup":[{"expect":"(","send":"{input.other}","confirm":""},{"expect":"> ","send":"{message}","confirm":"ok"}]},
 "usage":{"command":"","format":"other"}}`
 	want := []string{
-		`unsupported plugin apiVersion 0; supported versions are 2 and 3`,
+		`unsupported plugin apiVersion 0; the supported version is 3`,
 		`external plugin ID "Acme" must use <namespace>/<name> in lowercase ASCII (at most 93 bytes)`,
 		`plugin name: name must not start or end with a space`,
 		`model "fast" name: name must be 1 to 200 characters without control characters`,
@@ -64,7 +64,7 @@ func TestManifestErrorsReportsEachMistake(t *testing.T) {
 
 // One mistake gives one error. A check that needs a part with an error is left out.
 func TestManifestErrorsDoNotRepeatOneMistake(t *testing.T) {
-	const head = `{"apiVersion":2,"id":"acme/one","name":"One",`
+	const head = `{"apiVersion":3,"id":"acme/one","name":"One",`
 	for name, c := range map[string]struct{ manifest, want string }{
 		// The base command and the title command have this program.
 		"program":         {head + `"program":"a b","terminal":{},"title":{}}`, "a CLI path has at most 500"},
@@ -91,10 +91,9 @@ func TestManifestErrorsDoNotRepeatOneMistake(t *testing.T) {
 }
 
 // CheckManifest names each unknown field with its place, and it still checks the other
-// fields. JSON that cannot be read gives one error. A manifest has the fields of its own
-// apiVersion.
+// fields. JSON that cannot be read gives one error.
 func TestCheckManifestReportsEachUnknownField(t *testing.T) {
-	data := `{"apiVersion":2,"id":"acme/typo","name":"Typo","program":"typo","verison":2,
+	data := `{"apiVersion":3,"id":"acme/typo","name":"Typo","program":"typo","verison":2,
 "models":{"source":"static","items":[{"id":"fast","name":"Fast"},{"id":"deep","name":"Deep","effort":"high"}]},
 "inputs":[{"id":"ticket","label":"Ticket","required":true}],
 "terminal":{"Args":["--tui"],"enviroment":{},"model":{"args":["{model}"],"flag":[]},"inputs":{"ticket":{"args":["{value}"],"flag":[]}},
@@ -122,12 +121,13 @@ func TestCheckManifestReportsEachUnknownField(t *testing.T) {
 		t.Errorf("ParseManifest = %v", err)
 	}
 	for name, c := range map[string]struct{ data, want string }{
-		"not JSON":      {`{"apiVersion":2,`, "parse plugin manifest: unexpected EOF"},
+		"not JSON":      {`{"apiVersion":3,`, "parse plugin manifest: unexpected EOF"},
 		"wrong type":    {`{"apiVersion":"2","id":"Acme","name":""}`, "parse plugin manifest: json: cannot unmarshal string"},
-		"two objects":   {`{"apiVersion":2,"id":"acme/two","name":"Two","program":"two","terminal":{}} {}`, "plugin manifest must contain one JSON object"},
+		"two objects":   {`{"apiVersion":3,"id":"acme/two","name":"Two","program":"two","terminal":{}} {}`, "plugin manifest must contain one JSON object"},
 		"too large":     {`{"name":"` + strings.Repeat("a", MaxManifestBytes) + `"}`, "plugin manifest exceeds"},
 		"a list":        {`[]`, "parse plugin manifest: json: cannot unmarshal array"},
 		"newer version": {`{"apiVersion":4,"id":"acme/new","name":"New","program":"new","terminal":{},"future":true}`, "unsupported plugin apiVersion 4"},
+		"older version": {`{"apiVersion":2,"id":"acme/old","name":"Old","program":"old","terminal":{}}`, "unsupported plugin apiVersion 2"},
 	} {
 		_, errs := CheckManifest([]byte(c.data))
 		if got := texts(errs); len(got) != 1 || !strings.Contains(got[0], c.want) {
@@ -138,7 +138,7 @@ func TestCheckManifestReportsEachUnknownField(t *testing.T) {
 			t.Errorf("%s: ParseManifest = %v, want %v", name, err, errs[0])
 		}
 	}
-	valid := `{"apiVersion":2,"id":"acme/valid","name":"Valid","program":"valid","terminal":{}}`
+	valid := `{"apiVersion":3,"id":"acme/valid","name":"Valid","program":"valid","terminal":{}}`
 	m, errs := CheckManifest([]byte(valid))
 	if parsed, err := ParseManifest([]byte(valid)); len(errs) != 0 || err != nil || !reflect.DeepEqual(m, parsed) {
 		t.Errorf("a valid manifest: %+v, %v; ParseManifest %+v, %v", m, errs, parsed, err)

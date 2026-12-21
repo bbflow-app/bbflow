@@ -219,8 +219,8 @@ func (s *Store) AttachmentInfo(sid SessionID, seq int64) (Event, error) {
 	return event, err
 }
 
-// DraftHadPrefix reports whether a newer draft started with one of the given prefixes.
-func (s *Store) DraftHadPrefix(sid SessionID, after int64, prefixes ...string) (bool, error) {
+// DraftHadPrefix reports whether a newer draft started with the prefix.
+func (s *Store) DraftHadPrefix(sid SessionID, after int64, prefix string) (bool, error) {
 	rows, err := s.db.Query("SELECT data FROM event_log JOIN session_event_data USING(seq) WHERE session_id=? AND kind='draft' AND seq>? ORDER BY seq", sid, after)
 	if err != nil {
 		return false, err
@@ -235,10 +235,8 @@ func (s *Store) DraftHadPrefix(sid SessionID, after int64, prefixes ...string) (
 		if json.Unmarshal(data, &draft) != nil {
 			continue
 		}
-		for _, prefix := range prefixes {
-			if strings.HasPrefix(draft.Text, prefix) {
-				return true, nil
-			}
+		if strings.HasPrefix(draft.Text, prefix) {
+			return true, nil
 		}
 	}
 	return false, rows.Err()

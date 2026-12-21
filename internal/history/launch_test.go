@@ -656,6 +656,47 @@ func TestToolFirstMessage(t *testing.T) {
 	}
 }
 
+// A manifest with terminal.env and terminal.startup keeps these fields through a save
+// and a reopen. Its launch input and its model have no binding in the terminal, because
+// a step types them.
+func TestStartupStepsStayInTheSavedManifest(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.sqlite")
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := plugin.ParseManifest([]byte(`{"apiVersion":3,"id":"acme/steps","name":"Steps","program":"steps",
+"models":{"source":"static","items":[{"id":"fast","name":"Fast"}]},
+"inputs":[{"id":"ticket","label":"Ticket"}],
+"terminal":{"env":{"STEPS_MODE":"on"},"startup":[
+{"expect":"Ticket ID:","send":"{input.ticket}","confirm":"Tracking ticket: {input.ticket}"},
+{"expect":"> ","send":"/model {model}","confirm":"Model selected: {model}"},
+{"expect":"> ","send":"{message}"}]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, added, err := store.AddPlugin(m, false, false); err != nil || !added {
+		t.Fatal("cannot add the plugin", added, err)
+	}
+	store.Close()
+	if store, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	settings, err := store.Settings()
+	if err != nil || len(settings.Plugins) != 1 || !reflect.DeepEqual(settings.Plugins[0], m) {
+		t.Fatal("the saved manifest changed", settings.Plugins, err)
+	}
+	got := sqlRows(t, store.db, "SELECT json_extract(manifest, '$.terminal.env.STEPS_MODE'), json_extract(manifest, '$.terminal.startup[2].send'), json_type(manifest, '$.terminal.model'), json_type(manifest, '$.terminal.inputs') FROM external_plugins WHERE position=0")
+	if !reflect.DeepEqual(got, [][]any{{"on", "{message}", nil, nil}}) {
+		t.Fatal("the stored manifest lost a field", got)
+	}
+	// The plugin tool gives the first message to the CLI, because a step types it.
+	if i := slices.IndexFunc(settings.Tools, func(tool Tool) bool { return tool.Type == "acme/steps" }); i < 0 || settings.Tools[i].FirstMessage != plugin.FirstArgument {
+		t.Fatal("the tool of the plugin does not take the first message", settings.Tools)
+	}
+}
+
 // SaveLatestDraft saves only after the latest draft. A save of another view between the
 // read of the base and this save stores nothing.
 func TestSaveLatestDraft(t *testing.T) {

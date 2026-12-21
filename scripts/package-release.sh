@@ -21,6 +21,6 @@ cp internal/webui/dist/assets/licenses.txt "$stage/THIRD_PARTY_NOTICES.txt"
 COPYFILE_DISABLE=1 tar -czf "$output/bbflow_${version}_darwin_arm64.tar.gz" -C "$stage" bbflow LICENSE THIRD_PARTY_NOTICES.txt
 rm -rf "$stage"
 cp internal/install/install.sh "$output/install.sh"
-printf '{"version":"%s","pluginApiVersions":[2,3]}\n' "$version" > "$output/release.json"
+printf '{"version":"%s","pluginApiVersions":[3]}\n' "$version" > "$output/release.json"
 (cd "$output" && shasum -a 256 ./*.tar.gz install.sh release.json | sed 's|  ./|  |' > checksums.txt)
 printf 'Release assets: %s\n' "$output"

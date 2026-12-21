@@ -41,9 +41,10 @@ for context. If the PR does not explain a decision, that is a finding.
    ```
 
 4. Review the change.
-   - **Your round 1:** read `AGENTS.md` and review the full diff, even if another
-     reviewer gave LGTM on this commit. Examine correctness, durable data, migrations,
-     tests and owner documents. Then read the comments with the command in step 7.
+   - **Your round 1:** read `AGENTS.md` and the design rules in `docs/SPEC.md`. Review
+     the full diff, even if another reviewer gave LGTM on this commit. Examine
+     correctness, durable data, migrations, tests and documents. Then read the comments
+     with the command in step 7.
      Check earlier fixes. Give any problem you find your own finding ID.
    - **Later rounds:** read the comments first. Reconstruct your open findings and
      replies from your numbered rounds, including after a restart. Confirm each fix
@@ -61,8 +62,11 @@ for context. If the PR does not explain a decision, that is a finding.
      that you start.
 6. Write a finding for each change that the PR needs. Each finding is a request for a
    change. Do not sort findings by severity.
-   - Look for incorrect behavior, a risk of data loss, a broken `AGENTS.md` rule or
-     invariant, a missing test or document update, and security problems.
+   - Look for incorrect behavior, a risk of data loss, a broken rule of `AGENTS.md` or
+     design rule of `docs/SPEC.md`, a missing test, and security problems.
+   - A document sentence that the change made false is a finding. Missing detail is
+     not. Do not request additions to `docs/SPEC.md` or to a note in `docs/notes/`. See
+     [When to change a document](../../../docs/DEVELOPMENT.md#when-to-change-a-document).
    - A stale title or description that misstates or omits an important change or
      validation result is also a finding.
    - Report an improvement only when this PR must include it. Do not report optional

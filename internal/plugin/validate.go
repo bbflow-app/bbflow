@@ -62,9 +62,8 @@ func ParseManifest(data []byte) (Manifest, error) {
 	return m, nil
 }
 
-// DecodeManifest decodes a JSON plugin manifest of apiVersion 2 or of the current
-// version. It returns the manifest in the current format. It rejects unknown fields,
-// trailing content, and oversized inputs. It does not validate the manifest.
+// DecodeManifest decodes a JSON plugin manifest. It rejects unknown fields, trailing
+// content, and oversized inputs. It does not validate the manifest.
 func DecodeManifest(data []byte) (Manifest, error) {
 	if len(data) > MaxManifestBytes {
 		return Manifest{}, fmt.Errorf("plugin manifest exceeds %d bytes", MaxManifestBytes)
@@ -72,8 +71,8 @@ func DecodeManifest(data []byte) (Manifest, error) {
 	return decodeManifest(data, true)
 }
 
-// UnmarshalJSON reads a saved manifest of apiVersion 2 or of the current version. Unlike
-// DecodeManifest, it ignores unknown fields, as the other saved settings do.
+// UnmarshalJSON reads a saved manifest. Unlike DecodeManifest, it ignores unknown
+// fields, as the other saved settings do.
 func (m *Manifest) UnmarshalJSON(data []byte) error {
 	decoded, err := decodeManifest(data, false)
 	if err != nil {
@@ -83,8 +82,8 @@ func (m *Manifest) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// decodeManifest decodes a manifest in the format of its apiVersion. With strict, it
-// rejects unknown fields and trailing content.
+// decodeManifest decodes a manifest. A manifest of another apiVersion has other fields,
+// so it gives one error. With strict, it rejects unknown fields and trailing content.
 func decodeManifest(data []byte, strict bool) (Manifest, error) {
 	var head struct {
 		APIVersion int `json:"apiVersion"`
@@ -92,40 +91,27 @@ func decodeManifest(data []byte, strict bool) (Manifest, error) {
 	if err := json.NewDecoder(bytes.NewReader(data)).Decode(&head); err != nil {
 		return Manifest{}, fmt.Errorf("parse plugin manifest: %w", err)
 	}
-	if head.APIVersion > CurrentAPIVersion || head.APIVersion == 1 {
+	if head.APIVersion > 0 && head.APIVersion != CurrentAPIVersion {
 		return Manifest{}, unsupportedVersion(head.APIVersion)
-	}
-	decode := func(value any) error {
-		dec := json.NewDecoder(bytes.NewReader(data))
-		if strict {
-			dec.DisallowUnknownFields()
-		}
-		if err := dec.Decode(value); err != nil {
-			return fmt.Errorf("parse plugin manifest: %w", err)
-		}
-		if err := dec.Decode(&struct{}{}); strict && !errors.Is(err, io.EOF) {
-			return errors.New("plugin manifest must contain one JSON object")
-		}
-		return nil
-	}
-	if head.APIVersion == 2 {
-		var old manifestV2
-		if err := decode(&old); err != nil {
-			return Manifest{}, err
-		}
-		return old.upgrade(), nil
 	}
 	// plain has the fields of Manifest without UnmarshalJSON.
 	type plain Manifest
 	var m plain
-	if err := decode(&m); err != nil {
-		return Manifest{}, err
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if strict {
+		dec.DisallowUnknownFields()
+	}
+	if err := dec.Decode(&m); err != nil {
+		return Manifest{}, fmt.Errorf("parse plugin manifest: %w", err)
+	}
+	if err := dec.Decode(&struct{}{}); strict && !errors.Is(err, io.EOF) {
+		return Manifest{}, errors.New("plugin manifest must contain one JSON object")
 	}
 	return Manifest(m), nil
 }
 
 func unsupportedVersion(version int) error {
-	return fmt.Errorf("unsupported plugin apiVersion %d; supported versions are 2 and %d", version, CurrentAPIVersion)
+	return fmt.Errorf("unsupported plugin apiVersion %d; the supported version is %d", version, CurrentAPIVersion)
 }
 
 // CheckManifest decodes and validates a JSON external plugin manifest, as ParseManifest
@@ -146,18 +132,10 @@ func CheckManifest(data []byte) (Manifest, []error) {
 	}
 	loose, err := decodeManifest(data, false)
 	var value any
-	var head struct {
-		APIVersion int `json:"apiVersion"`
-	}
-	if err != nil || json.Unmarshal(data, &value) != nil || json.Unmarshal(data, &head) != nil {
+	if err != nil || json.Unmarshal(data, &value) != nil {
 		return Manifest{}, []error{strict}
 	}
-	// A manifest has the fields of its own apiVersion.
-	typ := reflect.TypeFor[Manifest]()
-	if head.APIVersion == 2 {
-		typ = reflect.TypeFor[manifestV2]()
-	}
-	unknown := unknownFields(value, typ, "")
+	unknown := unknownFields(value, reflect.TypeFor[Manifest](), "")
 	if len(unknown) == 0 {
 		return Manifest{}, []error{strict}
 	}

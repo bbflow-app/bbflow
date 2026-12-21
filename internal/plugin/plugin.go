@@ -9,8 +9,7 @@ import (
 	"time"
 )
 
-// CurrentAPIVersion is the manifest schema version that bbflow saves. bbflow also reads
-// a manifest of version 2. See DecodeManifest.
+// CurrentAPIVersion is the manifest schema version that bbflow reads and saves.
 const CurrentAPIVersion = 3
 
 // FirstMessage choices for a tool: give the draft message to the CLI at the start, or

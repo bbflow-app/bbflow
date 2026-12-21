@@ -66,8 +66,8 @@ necessary. Do not try to go around the limit.
 
 Each role runs the [full local checks](../../../docs/DEVELOPMENT.md#checks) in its
 own checkout. Use only your own results for the exact commit in the round comment.
-If the commit changes, run the checks again. Also follow the
-[validation rules](../../../AGENTS.md#implementation-and-validation) for the change.
+If the commit changes, run the checks again. Also
+[check the changed behavior](../../../docs/DEVELOPMENT.md#checks-of-changed-behavior).
 
 Report your commands and results under `## Checks` in the round comment. Explain
 any failure or incomplete check. Do not post READY or LGTM until all required checks

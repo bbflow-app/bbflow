@@ -37,7 +37,7 @@ sleep 30
 	if err := os.WriteFile(program, []byte(script), 0755); err != nil {
 		t.Fatal(err)
 	}
-	m, err := plugin.ParseManifest([]byte(`{"apiVersion":2,"id":"acme/steps","name":"Steps","program":"` + program + `",` +
+	m, err := plugin.ParseManifest([]byte(`{"apiVersion":3,"id":"acme/steps","name":"Steps","program":"` + program + `",` +
 		`"inputs":[{"id":"ticket","label":"Ticket"}],"terminal":{"env":{"FAKE_MODE":"on"},"startup":[` +
 		`{"expect":"Ticket ID \\(required\\):","send":"{input.ticket}","confirm":"Tracking ticket: {input.ticket}\\s"},` +
 		`{"expect":"> Type your message","send":"{message}"}]}}`))

@@ -14,7 +14,7 @@ import (
 const (
 	// Format 3 shipped in v0.0.1 and is the oldest schema in repository history.
 	oldestSchemaVersion = 3
-	schemaVersion       = 46
+	schemaVersion       = 47
 )
 
 // Keep released scripts unchanged. For each schema or durable data format change, add
@@ -79,6 +79,12 @@ func initialize(db *sql.DB) error {
 }
 
 func migrate(db *sql.DB) error {
+	return migrateTo(db, schemaVersion)
+}
+
+// migrateTo applies the migrations up to the target format. Only a test gives an
+// earlier target: it makes a database of the previous format.
+func migrateTo(db *sql.DB, target int) error {
 	ctx := context.Background()
 	// Pin the transaction and connection settings to the same connection.
 	conn, err := db.Conn(ctx)
@@ -115,7 +121,7 @@ func migrate(db *sql.DB) error {
 	if version == 0 {
 		next = oldestSchemaVersion
 	}
-	for ; next <= schemaVersion; next++ {
+	for ; next <= target; next++ {
 		script, err := migrationScript(next)
 		if err != nil {
 			return err
@@ -138,15 +144,17 @@ func migrate(db *sql.DB) error {
 			return fmt.Errorf("record history migration %d: %w", next, err)
 		}
 	}
-	if version == 0 {
+	if version == 0 && target == schemaVersion {
 		// A new database selects Use worktree for new drafts. The released migrations keep
 		// the earlier default, so an upgrade keeps the saved choice of the user.
 		if _, err = conn.ExecContext(ctx, "UPDATE settings SET use_worktree=1 WHERE id=1 AND revision=0"); err != nil {
 			return fmt.Errorf("set new history defaults: %w", err)
 		}
 	}
-	if err = checkSchema(ctx, conn); err != nil {
-		return fmt.Errorf("validate history schema (upgrade rolled back): %w", err)
+	if target == schemaVersion {
+		if err = checkSchema(ctx, conn); err != nil {
+			return fmt.Errorf("validate history schema (upgrade rolled back): %w", err)
+		}
 	}
 	if version != schemaVersion {
 		// Check references before committing any schema or version changes.

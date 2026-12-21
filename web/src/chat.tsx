@@ -53,8 +53,8 @@ export class ChatView {
     changeable(): boolean;
     // The label of a permission mode of a plugin, or undefined.
     permission(type: string, value: string): string | undefined;
-    // Messages in one chat can use different versions of the handoff prompt.
-    handoffPrompts(): string[];
+    // The handoff prompt of the session, or '' when the view has none.
+    handoffPrompt(): string;
   }) {
     this.nav = new ChatNav(root, {
       more: () => this.pages.more, earlier: () => this.readEarlier(),
@@ -310,14 +310,14 @@ export class ChatView {
   private render(): void {
     const { turns, more } = this.pages;
     const workspace = this.host.workspace(this.session);
-    const prompts = this.host.handoffPrompts();
+    const handoff = this.host.handoffPrompt();
     render(<div class="chat-turns" ref={this.nav.watch}>
       {more && <button type="button" class="chat-earlier" onClick={() => void this.readEarlier()}>Earlier turns</button>}
       {this.earlierProblem && <p class="chat-problem">Cannot read earlier turns. {this.earlierProblem}</p>}
       {turns.map((turn, i) => {
         const previous = turns[i - 1];
         const switched = previous && (previous.toolId || previous.tool) !== (turn.toolId || turn.tool);
-        const prompt = prompts.find(text => turn.message?.text.startsWith(text));
+        const prompt = handoff && turn.message?.text.startsWith(handoff) ? handoff : undefined;
         const value = turn.choices?.permission ?? '';
         const permission = value && (this.host.permission(turn.toolType ?? '', value) ?? value);
         const open = this.details === turn.run;
