@@ -125,6 +125,7 @@ the place of another. Their values in SQLite and in JSON are plain strings.
 | `plugin.ChatProtocol` | The manifest uses an empty value for print mode, `codex` for the Codex app server or `acp` for ACP. |
 | `server.waitID` | ID of one continuous wait for input. |
 | `protocol.ChatPermissionID` | ID of a pending chat permission request. |
+| `server.codexReviewID` | ID of an automatic approval review in Codex. |
 | `runtime.codexRequestID` | ID of a request that bbflow sends to Codex. |
 | `runtime.pipeRequestID` | Request ID from Claude Code or Codex. |
 | `runtime.CodexTurnID`, `runtime.CodexItemID` | Native Codex turn and item IDs. |
@@ -2935,6 +2936,15 @@ and suggest asking for an [HTML artifact](#html-artifacts) once per reply.
 - Progress messages use the Markdown renderer of the reply. They stay visible
   after the turn ends. If the result repeats the last agent message, the view
   shows that message once as the reply. Plans and media keep their own views.
+- During a Codex turn, the view shows the latest retry message and details when
+  Codex reports `willRetry`. A new item, model output, a plan update or an increase
+  in the thread token count clears the message. The first count in a turn sets
+  the baseline. The view shows an automatic approval review until all open reviews finish.
+  These notices last only for the live turn. They add no steps to the transcript.
+- After 30 seconds without a Codex turn update, the view shows the time since the
+  last update in whole seconds. It uses the device clock. A running tool or a
+  pending permission request hides this timer. A permission answer restarts the timer.
+  Silence does not establish that the turn has stalled.
 - The view groups consecutive tool calls and thoughts between messages. Each group
   starts closed. Running calls stay visible below the group label until they end
   or the turn stops. A group with only thoughts has the label **Thinking**.
@@ -4641,6 +4651,12 @@ a launch that `Before` stops, an ACP agent that stays after its turn, and an ACP
 before the prompt. Claude Code tests cover one-time decisions, overlapping requests,
 cancellation, stale answers and request limits. They also check that an early exit
 preserves a nonzero exit status and that a zero exit status cannot hide a failed write.
+
+Codex fixtures check overlapping automatic reviews, retries and recovery, and the
+time of the last update after a permission answer. A live chat test reads the
+notices from the recorded lines and checks that they clear on completion.
+Web fixtures check the notices, the 30-second delay, timer updates on empty
+refreshes, and the hidden timer during a permission request.
 
 A server test runs four turns with stand-in CLIs of Claude Code and Codex. It checks the
 resume with the same tool, the handoff folder and its transcripts after another tool,

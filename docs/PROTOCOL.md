@@ -32,7 +32,7 @@ The `protocol`, `instance`, `pid`, and `port` must match `server.json`.
 The CLI rejects redirects and never opens another connection for the verified call.
 
 `GetServerInfo` needs no identity headers. All other unary requests carry
-`Bbflow-Protocol: bbflow/89` and `Bbflow-Instance` with the verified instance ID.
+`Bbflow-Protocol: bbflow/90` and `Bbflow-Instance` with the verified instance ID.
 A missing or mismatched header returns HTTP 409 with Connect code `aborted`
 before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -64,7 +64,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/89' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/90' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -863,6 +863,8 @@ A disconnect cancels the read.
 | `toolType` | The plugin ID of the tool, which gives the labels of the choices. It is absent when the settings no longer have the tool, except for the first turn. |
 | `message` | The sent message of the turn, as in `composer-sent`, or absent. |
 | `native` | The native session ID that the CLI printed, or absent. |
+| `retry`, `reviewing` | Live Codex turns only. `retry` gives the current retry message and any details. `reviewing` is true while an automatic approval review is open. |
+| `lastUpdate` | For a live Codex turn without a running tool, the recording time of the latest turn notification, permission request or matching answer. It starts at the initial handshake. |
 | `commands` | Print mode commands for the next message, with `name`, `description` and `hint`. Only the latest turn can supply them. |
 | `steps` | The steps of the turn. Each `ChatStep` has a `kind` (`thinking`, `text`, or `tool`). A text step has `text`. A text step can have `name` set to `Partial`, `Plan`, `Usage`, `image` or `audio`. A usage breakdown can appear in `output`. A media preview carries its MIME type in `input` and base64 data in `output`. A tool step has `name`, a short `input` and optional arguments in `text`. It can have partial `output` before the final `output`, `done` and `error`. `started` and `ended` are the times when the server recorded the line that started the call and the line that ended it. A call that is done in its first line has neither, and a running call has no `ended`. `durationMs` is the duration that the CLI reported for the call, when it reported one. |
 | `reply`, `result`, `replyError` | The reply of the CLI. `result` is true when the CLI printed its result. `replyError` is true when the result is an error. |
@@ -1416,6 +1418,7 @@ starts at protocol 15.
   Raises the file limit to 128 MiB. SQLite format 46.
 - 89: Makes `chat` writable in `settings-save`. `session-config` no longer changes the
   default session mode and drops `keepDefaultMode`.
+- 90: Adds optional `lastUpdate`, `retry` and `reviewing` to live Codex turns in `chat-turns`.
 
 ## Source files
 

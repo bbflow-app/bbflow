@@ -522,6 +522,7 @@ button.chat-info { font-variant-numeric: tabular-nums; }
 :is(.chat-progress, .chat-reply) > :last-child { margin-bottom: 0; }
 .chat-reply-error { color: var(--danger); }
 .chat-note { padding: 8px 11px; border-radius: 8px; font-size: 13px; }
+.chat-activity { color: var(--text-muted); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .chat-note .link-button { margin-left: 8px; font-size: 13px; }
 .chat-omitted { padding: 0; color: var(--text-muted); }
 .chat-denied, .chat-incomplete { border: 1px solid var(--warning); background: var(--warning-surface); color: var(--warning-text); }

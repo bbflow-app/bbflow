@@ -337,6 +337,7 @@ export class ChatView {
               </div>
             </div>)}
             {partial?.text && !turn.result && <AgentText workspace={workspace} text={partial.text} />}
+            {!turn.ended && !turn.result && !this.problem && <CodexActivity turn={turn} waiting={requests.length > 0} />}
             {turn.result && <AgentText workspace={workspace} text={turn.reply} error={!!turn.replyError} />}
             {turn.problem && <pre class="chat-output">{turn.problem}</pre>}
             {turn.denials.length > 0 && <div class="chat-note chat-denied">
@@ -449,6 +450,17 @@ function setupCopy(button: HTMLButtonElement, kind: 'block' | 'message', text: (
       status.textContent = '';
     }, 1500);
   };
+}
+
+function CodexActivity({ turn, waiting }: { turn: ChatTurn; waiting: boolean }) {
+  const quiet = Date.now() - Date.parse(turn.lastUpdate ?? '');
+  const timer = !waiting && quiet >= 30000;
+  if (!turn.retry && !turn.reviewing && !timer) return null;
+  return <div class="chat-activity">
+    {turn.retry && <div role="status">{turn.retry}</div>}
+    {turn.reviewing && <div role="status">Codex is reviewing an action for approval</div>}
+    {timer && <div role="timer">No update from Codex for {seconds(Math.floor(quiet / 1000) * 1000)}</div>}
+  </div>;
 }
 
 function TurnEnd({ turn }: { turn: ChatTurn }) {

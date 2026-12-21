@@ -491,6 +491,9 @@ func (r *runningSession) liveChat(ctx context.Context, store *history.Store, run
 	p := reader.parser
 	t.Native, t.Steps, t.Denials = p.turn.Native, slices.Clone(p.turn.Steps), slices.Clone(p.turn.Denials)
 	t.Reply, t.Result, t.ReplyError, t.DurationMS = p.turn.Reply, p.turn.Result, p.turn.ReplyError, p.turn.DurationMS
+	if p.codex != nil && !t.Result {
+		p.codex.activity(t)
+	}
 	if a := &p.acp; a.open && a.chunk >= 0 {
 		t.Steps[a.chunk].Text = cut(strings.TrimSpace(a.text.String()), chatStepText)
 	}

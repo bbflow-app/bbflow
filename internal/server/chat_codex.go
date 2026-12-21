@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"bbflow/internal/history"
@@ -9,9 +10,23 @@ import (
 	agent "bbflow/internal/runtime"
 )
 
+type codexReviewID string
+
 type codexState struct {
 	turn     agent.CodexTurnID
 	requests map[string]agent.CodexItemID
+	reviews  map[codexReviewID]bool
+	tokens   *int64
+	retry    string
+	updated  string
+}
+
+// Check all calls before the page size limit removes earlier steps.
+func (c *codexState) activity(t *protocol.ChatTurn) {
+	t.Retry, t.Reviewing = c.retry, len(c.reviews) > 0
+	if !slices.ContainsFunc(t.Steps, func(s protocol.ChatStep) bool { return s.Kind == protocol.ChatTool && !s.Done }) {
+		t.LastUpdate = c.updated
+	}
 }
 
 // Recognize the recorded client handshake. Earlier Codex chats use the exec
@@ -28,11 +43,17 @@ func (p *chatParser) codexRPC(kind history.EventKind, line []byte) bool {
 			ThreadID   string
 			TurnID     agent.CodexTurnID
 			ItemID     agent.CodexItemID
+			ReviewID   codexReviewID
+			WillRetry  bool
+			Error      struct{ Message, AdditionalDetails string }
 			Item       json.RawMessage
 			Delta      string
 			Plan       []planEntry
 			TokenUsage struct {
-				Total struct{ InputTokens, OutputTokens, CachedInputTokens, CacheWriteInputTokens, ReasoningOutputTokens int64 }
+				Total struct {
+					TotalTokens                                                                                *int64
+					InputTokens, OutputTokens, CachedInputTokens, CacheWriteInputTokens, ReasoningOutputTokens int64
+				}
 			}
 			Turn struct {
 				ID         agent.CodexTurnID
@@ -55,7 +76,7 @@ func (p *chatParser) codexRPC(kind history.EventKind, line []byte) bool {
 		if m.Method != "initialize" || m.JSONRPC != "" || a.ClientInfo.Name != "bbflow" {
 			return false
 		}
-		p.codex = &codexState{requests: map[string]agent.CodexItemID{}}
+		p.codex = &codexState{requests: map[string]agent.CodexItemID{}, reviews: map[codexReviewID]bool{}, updated: p.at}
 	}
 	c, t := p.codex, p.turn
 	if t.Result {
@@ -66,6 +87,7 @@ func (p *chatParser) codexRPC(kind history.EventKind, line []byte) bool {
 			t.Native = nativeID(a.ThreadID, "")
 		}
 		if item, ok := c.requests[string(m.ID)]; ok && m.Method == "" {
+			c.updated = p.at
 			delete(c.requests, string(m.ID))
 			if m.Result.Decision == "decline" || string(m.Result.Permissions) == "{}" {
 				if i, ok := p.tools[string(item)]; ok {
@@ -87,6 +109,8 @@ func (p *chatParser) codexRPC(kind history.EventKind, line []byte) bool {
 		return true
 	}
 	if m.Method == "turn/completed" && a.Turn.ID == c.turn {
+		c.retry = ""
+		clear(c.reviews)
 		t.DurationMS = a.Turn.DurationMS
 		switch a.Turn.Status {
 		case "completed":
@@ -102,12 +126,32 @@ func (p *chatParser) codexRPC(kind history.EventKind, line []byte) bool {
 	if a.TurnID != c.turn {
 		return true
 	}
+	c.updated = p.at
 	switch m.Method {
+	case "error":
+		c.retry = ""
+		if a.WillRetry {
+			message := strings.TrimSpace(a.Error.Message)
+			if message == "" {
+				message = "Codex is retrying"
+			}
+			if detail := strings.TrimSpace(a.Error.AdditionalDetails); detail != "" && detail != message {
+				message += " · " + detail
+			}
+			c.retry = cut(message, chatInputText)
+		}
+	case "item/autoApprovalReview/started":
+		if a.ReviewID != "" {
+			c.reviews[a.ReviewID] = true
+		}
+	case "item/autoApprovalReview/completed":
+		delete(c.reviews, a.ReviewID)
 	case "item/commandExecution/requestApproval", "item/fileChange/requestApproval", "item/permissions/requestApproval":
 		c.requests[string(m.ID)] = a.ItemID
 	case "item/started", "item/completed":
 		p.codexRPCItem(a.Item, m.Method == "item/completed")
 	case "item/agentMessage/delta":
+		c.retry = ""
 		p.print.delta(a.Delta)
 	case "item/commandExecution/outputDelta":
 		if i, ok := p.tools[string(a.ItemID)]; ok && !t.Steps[i].Done {
@@ -115,6 +159,7 @@ func (p *chatParser) codexRPC(kind history.EventKind, line []byte) bool {
 			step.Output = cut(step.Output+a.Delta, chatStepOutput)
 		}
 	case "turn/plan/updated":
+		c.retry = ""
 		for i, e := range a.Plan {
 			if e.Status == "inProgress" {
 				a.Plan[i].Status = "in_progress"
@@ -123,6 +168,13 @@ func (p *chatParser) codexRPC(kind history.EventKind, line []byte) bool {
 		p.plan(a.Plan)
 	case "thread/tokenUsage/updated":
 		u := a.TokenUsage.Total
+		// A resumed thread can start with a nonzero total. Retries can repeat it.
+		if u.TotalTokens != nil {
+			if c.tokens != nil && *u.TotalTokens > *c.tokens {
+				c.retry = ""
+			}
+			c.tokens = u.TotalTokens
+		}
 		p.print.usage = turnUsage{thread: true, input: u.InputTokens, output: u.OutputTokens, read: u.CachedInputTokens, write: u.CacheWriteInputTokens, reasoning: u.ReasoningOutputTokens}
 	}
 	return true
@@ -147,6 +199,10 @@ func (p *chatParser) codexRPCItem(raw json.RawMessage, done bool) {
 	}
 	if json.Unmarshal(raw, &item) != nil || item.ID == "" {
 		return
+	}
+	// A background command can finish while Codex is still reconnecting.
+	if !done || item.Type == "agentMessage" || item.Type == "reasoning" || item.Type == "plan" {
+		p.codex.retry = ""
 	}
 	s := protocol.ChatStep{Kind: protocol.ChatTool, Name: item.Type, Done: done, DurationMS: item.DurationMS, Error: item.Status == "failed" || item.Status == "declined"}
 	switch item.Type {
