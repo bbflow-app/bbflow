@@ -1168,8 +1168,11 @@ On filled primary buttons such as **Check now**, the tint is hard to see.
 Focus also changes the stroke and color of the Messages icon and sidebar footer
 icons.
 
-A short line on the left marks keyboard focus in the chat transcript and Markdown
-preview. Scrollable code, output, tables, handoff text, chat details and status
+The chat transcript and Markdown preview each have a Tab stop before their
+controls and links. A subtle tint marks the content when keyboard navigation
+moves focus there. A click clears the tint. Pressing Space after a click
+leaves the tint off.
+Scrollable code, output, tables, handoff text, chat details and status
 messages use a line along the left edge. Links and expandable summaries use an
 underline. Links that already have an underline also get a background tint.
 Section headings in Settings change color. Checkboxes, radio buttons and switches

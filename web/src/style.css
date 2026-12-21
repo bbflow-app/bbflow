@@ -125,14 +125,22 @@ button.text-button { padding: 4px 8px; border-color: transparent; background: tr
 :focus-visible { outline: 2px solid var(--text-muted); outline-offset: 3px; }
 @media (forced-colors: none) {
   dialog:focus-visible, .switch:focus-visible, #diff-editor .cm-focused { outline: none; }
-  :is(#chat-view, #preview-body, .composer-handoff-text, .chat-details):focus-visible {
+  :is(#chat-view, #preview-body):focus-visible { outline: none; }
+  #chat-view.keyboard-focus .chat-turns, #preview-body.keyboard-focus {
+    --reading-tint: color-mix(in srgb, var(--accent) 8%, transparent);
+    background-color: var(--reading-tint);
+  }
+  #chat-view.keyboard-focus .chat-turns {
+    border-radius: 8px;
+    box-shadow: 0 0 0 4px var(--reading-tint);
+  }
+  :is(.composer-handoff-text, .chat-details):focus-visible {
     outline: none;
     background-image: linear-gradient(var(--accent), var(--accent));
     background-repeat: no-repeat;
     background-position: left center;
     background-size: 3px 100%;
   }
-  #chat-view:focus-visible, #preview-body:focus-visible { background-size: 3px 30px; }
   pre:focus-visible, code:focus-visible { outline: none; box-shadow: inset 3px 0 var(--accent); }
   /* Keep the line clear of table cells and text without padding. */
   table:focus-visible, .chat-permission pre:focus-visible, #composer-status:focus-visible, #settings-status:focus-visible {
