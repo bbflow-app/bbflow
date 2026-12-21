@@ -83,6 +83,9 @@ With `-k`, a failed target does not stop independent targets. All targets must p
 - `web/tsconfig.json` checks browser code without Node.js globals. `web/tsconfig.test.json`
   also includes `web/src/*.test.ts`. These tests use the Node.js test runner and can
   use `happy-dom` to render components.
+- In web tests, compare DOM nodes inside `assert.ok`, as in
+  `assert.ok(root.querySelector('.chat-meta') === null)`. If an equality assertion
+  fails, Node.js can use excessive memory to format a DOM node.
 - `make test`, `make check`, and `make race` build the frontend first.
 - The [Checks workflow](../.github/workflows/checks.yml) runs the same targets on
   macOS after each push to `main`. GitHub runs no checks on pull requests. The

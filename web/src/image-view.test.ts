@@ -36,5 +36,5 @@ test('the text side of an image diff shows SVG source as text', () => {
   const text = '<svg onload="example()"></svg>';
   showImages(root, [{ ...side, url: '', text }], 'unified');
   assert.equal(root.querySelector('pre')?.textContent, text);
-  assert.equal(root.querySelector('svg'), null);
+  assert.ok(root.querySelector('svg') === null);
 });

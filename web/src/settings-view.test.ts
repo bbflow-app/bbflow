@@ -712,7 +712,7 @@ test('each tool has a switch, a built-in tool has no Remove, and turning off the
   assert.deepEqual(savedTools, [saved.tools]);
   updateSettings(view, { ...current(view), revision: 9, tools: [builtin, agent], defaultTool: 'builtin-codex' });
   assert.deepEqual(savedTools.at(-1)!, [builtin, agent]);
-  assert.equal(document.getElementById('tool-remove-builtin-codex'), null);
+  assert.ok(document.getElementById('tool-remove-builtin-codex') === null);
   assert.equal(node('tool-list').querySelector('.setting-label')!.textContent, 'Title only');
   assert.deepEqual(Array.from(node('settings-tools').children, entry => entry.getAttribute('aria-label') ?? entry.textContent),
     ['Agent', 'Codex', 'Shell', 'Apple Foundation Models']);
@@ -1681,8 +1681,8 @@ test('General sets the default tool and automatic titles, and Tools & profiles s
   // Apple makes only titles. Its row has no switch, and its name is the name of the
   // title tool.
   assert.match(rows, /AppleTITLESNOT FOUND\/usr\/bin\/fm/);
-  assert.equal(document.getElementById('tool-switch-title-apple'), null);
-  assert.equal(document.querySelector('[id^="tool-default-"], [id^="tool-titles-"]'), null);
+  assert.ok(document.getElementById('tool-switch-title-apple') === null);
+  assert.ok(document.querySelector('[id^="tool-default-"], [id^="tool-titles-"]') === null);
   field('settings-tool').value = 'a';
   change('settings-tool');
   await tick();
@@ -1734,12 +1734,12 @@ test('Tools & profiles lets users edit session settings and shows title-only plu
   const list = node('settings-tools');
   assert.match(list.textContent, /Acme DemoPLUGINDEFAULT/);
   assert.match(list.textContent, /Acme TitlerPLUGINTITLES/);
-  assert.equal(list.querySelector('[data-detail="title-acme/titler"] button'), null);
-  assert.equal(document.querySelector('[id^="tool-remove-"]'), null);
+  assert.ok(list.querySelector('[data-detail="title-acme/titler"] button') === null);
+  assert.ok(document.querySelector('[id^="tool-remove-"]') === null);
   assert.ok(button('tool-switch-plugin-acme/demo'));
   button('tool-edit-plugin-acme/demo').click();
   assert.ok(!field('tool-path').disabled);
-  assert.equal(document.querySelector('#tool-manifest, #tool-plugin-remove, #plugin-editor, #tool-remove-dialog'), null);
+  assert.ok(document.querySelector('#tool-manifest, #tool-plugin-remove, #plugin-editor, #tool-remove-dialog') === null);
 });
 
 // The groups in Tools & profiles, as the name of the tool, the default profile, and the
@@ -1764,7 +1764,7 @@ test('Tools & profiles has a group for each tool with options, and it adds, edit
 
   assert.equal(node('profile-default-builtin-claude').closest('[data-tool-id]')?.getAttribute('data-tool-id'), claude.id);
   assert.equal(node('profile-default-builtin-codex').closest('[data-tool-id]')?.getAttribute('data-tool-id'), codex.id);
-  assert.equal(node('session-defaults').querySelector('select[id^="profile-default-"]'), null);
+  assert.ok(node('session-defaults').querySelector('select[id^="profile-default-"]') === null);
 
   // Add profile of Codex opens the editor with the CLI defaults and the command.
   button('profile-add-builtin-codex').click();
@@ -1900,17 +1900,17 @@ test('Settings shows the categories, session defaults, tools and profiles in ord
   assert.deepEqual(ids('#settings-pane-general :is(#settings-mode, #settings-tool, #title-tool, #settings-worktree, #release-version, #instance-dir)'),
     ['settings-mode', 'settings-tool', 'title-tool', 'settings-worktree', 'release-version', 'instance-dir']);
   assert.equal(node('session-defaults-title').textContent, 'New sessions');
-  assert.equal(node('session-defaults').querySelector('.profile-default'), null);
+  assert.ok(node('session-defaults').querySelector('.profile-default') === null);
   node('settings-cat-tools').click();
   assert.ok(!node('settings-pane-tools').hidden);
-  assert.equal(document.getElementById('tool-add'), null);
+  assert.ok(document.getElementById('tool-add') === null);
   assert.ok(button('title-test').hidden && button('title-test').disabled);
   button('tool-edit-a').click();
   assert.ok(node('tool-editor-dialog').matches('dialog.tool-editor-dialog[aria-labelledby="tool-editor-title"]'));
   assert.ok(node('tool-editor').matches('form.tool-editor:not([hidden])'));
-  assert.equal(document.getElementById('plugin-editor'), null);
-  assert.equal(document.getElementById('plugin-submit'), null);
-  assert.equal(document.querySelector('#tool-tabs, #tool-models'), null);
+  assert.ok(document.getElementById('plugin-editor') === null);
+  assert.ok(document.getElementById('plugin-submit') === null);
+  assert.ok(document.querySelector('#tool-tabs, #tool-models') === null);
   assert.doesNotMatch(node('tool-editor-dialog').textContent, /Custom|Default model|Default thinking effort|Default permissions/);
   for (const id of ['profile-editor-dialog', 'profile-remove-dialog']) assert.ok(node(id) instanceof HTMLDialogElement);
 });

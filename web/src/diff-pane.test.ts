@@ -749,7 +749,7 @@ test('Markdown preview shows local images once per path and keeps other sources 
   assert.equal(pending.length, 4);
   assert.deepEqual([...body.querySelectorAll('img')].map(img => img.alt), ['A', 'B', '<b>']);
   for (const img of body.querySelectorAll('img')) assert.equal(img.src, 'data:image/png;base64,AA==');
-  assert.equal(body.querySelector('script, [onerror], [srcset]'), null);
+  assert.ok(body.querySelector('script, [onerror], [srcset]') === null);
   assert.match(body.textContent, /Image not loaded: x \(https:/);
   body.querySelector('img')!.dispatchEvent(new window.Event('error'));
   assert.match(body.textContent, /Image not loaded: A/);

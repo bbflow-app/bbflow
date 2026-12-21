@@ -151,7 +151,7 @@ test('only a click on a workspace HTML link asks the server to open it', async t
   await view.refresh();
   const links = root.querySelectorAll<HTMLButtonElement>('.chat-reply button');
   assert.equal(links.length, 2);
-  assert.equal(root.querySelector('.chat-reply aside'), null);
+  assert.ok(root.querySelector('.chat-reply aside') === null);
   assert.equal(root.querySelector('.md-link')?.textContent, 'Copy');
   const send = t.mock.method(transport, 'unary', async () => { throw new Error('missing file'); });
   links[0]!.querySelector('strong')!.click();
@@ -167,7 +167,7 @@ test('a remote chat keeps HTML paths as text and web links active', async t => {
   const { root, view } = fixture(t, { turns: [chatTurn({ reply })], through: 1, more: false });
   Object.assign(globalThis, { location: new URL('https://mac.example.ts.net') });
   await view.refresh();
-  assert.equal(root.querySelector('.chat-reply button'), null);
+  assert.ok(root.querySelector('.chat-reply button') === null);
   assert.equal(root.querySelector('.md-link')?.textContent, 'Report');
   assert.equal(root.querySelectorAll('.chat-reply aside').length, 1);
   assert.match(root.querySelector('.chat-reply .chat-file-note')!.textContent!, /HTML artifact/);
@@ -203,7 +203,7 @@ test('Chat shows the receipt, handoff, attachments and tool changes, and keeps u
   assert.match(first.querySelector<HTMLElement>('.unconfirmed')!.title, /receipt/);
   assert.deepEqual([...first.querySelectorAll('.chat-bubble > :not([hidden])')].map(item => item.textContent),
     ['Not confirmed', 'Handoff prompt' + prompt, 'Run the tests', 'log.txt']);
-  assert.equal(second.querySelector('.unconfirmed'), null);
+  assert.ok(second.querySelector('.unconfirmed') === null);
   assert.equal(second.querySelector('.chat-text')?.textContent, '<b>Next</b>');
   assert.equal(root.querySelector('.chat-reply strong')?.textContent, 'Done');
   assert.equal(root.querySelectorAll('b').length, 0);
@@ -231,7 +231,7 @@ test('Chat previews 8 lines of a sent message when at least 4 more lines wrap be
   const [short, long] = root.querySelectorAll<HTMLElement>('.chat-user');
   assert.ok(short && long);
   assert.equal(short.querySelector<HTMLButtonElement>('.chat-fold')!.hidden, true);
-  assert.equal(short.querySelector('.folded'), null);
+  assert.ok(short.querySelector('.folded') === null);
   const text = long.querySelector<HTMLElement>('.chat-text')!;
   const button = long.querySelector<HTMLButtonElement>('.chat-fold')!;
   assert.equal(button.hidden, false);
@@ -549,7 +549,7 @@ test('Copy block copies only the chosen block and reports clipboard failures', a
   const blocks = buttons();
   assert.equal(blocks.length, 3);
   assert.ok(root.querySelector('.chat-progress pre code'));
-  assert.equal(root.querySelector('.chat-progress .chat-copy'), null);
+  assert.ok(root.querySelector('.chat-progress .chat-copy') === null);
   assert.ok(root.querySelector('.chat-reply pre code span'));
   const copied: string[] = [];
   t.mock.method(window.navigator.clipboard, 'writeText', async (text: string) => {
@@ -623,7 +623,7 @@ test('progress stays visible between independent groups and uses the reply Markd
   await Promise.resolve();
   const groups = root.querySelectorAll<HTMLButtonElement>('.chat-work > button');
   assert.deepEqual([...groups].map(item => item.textContent), ['2 tool calls · Bash · 3.0 s', '2 tool calls · Bash']);
-  assert.equal(root.querySelector('.chat-meta, .chat-reply, script, img'), null);
+  assert.ok(root.querySelector('.chat-meta, .chat-reply, script, img') === null);
   assert.equal(root.querySelector('.chat-progress code')?.textContent, 'main');
   const link = root.querySelector('.chat-progress a')!;
   assert.equal(link.getAttribute('href'), 'https://example.org/237');
@@ -658,7 +658,7 @@ test('the last agent message appears once when a result repeats it after other s
   const { root, view } = fixture(t, ...[live, done].map(entry => ({ turns: [entry], through: 1, more: false })));
   await Promise.resolve();
   assert.equal(root.querySelector('.chat-progress p')?.textContent, text);
-  assert.equal(root.querySelector('.chat-reply'), null);
+  assert.ok(root.querySelector('.chat-reply') === null);
   await view.refresh();
   assert.equal(root.querySelectorAll('.chat-progress').length, 0);
   assert.equal(root.querySelector('.chat-work + .chat-plan + .chat-reply p')?.textContent, text);
@@ -727,7 +727,7 @@ test('a poll updates the running time and keeps earlier replies and open groups 
   assert.ok(root.querySelector('details.chat-step') === output && output.open);
   assert.equal(output.querySelector('pre')?.textContent, 'Test output');
   assert.equal(root.querySelectorAll('details.chat-step')[1]?.hasAttribute('open'), false);
-  assert.equal(root.querySelector('.chat-time-running'), null);
+  assert.ok(root.querySelector('.chat-time-running') === null);
 });
 
 test('a failed or incomplete turn keeps the output and gives a next step', async t => {
@@ -741,7 +741,7 @@ test('a failed or incomplete turn keeps the output and gives a next step', async
   assert.match(root.querySelector('.chat-failed')!.textContent!, /Turn failed.*file changes/);
   assert.match(root.querySelector('.chat-incomplete')!.textContent!, /interrupted/);
   assert.match(root.querySelectorAll('.chat-incomplete')[1]!.textContent!, /No result recorded/);
-  assert.equal(root.querySelector('.chat-stopped'), null);
+  assert.ok(root.querySelector('.chat-stopped') === null);
 });
 
 test('a stopped call disappears from the closed group, and only the latest denial offers Change permissions', async t => {
@@ -752,7 +752,7 @@ test('a stopped call disappears from the closed group, and only the latest denia
   await Promise.resolve();
   assert.ok(root.querySelector('.chat-step:not([hidden]) .chat-time-running'));
   await view.refresh();
-  assert.equal(root.querySelector('.chat-step:not([hidden]), .chat-time-running'), null);
+  assert.ok(root.querySelector('.chat-step:not([hidden]), .chat-time-running') === null);
   assert.equal(root.querySelector('.chat-stopped')?.textContent, 'Stopped');
   assert.ok(root.querySelector('.chat-stopped + .chat-meta:last-child'));
   assert.ok(root.querySelector('.chat-reply-error + .chat-denied + .chat-meta:last-child'));
@@ -971,7 +971,7 @@ test('Chat follows the end, holds the visible turn on Earlier turns and leaves a
   root.querySelector<HTMLButtonElement>('.chat-earlier')!.click();
   await Promise.resolve();
   assert.equal(requests[1]?.run, 'run-3');
-  assert.equal(root.querySelector('.chat-earlier'), null);
+  assert.ok(root.querySelector('.chat-earlier') === null);
   assert.ok(root.querySelector('[data-turn="run-3"]') === anchor);
   assert.equal(anchor.getBoundingClientRect().top, -10);
   await view.refresh();
@@ -1008,11 +1008,11 @@ test('a failed refresh keeps the transcript and another session clears the choic
   assert.ok(root.querySelector('.chat-work > button[aria-expanded=true]'));
   assert.equal(root.querySelector('.chat-reply')?.textContent?.trim(), 'Done.');
   await view.refresh();
-  assert.equal(root.querySelector('.chat-problem'), null);
+  assert.ok(root.querySelector('.chat-problem') === null);
   assert.ok(root.querySelector('.chat-work > button[aria-expanded=true]'));
   view.show('other');
   await Promise.resolve();
-  assert.equal(root.querySelector('.chat-work > button[aria-expanded=true]'), null);
+  assert.ok(root.querySelector('.chat-work > button[aria-expanded=true]') === null);
 });
 
 test('a slow read serves all refreshes and a status change queues one follow-up', async t => {
@@ -1038,14 +1038,14 @@ test('an empty poll keeps the live turn and a timeout retries from the same sequ
   t.mock.timers.tick(1000);
   await Promise.resolve();
   assert.ok(root.querySelector('.chat-time-running'));
-  assert.equal(root.querySelector('.chat-earlier'), null);
+  assert.ok(root.querySelector('.chat-earlier') === null);
   t.mock.timers.tick(1000);
   await Promise.resolve();
   assert.ok(root.querySelector('.chat-problem'));
   assert.equal(root.querySelector('article'), first);
   t.mock.timers.tick(retryLimit);
   await Promise.resolve();
-  assert.equal(root.querySelector('.chat-time-running, .chat-problem'), null);
+  assert.ok(root.querySelector('.chat-time-running, .chat-problem') === null);
   assert.equal(root.querySelectorAll('article').length, 2);
   t.mock.timers.tick(retryLimit);
   assert.deepEqual(requests.map(r => r.since), [undefined, 8, 8, 8]);
@@ -1081,7 +1081,7 @@ test('a failed earlier read keeps the latest turns and can retry from the same r
   await Promise.resolve();
   earlier.click();
   await Promise.resolve();
-  assert.equal(root.querySelector('.chat-problem'), null);
+  assert.ok(root.querySelector('.chat-problem') === null);
   await view.refresh();
   assert.equal(root.querySelectorAll('article').length, 3);
   assert.deepEqual(requests.map(r => r.run ?? r.since), [undefined, 'run-2', 'run-2', 2]);
@@ -1124,12 +1124,12 @@ test('only live requests have permission controls, including on an empty refresh
   const { view, root } = fixture(t, { turns: [live], more: false, through: 4 },
     { turns: [], more: true, through: 4, agent }, { turns: [], more: true, through: 4 });
   await Promise.resolve();
-  assert.equal(root.querySelector('.chat-permission'), null);
+  assert.ok(root.querySelector('.chat-permission') === null);
   await view.refresh();
   assert.match(root.querySelector('.chat-plan')!.textContent!, /Read/);
-  assert.equal(root.querySelector('.chat-meta'), null);
+  assert.ok(root.querySelector('.chat-meta') === null);
   assert.match(root.querySelector('.chat-added')!.textContent!, /new/);
-  assert.equal(root.querySelector('.chat-permission script'), null);
+  assert.ok(root.querySelector('.chat-permission script') === null);
   assert.equal(root.querySelector('.chat-permission pre')!.textContent, '<script>');
   assert.equal(root.querySelector('.chat-permission .primary')!.textContent, 'Allow once');
   const bash = root.querySelectorAll('.chat-permission')[1]!;
@@ -1140,7 +1140,7 @@ test('only live requests have permission controls, including on an empty refresh
   assert.match(requests[2]!.querySelector('pre')!.textContent!, /network/);
   assert.equal(requests[3]!.querySelector('pre')!.textContent, 'add /x\nhello\nworld');
   await view.refresh();
-  assert.equal(root.querySelector('.chat-permission'), null);
+  assert.ok(root.querySelector('.chat-permission') === null);
 });
 
 test('a final reply replaces partial text and exposes the token breakdown and tool arguments', async t => {
@@ -1154,11 +1154,11 @@ test('a final reply replaces partial text and exposes the token breakdown and to
   const { root, view } = fixture(t, { turns: [partial], more: false, through: 1 }, { turns: [done], more: false, through: 2 });
   await Promise.resolve();
   assert.equal(root.querySelector('.chat-reply strong')?.textContent, 'First');
-  assert.equal(root.querySelector('.chat-time-running, script'), null);
+  assert.ok(root.querySelector('.chat-time-running, script') === null);
   await view.refresh();
   assert.equal(root.querySelectorAll('.chat-reply').length, 1);
   assert.match(root.querySelector('.chat-reply')!.textContent!, /First and last/);
-  assert.equal(root.querySelector('script'), null);
+  assert.ok(root.querySelector('script') === null);
   assert.match(root.querySelector('.chat-args')!.textContent!, /<script>/);
   assert.equal(root.querySelector('.chat-removed')?.textContent?.trim(), '-red');
   assert.equal(root.querySelector('.chat-added')?.textContent?.trim(), '+blue');
@@ -1184,7 +1184,7 @@ test('the summary shows only the count and Details keeps exact usage for print a
     steps: [{ kind: 'text', name: 'Usage', text, output }] }));
   const { root } = fixture(t, { turns, through: turns.length, more: false });
   await Promise.resolve();
-  assert.equal(root.querySelector('.chat-work, .chat-progress'), null);
+  assert.ok(root.querySelector('.chat-work, .chat-progress') === null);
   const buttons = root.querySelectorAll<HTMLButtonElement>('.chat-info');
   assert.equal(buttons.length, cases.length);
   for (const [i, button] of buttons.entries()) {

@@ -14,7 +14,7 @@ test('error toasts show plain text, keep the newest three and close independentl
   toasts.show('Third', 'three');
   toasts.show('Third', 'three');
   assert.equal(root.querySelectorAll('[role="alert"]').length, 3);
-  assert.equal(root.querySelector('img'), null);
+  assert.ok(root.querySelector('img') === null);
   assert.equal(root.querySelector('.toast-text')?.textContent, 'Second<img>');
   assert.ok(document.activeElement === close);
   close.click();

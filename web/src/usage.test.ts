@@ -106,7 +106,7 @@ test('a plugin change replaces the checks of an open dialog and ignores earlier 
   calls[0]!.resolve({ type: a.type, plan: 'old a', groups: [] });
   calls[1]!.resolve({ type: b.type, plan: 'old b', groups: [] });
   await Promise.resolve();
-  assert.equal(dialog.querySelector('.usage-plan'), null);
+  assert.ok(dialog.querySelector('.usage-plan') === null);
   assert.deepEqual([...dialog.querySelectorAll('h3')].map(node => node.textContent), ['B']);
   assert.equal(check().disabled, true);
   calls[2]!.resolve({ type: b.type, plan: 'new', groups: [] });
@@ -163,7 +163,7 @@ test('manual resets show the reported count and known dates and disappear withou
   calls[2]!.resolve({ ...report, resetCredits: { availableCount: 0, expirations: [] } });
   calls[3]!.resolve({ type: b.type, groups: [] });
   await Promise.resolve();
-  assert.equal(dialog.querySelector('time'), null);
+  assert.ok(dialog.querySelector('time') === null);
   assert.equal(dialog.querySelector('.usage-expirations + .usage-left')?.textContent, '0 left');
   check().click();
   calls[4]!.resolve(report);
@@ -178,11 +178,11 @@ test('closing Usage ignores late replies and reopening starts fresh checks', asy
   assert.equal(dialog.open, false);
   calls[0]!.resolve({ type: a.type, plan: 'old', groups: [] });
   await Promise.resolve();
-  assert.equal(dialog.querySelector('.usage-plan'), null);
+  assert.ok(dialog.querySelector('.usage-plan') === null);
   await usage.open();
   calls[1]!.reject(new Error('Old failure'));
   await Promise.resolve();
-  assert.equal(dialog.querySelector('.form-error'), null);
+  assert.ok(dialog.querySelector('.form-error') === null);
   assert.equal(calls.length, 4);
   dialog.querySelector<HTMLButtonElement>('#usage-done')!.click();
   assert.equal(dialog.open, false);

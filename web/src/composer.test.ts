@@ -1392,5 +1392,5 @@ test('Tab completes an advertised command without sending the draft', async t =>
   assert.equal(text.value, '/review ');
   assert.deepEqual(writes, []);
   composer.commands([]);
-  assert.equal(document.querySelector('.chat-commands button'), null);
+  assert.ok(document.querySelector('.chat-commands button') === null);
 });

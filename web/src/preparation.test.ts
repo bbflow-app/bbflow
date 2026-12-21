@@ -634,7 +634,7 @@ test('the command preview of a chat draft asks for the command of a chat turn', 
     await opened;
     await settle();
     assert.equal(editor.chatOn, chat);
-    assert.equal(node('composer-submit').querySelector('svg'), null);
+    assert.ok(node('composer-submit').querySelector('svg') === null);
     editor.next();
     assert.equal(node('draft-note').hidden, chat);
     editor.showSummary('  ', 0);
@@ -665,7 +665,7 @@ test('the command preview of a chat draft asks for the command of a chat turn', 
     assert.equal(other.textContent, chat ? 'Start chat' : 'Start terminal');
     node(chat ? 'launch-mode-chat' : 'launch-mode-terminal').click();
     await editor.flush();
-    assert.equal(node('launch-tool-cards').querySelector('small'), null);
+    assert.ok(node('launch-tool-cards').querySelector('small') === null);
     assert.equal(node('launch-tool-cards').querySelector('[aria-pressed="true"] strong')?.textContent, 'Talk');
     assert.equal(previews.at(-1)!.toolType, 'acme/talk');
     assert.equal(previews.at(-1)!.chat, chat ? true : undefined);
@@ -723,7 +723,7 @@ test('a draft of a plugin with inputs starts only with a value in each field, an
   node('draft-back').querySelector('button')!.click();
   assert.equal(editor.writing, true);
   assert.equal(node('draft-editor').hidden, false);
-  assert.equal(node('composer-submit').querySelector('.mode-icon'), null);
+  assert.ok(node('composer-submit').querySelector('.mode-icon') === null);
   assert.ok(node('composer').contains(node('composer-status')));
   assert.ok(node('composer').contains(node('composer-submit')));
   await assert.rejects(editor.starting(), /cannot start/);
