@@ -477,7 +477,7 @@ func validateModelSpec(p *problems, spec *ModelSpec, effort bool) {
 			p.addf("models.command: %w", err)
 		}
 		if _, known := modelFormats[spec.Format]; spec.Format != "" && !known {
-			p.addf("models.format must be %q or %q", FormatCodexModels, FormatAgyModels)
+			p.addf("models.format must be %q, %q, %q, or %q", FormatCodexModels, FormatClaudeModels, FormatAgyModels, FormatPiModels)
 		}
 	default:
 		p.addf("models.source must be %q or %q", SourceStatic, SourceCommand)

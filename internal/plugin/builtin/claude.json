@@ -4,49 +4,9 @@
   "name": "Claude Code",
   "program": "claude",
   "models": {
-    "source": "static",
-    "items": [
-      {
-        "id": "fable",
-        "name": "fable (latest Fable)",
-        "efforts": ["low", "medium", "high", "xhigh", "max"]
-      },
-      {
-        "id": "opus",
-        "name": "opus (latest Opus)",
-        "efforts": ["low", "medium", "high", "xhigh", "max"]
-      },
-      {
-        "id": "sonnet",
-        "name": "sonnet (latest Sonnet)",
-        "efforts": ["low", "medium", "high", "xhigh", "max"]
-      },
-      {
-        "id": "haiku",
-        "name": "haiku (latest Haiku)",
-        "efforts": ["low", "medium", "high", "xhigh", "max"]
-      },
-      {
-        "id": "claude-fable-5-2",
-        "name": "claude-fable-5-2",
-        "efforts": ["low", "medium", "high", "xhigh", "max"]
-      },
-      {
-        "id": "claude-opus-5-5",
-        "name": "claude-opus-5-5",
-        "efforts": ["low", "medium", "high", "xhigh", "max"]
-      },
-      {
-        "id": "claude-sonnet-5-5",
-        "name": "claude-sonnet-5-5",
-        "efforts": ["low", "medium", "high", "xhigh", "max"]
-      },
-      {
-        "id": "claude-haiku-5-5",
-        "name": "claude-haiku-5-5",
-        "efforts": ["low", "medium", "high", "xhigh", "max"]
-      }
-    ],
+    "source": "command",
+    "command": "echo '{\"type\":\"control_request\",\"request_id\":\"models\",\"request\":{\"subtype\":\"initialize\"}}' | \"$BBFLOW_PROGRAM\" -p --safe-mode --input-format stream-json --output-format stream-json --verbose --no-session-persistence",
+    "format": "claude-models",
     "efforts": ["low", "medium", "high", "xhigh", "max"]
   },
   "permissions": [

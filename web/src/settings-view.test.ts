@@ -25,7 +25,7 @@ const fixturePlugins: PluginDescriptor[] = [
   },
   {
     inputs: [], id: 'claude', name: 'Claude Code', origin: 'builtin' as const, program: 'claude', hasSession: true,
-    models: { source: 'static', effort: { style: 'separate', defaultChoices: ['low', 'medium', 'high', 'xhigh', 'max'] } },
+    models: { source: 'command', effort: { style: 'separate', defaultChoices: ['low', 'medium', 'high', 'xhigh', 'max'] } },
     permissions: [
       { value: 'manual', label: 'Manual' },
       { value: 'accept-edits', label: 'Accept edits' },

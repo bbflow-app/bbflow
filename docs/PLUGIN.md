@@ -271,6 +271,7 @@ manifests use these formats, and an external manifest can use them too:
 | `format` | Field | Output |
 | --- | --- | --- |
 | `codex-models` | `models` | `codex debug models`. See [Model lists](SPEC.md#model-lists). |
+| `claude-models` | `models` | The stream-json output of `claude -p` for an `initialize` control request. See [Model lists](SPEC.md#model-lists). |
 | `agy-models` | `models` | `agy models`. See [Model lists](SPEC.md#model-lists). |
 | `pi-models` | `models` | `pi --list-models`. See [Model lists](SPEC.md#model-lists). |
 | `codex-usage` | `usage` | A JSON-RPC session with `codex app-server`. See [Checks of each CLI](SPEC.md#checks-of-each-cli). |

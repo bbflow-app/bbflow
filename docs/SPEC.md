@@ -1460,13 +1460,15 @@ list until the reply, and it keeps that list after a failed request. See
 | Codex | `codex debug models`, format `codex-models` | The models with `visibility` `list`, with their efforts and default effort. |
 | Antigravity | `agy models`, format `agy-models` | Lines of an ID, a tab, and a name. IDs such as `gemini-4-neon-high` join to the model `gemini-4-neon` with its efforts. |
 | Pi | `pi --list-models --offline`, format `pi-models` | A table with a header. Each row gives the model ID `PROVIDER/MODEL`. A model with `yes` in `thinking` has the efforts `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`, without a default. |
-| Claude Code | A built-in static list | The aliases `fable`, `opus`, `sonnet`, and `haiku`, and full model names, each with `low`, `medium`, `high`, `xhigh`, and `max`. |
+| Claude Code | `claude -p --safe-mode` with an `initialize` control request in stream-json, format `claude-models` | The aliases, such as `opus`, each with the name of its current model. Then the full model names. Each model has its efforts. The list leaves out the older models that Claude Code marks as `overflow`. |
 | External plugin | `models` of the manifest | See [Output formats](PLUGIN.md#output-formats). |
 
 #### Limits of tool types and models
 
 - A browser waits 35 seconds for a model list.
-- The built-in list of Claude Code is fixed in the bbflow release.
+- The model request of Claude Code sends no message to a model. `--safe-mode` keeps the
+  hooks, plugins, and MCP servers of the user off. The model settings of the user still
+  apply. A Claude Code that is not signed in lists only its aliases and their models.
 - The start event records the startup command with its options. A change of the model
   or the mode inside the agent, such as `/model`, `/permissions`, or Shift+Tab in Claude
   Code, is not recorded.
@@ -1489,9 +1491,10 @@ list until the reply, and it keeps that list after a failed request. See
   `.pi/settings.json`, or `.agents/skills` in it or in a parent folder. bbflow does not
   answer for Pi. Thus Pi can ask in each new managed worktree, and a first message waits
   for the answer.
-- These behaviors were verified with Codex 0.171.0, Antigravity CLI 1.5.18, and Pi
-  1.8.0. Other versions can change them. `codex debug models` is a debugging command of
-  Codex.
+- These behaviors were verified with Codex 0.171.0, Claude Code 2.1.354, Antigravity
+  CLI 1.5.18, and Pi 1.8.0. Other versions can change them. `codex debug models` is a
+  debugging command of Codex. The help of Claude Code does not describe the `initialize`
+  request.
 
 #### Permission modes
 
