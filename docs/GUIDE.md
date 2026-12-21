@@ -433,6 +433,8 @@ no terminal. Codex, Claude Code, Antigravity, and Pi have chat.
    turn ends. At the end of the chat, the timer and **Stop** float above the editor.
    When you scroll up, **Stop** moves into the editor. On narrow screens,
    scroll back to the end to see the timer again.
+   During a Codex turn, look below the latest output for retries, automatic
+   approval reviews and the time since the last update during a pause.
 3. Click a group such as **3 tool calls · Read, Edit, Bash** to see the calls and
    thoughts between messages. Running calls stay visible when you close the group.
    The time of a call appears in bold after 5 seconds.

@@ -611,6 +611,39 @@ test('Details fits above or below the button without scrolling the transcript', 
   assert.equal(scroll.mock.callCount(), 0);
 });
 
+test('Codex activity changes across empty refreshes and clears after recovery', async t => {
+  let now = 29;
+  t.mock.method(Date, 'now', () => Date.parse(at(now)));
+  const live = chatTurn({ ended: '', result: false, status: 'running', lastUpdate: at(0), retry: 'Reconnecting... 1/5 · <b>At capacity</b>' });
+  const approval = { tool: live.toolId, run: live.run, options: [], commands: [],
+    requests: [{ id: 'request', title: 'Allow?', input: '{}', allow: true }] };
+  const { root, view } = fixture(t,
+    { turns: [live], through: 1, more: false },
+    { turns: [], through: 1, more: true },
+    { turns: [], through: 1, more: true, agent: approval },
+    { turns: [chatTurn({ ended: '', result: false, steps: [call(30)], reviewing: true })], through: 2, more: false },
+    { turns: [chatTurn({ ended: '', result: false, lastUpdate: at(204) })], through: 3, more: false },
+    { turns: [chatTurn()], through: 4, more: false });
+  await view.refresh();
+  const activity = () => root.querySelector('.chat-activity');
+  assert.equal(activity()?.textContent, live.retry);
+  assert.ok(!activity()?.querySelector('b'));
+  now = 204;
+  await view.refresh();
+  assert.equal(activity()?.querySelector('[role=timer]')?.textContent, 'No update from Codex for 3 min 24 s');
+  assert.equal(activity()?.querySelector('[role=status]')?.textContent, live.retry);
+  await view.refresh();
+  assert.ok(!activity()?.querySelector('[role=timer]'));
+  await view.refresh();
+  assert.equal(activity()?.textContent, 'Codex is reviewing an action for approval');
+  assert.ok(root.querySelector('.chat-step-tool:not([hidden])'));
+  await view.refresh();
+  assert.equal(activity(), null);
+  await view.refresh();
+  assert.equal(activity(), null);
+  assert.equal(root.querySelector('.chat-reply')?.textContent?.trim(), 'Done.');
+});
+
 test('progress stays visible between independent groups and uses the reply Markdown rules', async t => {
   const steps: ChatStep[] = [
     { kind: 'text', text: 'I will check `main`.' }, call(1, 2), { kind: 'thinking', text: 'Check again.' }, call(2, 4),

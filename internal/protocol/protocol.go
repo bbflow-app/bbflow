@@ -6,7 +6,7 @@ import (
 	"bbflow/internal/plugin"
 )
 
-const Version = "bbflow/89"
+const Version = "bbflow/90"
 const MaxMessage = 16 << 20
 
 const MaxAttachment = 128 << 20
@@ -426,6 +426,9 @@ type ChatTurns struct {
 // are not events, for example an error of the CLI, when the run ended without a result.
 // Omitted counts the earliest steps that a page leaves out of a large turn.
 type ChatTurn struct {
+	LastUpdate string            `json:"lastUpdate,omitempty"`
+	Retry      string            `json:"retry,omitempty"`
+	Reviewing  bool              `json:"reviewing,omitempty"`
 	Commands   []ChatCommand     `json:"commands,omitempty"`
 	Number     int               `json:"number"`
 	Run        history.RunID     `json:"run"`

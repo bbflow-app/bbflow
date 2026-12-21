@@ -89,6 +89,9 @@ message ChatTurn {
   optional string problem = 18;
   optional int32 omitted = 19;
   repeated ChatCommand commands = 20;
+  optional string lastUpdate = 21;
+  optional string retry = 22;
+  optional bool reviewing = 23;
 }
 
 message ChatOption {

@@ -3,6 +3,9 @@ package server
 import (
 	"strings"
 	"testing"
+
+	"bbflow/internal/history"
+	"bbflow/internal/protocol"
 )
 
 func TestCodexAppServerReplay(t *testing.T) {
@@ -32,5 +35,63 @@ func TestCodexAppServerReplay(t *testing.T) {
 	failed := parseLines(append(lines, received(`{"method":"turn/completed","params":{"threadId":"th","turn":{"id":"t","status":"failed","error":{"message":"failed"}}}}`)))
 	if !failed.Result || !failed.ReplyError || failed.Reply != "failed" {
 		t.Fatal(failed)
+	}
+}
+
+func TestCodexActivity(t *testing.T) {
+	p := newChatParser(&protocol.ChatTurn{}, "")
+	for _, line := range []acpLine{
+		sent(`{"id":1,"method":"initialize","params":{"clientInfo":{"name":"bbflow"}}}`),
+		sent(`{"id":3,"method":"turn/start","params":{"threadId":"th"}}`),
+		received(`{"id":3,"result":{"turn":{"id":"t"}}}`),
+	} {
+		p.line(line.kind, []byte(line.text))
+	}
+	update := func(at, text string) protocol.ChatTurn {
+		p.at = at
+		p.line(history.EventStdout, []byte(text))
+		snapshot := *p.turn
+		p.codex.activity(&snapshot)
+		return snapshot
+	}
+	const retry = `{"method":"error","params":{"threadId":"th","turnId":"t","willRetry":true,"error":{"message":"Reconnecting... 1/5","additionalDetails":"Selected model is at capacity."}}}`
+	first := update("a", retry)
+	if first.Retry != "Reconnecting... 1/5 · Selected model is at capacity." || first.LastUpdate != "a" || first.Result || len(first.Steps) != 0 {
+		t.Fatal(first)
+	}
+	for _, other := range []string{strings.Replace(retry, `"th"`, `"another"`, 1), strings.Replace(retry, `"t"`, `"other"`, 1)} {
+		if got := update("b", other); got.LastUpdate != "a" || got.Retry != first.Retry {
+			t.Fatal(got)
+		}
+	}
+	if got := update("c", `{"method":"thread/tokenUsage/updated","params":{"threadId":"th","turnId":"t"}}`); got.Retry != first.Retry || got.LastUpdate != "c" {
+		t.Fatal(got)
+	}
+	if got := update("d", `{"method":"item/agentMessage/delta","params":{"threadId":"th","turnId":"t","delta":"Back"}}`); got.Retry != "" || got.LastUpdate != "d" {
+		t.Fatal(got)
+	}
+	update("e", retry)
+	if got := update("f", `{"method":"item/started","params":{"threadId":"th","turnId":"t","item":{"type":"commandExecution","id":"cmd","command":"pwd"}}}`); got.Retry != "" || got.LastUpdate != "" {
+		t.Fatal(got)
+	}
+	const review = `{"method":"item/autoApprovalReview/started","params":{"threadId":"th","turnId":"t","reviewId":"r1"}}`
+	update("g", review)
+	update("h", strings.Replace(review, "r1", "r2", 1))
+	end := strings.Replace(review, "started", "completed", 1)
+	if got := update("i", end); !got.Reviewing || got.LastUpdate != "" || len(got.Steps) != 1 {
+		t.Fatal(got)
+	}
+	if got := update("j", strings.Replace(end, "r1", "r2", 1)); got.Reviewing || got.LastUpdate != "" {
+		t.Fatal(got)
+	}
+	update("k", retry)
+	if got := update("l", `{"method":"item/completed","params":{"threadId":"th","turnId":"t","item":{"type":"commandExecution","id":"cmd","command":"pwd"}}}`); got.LastUpdate != "l" || got.Retry != first.Retry {
+		t.Fatal(got)
+	}
+	if got := update("m", strings.Replace(retry, "true", "false", 1)); got.Retry != "" {
+		t.Fatal(got)
+	}
+	if p.turn.LastUpdate != "" || p.turn.Reviewing || p.turn.Retry != "" || len(p.turn.Steps) != 1 {
+		t.Fatal(p.turn)
 	}
 }
