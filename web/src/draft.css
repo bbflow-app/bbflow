@@ -41,6 +41,7 @@
 #draft-back small { margin-left: auto; white-space: nowrap; color: var(--text-muted); }
 #draft-settings[hidden] ~ #draft-start { display: none; }
 #draft-info { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; }
+#draft-info:has(#draft-fix[hidden]) > * { margin-bottom: 6px; }
 #draft-info #composer-status:empty { display: none; }
 #draft-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 #draft-buttons button { margin: 0; }
@@ -53,8 +54,8 @@
 }
 #draft-settings:focus { outline: none; }
 #launch-panel {
-  /* Leave room for the missing input link above the Start buttons. */
-  height: clamp(318px, 100cqh - 284px, 464px);
+  /* Leave room for the worktree fields and the missing input link above Start. */
+  height: clamp(318px, 100cqh - 296px, 464px);
   border: 1px solid var(--border); border-radius: 14px;
 }
 #launch-workspace { padding: 12px 16px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface); }
