@@ -63,6 +63,11 @@ func TestToolAndSettingsCommandsEditSavedSettings(t *testing.T) {
 		return settings
 	}
 
+	if output := cli("settings", "get", "default-mode"); output != "terminal\n" {
+		t.Fatal(output)
+	}
+	cli("settings", "set", "default-mode", "chat")
+	fails("default-mode must be terminal or chat", "settings", "set", "default-mode", "other")
 	addPlugin("acme/agent", "Agent", "agent")
 	addPlugin("acme/other", "Other", "other")
 	// The list is text with one tool on each line. Tabs divide the name, the command, and
@@ -111,7 +116,7 @@ func TestToolAndSettingsCommandsEditSavedSettings(t *testing.T) {
 	if output := cli("settings", "set", "default-tool", "Other"); output != "Saved default-tool: Other.\n" {
 		t.Fatalf("set default-tool: %q", output)
 	}
-	for key, want := range map[string]string{"appearance": "dark", "worktree": "true", "base": "main", "default-tool": "Other", "update-check": "true", "port": "0", "remote": "false"} {
+	for key, want := range map[string]string{"appearance": "dark", "default-mode": "chat", "worktree": "true", "base": "main", "default-tool": "Other", "update-check": "true", "port": "0", "remote": "false"} {
 		if output := cli("settings", "get", key); output != want+"\n" {
 			t.Fatalf("get %s: %q", key, output)
 		}

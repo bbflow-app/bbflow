@@ -241,6 +241,9 @@ func TestSessionStartChatCLI(t *testing.T) {
 		t.Fatal(string(out), err)
 	}
 	d := strings.TrimSpace(string(out))
+	if out, err := testCommand("settings", "get", "default-mode").CombinedOutput(); err != nil || string(out) != "terminal\n" {
+		t.Fatalf("chat draft changed the default: %s %v", out, err)
+	}
 	if out, err := testCommand("session", "configure", "--profile", "Deep work", "--model", "sonnet", d).CombinedOutput(); err != nil {
 		t.Fatal(string(out), err)
 	}
@@ -255,7 +258,7 @@ func TestSessionStartChatCLI(t *testing.T) {
 	if out, err := testCommand("session", "start", d).CombinedOutput(); err == nil || !strings.Contains(string(out), "needs a first message") {
 		t.Fatal(string(out), err)
 	}
-	for _, args := range [][]string{{"--send-draft", d}, {"--project", "repo", "--message", "Second"}} {
+	for _, args := range [][]string{{"--send-draft", d}, {"--project", "repo", "--mode", "chat", "--message", "Second"}} {
 		out, err := testCommand(append([]string{"session", "start"}, args...)...).CombinedOutput()
 		if err != nil {
 			t.Fatal(string(out), err)

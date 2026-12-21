@@ -13,12 +13,13 @@ export function mergeToolEdit(tools: Tool[], edited: Tool, original: Tool): Tool
 }
 
 // The title tool is not a default. It saves alone, after its test.
-export type Defaults = Pick<Settings, 'appearance' | 'defaultTool' | 'worktree' | 'base' | 'updateCheck'>;
+export type Defaults = Pick<Settings, 'appearance' | 'chat' | 'defaultTool' | 'worktree' | 'base' | 'updateCheck'>;
 export type SettingsChange = (settings: Settings) => Settings;
 
 // The names of the defaults in the status of the Settings view.
 export const defaultLabels: Record<keyof Defaults, string> = {
   appearance: 'Appearance',
+  chat: 'Default session mode',
   defaultTool: 'Default tool',
   worktree: 'Worktree default',
   base: 'Starting branch or commit',
@@ -547,7 +548,7 @@ export function failedTitleChange(tool: string, before: string, after: string | 
 // settings save keeps the saved title tool, so it is not among them.
 export function sameSettings(a: Settings, b: Settings): boolean {
   return a.appearance === b.appearance && a.defaultTool === b.defaultTool && !!a.shellOff === !!b.shellOff &&
-    a.worktree === b.worktree && a.base === b.base &&
+    !!a.chat === !!b.chat && a.worktree === b.worktree && a.base === b.base &&
     a.updateCheck === b.updateCheck && a.port === b.port &&
     a.remoteOn === b.remoteOn && a.remoteHost === b.remoteHost && a.remoteLogin === b.remoteLogin && sameTools(a.tools, b.tools) &&
     samePrompts(a.prompts ?? [], b.prompts ?? []) && samePromptGroups(a.promptGroups ?? [], b.promptGroups ?? []);

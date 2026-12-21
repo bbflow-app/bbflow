@@ -485,9 +485,7 @@ func TestChatLaunch(t *testing.T) {
 	}
 }
 
-// A new draft has the mode that the user chose last in a draft. In chat mode, a default
-// tool without chat gives way to the first tool with chat, by name.
-func TestNewDraftsTakeTheLastMode(t *testing.T) {
+func TestNewDraftsUseTheModeFromSettings(t *testing.T) {
 	s, _ := composerServer(t)
 	project, err := s.addProject("Chat project", t.TempDir())
 	if err != nil {
@@ -508,23 +506,25 @@ func TestNewDraftsTakeTheLastMode(t *testing.T) {
 	if err != nil || first.Preparation.Chat || first.Preparation.ToolID != "" {
 		t.Fatalf("the first draft is not a Shell terminal session: %+v %v", first.Preparation, err)
 	}
-	search, err := s.savePreparation(&protocol.Configure{Session: first.ID, KeepDefaultMode: true,
+	edited, err := s.savePreparation(&protocol.Configure{Session: first.ID,
 		Preparation: &protocol.PreparationConfig{Revision: first.Preparation.Revision, ToolID: "builtin-pi", Chat: true}})
-	if err != nil || !search.Preparation.Chat {
-		t.Fatalf("search draft: %+v %v", search.Preparation, err)
+	if err != nil || !edited.Preparation.Chat {
+		t.Fatalf("edited draft: %+v %v", edited.Preparation, err)
 	}
-	first, err = s.prepareProject(context.Background(), project.ID, "")
-	if err != nil || first.Preparation.Chat {
-		t.Fatalf("search changed the default mode: %+v %v", first.Preparation, err)
+	terminal, err := s.prepareProject(context.Background(), project.ID, "")
+	if err != nil || terminal.Preparation.Chat {
+		t.Fatalf("switching to chat changed the default: %+v %v", terminal.Preparation, err)
 	}
-	if _, err = s.savePreparation(&protocol.Configure{Session: first.ID, Preparation: &protocol.PreparationConfig{
-		Revision: first.Preparation.Revision, ToolID: "builtin-pi", Chat: true}}); err != nil {
+
+	settings.Chat = true
+	if settings, err = s.store.SaveSettings(settings); err != nil {
 		t.Fatal(err)
 	}
-	// A save of the settings from an older read keeps the mode.
-	if _, err = s.store.SaveSettings(settings); err != nil {
-		t.Fatal(err)
+	existing, err := s.store.Session(terminal.ID)
+	if err != nil || existing.Preparation.Chat {
+		t.Fatalf("settings changed an existing draft: %+v %v", existing.Preparation, err)
 	}
+	// Shell has no chat mode. Pick the first enabled chat tool by name.
 	next, err := s.prepareProject(context.Background(), project.ID, "")
 	if err != nil || !next.Preparation.Chat || next.Preparation.ToolID != "builtin-codex" {
 		t.Fatalf("the next draft is not a Codex chat: %+v %v", next.Preparation, err)
@@ -534,8 +534,18 @@ func TestNewDraftsTakeTheLastMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	last, err := s.prepareProject(context.Background(), project.ID, "")
-	if err != nil || last.Preparation.Chat || last.Preparation.ToolID != "" {
-		t.Fatalf("the last draft is not a Shell terminal session: %+v %v", last.Preparation, err)
+	if err != nil || !last.Preparation.Chat || last.Preparation.ToolID != "builtin-codex" {
+		t.Fatalf("switching to terminal changed the default: %+v %v", last.Preparation, err)
+	}
+	for i := range settings.Tools {
+		settings.Tools[i].Enabled = false
+	}
+	if _, err = s.store.SaveSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+	fallback, err := s.prepareProject(context.Background(), project.ID, "")
+	if err != nil || fallback.Preparation.Chat || fallback.Preparation.ToolID != "" {
+		t.Fatalf("expected a Shell terminal without a chat tool: %+v %v", fallback.Preparation, err)
 	}
 }
 

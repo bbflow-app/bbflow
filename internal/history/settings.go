@@ -135,13 +135,13 @@ func loadTools(tx *sql.Tx) (Settings, error) {
 	return s, err
 }
 
-// saveSettings replaces changed lists under the same revision guard. SetDraftMode
-// owns default_mode and can change it without advancing the revision.
+// saveSettings replaces changed lists under the same revision guard.
 func saveSettings(tx *sql.Tx, old, s Settings) (Settings, error) {
 	result, err := tx.Exec(`UPDATE settings SET revision=revision+1,appearance=?,default_tool_id=nullif(?,''),
- shell_enabled=?,use_worktree=?,git_base=?,title_plugin_id=nullif(?,'none'),title_model=?,title_effort=?,
+ shell_enabled=?,default_mode=CASE WHEN ? THEN 'chat' ELSE 'terminal' END,
+ use_worktree=?,git_base=?,title_plugin_id=nullif(?,'none'),title_model=?,title_effort=?,
  check_updates=?,port=?,remote_enabled=?,remote_host=?,remote_login=? WHERE id=1 AND revision=?`,
-		s.Appearance, s.DefaultTool, !s.ShellOff, s.Worktree, s.Base, s.TitleTool, s.TitleModel, s.TitleEffort, s.UpdateCheck, s.Port, s.RemoteOn, s.RemoteHost, s.RemoteLogin, s.Revision)
+		s.Appearance, s.DefaultTool, !s.ShellOff, s.Chat, s.Worktree, s.Base, s.TitleTool, s.TitleModel, s.TitleEffort, s.UpdateCheck, s.Port, s.RemoteOn, s.RemoteHost, s.RemoteLogin, s.Revision)
 	if err = revisionChanged(result, err); err != nil {
 		return s, err
 	}

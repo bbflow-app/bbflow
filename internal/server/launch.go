@@ -88,10 +88,9 @@ func (s *Server) chatTool(settings history.Settings) (string, bool) {
 }
 
 // draftDefaults returns the preparation of a new draft in a project, with the defaults of
-// Settings, and the project folder. The draft has the mode that the user chose last. It
-// gets the choices of the default profile of the default tool. Without a default profile,
-// it adds no options. In chat mode, a default tool without chat gives way to the first
-// tool with chat. Without such a tool, the draft is a terminal session.
+// Settings, and the project folder. The draft uses the default profile of its tool.
+// In chat mode, a default tool without chat gives way to the first tool with chat.
+// Without such a tool, the draft is a terminal session.
 func (s *Server) draftDefaults(ctx context.Context, projectID history.ProjectID) (history.Preparation, string, error) {
 	project, err := s.store.Project(projectID)
 	if err != nil {
@@ -221,13 +220,8 @@ func (s *Server) savePreparation(request *protocol.Configure) (history.Session, 
 	p.Revision, p.Worktree, p.Base, p.Branch = edit.Revision, edit.Worktree, edit.Base, edit.Branch
 	p.Model, p.Effort, p.Permission = edit.Model, edit.Effort, edit.Permission
 	p.Inputs = plugin.FilledInputs(edit.Inputs)
-	changed := p.Chat != edit.Chat
 	p.Chat = edit.Chat
-	saved, err := s.store.SavePreparation(session.ID, request.Name, p)
-	if err == nil && changed && !request.KeepDefaultMode {
-		err = s.store.SetDraftMode(p.Chat)
-	}
-	return saved, err
+	return s.store.SavePreparation(session.ID, request.Name, p)
 }
 
 // Claim launch before filesystem or process changes. After a lost connection, only

@@ -35,6 +35,7 @@ get prints all settings as JSON. get KEY prints one value as text.
 
 Keys:
   appearance    system, light, or dark
+  default-mode  terminal or chat for new drafts
   default-tool  a tool name, or "" for the built-in Shell
   worktree      true or false
   base          the default Git branch or commit, such as HEAD
@@ -46,7 +47,8 @@ Keys:
   remote-login  the Tailscale login that can use remote access, or "" for none
 
 Remote access works only while remote is true and remote-host and remote-login are set.
-In the JSON, default-tool is defaultTool, update-check is updateCheck, remote is
+In the JSON, chat is true for a chat default and absent for a terminal default.
+The key default-tool is defaultTool, update-check is updateCheck, remote is
 remoteOn, remote-host is remoteHost, and remote-login is remoteLogin.
 Use bbflow title-tool to select the title tool.`
 
@@ -153,6 +155,11 @@ func settingsCommand(target client.Target, args []string) error {
 			switch key {
 			case "appearance":
 				settings.Appearance = value
+			case "default-mode":
+				if value != "terminal" && value != "chat" {
+					return errors.New("default-mode must be terminal or chat")
+				}
+				settings.Chat = value == "chat"
 			case "default-tool":
 				// A tool can have the name Shell, so only an empty value selects the
 				// built-in Shell.
@@ -255,6 +262,11 @@ func settingValue(settings history.Settings, key, titleTool string) (string, err
 	switch key {
 	case "appearance":
 		return settings.Appearance, nil
+	case "default-mode":
+		if settings.Chat {
+			return "chat", nil
+		}
+		return "terminal", nil
 	case "default-tool":
 		for _, tool := range settings.Tools {
 			if tool.ID == settings.DefaultTool {
@@ -281,7 +293,7 @@ func settingValue(settings history.Settings, key, titleTool string) (string, err
 	case "title-tool":
 		return "", fmt.Errorf("title-tool is not a settings key; use bbflow title-tool %s", titleTool)
 	}
-	return "", fmt.Errorf("unknown settings key %q; use appearance, default-tool, worktree, base, update-check, shell, port, remote, remote-host, or remote-login", key)
+	return "", fmt.Errorf("unknown settings key %q; use appearance, default-mode, default-tool, worktree, base, update-check, shell, port, remote, remote-host, or remote-login", key)
 }
 
 // remoteSummary tells if the saved settings admit remote requests, and what they still

@@ -42,7 +42,7 @@
 #settings-theme button { background: transparent; border: 0; padding: 7px 11px; color: var(--text-muted); font-size: 12px; font-weight: 550; }
 #settings-theme button[aria-pressed="true"] { background: var(--surface); box-shadow: 0 1px 4px var(--shadow-overlay); color: var(--text); }
 #settings-notifications { flex: 1; }
-#settings-notifications .form-help, .worktree-defaults small { display: block; margin: 3px 0 0; font-size: 12px; line-height: 1.45; font-weight: 400; color: var(--text-muted); }
+#settings-notifications .form-help, .session-choices small, .worktree-defaults small { display: block; margin: 3px 0 0; font-size: 12px; line-height: 1.45; font-weight: 400; color: var(--text-muted); }
 #settings-notifications .settings-heading { gap: 7px; }
 .session-choices select, .profile-default select { width: auto; min-width: 0; max-width: 60%; padding: 7px 0; text-align: right; text-align-last: right; background: transparent; color: var(--link); border: 1px solid transparent; cursor: pointer; text-overflow: ellipsis; }
 #settings-base { margin: 0; width: min(38%, 180px); padding: 7px; font-weight: 400; text-align: right; background: var(--inset); border-color: transparent; }

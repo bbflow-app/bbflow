@@ -371,7 +371,7 @@ on success, except for `attach`. They write notices to standard error.
 
 | Group | Options | Effect |
 | --- | --- | --- |
-| Draft | `--name TITLE`, `--mode terminal\|chat` | Set the title and session mode. A mode change also sets the default mode for new drafts. |
+| Draft | `--name TITLE`, `--mode terminal\|chat` | Set the title and session mode for this draft only. |
 | Draft | `--worktree`, `--worktree=false`, `--base REF`, `--branch NAME` | Choose a new Git worktree or use the existing folder. A nonempty base or branch selects a worktree. |
 | Launch | `--tool NAME`, `--profile NAME` | Select an enabled tool and a profile by exact name. Use `Shell` for a shell. Switching tools resets the launch inputs and applies the new tool's defaults. |
 | Launch | `--model MODEL`, `--effort LEVEL`, `--permission MODE` | Override individual profile choices. An empty value clears a choice. |
@@ -800,6 +800,7 @@ which the server can normalize.
 | Key | Value |
 | --- | --- |
 | `appearance` | `system`, `light`, or `dark`. |
+| `default-mode` | `terminal` or `chat` for new drafts. In JSON, `chat` is true for Chat and absent for Terminal. See [Session mode](SPEC.md#session-mode). |
 | `default-tool` | The name of a tool. `""` selects the built-in Shell. When two tools have the name, rename one in Settings. |
 | `worktree` | `true` or `false`. `true` selects **Use worktree** for new drafts in Git folders. A new installation starts with `true`. |
 | `base` | The default starting branch or commit. `""` selects `HEAD`. |

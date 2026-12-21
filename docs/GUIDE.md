@@ -39,7 +39,8 @@ Claude Code.
    its switch off. A tool that is off is not a choice for new sessions. **NOT
    FOUND** tells that bbflow cannot find the CLI.
 6. To start new sessions with the agent, open **General**. Under **New sessions**,
-   select the agent in **Default tool**.
+   select the agent in **Default tool**. Set **Default session mode** to **Terminal** or
+   **Chat**. If no enabled tool supports chat, new drafts use **Terminal**.
 7. Optional: to choose a model, a thinking effort, or permissions for the agent, [make
    a profile](#make-a-profile).
 
@@ -231,9 +232,9 @@ See [Project menu](SPEC.md#project-menu) for the rules.
 3. Click **Next** or press Command+Enter or Ctrl+Enter to see the session options.
    Click the one-line **Message** preview to edit the message or change attachments.
    Your session options stay in place.
-4. Choose **Terminal** or **Chat**, then select a tool. New drafts use the last mode
-   you chose. Chat lists only tools that support it. If you skipped the message,
-   click **Add a message** beside **Start chat** to enter text or attach a file.
+4. Choose **Terminal** or **Chat**, then select a tool. This choice applies only
+   to this draft. Chat lists only tools that support it. If you skipped the message,
+   click **Add a message** above **Start chat** to enter text or attach a file.
    See [Work in a chat](#work-in-a-chat).
 5. Check the profile, model, thinking effort, and permissions. The options appear
    beside the tools. On a phone, scroll down past the tools to see the options.
@@ -247,7 +248,8 @@ See [Project menu](SPEC.md#project-menu) for the rules.
    **Issue**. bbflow records these values. Do not enter secrets. Changing tools
    replaces the fields and clears their values. Click **Enter Issue** to focus an
    empty **Issue** field. The start shortcut takes you to the first missing item.
-8. Click **Start terminal** or **Start chat**, or press Command+Enter or Ctrl+Enter.
+8. Click **Start terminal** on the left or **Start chat** on the right. Only the button
+   for the selected mode becomes available. Command+Enter or Ctrl+Enter starts that mode.
 
 If bbflow cannot open a new draft after you start typing, click **Copy message**
 to keep your text. Closing the dialog discards it.
@@ -255,7 +257,7 @@ to keep your text. Closing the dialog discards it.
 Click **Show more** under a project to see older drafts and sessions.
 Sub-sessions stay under their parent.
 
-Check the note beside **Start terminal** or **Start new terminal**. If the message
+Check the note above **Start terminal** or beside **Start new terminal**. If the message
 stays in the editor, click **Send** when the agent is ready. If bbflow waits for a
 CLI prompt, it sends the message when that prompt appears. Other tools get the
 message in the startup command. See **First message of a session** in

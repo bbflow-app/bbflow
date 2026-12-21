@@ -27,7 +27,9 @@ export class PreparationEditor {
   private readonly editor = element('composer', HTMLElement);
   private readonly editorSlot = element('draft-editor', HTMLElement);
   private readonly message = element('composer-text', HTMLTextAreaElement);
-  private readonly startRow = element('draft-start', HTMLElement);
+  private readonly startInfo = element('draft-info', HTMLElement);
+  private readonly startButtons = element('draft-buttons', HTMLElement);
+  private readonly otherStart = element('other-start', HTMLButtonElement);
   private readonly note = element('draft-note', HTMLElement);
   private readonly fix = element('draft-fix', HTMLButtonElement);
   private readonly startIcon = document.createElement('span');
@@ -56,7 +58,6 @@ export class PreparationEditor {
   // The mode of the session. Only a plugin with chat offers chat mode. A terminal session offers each tool.
   private readonly mode = element('launch-mode', HTMLElement);
   private chat = false;
-  private keepDefaultMode = false;
   private shellOff = false;
   private defaultTool = '';
   private readonly models: ModelPicker;
@@ -151,7 +152,7 @@ export class PreparationEditor {
     // Enter in the name completes the edit. It does not start the session.
     this.name.onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) this.name.blur(); };
     this.renderWorkspace();
-    // The shortcut and the link beside Start take the same path to the missing value.
+    // The shortcut and the link above Start take the same path to the missing value.
     this.form.onsubmit = event => event.preventDefault();
     this.form.onkeydown = event => {
       if (event.defaultPrevented || this.writing || event.key !== 'Enter' || event.isComposing) return;
@@ -208,7 +209,7 @@ export class PreparationEditor {
 
   get chatAvailable(): boolean { return this.chat || modeTools(this.tools, true).length > 0; }
 
-  selectChat(): void { this.setMode(true, true); }
+  selectChat(): void { this.setMode(true); }
 
   // Chat is off while no tool with chat is on.
   private showChat(): void {
@@ -223,6 +224,7 @@ export class PreparationEditor {
       </button>
     </>, this.mode);
     render(<ModeIcon chat={this.chat} />, this.startIcon);
+    render(<><ModeIcon chat={!this.chat} />{this.chat ? 'Start terminal' : 'Start chat'}</>, this.otherStart);
     this.models.chat = this.chat;
   }
 
@@ -260,11 +262,10 @@ export class PreparationEditor {
 
   // Change the mode. A tool that the mode does not offer gives way to the default tool,
   // or to the first tool of the menu.
-  private setMode(chat: boolean, keepDefaultMode = false): void {
+  private setMode(chat: boolean): void {
     if (chat === this.chat) return;
     const chosen = this.tool.value;
     this.chat = chat;
-    this.keepDefaultMode = keepDefaultMode;
     this.fillTools();
     const option = this.tool.selectedOptions[0];
     if (!option || option.disabled || option.value !== chosen) {
@@ -291,7 +292,7 @@ export class PreparationEditor {
   stopOpen(): void { this.turns++; }
 
   // Hide the form unless it shows the draft of this session. The view calls it when it
-  // selects a session. The form and its Start terminal button thus never show for
+  // selects a session. The form and its Start buttons thus never show for
   // another session than the selected one, also when the open of that session fails.
   // The form keeps its draft, so that a save that still waits completes.
   showOnly(session: string): void {
@@ -359,7 +360,7 @@ export class PreparationEditor {
 
   // The open reads all of its data before it changes the form. A stopped or failed open
   // thus leaves the form of an earlier draft complete. The open ends when the form
-  // shows. The check of the workspace continues, and Start terminal is off until it ends.
+  // shows. The check of the workspace continues, and both Start buttons stay off until it ends.
   async open(session: PreparedSession, composer?: Pick<Composer, 'holds' | 'select'>): Promise<void> {
     const turn = ++this.turns;
     await this.flush();
@@ -386,7 +387,6 @@ export class PreparationEditor {
     this.name.value = session.title;
     // A tool that is off is not a choice. A draft that chose it before keeps its copy.
     this.chat = !!p.chat;
-    this.keepDefaultMode = false;
     this.setTools(settings, p.toolId);
     this.models.set(p.toolType, p.model, p.effort, p.permission);
     this.inputs.set(getPlugin(p.toolType)?.inputs, p.inputs);
@@ -586,12 +586,19 @@ export class PreparationEditor {
 
   // Keep a single submit action for mouse, keyboard and touch in every session.
   private placeSubmit(): void {
-    const row = this.visible && !this.writing ? this.startRow : this.actions;
-    if (this.status.parentElement !== row) row.append(this.status, this.review);
-    if (this.submit.parentElement !== row) {
-      if (row === this.actions) this.startIcon.remove();
-      else this.submit.prepend(this.startIcon);
-      row.append(this.submit);
+    const options = this.visible && !this.writing;
+    const info = options ? this.startInfo : this.actions;
+    if (this.status.parentElement !== info) info.append(this.status, this.review);
+    if (!options) {
+      this.startIcon.remove();
+      if (this.submit.parentElement !== this.actions) this.actions.append(this.submit);
+      return;
+    }
+    if (this.startIcon.parentElement !== this.submit) this.submit.prepend(this.startIcon);
+    // The composer owns the selected action. Keep the disabled button on the other side.
+    if (this.startButtons.children[this.chat ? 1 : 0] !== this.submit) {
+      if (this.chat) this.startButtons.append(this.submit);
+      else this.startButtons.prepend(this.submit);
     }
   }
 
@@ -628,7 +635,7 @@ export class PreparationEditor {
         const preparation = { revision: session.preparation!.revision, toolId: this.tool.value,
           ...this.models.options, inputs: this.savedInputs(), chat: this.chatOn, worktree: this.worktree, base: this.base, branch: this.branch };
         const updated = await call(server, { operation: 'session-config', session: session.id,
-          preparation, name: this.name.value, keepDefaultMode: this.keepDefaultMode });
+          preparation, name: this.name.value });
         if (!updated.preparation) throw new Error("Session preparation is missing.");
         session.preparation = updated.preparation;
         session.title = updated.title;
