@@ -2583,9 +2583,19 @@ async function initialize() {
   wheelScroll($('terminal'));
   // Check focus on entry. After a click, Space can also make :focus-visible match.
   for (const view of [$('chat-view'), element('preview-body', HTMLElement)]) {
-    view.addEventListener('focus', () => view.classList.toggle('keyboard-focus', view.matches(':focus-visible')));
+    let focused = false;
+    view.addEventListener('focus', () => {
+      if (focused) return;
+      focused = true;
+      view.classList.toggle('keyboard-focus', view.matches(':focus-visible'));
+    });
     view.addEventListener('pointerdown', () => view.classList.remove('keyboard-focus'));
-    view.addEventListener('blur', () => view.classList.remove('keyboard-focus'));
+    view.addEventListener('blur', () => {
+      // Switching tabs blurs the view but leaves it active in this document.
+      if (document.activeElement === view) return;
+      focused = false;
+      view.classList.remove('keyboard-focus');
+    });
   }
   followKeyboard();
   window.addEventListener('pagehide', () => connection?.close());
