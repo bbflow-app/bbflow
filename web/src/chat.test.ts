@@ -638,9 +638,9 @@ test('Codex activity changes across empty refreshes and clears after recovery', 
   assert.equal(activity()?.textContent, 'Codex is reviewing an action for approval');
   assert.ok(root.querySelector('.chat-step-tool:not([hidden])'));
   await view.refresh();
-  assert.equal(activity(), null);
+  assert.ok(activity() === null);
   await view.refresh();
-  assert.equal(activity(), null);
+  assert.ok(activity() === null);
   assert.equal(root.querySelector('.chat-reply')?.textContent?.trim(), 'Done.');
 });
 
