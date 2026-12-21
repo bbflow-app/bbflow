@@ -137,6 +137,7 @@ func TestWorkspaceChangesListsEachStatusAgainstHead(t *testing.T) {
 }
 
 func TestWorkspaceFileReadsBothSides(t *testing.T) {
+	t.Parallel()
 	s := diffServer(t)
 	repo := diffRepository(t, map[string]string{"edit.txt": "old\n", "delete.txt": "gone\n", "old.txt": "renamed\n", "large.txt": "small\n", "bytes.txt": "plain\n"})
 	if err := os.Symlink("edit.txt", filepath.Join(repo, "link")); err != nil {
@@ -343,6 +344,7 @@ func imageSide(media, data string) protocol.FileSide {
 }
 
 func TestWorkspaceFileReadsImages(t *testing.T) {
+	t.Parallel()
 	s := diffServer(t)
 	gif := "GIF89a\x01\x00\x01\x00\x80\x00\x00"
 	webp := "RIFF\x10\x00\x00\x00WEBPVP8 "
@@ -628,6 +630,7 @@ func TestWorkspaceFoldersLimitEntries(t *testing.T) {
 }
 
 func TestWorkspaceChangesUseManagedWorktreeBase(t *testing.T) {
+	t.Parallel()
 	s := diffServer(t)
 	repo := diffRepository(t, map[string]string{"a.txt": "a\n", "b.txt": "b\n"})
 	base := fixtureGit(t, repo, "rev-parse", "HEAD")
@@ -669,6 +672,7 @@ func TestWorkspaceChangesUseManagedWorktreeBase(t *testing.T) {
 }
 
 func TestWorkspaceChangesFromCommit(t *testing.T) {
+	t.Parallel()
 	s := diffServer(t)
 	repo := diffRepository(t, map[string]string{"a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n"})
 	base := fixtureGit(t, repo, "rev-parse", "HEAD")
@@ -766,6 +770,7 @@ func TestWorkspaceChangesFromCommit(t *testing.T) {
 }
 
 func TestWorkspaceChangesUseMergeBaseWithDefaultBranch(t *testing.T) {
+	t.Parallel()
 	s := diffServer(t)
 	repo := diffRepository(t, map[string]string{"a.txt": "a\n", "sub/b.txt": "b\n"})
 	fork := fixtureGit(t, repo, "rev-parse", "HEAD")
@@ -1031,6 +1036,7 @@ func requestResult[In, Out any](t *testing.T, s *Server, method client.Method[In
 }
 
 func TestWorkspaceRequestsOverConnect(t *testing.T) {
+	t.Parallel()
 	s := diffServer(t)
 	repo := diffRepository(t, map[string]string{"a b.txt": "old\n"})
 	writeFiles(t, repo, map[string]string{"a b.txt": "new\n"})
@@ -1177,6 +1183,7 @@ func TestRevisionSeparatesMissingCommitFromFailure(t *testing.T) {
 }
 
 func TestWorkspaceBaseAfterRebase(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := diffServer(t)
 	repo := diffRepository(t, map[string]string{"a": "start\n"})
@@ -1292,6 +1299,7 @@ func TestWorkspaceBaseInPartialClone(t *testing.T) {
 }
 
 func TestWorkspaceBaseKeepsLaunchExpressionsFixed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := diffServer(t)
 	repo := diffRepository(t, map[string]string{"a": "before\n"})
@@ -1329,6 +1337,7 @@ func TestWorkspaceBaseKeepsLaunchExpressionsFixed(t *testing.T) {
 }
 
 func TestWorkspaceBaseMissingCommit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := diffServer(t)
 	repo := diffRepository(t, map[string]string{"a": "before\n"})

@@ -24,6 +24,7 @@ import (
 // view before the prompt of the CLI, so its steps stop, and the message stays a draft.
 // Each send writes its Enter alone.
 func TestStartupStepsTypeValuesInARealServer(t *testing.T) {
+	t.Parallel()
 	directory, workspace := t.TempDir(), t.TempDir()
 	startTestServer(t, directory)
 	target := client.Target{Dir: directory}

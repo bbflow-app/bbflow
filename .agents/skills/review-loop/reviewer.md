@@ -114,7 +114,7 @@ Tool: <tool>. Model: <full model name or ID>. Reasoning effort: <effort>.
 
 ## Checks
 
-- `GOFLAGS=-count=1 CI=true make -k test race check web-check skill-check`: passed.
+- `make local-checks`: passed.
 - `go test ./internal/server -run TestLaunch`: passed.
 - Manual: <what you did and what you saw>.
 - Not checked: <what you could not verify, and why>.

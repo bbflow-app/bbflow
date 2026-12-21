@@ -16,9 +16,9 @@ import (
 )
 
 func TestIndependentDraftsArchiveAndRestoreAcrossRestart(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	startTestServer(t, directory)
-	t.Setenv("BBFLOW_DIR", directory)
 	target := client.Target{Dir: directory}
 	project := bridge.FromProject(testRPC(t, target, rpc.WorkspaceServiceClient.ProjectAdd, &pb.ProjectAddRequest{Workspace: t.TempDir()}))
 	var first, second history.Session
@@ -42,7 +42,7 @@ func TestIndependentDraftsArchiveAndRestoreAcrossRestart(t *testing.T) {
 	if message := <-blocked.done; message.Type != "error" || !strings.Contains(message.Error, "restore") {
 		t.Fatal("started archived draft", message)
 	}
-	if output, err := testCommand("server", "restart").CombinedOutput(); err != nil {
+	if output, err := instanceCommand(directory, "server", "restart").CombinedOutput(); err != nil {
 		t.Fatalf("restart: %s %v", output, err)
 	}
 	page := bridge.FromSessionPage(testRPC(t, target, rpc.WorkspaceServiceClient.SessionList, &pb.SessionListRequest{Archived: true, Groups: sessionGroups(t, testTarget(t))}))
@@ -96,9 +96,9 @@ func TestIndependentDraftsArchiveAndRestoreAcrossRestart(t *testing.T) {
 // A pin moves a family to the Pinned group of every view and stays after a restart.
 // Archive removes the pin.
 func TestPinnedSessionsListInTheirOwnGroupAcrossRestart(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	startTestServer(t, directory)
-	t.Setenv("BBFLOW_DIR", directory)
 	target := client.Target{Dir: directory}
 	list := func(group string) []history.SessionID {
 		t.Helper()
@@ -138,7 +138,7 @@ func TestPinnedSessionsListInTheirOwnGroupAcrossRestart(t *testing.T) {
 	}
 	testRPC(t, target, rpc.WorkspaceServiceClient.SessionPin, &pb.SessionPinRequest{Session: string(second.ID), Pinned: true})
 	testRPC(t, target, rpc.WorkspaceServiceClient.SessionReorderPins, &pb.SessionReorderPinsRequest{Sessions: []string{string(first.ID), string(second.ID)}})
-	if output, err := testCommand("server", "restart").CombinedOutput(); err != nil {
+	if output, err := instanceCommand(directory, "server", "restart").CombinedOutput(); err != nil {
 		t.Fatalf("restart: %s %v", output, err)
 	}
 	if got := list(history.PinnedGroup); !slices.Equal(got, []history.SessionID{first.ID, child.ID, second.ID}) {

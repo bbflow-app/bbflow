@@ -16,14 +16,14 @@ import (
 // real test server. The proxy connects to the loopback port, keeps the Host of the
 // remote request, adds forwarding headers, and names the Tailscale user in a header.
 func TestRemoteAccess(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	port := startTestServer(t, directory)
-	t.Setenv("BBFLOW_DIR", directory)
 	address := "127.0.0.1:" + port
 	const host, login = "my-mac.example.ts.net", "user@example.com"
 	cli := func(args ...string) string {
 		t.Helper()
-		output, err := testCommand(args...).CombinedOutput()
+		output, err := instanceCommand(directory, args...).CombinedOutput()
 		if err != nil {
 			t.Fatalf("%v: %s %v", args, output, err)
 		}

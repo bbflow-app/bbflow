@@ -75,6 +75,7 @@ func sendChunk(t *testing.T, stream rpc.WorkspaceServiceUploadClientStream, msg 
 }
 
 func TestUploadChunks(t *testing.T) {
+	t.Parallel()
 	for _, size := range []uint32{0, protocol.UploadChunk + 3, protocol.MaxAttachment} {
 		s, sid := composerServer(t)
 		stream := openUpload(t, s, false)

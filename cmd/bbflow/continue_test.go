@@ -21,6 +21,7 @@ import (
 // A worktree session stops, continues in a new terminal, continues again after a server
 // restart, and keeps one handoff folder with every earlier terminal.
 func TestContinueWorktreeSessionInNewTerminal(t *testing.T) {
+	t.Parallel()
 	directory, repo := t.TempDir(), t.TempDir()
 	for _, args := range [][]string{{"init", "-b", "main"}, {"config", "user.name", "Fixture"}, {"config", "user.email", "fixture@example.invalid"}, {"commit", "--allow-empty", "-m", "fixture"}} {
 		if output, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
@@ -28,7 +29,6 @@ func TestContinueWorktreeSessionInNewTerminal(t *testing.T) {
 		}
 	}
 	startTestServer(t, directory)
-	t.Setenv("BBFLOW_DIR", directory)
 	target := client.Target{Dir: directory}
 	size := protocol.Size{Rows: 24, Cols: 80}
 	// The Fixture tool prints START_run. Its command line shows START_%s, so the output
@@ -127,7 +127,7 @@ func TestContinueWorktreeSessionInNewTerminal(t *testing.T) {
 	waitFor(t, func() bool { return strings.Contains(second.text(), "IN_WORKTREE") })
 
 	// A server restart stops the second terminal. Continue again with Shell.
-	if output, err := testCommand("server", "restart").CombinedOutput(); err != nil {
+	if output, err := instanceCommand(directory, "server", "restart").CombinedOutput(); err != nil {
 		t.Fatalf("restart: %s %v", output, err)
 	}
 	secondRun := latest()

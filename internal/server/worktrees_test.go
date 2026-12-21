@@ -60,6 +60,7 @@ func gitAll(t *testing.T, dir string, commands ...[]string) {
 }
 
 func TestRemoteBaseUsesTheConfiguredFetchSource(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	upstream, clone := cloneFixture(t)
 	gitAll(t, upstream, []string{"branch", "feature/new"})

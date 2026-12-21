@@ -192,6 +192,7 @@ func (u *updateServer) setCheck(enabled bool) {
 var offer002 = protocol.Update{Version: "0.0.1", Available: "0.0.2"}
 
 func TestServerOffersAndStartsUpdates(t *testing.T) {
+	t.Parallel()
 	releases := &fakeReleases{offers: []*protocol.Update{&offer002}}
 	u := serveReleases(t, releases)
 	offer := u.next("offer after start", func(o *protocol.Update) bool { return o != nil })
@@ -245,6 +246,7 @@ func TestServerOffersAndStartsUpdates(t *testing.T) {
 // The views see a running check, its time, and its failure. A failed check keeps the
 // offer of the last successful check.
 func TestStatusShowsTheCheck(t *testing.T) {
+	t.Parallel()
 	releases := &fakeReleases{offers: []*protocol.Update{nil, &offer002}, gate: make(chan struct{}), checking: make(chan struct{})}
 	u := serveReleases(t, releases)
 	<-releases.checking
@@ -284,6 +286,7 @@ func TestStatusShowsTheCheck(t *testing.T) {
 // status watch does not see them run. The count of checks still changes the status, so
 // that a view sees the end of its check.
 func TestEachCheckChangesTheStatus(t *testing.T) {
+	t.Parallel()
 	releases := &fakeReleases{offers: []*protocol.Update{nil}}
 	u := serveReleases(t, releases)
 	u.state("first check", func(r protocol.Release) bool { return r.Checks == 1 && !r.Checking })
@@ -357,6 +360,7 @@ func TestChecksDuringUpdateApplyAfterFailure(t *testing.T) {
 // A check request runs at once, also while the setting is off. A running check answers
 // another request. The result shows, and a view can start its offer.
 func TestCheckNowRunsWhileTheSettingIsOff(t *testing.T) {
+	t.Parallel()
 	releases := &fakeReleases{offers: []*protocol.Update{nil, &offer002}, gate: make(chan struct{}), checking: make(chan struct{})}
 	u := serveReleases(t, releases)
 	<-releases.checking
@@ -391,6 +395,7 @@ func TestCheckNowRunsWhileTheSettingIsOff(t *testing.T) {
 // A view confirmed a restart, but the executable changed. The update changes nothing,
 // and the server checks again at once for a new offer.
 func TestStaleOfferChecksAgain(t *testing.T) {
+	t.Parallel()
 	restart := protocol.Update{Version: "0.0.1", Available: "0.0.2", Installed: true}
 	releases := &fakeReleases{offers: []*protocol.Update{&restart, &offer002}}
 	u := serveReleases(t, releases)

@@ -57,6 +57,7 @@ func runCount(path string) int {
 const agyUsage = `{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"name":"Five Hour Limit Remaining","window":"5h","remaining_fraction":0.75,"reset_time":"2026-11-25T15:30:20Z"}]}]}}}`
 
 func TestToolUsageReusesARecentCheckUntilARefresh(t *testing.T) {
+	t.Parallel()
 	count := filepath.Join(t.TempDir(), "count")
 	agyBody := "echo run >> '" + count + "'\nsleep 0.2\necho '" + agyUsage + "'\n"
 	agy := usageScript(t, "agy", agyBody)
@@ -196,6 +197,7 @@ func TestToolUsageKeepsTheInputOfCodexOpenUntilTheAnswer(t *testing.T) {
 }
 
 func TestRunUntilStopsACommandWithoutAnAnswer(t *testing.T) {
+	t.Parallel()
 	done := func(line []byte) bool { return string(line) == "answer" }
 	ctx := context.Background()
 	start := time.Now()
