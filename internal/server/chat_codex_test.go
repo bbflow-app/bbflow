@@ -95,3 +95,60 @@ func TestCodexActivity(t *testing.T) {
 		t.Fatal(p.turn)
 	}
 }
+
+func TestLiveCodexActivity(t *testing.T) {
+	s, sid := composerServer(t)
+	run, err := s.store.NewChatRun(sid, history.ChatPrint, "codex", "Codex", history.Choices{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &runningSession{id: sid, chat: true}
+	add := func(line acpLine) string {
+		t.Helper()
+		e, err := s.store.Append(sid, run.ID, line.kind, []byte(line.text+"\n"), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.Created
+	}
+	read := func() protocol.ChatTurn {
+		t.Helper()
+		record, err := s.store.RunRecord(sid, run.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var turn protocol.ChatTurn
+		if err := r.liveChat(t.Context(), s.store, record, &turn); err != nil {
+			t.Fatal(err)
+		}
+		return turn
+	}
+	add(sent(`{"id":1,"method":"initialize","params":{"clientInfo":{"name":"bbflow"}}}`))
+	add(sent(`{"id":3,"method":"turn/start","params":{"threadId":"th"}}`))
+	add(received(`{"id":3,"result":{"turn":{"id":"t"}}}`))
+	add(received(`{"method":"item/permissions/requestApproval","id":7,"params":{"threadId":"th","turnId":"t","itemId":"access"}}`))
+	answer := add(sent(`{"id":7,"result":{"permissions":{"network":{"enabled":true}}}}`))
+	add(received(`{"method":"serverRequest/resolved","params":{"threadId":"th","requestId":7}}`))
+	if got := read(); got.LastUpdate != answer {
+		t.Fatal(got)
+	}
+	add(received(`{"method":"error","params":{"threadId":"th","turnId":"t","willRetry":true,"error":{"message":"Reconnecting... 1/5"}}}`))
+	const usage = `{"method":"thread/tokenUsage/updated","params":{"threadId":"th","turnId":"t","tokenUsage":{"total":{"totalTokens":800}}}}`
+	add(received(usage))
+	add(received(usage))
+	if got := read(); got.Retry != "Reconnecting... 1/5" {
+		t.Fatal(got)
+	}
+	add(received(strings.Replace(usage, "800", "900", 1)))
+	if got := read(); got.Retry != "" {
+		t.Fatal(got)
+	}
+	add(received(`{"method":"item/autoApprovalReview/started","params":{"threadId":"th","turnId":"t","reviewId":"r1"}}`))
+	if got := read(); !got.Reviewing {
+		t.Fatal(got)
+	}
+	add(received(`{"method":"turn/completed","params":{"threadId":"th","turn":{"id":"t","status":"completed"}}}`))
+	if got := read(); !got.Result || got.Reviewing || got.LastUpdate != "" || got.Retry != "" {
+		t.Fatal(got)
+	}
+}

@@ -16,6 +16,7 @@ type codexState struct {
 	turn     agent.CodexTurnID
 	requests map[string]agent.CodexItemID
 	reviews  map[codexReviewID]bool
+	tokens   *int64
 	retry    string
 	updated  string
 }
@@ -49,7 +50,10 @@ func (p *chatParser) codexRPC(kind history.EventKind, line []byte) bool {
 			Delta      string
 			Plan       []planEntry
 			TokenUsage struct {
-				Total struct{ InputTokens, OutputTokens, CachedInputTokens, CacheWriteInputTokens, ReasoningOutputTokens int64 }
+				Total struct {
+					TotalTokens                                                                                *int64
+					InputTokens, OutputTokens, CachedInputTokens, CacheWriteInputTokens, ReasoningOutputTokens int64
+				}
 			}
 			Turn struct {
 				ID         agent.CodexTurnID
@@ -83,6 +87,7 @@ func (p *chatParser) codexRPC(kind history.EventKind, line []byte) bool {
 			t.Native = nativeID(a.ThreadID, "")
 		}
 		if item, ok := c.requests[string(m.ID)]; ok && m.Method == "" {
+			c.updated = p.at
 			delete(c.requests, string(m.ID))
 			if m.Result.Decision == "decline" || string(m.Result.Permissions) == "{}" {
 				if i, ok := p.tools[string(item)]; ok {
@@ -163,6 +168,13 @@ func (p *chatParser) codexRPC(kind history.EventKind, line []byte) bool {
 		p.plan(a.Plan)
 	case "thread/tokenUsage/updated":
 		u := a.TokenUsage.Total
+		// A resumed thread can start with a nonzero total. Retries can repeat it.
+		if u.TotalTokens != nil {
+			if c.tokens != nil && *u.TotalTokens > *c.tokens {
+				c.retry = ""
+			}
+			c.tokens = u.TotalTokens
+		}
 		p.print.usage = turnUsage{thread: true, input: u.InputTokens, output: u.OutputTokens, read: u.CachedInputTokens, write: u.CacheWriteInputTokens, reasoning: u.ReasoningOutputTokens}
 	}
 	return true
