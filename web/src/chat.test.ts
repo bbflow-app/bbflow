@@ -242,7 +242,7 @@ test('Chat previews 8 lines of a sent message when at least 4 more lines wrap be
   assert.equal(long.querySelector('.chat-file')?.textContent, 'log.txt');
   button.click();
   await view.refresh();
-  assert.equal(long.querySelector('.chat-fold'), button);
+  assert.ok(long.querySelector('.chat-fold') === button);
   assert.equal(button.textContent, 'Collapse');
   assert.equal(button.getAttribute('aria-expanded'), 'true');
   assert.equal(text.style.maxHeight, '');
@@ -314,20 +314,20 @@ test('touch reveals one message at a time and leaves scrolling, selection and co
   touch(text, 'pointermove', 30);
   assert.ok(!bubble.hasAttribute('data-pressed'));
   touch(text, 'pointerup');
-  assert.equal(revealed(), null);
+  assert.ok(revealed() === null);
   touch(text, 'pointerdown');
   touch(text, 'pointercancel');
   touch(text, 'pointerup');
-  assert.equal(revealed(), null);
+  assert.ok(revealed() === null);
   tap(first!.querySelector('summary')!);
   tap(first!.querySelector('.chat-fold')!);
-  assert.equal(revealed(), null);
+  assert.ok(revealed() === null);
   tap(text);
-  assert.equal(revealed(), first);
+  assert.ok(revealed() === first);
   tap(first!.querySelector('.chat-copy')!);
-  assert.equal(revealed(), first);
+  assert.ok(revealed() === first);
   tap(text);
-  assert.equal(revealed(), null);
+  assert.ok(revealed() === null);
   tap(text);
   const next = second!.querySelector('.chat-text')!;
   root.scrollTop = 100;
@@ -339,18 +339,18 @@ test('touch reveals one message at a time and leaves scrolling, selection and co
   scroll(99);
   touch(next, 'pointerup');
   scroll(97);
-  assert.equal(revealed(), second);
+  assert.ok(revealed() === second);
   tap(second!.querySelector('.chat-copy')!);
   scroll(94);
-  assert.equal(revealed(), second);
+  assert.ok(revealed() === second);
   scroll(89);
-  assert.equal(revealed(), null);
+  assert.ok(revealed() === null);
   tap(text);
   tap(document.body);
-  assert.equal(revealed(), null);
+  assert.ok(revealed() === null);
   window.getSelection()!.selectAllChildren(text);
   tap(text);
-  assert.equal(revealed(), null);
+  assert.ok(revealed() === null);
 });
 
 test('message controls float above a message at the bottom and stay open under the pointer', async t => {
@@ -521,7 +521,7 @@ test('Copy message preserves the full body and skips prompts and attachments', a
   const buttons = root.querySelectorAll<HTMLButtonElement>('button[aria-label="Copy message"]');
   assert.equal(buttons.length, 1);
   const button = buttons[0]!;
-  assert.equal(button.previousElementSibling, root.querySelector('.chat-sent time'));
+  assert.ok(button.previousElementSibling === root.querySelector('.chat-sent time'));
   const write = t.mock.method(window.navigator.clipboard, 'writeText', async () => {});
   button.click();
   await Promise.resolve();
@@ -635,7 +635,7 @@ test('progress stays visible between independent groups and uses the reply Markd
   assert.equal(root.querySelectorAll('.chat-step:not([hidden])').length, 5);
   assert.equal(groups[1]!.getAttribute('aria-expanded'), 'false');
   await view.refresh();
-  assert.equal(root.querySelector('.chat-progress a'), link);
+  assert.ok(root.querySelector('.chat-progress a') === link);
   assert.equal(groups[0]!.getAttribute('aria-expanded'), 'true');
   assert.equal(root.querySelectorAll('.chat-step:not([hidden])').length, 3);
   assert.deepEqual([...root.querySelector('article')!.children].map(node => node.classList[0]),
@@ -722,7 +722,7 @@ test('a poll updates the running time and keeps earlier replies and open groups 
   await view.refresh();
   assert.ok(root.querySelector('.chat-reply p') === reply);
   assert.ok(root.querySelector('.chat-handoff') === handoff && handoff.open);
-  assert.equal(root.querySelector('.chat-work > button'), work);
+  assert.ok(root.querySelector('.chat-work > button') === work);
   assert.equal(work.getAttribute('aria-expanded'), 'true');
   assert.ok(root.querySelector('details.chat-step') === output && output.open);
   assert.equal(output.querySelector('pre')?.textContent, 'Test output');
@@ -1042,7 +1042,7 @@ test('an empty poll keeps the live turn and a timeout retries from the same sequ
   t.mock.timers.tick(1000);
   await Promise.resolve();
   assert.ok(root.querySelector('.chat-problem'));
-  assert.equal(root.querySelector('article'), first);
+  assert.ok(root.querySelector('article') === first);
   t.mock.timers.tick(retryLimit);
   await Promise.resolve();
   assert.ok(root.querySelector('.chat-time-running, .chat-problem') === null);

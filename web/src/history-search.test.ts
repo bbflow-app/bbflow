@@ -485,7 +485,7 @@ test('a jump that did not find its row shows the recorded rows of the result', a
   assert.equal(rows.querySelector<HTMLElement>('.search-rows-status')!.textContent, '');
   // The close button removes the rows and gives the focus to Show in terminal.
   rows.querySelector<HTMLElement>('.icon-button')!.click();
-  assert.equal(results()[1]!.querySelector<HTMLElement>('.search-rows')!, null);
+  assert.ok(results()[1]!.querySelector('.search-rows') === null);
   assert.ok(document.activeElement === go(1));
 
   // A failed read keeps the result and tells why.

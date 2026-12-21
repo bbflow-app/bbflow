@@ -160,7 +160,7 @@ test('Stop opens with Close focusable and keeps the dialog open during a stop re
   assert.ok(!close.disabled && submit.disabled);
   close.focus();
   dialogs.controls(false);
-  assert.equal(document.activeElement, close);
+  assert.ok(document.activeElement === close);
   assert.equal(node('stop-members').children.length, 2);
   assert.equal(node('stop-note').textContent, text.note);
   assert.match(node('stop-help').textContent!, /Commands in the Shell view keep running/);
@@ -215,19 +215,19 @@ test('a click focuses the project for keyboard moves and restoring the order cle
   const pointer = { pointerId: 1, isPrimary: true, button: 0, bubbles: true };
   row.dispatchEvent(new window.PointerEvent('pointerdown', pointer));
   list.dispatchEvent(new window.PointerEvent('pointerup', pointer));
-  assert.equal(document.activeElement, row);
+  assert.ok(document.activeElement === row);
   assert.ok(!dialogs.unsaved);
   const press = async (key: string) => {
     document.activeElement!.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
     await new Promise(resolve => setTimeout(resolve, 0));
   };
   await press('ArrowDown');
-  assert.equal(list.lastElementChild, row);
+  assert.ok(list.lastElementChild === row);
   dialogs.controls(true);
   assert.ok(dialogs.unsaved);
   dialogs.controls(false);
   await press('ArrowUp');
-  assert.equal(list.children[1], row);
+  assert.ok(list.children[1] === row);
   assert.ok(!dialogs.unsaved);
   assert.ok(dialog.querySelector<HTMLButtonElement>('.primary')!.disabled);
   dialog.close();

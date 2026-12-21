@@ -972,12 +972,12 @@ test('Default session mode saves both choices independently of the default tool'
 test('Settings explains the Terminal fallback only when Chat has no enabled tool', async () => {
   const { view } = await setup();
   const notice = () => node('settings-mode').parentElement!.querySelector('small');
-  assert.equal(notice(), null);
+  assert.ok(notice() === null);
   const codex = { ...agent, type: 'codex', enabled: false };
   updateSettings(view, { ...current(view), revision: 5, chat: true, tools: [codex, other] });
   assert.match(notice()!.textContent, /New drafts use Terminal/);
   updateSettings(view, { ...current(view), revision: 6, tools: [{ ...codex, enabled: true }, other] });
-  assert.equal(notice(), null);
+  assert.ok(notice() === null);
 });
 
 test('Shell has a switch in the built-in tools, and turning it off removes it from Default tool', async () => {
@@ -985,7 +985,7 @@ test('Shell has a switch in the built-in tools, and turning it off removes it fr
   updateSettings(view, { ...current(view), revision: 9, defaultTool: '' });
   const toggle = button('tool-switch-shell');
   assert.equal(toggle.getAttribute('aria-checked'), 'true');
-  assert.equal(document.getElementById('tool-edit-'), null, 'Shell has nothing to edit');
+  assert.ok(document.getElementById('tool-edit-') === null, 'Shell has nothing to edit');
   assert.deepEqual(options('settings-tool').map(option => option.value), ['a', 'b', '']);
   toggle.click();
   await tick();
@@ -1287,7 +1287,7 @@ test('Add prompt saves a new prompt at the end, and an edit saves only the chang
   assert.ok(node<HTMLDialogElement>('prompt-editor-dialog').open);
   assert.equal(node('prompt-editor-title').textContent, 'New prompt');
   assert.equal(field('prompt-group').value, '');
-  assert.equal(document.activeElement, node('prompt-name'));
+  assert.ok(document.activeElement === node('prompt-name'));
   // An empty entry does not save, and a name that differs only in case is taken.
   submit('prompt-editor');
   assert.equal(node('prompt-editor-error').textContent, 'Enter a name.');
@@ -1296,7 +1296,7 @@ test('Add prompt saves a new prompt at the end, and an edit saves only the chang
   assert.equal(node('settings-status').textContent, 'Not saved: New prompt');
   submit('prompt-editor');
   assert.match(node('prompt-editor-error').textContent, /Another prompt has this name/);
-  assert.equal(document.activeElement, node('prompt-name'));
+  assert.ok(document.activeElement === node('prompt-name'));
   type('prompt-name', ' Summarize ');
   type('prompt-text', 'Summarize the branch.\r\nList the risks.');
   submit('prompt-editor');
@@ -1431,11 +1431,11 @@ test('the prompt editor can add a group, and a rename keeps the prompts of the g
   field('prompt-group').value = '\u0000new';
   change('prompt-group');
   assert.ok(!node('prompt-new-group-field').hidden);
-  assert.equal(document.activeElement, node('prompt-new-group'));
+  assert.ok(document.activeElement === node('prompt-new-group'));
   // The new group needs a name.
   submit('prompt-editor');
   assert.equal(node('prompt-editor-error').textContent, 'Enter a name.');
-  assert.equal(document.activeElement, node('prompt-new-group'));
+  assert.ok(document.activeElement === node('prompt-new-group'));
   type('prompt-new-group', 'Reviews');
   submit('prompt-editor');
   await tick();
@@ -1474,7 +1474,7 @@ test('a group removal keeps the prompts first, and the other choice names and re
   assert.ok(node<HTMLDialogElement>('prompt-group-remove-dialog').open);
   assert.equal(node('prompt-group-remove-title').textContent, 'Remove “Git”?');
   assert.ok(node<HTMLInputElement>('prompt-group-keep').checked && !node<HTMLInputElement>('prompt-group-drop').checked);
-  assert.equal(document.activeElement, node('prompt-group-keep'));
+  assert.ok(document.activeElement === node('prompt-group-keep'));
   assert.equal(node('prompt-group-keep-text').textContent, 'Move its 2 prompts to');
   assert.deepEqual(options('prompt-group-destination').map(option => option.text), ['Top level', 'Tests']);
   assert.equal(node('prompt-group-drop-names').textContent, 'Commit, Rebase');
@@ -1601,9 +1601,9 @@ test('closing Settings returns focus to the previous workspace control', async (
   entry.disabled = false;
   entry.focus();
   await reopen();
-  assert.equal(document.activeElement, node('settings-title'));
+  assert.ok(document.activeElement === node('settings-title'));
   view.close();
-  assert.equal(document.activeElement, entry);
+  assert.ok(document.activeElement === entry);
 });
 
 test('each row button toggles its own native menu', async () => {
@@ -1615,7 +1615,7 @@ test('each row button toggles its own native menu', async () => {
     const menu = button.nextElementSibling!;
     assert.equal(button.getAttribute('popovertarget'), menu.id);
     assert.equal(menu.getAttribute('popover'), 'auto');
-    assert.equal(document.getElementById(menu.id), menu);
+    assert.ok(document.getElementById(menu.id) === menu);
   }
 });
 
@@ -1632,7 +1632,7 @@ test('the categories show one pane each, and Manage prompts opens Prompts', asyn
   // The ＋ menu of the message editor opens the Prompts tab.
   view.revealPrompts();
   assert.deepEqual(panes(), ['prompts']);
-  assert.equal(document.activeElement, node('settings-prompts-title'));
+  assert.ok(document.activeElement === node('settings-prompts-title'));
   node('settings-cat-general').click();
   assert.deepEqual(panes(), ['general']);
   view.close();
@@ -1842,7 +1842,7 @@ test('Tools & profiles has a group for each tool with options, and it adds, edit
   // Manage… of a draft opens Tools & profiles at the group of the tool.
   view.revealProfiles('builtin-codex');
   assert.equal(node('settings-cat-tools').getAttribute('aria-current'), 'page');
-  assert.equal(document.activeElement, node('profile-default-builtin-codex'));
+  assert.ok(document.activeElement === node('profile-default-builtin-codex'));
   assert.equal(node('settings-tools').querySelector('[data-current]')?.getAttribute('data-tool-id'), 'builtin-codex');
   view.close();
   await reopen();
@@ -1954,6 +1954,6 @@ test('a save in General preserves an unfinished branch and the focused tool butt
   assert.equal(request.settings.appearance, 'light');
   assert.equal(request.settings.base, 'HEAD');
   assert.equal(field('settings-base').value, 'feature/wip');
-  assert.equal(document.activeElement, toggle);
-  assert.equal(button('tool-switch-a'), toggle);
+  assert.ok(document.activeElement === toggle);
+  assert.ok(button('tool-switch-a') === toggle);
 });

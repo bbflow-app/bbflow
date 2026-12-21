@@ -117,7 +117,7 @@ test('the draft restores the message before the first paint after focus on iOS',
   frame.mock.calls[0]!.arguments[0](0);
   assert.equal(message.style.transform, '');
   assert.deepEqual([message.selectionStart, message.selectionEnd], [7, 11]);
-  assert.equal(document.activeElement, message);
+  assert.ok(document.activeElement === message);
 });
 
 test('＋ and Next keep the draft keyboard open until click and dismissal resets only the page offset', async t => {
@@ -160,7 +160,7 @@ test('＋ and Next keep the draft keyboard open until click and dismissal resets
   // Safari still reports the keyboard height and the caret offset on Next.
   message.focus();
   editor.next();
-  assert.equal(document.activeElement, node('draft-settings'));
+  assert.ok(document.activeElement === node('draft-settings'));
   assert.deepEqual(scroll.mock.calls[1]?.arguments, [0, 0]);
   assert.equal(message.scrollTop, 42);
   node('draft-back').querySelector('button')!.click();
@@ -659,9 +659,9 @@ test('the command preview of a chat draft asks for the command of a chat turn', 
     const other = node<HTMLButtonElement>('other-start');
     assert.equal(other.disabled, true);
     assert.equal(other.textContent, chat ? 'Start terminal' : 'Start chat');
-    assert.equal(node('draft-buttons').children[chat ? 1 : 0], node('composer-submit'));
+    assert.ok(node('draft-buttons').children[chat ? 1 : 0] === node('composer-submit'));
     node(chat ? 'launch-mode-terminal' : 'launch-mode-chat').click();
-    assert.equal(node('draft-buttons').children[chat ? 0 : 1], node('composer-submit'));
+    assert.ok(node('draft-buttons').children[chat ? 0 : 1] === node('composer-submit'));
     assert.equal(other.textContent, chat ? 'Start chat' : 'Start terminal');
     node(chat ? 'launch-mode-chat' : 'launch-mode-terminal').click();
     await editor.flush();
@@ -692,13 +692,13 @@ test('a draft of a plugin with inputs starts only with a value in each field, an
   assert.equal(node('draft-editor').hidden, true);
   assert.equal(node('draft-back').querySelector('span')!.textContent, 'Review the tide chart. Check the labels.');
   assert.equal(node('draft-back').querySelector('small')!.textContent, '1 file');
-  assert.equal(node('composer-status').parentElement, node('draft-info'));
+  assert.ok(node('composer-status').parentElement === node('draft-info'));
   assert.ok(node('launch-options').contains(nodes['launch-inputs']));
-  assert.equal(node('launch-panel').nextElementSibling, node('launch-workspace'));
+  assert.ok(node('launch-panel').nextElementSibling === node('launch-workspace'));
   const box = nodes['launch-inputs'];
   const field = () => box.querySelector('input')!;
   assert.equal(box.hidden, false);
-  assert.equal(node('composer-submit').parentElement, node('draft-buttons'));
+  assert.ok(node('composer-submit').parentElement === node('draft-buttons'));
   assert.ok(node('composer-submit').querySelector('.mode-icon'));
   field().value = 'not valid';
   field().dispatchEvent(new window.Event('input', { bubbles: true }));
@@ -710,7 +710,7 @@ test('a draft of a plugin with inputs starts only with a value in each field, an
   const fix = node<HTMLButtonElement>('draft-fix');
   assert.equal(fix.textContent, 'Enter Issue');
   fix.click();
-  assert.equal(document.activeElement, field());
+  assert.ok(document.activeElement === field());
   assert.equal(editor.canStart, false);
   // The save and the preview send the value without the spaces at its ends.
   field().value = ' XYZABCD-123 ';
@@ -729,7 +729,7 @@ test('a draft of a plugin with inputs starts only with a value in each field, an
   await assert.rejects(editor.starting(), /cannot start/);
   editor.next();
   assert.equal(field().value, ' XYZABCD-123 ');
-  assert.equal(node('composer-submit').parentElement, node('draft-buttons'));
+  assert.ok(node('composer-submit').parentElement === node('draft-buttons'));
   // The field waits while the draft cannot change, as the other fields do.
   editor.controls(true);
   assert.equal(field().disabled, true);
@@ -739,7 +739,7 @@ test('a draft of a plugin with inputs starts only with a value in each field, an
   nodes['launch-tool'].value = '';
   nodes['launch-tool'].dispatchEvent(new window.Event('change'));
   assert.equal(box.hidden, true);
-  assert.equal(node('composer-submit').parentElement, node('draft-buttons'));
+  assert.ok(node('composer-submit').parentElement === node('draft-buttons'));
   assert.equal(node('draft-editor').hidden, true);
   // The placeholder of Shell is marked, so that the style puts no $ before it.
   assert.equal(nodes['launch-command'].textContent, '(no startup command)');

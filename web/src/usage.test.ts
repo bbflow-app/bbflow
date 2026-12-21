@@ -143,7 +143,7 @@ test('checks finish independently and show earlier values with a warning', async
   assert.equal(check().textContent, 'Check now');
   check().click();
   assert.equal(check().disabled, true);
-  assert.equal(dialog.querySelector('[role="meter"]'), meter);
+  assert.ok(dialog.querySelector('[role="meter"]') === meter);
 });
 
 test('manual resets show the reported count and known dates and disappear without a count', async t => {

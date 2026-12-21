@@ -89,7 +89,7 @@ test('a file reply without the selected commit reads the list again, and a faile
   assert.equal(get('diff-scope-menu').hidden, false);
   row(1).click();
   assert.equal(get('diff-scope-menu').hidden, true);
-  assert.equal(document.activeElement, get<HTMLButtonElement>('diff-scope'));
+  assert.ok(document.activeElement === get<HTMLButtonElement>('diff-scope'));
   assert.deepEqual(pending[2]!.request.diff, { baseline: 'commit', from: commit, to: commit });
   assert.equal(get('diff-scope-id').textContent, '0123456');
   assert.equal(get('diff-scope-label').textContent, 'Fix');
@@ -807,7 +807,7 @@ test('Base filters branches, validates a commit and refreshes the session defaul
   get('diff-scope').click();
   menu.querySelector<HTMLButtonElement>('.scope-base')!.click();
   const input = menu.querySelector('input')!;
-  assert.equal(document.activeElement, input);
+  assert.ok(document.activeElement === input);
   assert.deepEqual(pending[1]!.request, { operation: 'workspace-bases', session: 'session' });
   pending[1]!.resolve({ selected: '', worktreeCommit: commit, truncated: false, branches: [
     { ref: 'refs/heads/main', commit }, { ref: 'refs/remotes/origin/main', commit },
