@@ -52,8 +52,8 @@ bbflow session start --parent "$BBFLOW_SESSION" --mode chat --tool "Claude Code"
 
 A chat needs a message and a tool that supports chat. A terminal can take a
 first message only if its tool supports one at startup. For multiline text,
-use `--message -` and pass the text on standard input. Changing the session
-mode also changes the default mode for new drafts.
+use `--message -` and pass the text on standard input. `--mode` applies only to this
+draft. It leaves the default for new drafts unchanged.
 
 ## Choose the workspace
 

@@ -57,10 +57,7 @@ func TestFormat38MixedArchive(t *testing.T) {
 	if err != nil || !settings.Chat || settings.DefaultTool != "builtin-codex" || settings.Tools[0].Profiles[0].Model != "one" || settings.Tools[1].Default().Model != "two" {
 		t.Fatal(settings, err)
 	}
-	if err = s.SetDraftMode(false); err != nil {
-		t.Fatal(err)
-	}
-	settings.Appearance = "light"
+	settings.Chat = false
 	saved, err := s.SaveSettings(settings)
 	if err != nil || saved.Chat || saved.Revision != 10 {
 		t.Fatal(saved, err)

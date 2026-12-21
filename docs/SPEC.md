@@ -937,14 +937,13 @@ The options include profiles, model settings, any required launch inputs, and
 permission, or launch input settings. The workspace controls follow the panel.
 The shared workspace option explains that both sessions change the same files.
 The new worktree option explains that it includes only committed files.
-The start button shows the selected mode below the options. If they overflow, the
-button stays at the bottom of the view until the on-screen keyboard opens.
-Each launch input label marks the field as required. The link beside the start
-button and the start shortcut return to the editor for an empty chat or focus
-the first empty launch input. A file counts as a message. A terminal can start
-with neither.
-The button stays disabled until each value is valid. In a narrow view the
-button spans the available width.
+Below the options, **Start terminal** stays on the left and **Start chat** stays on the
+right. Each button takes half the row, including on phones. Only the selected mode can
+start. Both buttons stay disabled until the draft is ready. If the options overflow,
+the buttons stay at the bottom of the view until the on-screen keyboard opens.
+Each launch input label marks the field as required. The link above the buttons and
+the start shortcut return to the editor for an empty chat or focus the first empty
+launch input. A file counts as a message. A terminal can start with neither.
 **Start terminal** replaces the preparation with the terminal. It
 passes the message of the editor to the agent, or it keeps the message in the editor.
 See [Message at the start](#message-at-the-start). Launch settings and message drafts
@@ -1221,7 +1220,8 @@ See [Updates card](#updates-card).
 
 #### Session defaults and tool commands
 
-**New sessions** holds the default tool, the [title tool](#title-controls-in-settings),
+**New sessions** holds the [default session mode](#session-mode), the default tool,
+the [title tool](#title-controls-in-settings),
 and **Use worktree** for new Git sessions. Turning on **Use worktree** shows the
 starting branch or commit. **Tools & profiles** lists the [built-in tools](#built-in-tools) and
 the tools of external [CLI plugins](#cli-plugins). The list and the details show an
@@ -1633,8 +1633,8 @@ runs, and the editor stays on.
 
 #### Preparation
 
-The server copies the defaults when it creates a preparation. A new draft takes the
-mode that the user chose last. See [Session mode](#session-mode). Non-Git folders do not
+The server copies the defaults, including the [session mode](#session-mode), when
+it creates a preparation. Non-Git folders do not
 enable the worktree default. The preparation keeps its project, its workspace, and its
 tool name and command, also after a later change or removal of the tool. Only Settings
 edits a startup command. A newly selected tool gives its current name, type, and
@@ -2562,13 +2562,12 @@ to the interactive CLI rule of [Agents and launches](../AGENTS.md#agents-and-lau
 
 The draft chooses the mode. `sessions.mode` stores `terminal` or `chat`. The mode stays fixed after the start.
 
-- A new draft takes the mode that the user chose last in any draft. The settings keep
-  this mode in `settings.default_mode`. Only a draft save that
-  changes the mode sets it. When [Smart search](#smart-search) selects Chat,
-  the save keeps the default mode. `settings-save` keeps the saved value. A new instance
-  starts with terminal sessions.
+- A new draft uses **Default session mode** from `settings.default_mode`. A new instance
+  starts with Terminal. An upgrade keeps the saved value. Changing the setting leaves
+  existing drafts alone. Changing a draft in the web UI or CLI leaves the setting alone.
 - In chat mode, a default tool without chat gives way to the first enabled tool with
-  chat, by name. Without such a tool, the new draft is a terminal session.
+  chat, by name. Without such a tool, Settings explains that new drafts use Terminal
+  until a tool with chat is on. The preference stays on Chat.
 - A terminal session offers each enabled tool and Shell. A chat offers only the enabled
   tools whose plugin has `chat`, and no Shell.
 - Without an enabled tool with chat, the **Chat** mode of a draft is off. A chat draft
@@ -3200,8 +3199,8 @@ the screen.
 ### Smart search
 
 **Smart search** on a project and **Search prompt** in a draft select Chat and add
-the same [prompt block](#add-to-message-menu). This choice keeps the default
-mode for new drafts. Without a chat tool the draft reports the problem and adds no prompt.
+the same [prompt block](#add-to-message-menu). Without a chat tool the draft reports
+the problem and adds no prompt.
 In an existing session, **Search prompt** keeps the session mode and tool.
 The editor asks what to find in the session history.
 
@@ -3907,9 +3906,9 @@ run ID if the run belongs to another session.
 
 `settings` holds one revision and the scalar preferences. A full read includes the
 ordered tools, profiles, prompt groups, prompts and external manifests in one transaction.
-A save checks the revision before it replaces changed lists. A draft mode change
-updates only `default_mode`. The first tool check changes `check_tools` and enables
-installed tools. Neither operation advances the revision. The RPC fields stay the same.
+A save checks the revision before it updates preferences and replaces changed lists.
+The first tool check changes `check_tools` and enables installed tools without advancing
+the revision.
 SQL that read `settings.data` must use the columns and tables listed in `bbflow skill search`.
 
 - SQLite uses WAL, full synchronization, and a busy timeout. Concurrent opens serialize

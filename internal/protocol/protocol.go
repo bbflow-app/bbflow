@@ -6,7 +6,7 @@ import (
 	"bbflow/internal/plugin"
 )
 
-const Version = "bbflow/88"
+const Version = "bbflow/89"
 const MaxMessage = 16 << 20
 
 const MaxAttachment = 128 << 20
@@ -82,10 +82,9 @@ type RepositoryInfo struct {
 }
 
 type Configure struct {
-	KeepDefaultMode bool               `json:"keepDefaultMode,omitempty"`
-	Session         history.SessionID  `json:"session,omitempty"`
-	Name            string             `json:"name,omitempty"`
-	Preparation     *PreparationConfig `json:"preparation,omitempty"`
+	Session     history.SessionID  `json:"session,omitempty"`
+	Name        string             `json:"name,omitempty"`
+	Preparation *PreparationConfig `json:"preparation,omitempty"`
 }
 
 type Start struct {

@@ -165,8 +165,7 @@ type Settings struct {
 	RemoteOn    bool   `json:"remoteOn"`
 	RemoteHost  string `json:"remoteHost"`
 	RemoteLogin string `json:"remoteLogin"`
-	// Chat is the mode of a new draft: the mode that the user chose last in a draft. Only
-	// SetDraftMode changes it.
+	// Chat selects chat as the default mode for new drafts.
 	Chat bool `json:"chat,omitempty"`
 	// Prompts are the saved prompts. Inside the top level and inside each group, the
 	// prompts have the order of this list.
@@ -394,8 +393,7 @@ func sortToolsByOrigin(tools []Tool) {
 }
 
 // SaveSettings saves the settings from their current revision. It preserves TitleTool,
-// TitleModel, TitleEffort, CheckTools, Chat, and Plugins; only SetTitleTool,
-// FinishToolCheck, SetDraftMode, AddPlugin, and RemovePlugin change those fields.
+// TitleModel, TitleEffort, CheckTools, and Plugins.
 func (s *Store) SaveSettings(settings Settings) (Settings, error) {
 	switch settings.Appearance {
 	case "":
@@ -505,7 +503,7 @@ func (s *Store) SaveSettings(settings Settings) (Settings, error) {
 	}
 	// Preserve server-owned fields not writable through settings-save.
 	settings.Plugins = saved.Plugins
-	settings.TitleTool, settings.CheckTools, settings.Chat = saved.TitleTool, saved.CheckTools, saved.Chat
+	settings.TitleTool, settings.CheckTools = saved.TitleTool, saved.CheckTools
 	settings.TitleModel, settings.TitleEffort = saved.TitleModel, saved.TitleEffort
 	return saveSettings(tx, saved, settings)
 }
@@ -570,13 +568,6 @@ func (s *Store) FinishToolCheck(installed func(kind string) bool) (Settings, err
 			return settings, err
 		}
 	}
-}
-
-// SetDraftMode saves the mode of new drafts. It does not change the revision of the
-// settings, so a view that saves the settings later keeps the value.
-func (s *Store) SetDraftMode(chat bool) error {
-	_, err := s.db.Exec("UPDATE settings SET default_mode=CASE WHEN ? THEN 'chat' ELSE 'terminal' END WHERE id=1", chat)
-	return err
 }
 
 // InvalidDefaultsError tells that a plugin update makes saved settings invalid. Reason

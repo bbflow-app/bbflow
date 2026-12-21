@@ -32,7 +32,7 @@ The `protocol`, `instance`, `pid`, and `port` must match `server.json`.
 The CLI rejects redirects and never opens another connection for the verified call.
 
 `GetServerInfo` needs no identity headers. All other unary requests carry
-`Bbflow-Protocol: bbflow/88` and `Bbflow-Instance` with the verified instance ID.
+`Bbflow-Protocol: bbflow/89` and `Bbflow-Instance` with the verified instance ID.
 A missing or mismatched header returns HTTP 409 with Connect code `aborted`
 before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -64,7 +64,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/88' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/89' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -178,7 +178,7 @@ nulls, and 64-bit integers.
 | `push-unsubscribe` | Remove the subscription at `endpoint` and return `enabled` as false. |
 | `push-test` | Send a test to the active subscription at `endpoint` immediately. Return `accepted` when the push service accepts the request. |
 | `settings-get` | Read the saved settings and their revision. See [Settings and prepared launches](#settings-and-prepared-launches). |
-| `settings-save` | Save the settings with the current revision. It keeps the saved `titleTool`, `titleModel`, `titleEffort`, `chat`, and `plugins`. |
+| `settings-save` | Save the settings with the current revision. It keeps the saved `titleTool`, `titleModel`, `titleEffort`, and `plugins`. |
 | `plugin-list` | List the descriptors of all active built-in and external plugins. See [Plugins and command preview](#plugins-and-command-preview). |
 | `plugin-check` | Check a manifest as `plugin-add` does. It saves nothing. |
 | `plugin-add` | Install or update an external plugin without a server restart. |
@@ -518,9 +518,9 @@ operations do not install or authenticate tools.
 
 ### Settings
 
-The server owns `origin`, `plugins`, `checkTools`, and `chat`. `checkTools` is true
-until the server ran its first-start tool check. `chat` is the mode of new drafts. A
-draft save that changes the mode sets it unless `keepDefaultMode` is true. See
+The server owns `origin`, `plugins`, and `checkTools`. `checkTools` is true
+until the server runs its first tool check. In `settings-save`, `chat` sets the mode of
+new drafts. True selects Chat. False or an omitted value selects Terminal. See
 [Session mode](SPEC.md#session-mode). `plugin-add`, `plugin-remove` and a successful
 plugin update change `plugins`. Only tools with sessions get rows in `tools`.
 See [Limits of CLI plugins](SPEC.md#limits-of-cli-plugins).
@@ -650,8 +650,7 @@ and attachments keep the same session ID before and after the launch. See
   default profile of a newly selected tool.
 - `chat` is true for a [chat session](SPEC.md#chat-sessions), and omitted for a
   terminal session. A start fails for a chat with a tool without chat.
-- Set `keepDefaultMode` to true on the request to change the mode only for this
-  draft. Smart search uses it when it selects Chat.
+  A mode change applies only to this draft.
 - `inputs` maps the ID of each [launch input](PLUGIN.md#launch-inputs) to its value. A
   save drops empty values, and an omitted `inputs` clears the values. It rejects an ID
   that the plugin does not declare, an unsafe value, and an input for Shell.
@@ -1415,6 +1414,8 @@ starts at protocol 15.
 - 87: Adds `session-reorder-pins`. SQLite format 45.
 - 88: Adds `GetServerInfo` and streams files over `Upload` in 1 MiB chunks.
   Raises the file limit to 128 MiB. SQLite format 46.
+- 89: Makes `chat` writable in `settings-save`. `session-config` no longer changes the
+  default session mode and drops `keepDefaultMode`.
 
 ## Source files
 

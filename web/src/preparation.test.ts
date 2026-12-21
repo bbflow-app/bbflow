@@ -58,7 +58,6 @@ function fixture(t: TestContext) {
       if (request.operation === 'session-config' && request.preparation) {
         saves.push(request.name ?? '');
         prepared.push(request.preparation);
-        keepDefaultModes.push(!!request.keepDefaultMode);
         resolve({ id: request.session, title: request.name, workspace: '/w', projectId: 'repo', preparation: { ...hold.saved, ...request.preparation, revision: request.preparation.revision + 1 } });
       } else if (request.operation === 'session-config') {
         parents.push({ reply: () => resolve({ id: request.session, workspace: '/parent', run: { id: 'run', status: 'running' } }), fail: () => reject(new ConnectionError('no parent', false, true)) });
@@ -70,7 +69,6 @@ function fixture(t: TestContext) {
         if (hold.checks) checks.push(check); else check();
       }
   }));
-  const keepDefaultModes: boolean[] = [];
   const managed: string[] = [];
   const controls = { ready: false };
   const editor = new PreparationEditor({ server: () => server, changed() {}, start() {},
@@ -97,7 +95,7 @@ function fixture(t: TestContext) {
     'launch-worktree-option': node('launch-worktree-option'),
   };
   node('preparation').hidden = true;
-  return { editor, controls, refresh, reads, messages, parents, inspections, checks, saves, previews, prepared, keepDefaultModes, hold, managed, name: nodes['launch-name'], error: nodes['launch-error'], command: nodes['launch-command'],
+  return { editor, controls, refresh, reads, messages, parents, inspections, checks, saves, previews, prepared, hold, managed, name: nodes['launch-name'], error: nodes['launch-error'], command: nodes['launch-command'],
     placeTitle: nodes['launch-place-title'], parentPath: nodes['launch-parent-path'], placeLabel: nodes['launch-place-parent-label'],
     placeHelp: nodes['launch-place-help'], worktreeOption: nodes['launch-worktree-option'], form: nodes['launch-form'], nodes };
 }
@@ -600,7 +598,7 @@ test('the Profile row shows the profiles of the tool, applies one, and follows t
 });
 
 test('a search draft changes a terminal-only choice to an available chat tool', async t => {
-  const { editor, reads, hold, prepared, keepDefaultModes } = fixture(t);
+  const { editor, reads, hold, prepared } = fixture(t);
   hold.plugins = [...defaultPlugins, { inputs: [], permissions: [], id: 'acme/talk', name: 'Talk', origin: 'external', program: 'talk', hasSession: true, chat: true }];
   const opened = editor.open(draft('a', 'Search'));
   await settle();
@@ -618,11 +616,9 @@ test('a search draft changes a terminal-only choice to an available chat tool', 
   await editor.flush();
   assert.ok(prepared.at(-1)?.chat);
   assert.equal(prepared.at(-1)?.toolId, 'plugin-acme/talk');
-  assert.equal(keepDefaultModes.at(-1), true);
   node('launch-mode-terminal').click();
   await editor.flush();
   assert.equal(prepared.at(-1)?.chat, false);
-  assert.equal(keepDefaultModes.at(-1), false);
 });
 
 test('the command preview of a chat draft asks for the command of a chat turn', async t => {
@@ -660,6 +656,15 @@ test('the command preview of a chat draft asks for the command of a chat turn', 
     const selectedIcon = node('launch-mode').querySelector('[aria-pressed="true"] svg');
     assert.ok(selectedIcon);
     assert.equal(node('composer-submit').querySelector('svg')?.outerHTML, selectedIcon.outerHTML);
+    const other = node<HTMLButtonElement>('other-start');
+    assert.equal(other.disabled, true);
+    assert.equal(other.textContent, chat ? 'Start terminal' : 'Start chat');
+    assert.equal(node('draft-buttons').children[chat ? 1 : 0], node('composer-submit'));
+    node(chat ? 'launch-mode-terminal' : 'launch-mode-chat').click();
+    assert.equal(node('draft-buttons').children[chat ? 0 : 1], node('composer-submit'));
+    assert.equal(other.textContent, chat ? 'Start chat' : 'Start terminal');
+    node(chat ? 'launch-mode-chat' : 'launch-mode-terminal').click();
+    await editor.flush();
     assert.equal(node('launch-tool-cards').querySelector('small'), null);
     assert.equal(node('launch-tool-cards').querySelector('[aria-pressed="true"] strong')?.textContent, 'Talk');
     assert.equal(previews.at(-1)!.toolType, 'acme/talk');
@@ -687,13 +692,13 @@ test('a draft of a plugin with inputs starts only with a value in each field, an
   assert.equal(node('draft-editor').hidden, true);
   assert.equal(node('draft-back').querySelector('span')!.textContent, 'Review the tide chart. Check the labels.');
   assert.equal(node('draft-back').querySelector('small')!.textContent, '1 file');
-  assert.equal(node('composer-status').parentElement, node('draft-start'));
+  assert.equal(node('composer-status').parentElement, node('draft-info'));
   assert.ok(node('launch-options').contains(nodes['launch-inputs']));
   assert.equal(node('launch-panel').nextElementSibling, node('launch-workspace'));
   const box = nodes['launch-inputs'];
   const field = () => box.querySelector('input')!;
   assert.equal(box.hidden, false);
-  assert.equal(node('composer-submit').parentElement, node('draft-start'));
+  assert.equal(node('composer-submit').parentElement, node('draft-buttons'));
   assert.ok(node('composer-submit').querySelector('.mode-icon'));
   field().value = 'not valid';
   field().dispatchEvent(new window.Event('input', { bubbles: true }));
@@ -724,7 +729,7 @@ test('a draft of a plugin with inputs starts only with a value in each field, an
   await assert.rejects(editor.starting(), /cannot start/);
   editor.next();
   assert.equal(field().value, ' XYZABCD-123 ');
-  assert.equal(node('composer-submit').parentElement, node('draft-start'));
+  assert.equal(node('composer-submit').parentElement, node('draft-buttons'));
   // The field waits while the draft cannot change, as the other fields do.
   editor.controls(true);
   assert.equal(field().disabled, true);
@@ -734,7 +739,7 @@ test('a draft of a plugin with inputs starts only with a value in each field, an
   nodes['launch-tool'].value = '';
   nodes['launch-tool'].dispatchEvent(new window.Event('change'));
   assert.equal(box.hidden, true);
-  assert.equal(node('composer-submit').parentElement, node('draft-start'));
+  assert.equal(node('composer-submit').parentElement, node('draft-buttons'));
   assert.equal(node('draft-editor').hidden, true);
   // The placeholder of Shell is marked, so that the style puts no $ before it.
   assert.equal(nodes['launch-command'].textContent, '(no startup command)');

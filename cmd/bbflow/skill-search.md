@@ -403,7 +403,7 @@ One row for the instance. SQL uses 1 for on and 0 for off.
 | `appearance` | `system`, `light` or `dark`. |
 | `default_tool_id` | Configured tool ID, or NULL for Shell. |
 | `shell_enabled` | Whether Shell is available. |
-| `default_mode` | Last draft mode, `terminal` or `chat`. |
+| `default_mode` | Default mode for new drafts, `terminal` or `chat`. |
 | `use_worktree` | Whether new drafts select a worktree. |
 | `git_base` | Default Git base. |
 | `title_plugin_id` | Plugin for automatic titles, or NULL for none. |

@@ -670,6 +670,7 @@ export class SettingsView {
   private renderDefaults(): void {
     const saved = this.saved;
     const defaults = this.saves.defaults;
+    const chat = defaults.chat ?? saved?.chat ?? false;
     const tool = defaults.defaultTool ?? saved?.defaultTool ?? '';
     const worktree = defaults.worktree ?? saved?.worktree ?? false;
     const chosen = !tool || saved?.tools.some(item => item.id === tool) ? tool : saved?.defaultTool ?? '';
@@ -682,6 +683,16 @@ export class SettingsView {
       <h3 class="setting-label" id="session-defaults-title" tabIndex={-1}>New sessions</h3>
       <div class="settings-card">
         <div class="session-choices">
+          <label>
+            <span>Default session mode
+              {chat && !saved?.tools.some(tool => tool.enabled && getPlugin(tool.type)?.chat) &&
+                <small>New drafts use Terminal until you turn on a tool that supports Chat.</small>}
+            </span>
+            <select id="settings-mode" value={chat ? 'chat' : 'terminal'} onChange={event => this.saveDefault('chat', event.currentTarget.value === 'chat')}>
+              <option value="terminal">Terminal</option>
+              <option value="chat">Chat</option>
+            </select>
+          </label>
           <label>Default tool
             <select id="settings-tool" value={chosen} onChange={event => this.saveDefault('defaultTool', event.currentTarget.value)}>
               {toolChoices(saved?.tools ?? [], !saved?.shellOff).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}

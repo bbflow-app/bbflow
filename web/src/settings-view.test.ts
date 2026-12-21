@@ -13,7 +13,7 @@ import type { call, PluginDescriptor, Profile, ServerInfo, Settings, TitleTool, 
 
 const fixturePlugins: PluginDescriptor[] = [
   {
-    inputs: [], id: 'codex', name: 'Codex', origin: 'builtin' as const, program: 'codex', hasSession: true,
+    inputs: [], id: 'codex', name: 'Codex', origin: 'builtin' as const, program: 'codex', hasSession: true, chat: true,
     models: { source: 'command', effort: { style: 'separate', defaultChoices: ['low', 'medium', 'high', 'xhigh', 'max'] } },
     permissions: [
       { value: 'ask', label: 'Ask for approval' },
@@ -955,6 +955,31 @@ test('the first message choice of a plugin with a message step names the prompt 
   assert.equal(field('tool-first-message').value, 'argument');
 });
 
+test('Default session mode saves both choices independently of the default tool', async () => {
+  const { reply } = await setup();
+  assert.equal(field('settings-mode').value, 'terminal');
+  for (const mode of ['chat', 'terminal']) {
+    field('settings-mode').value = mode;
+    change('settings-mode');
+    await tick();
+    const { settings } = await reply('settings-save');
+    assert.equal(settings.chat, mode === 'chat');
+    assert.equal(settings.defaultTool, saved.defaultTool);
+    assert.equal(field('settings-mode').value, mode);
+  }
+});
+
+test('Settings explains the Terminal fallback only when Chat has no enabled tool', async () => {
+  const { view } = await setup();
+  const notice = () => node('settings-mode').parentElement!.querySelector('small');
+  assert.equal(notice(), null);
+  const codex = { ...agent, type: 'codex', enabled: false };
+  updateSettings(view, { ...current(view), revision: 5, chat: true, tools: [codex, other] });
+  assert.match(notice()!.textContent, /New drafts use Terminal/);
+  updateSettings(view, { ...current(view), revision: 6, tools: [{ ...codex, enabled: true }, other] });
+  assert.equal(notice(), null);
+});
+
 test('Shell has a switch in the built-in tools, and turning it off removes it from Default tool', async () => {
   const { reply, view } = await setup();
   updateSettings(view, { ...current(view), revision: 9, defaultTool: '' });
@@ -1872,8 +1897,8 @@ test('Settings shows the categories, session defaults, tools and profiles in ord
   await setup();
   const ids = (selector: string) => Array.from(document.querySelectorAll(selector), item => item.id);
   assert.deepEqual(ids('.settings-tabs button'), ['settings-cat-general', 'settings-cat-tools', 'settings-cat-prompts', 'settings-cat-server']);
-  assert.deepEqual(ids('#settings-pane-general :is(#settings-tool, #title-tool, #settings-worktree, #release-version, #instance-dir)'),
-    ['settings-tool', 'title-tool', 'settings-worktree', 'release-version', 'instance-dir']);
+  assert.deepEqual(ids('#settings-pane-general :is(#settings-mode, #settings-tool, #title-tool, #settings-worktree, #release-version, #instance-dir)'),
+    ['settings-mode', 'settings-tool', 'title-tool', 'settings-worktree', 'release-version', 'instance-dir']);
   assert.equal(node('session-defaults-title').textContent, 'New sessions');
   assert.equal(node('session-defaults').querySelector('.profile-default'), null);
   node('settings-cat-tools').click();

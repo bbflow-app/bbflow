@@ -328,7 +328,7 @@ bbflow ui</code><button aria-label="Copy startup commands">Copy</button></div>
           <li>Click <strong>＋</strong> beside the project. Enter a message, such as “What does this project do?” Click <strong>Next</strong>.</li>
           <li>Choose <strong>Chat</strong> or <strong>Terminal</strong> and check the tool and permissions.</li>
           <li>For a Git folder, bbflow selects <strong>Use worktree</strong> by default on a new installation. Clear it to work in the project folder with your uncommitted changes.</li>
-          <li>Click <strong>Start chat</strong> or <strong>Start terminal</strong>.</li>
+          <li>Click <strong>Start terminal</strong> on the left or <strong>Start chat</strong> on the right. Only the selected mode can start.</li>
         </ol>
         <p class="note">bbflow records terminal input and output, including secrets. Read the <a href="#privacy">privacy commitment</a> before you enter sensitive data.</p>
       </section>
@@ -492,6 +492,7 @@ bbflow server restart</code></div>
         <h3>Appearance and notifications</h3>
         <p>Choose <strong>System</strong> to follow your device or select <strong>Light</strong> or <strong>Dark</strong>. <a href="#notifications">Chat notifications</a> controls notifications for this browser or Home Screen app.</p>
         <h3>New sessions</h3>
+        <p>Set <strong>Default session mode</strong> to <strong>Terminal</strong> or <strong>Chat</strong>. Switching modes in a draft leaves this setting unchanged. If no enabled tool supports chat, new drafts use Terminal.</p>
         <p>Choose a <strong>Default tool</strong> from your enabled tools. <strong>Use worktree</strong> starts on for new installations. Turn it off to start Git sessions in the project folder by default. Set <strong>Starting branch or commit</strong> to a branch or commit, such as <code>HEAD</code>. Worktrees exclude uncommitted changes.</p>
         <h3>Automatic titles</h3>
         <p>Under <strong>New sessions</strong>, choose a title tool, read where it sends your message and select a model and thinking effort if available. Click <strong>Save and test</strong>. bbflow saves the choice only after a successful test with a sample message.</p>
