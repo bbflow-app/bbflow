@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"bbflow/internal/history"
+	"bbflow/internal/plugin"
 	"bbflow/internal/plugin/builtin"
 	"bbflow/internal/protocol"
 )
@@ -134,6 +135,14 @@ func TestToolModelsRunsTheListCommandUntilARefreshOrAnExpiry(t *testing.T) {
 	if err := os.WriteFile(failing, []byte("#!/bin/sh\necho 'not signed in' >&2\nexit 3\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	claude := filepath.Join(dir, "claude")
+	if err := os.WriteFile(claude, []byte(`#!/bin/sh
+read -r request
+case "$request $*" in *'"subtype":"initialize"'*--safe-mode*) ;; *) exit 4 ;; esac
+echo '{"type":"control_response","response":{"response":{"models":[{"value":"opus","resolvedModel":"claude-opus-5-6","displayName":"Opus 5.6"}]}}}'
+`), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	settings, err := s.store.Settings()
 	if err != nil {
 		t.Fatal(err)
@@ -144,6 +153,8 @@ func TestToolModelsRunsTheListCommandUntilARefreshOrAnExpiry(t *testing.T) {
 			settings.Tools[i].Path = script
 		case string(builtin.CodexID):
 			settings.Tools[i].Path = failing
+		case string(builtin.ClaudeID):
+			settings.Tools[i].Path = claude
 		}
 	}
 	if _, err := s.store.SaveSettings(settings); err != nil {
@@ -198,8 +209,19 @@ func TestToolModelsRunsTheListCommandUntilARefreshOrAnExpiry(t *testing.T) {
 	if _, err := s.toolModels(context.Background(), string(builtin.CodexID), false); err == nil || !strings.Contains(err.Error(), "the CLI is not installed") {
 		t.Fatalf("a missing CLI: %v", err)
 	}
-	// Claude Code has a static list, and Shell has no list.
-	if list, err := s.toolModels(context.Background(), string(builtin.ClaudeID), false); err != nil || len(list.Models) == 0 || list.Loaded != "" {
+	// Claude Code gets its request on the standard input.
+	if list, err := s.toolModels(context.Background(), string(builtin.ClaudeID), false); err != nil || len(list.Models) != 2 || list.Models[0].Name != "opus (Opus 5.6)" || list.Loaded == "" {
+		t.Fatalf("got %+v %v", list, err)
+	}
+	// An external plugin can have a static list, and Shell has no list.
+	static, err := plugin.ParseManifest([]byte(`{"apiVersion":3,"id":"test/static","name":"Static","program":"static","models":{"source":"static","items":[{"id":"fast","name":"Fast"}]},"terminal":{"model":{"args":["--model","{model}"]}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.store.AddPlugin(static, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := s.toolModels(context.Background(), "test/static", false); err != nil || len(list.Models) != 1 || list.Loaded != "" {
 		t.Fatalf("got %+v %v", list, err)
 	}
 	if _, err := s.toolModels(context.Background(), "", false); err == nil || err.Error() != "Shell has no model list" {

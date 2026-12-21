@@ -1,10 +1,13 @@
 package plugin
 
 import (
+	"bytes"
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +17,58 @@ var (
 	claudeLine  = regexp.MustCompile(`^Current (session|week)(?: \(([^)]*)\))?: ([0-9]+(?:\.[0-9]+)?)% used(?: · [^·]+ of [0-9]+[a-z]*)?(?: · resets (.+))?$`)
 	claudeReset = regexp.MustCompile(`^(?:([A-Z][a-z]{2}) ([0-9]{1,2}) at )?([0-9]{1,2})(?::([0-9]{2}))?(am|pm)(?: \(([^)]+)\))?$`)
 )
+
+// claudeReply is the reply line of Claude Code to an initialize control request.
+type claudeReply struct {
+	Type     string `json:"type"`
+	Response struct {
+		Error    string `json:"error"`
+		Response struct {
+			Models []struct {
+				Value    string   `json:"value"`
+				Resolved string   `json:"resolvedModel"`
+				Name     string   `json:"displayName"`
+				Overflow bool     `json:"overflow"`
+				Efforts  []string `json:"supportedEffortLevels"`
+			} `json:"models"`
+		} `json:"response"`
+	} `json:"response"`
+}
+
+// parseClaudeModels reads the models of a claudeReply. The aliases come first, each with
+// the name of its current model. The full names of the models follow. The list leaves out
+// the default, which is the CLI default of the menu, and the older models that Claude
+// Code marks as overflow.
+func parseClaudeModels(output []byte) (Catalog, error) {
+	for line := range bytes.Lines(output) {
+		var reply claudeReply
+		if json.Unmarshal(line, &reply) != nil || reply.Type != "control_response" {
+			continue
+		}
+		if reply.Response.Error != "" {
+			return Catalog{}, errors.New(reply.Response.Error)
+		}
+		var aliases, full []Model
+		for _, m := range reply.Response.Response.Models {
+			if m.Value == "default" || m.Overflow {
+				continue
+			}
+			efforts := slices.DeleteFunc(append([]string{}, m.Efforts...), func(e string) bool { return !ValidEffortName(e) })
+			id := cmp.Or(m.Resolved, m.Value)
+			if m.Value != id && ValidModelName(m.Value) {
+				aliases = append(aliases, Model{ID: m.Value, Name: fmt.Sprintf("%s (%s)", m.Value, cmp.Or(m.Name, id)), Efforts: efforts})
+			}
+			if ValidModelName(id) && !slices.ContainsFunc(full, func(f Model) bool { return f.ID == id }) {
+				full = append(full, Model{ID: id, Name: id, Efforts: efforts})
+			}
+		}
+		if len(aliases)+len(full) == 0 {
+			return Catalog{}, errors.New("the list has no models")
+		}
+		return Catalog{Models: append(aliases, full...)}, nil
+	}
+	return Catalog{}, errors.New("Claude Code did not answer the model request")
+}
 
 // parseClaudeUsage reads the limit lines of `claude -p /usage`. now resolves a reset time
 // without a date.

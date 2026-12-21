@@ -15,6 +15,9 @@ type Format string
 const (
 	// FormatCodexModels is the output of `codex debug models`.
 	FormatCodexModels Format = "codex-models"
+	// FormatClaudeModels is the stream-json output of `claude -p` for an initialize
+	// control request.
+	FormatClaudeModels Format = "claude-models"
 	// FormatAgyModels is the output of `agy models`.
 	FormatAgyModels Format = "agy-models"
 	// FormatPiModels is the output of `pi --list-models`.
@@ -30,9 +33,10 @@ const (
 
 // modelFormats read the output of a models.command in each model list format.
 var modelFormats = map[Format]func(output []byte) (Catalog, error){
-	FormatCodexModels: parseCodexModels,
-	FormatAgyModels:   parseAgyModels,
-	FormatPiModels:    parsePiModels,
+	FormatCodexModels:  parseCodexModels,
+	FormatClaudeModels: parseClaudeModels,
+	FormatAgyModels:    parseAgyModels,
+	FormatPiModels:     parsePiModels,
 }
 
 // usageFormats read the output of a usage.command in each usage format. now resolves a

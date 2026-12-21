@@ -10,7 +10,7 @@ import (
 )
 
 // The outputs are synthetic. They have the shape of the output of Codex 0.172.0, Claude
-// Code 2.1.345, agy 1.5.17, and pi 1.8.0.
+// Code 2.1.345 (its model list: 2.1.354), agy 1.5.17, and pi 1.8.0.
 
 func TestParseCodexModels(t *testing.T) {
 	output := `{"models":[
@@ -37,6 +37,47 @@ func TestParseCodexModels(t *testing.T) {
 	}
 	if _, err := parseCodexModels([]byte(`{"models":[]}`)); err == nil {
 		t.Fatal("accepted an empty list")
+	}
+}
+
+func TestParseClaudeModels(t *testing.T) {
+	output := `{"type":"system","subtype":"hook_started"}
+{"type":"control_response","response":{"subtype":"success","request_id":"models","response":{"models":[
+{"value":"default","resolvedModel":"claude-opus-5-6","displayName":"Default (recommended)","supportedEffortLevels":["low","high"]},
+{"value":"opus","resolvedModel":"claude-opus-5-6","displayName":"Opus 5.6","supportedEffortLevels":["low","Bad Value","high"]},
+{"value":"claude-opus-5-5","resolvedModel":"claude-opus-5-5","displayName":"Opus 5.5","supportedEffortLevels":["low"]},
+{"value":"opus[1m]","resolvedModel":"claude-opus-5-6[1m]","displayName":"Opus 5.6 (1M context)"},
+{"value":"haiku","resolvedModel":"claude-haiku-5-5"},
+{"value":"claude-haiku-5-5","resolvedModel":"claude-haiku-5-5","displayName":"Haiku 5.5"},
+{"value":"custom-model","displayName":"Custom"},
+{"value":"claude-opus-4-6","resolvedModel":"claude-opus-4-6","displayName":"Opus 4.6","overflow":true}
+]}}}`
+	// Claude Code writes each message on one line.
+	first, reply, _ := strings.Cut(output, "\n")
+	catalog, err := parseClaudeModels([]byte(first + "\n" + strings.ReplaceAll(reply, "\n", "") + "\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Model{
+		{ID: "opus", Name: "opus (Opus 5.6)", Efforts: []string{"low", "high"}},
+		{ID: "haiku", Name: "haiku (claude-haiku-5-5)", Efforts: []string{}},
+		{ID: "claude-opus-5-6", Name: "claude-opus-5-6", Efforts: []string{"low", "high"}},
+		{ID: "claude-opus-5-5", Name: "claude-opus-5-5", Efforts: []string{"low"}},
+		{ID: "claude-haiku-5-5", Name: "claude-haiku-5-5", Efforts: []string{}},
+		{ID: "custom-model", Name: "custom-model", Efforts: []string{}},
+	}
+	if !reflect.DeepEqual(catalog.Models, want) {
+		t.Fatalf("got %#v", catalog)
+	}
+	for output, message := range map[string]string{
+		"":                                  "did not answer",
+		"not json\n{\"type\":\"system\"}\n": "did not answer",
+		`{"type":"control_response","response":{"subtype":"error","error":"No."}}`:   "No.",
+		`{"type":"control_response","response":{"subtype":"success","response":{}}}`: "no models",
+	} {
+		if _, err := parseClaudeModels([]byte(output)); err == nil || !strings.Contains(err.Error(), message) {
+			t.Fatalf("%q: got %v, want %q", output, err, message)
+		}
 	}
 }
 

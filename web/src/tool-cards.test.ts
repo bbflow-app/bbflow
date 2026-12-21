@@ -9,7 +9,7 @@ import { mountPage, node } from './test/page.js';
 import type { Tool, Profile, PluginDescriptor } from './protocol.js';
 
 const plugins: PluginDescriptor[] = [
-  { inputs: [], id: 'claude', name: 'Claude Code', origin: 'builtin', program: 'claude', hasSession: true, models: { source: 'static', effort: { defaultChoices: [], style: 'separate' } }, permissions: [{ value: 'auto', label: 'Auto' }] },
+  { inputs: [], id: 'claude', name: 'Claude Code', origin: 'builtin', program: 'claude', hasSession: true, models: { source: 'command', effort: { defaultChoices: [], style: 'separate' } }, permissions: [{ value: 'auto', label: 'Auto' }] },
   { inputs: [], permissions: [], id: 'demo/agent', name: 'Demo agent', origin: 'external', program: 'demo', hasSession: true },
 ];
 const tool = (id: string, type: string, name: string, profiles: Profile[] = [], defaultProfile = ''): Tool => ({ id, type, name, command: type, origin: 'builtin', profiles, defaultProfile, enabled: true, path: '', firstMessage: 'argument' });

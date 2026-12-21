@@ -14,7 +14,7 @@ import { VERSION } from './protocol.js';
 
 const defaultPlugins: PluginDescriptor[] = [
   { inputs: [], id: 'codex', name: 'Codex', origin: 'builtin', program: 'codex', hasSession: true, models: { source: 'command', effort: { defaultChoices: ['low', 'medium', 'high'], style: 'separate' } }, permissions: [{ value: 'read-only', label: 'Read Only' }], firstMessage: true, hasUsage: true, hasTitle: true, titleUsesPath: true },
-  { inputs: [], id: 'claude', name: 'Claude Code', origin: 'builtin', program: 'claude', hasSession: true, models: { source: 'static', effort: { defaultChoices: ['low', 'medium', 'high'], style: 'separate' } }, permissions: [{ value: 'plan', label: 'Plan' }], firstMessage: true, hasUsage: true, hasTitle: true, titleUsesPath: true },
+  { inputs: [], id: 'claude', name: 'Claude Code', origin: 'builtin', program: 'claude', hasSession: true, models: { source: 'command', effort: { defaultChoices: ['low', 'medium', 'high'], style: 'separate' } }, permissions: [{ value: 'plan', label: 'Plan' }], firstMessage: true, hasUsage: true, hasTitle: true, titleUsesPath: true },
   { inputs: [], id: 'agy', name: 'Antigravity', origin: 'builtin', program: 'agy', hasSession: true, models: { source: 'command', effort: { defaultChoices: ['low', 'medium', 'high'], style: 'model-suffix' } }, permissions: [{ value: 'plan', label: 'Plan' }], firstMessage: true, hasUsage: true },
   { inputs: [], permissions: [], id: 'apple', name: 'Apple Foundation Models', origin: 'builtin', program: '/usr/bin/fm', hasSession: false, hasTitle: true, titleUsesPath: false },
   { inputs: [], permissions: [], id: 'acme/local', name: 'Acme Local', origin: 'external', program: '/opt/acme/local', hasSession: true },

@@ -159,7 +159,8 @@ func TestBuiltinCommandEquivalence(t *testing.T) {
 }
 
 // Check the conversion of the frozen bbflow 0.0.40 manifests against the current
-// built-ins. Account for the chat commands that changed since that release.
+// built-ins. Account for the chat commands and the model list that changed since that
+// release.
 func TestBuiltinManifestsMatchTheirVersion2Files(t *testing.T) {
 	for _, current := range Manifests() {
 		data, err := os.ReadFile(filepath.Join("testdata", "v2", string(current.ID)+".json"))
@@ -173,6 +174,10 @@ func TestBuiltinManifestsMatchTheirVersion2Files(t *testing.T) {
 		if current.ID == CodexID {
 			// The frozen command uses exec. Only the chat binding changed.
 			converted.Chat = current.Chat
+		}
+		if current.ID == ClaudeID {
+			// The frozen list is static.
+			converted.Models = current.Models
 		}
 		got, _ := json.Marshal(converted)
 		want, _ := json.Marshal(current)
