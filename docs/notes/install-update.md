@@ -38,9 +38,9 @@ the question, the steps, and the output.
 - The command runs the embedded installer. It never runs a remote installer script. It
   first runs the installer with `--check`. When the executable is current or newer, the
   command stops before it contacts the server.
-- A live server holds the archive lock and passes identity verification for any
-  protocol version. The server does not report its release version, so the command
-  does not compare it. When a server holds the lock but fails verification, the command
+- A live server holds the archive lock and passes identity verification for each
+  protocol version from 88, the first with `GetServerInfo` (v0.0.61). The server does
+  not report its release version, so the command does not compare it. When a server holds the lock but fails verification, the command
   fails and changes nothing.
 - When a server is shutting down, the command waits up to 15 seconds. If the shutdown
   does not finish in that time, the command fails. Otherwise it continues as when no

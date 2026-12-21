@@ -75,8 +75,8 @@ input and does not touch a process from a stored process ID.
 
 A session begins as a draft in a project. The user writes the first message and
 chooses the mode, the tool, and optionally a model, a thinking effort, a permission
-mode, and a worktree. Each choice becomes an option of the CLI command, and an empty
-choice leaves the default of the CLI.
+mode, and a worktree. bbflow passes each choice to the CLI, and an empty choice leaves
+the default of the CLI.
 
 Start claims the draft, creates the worktree when one is selected, and then starts the
 process. A start runs at most once. If the server cannot tell whether a launch
@@ -101,14 +101,15 @@ second time.
 
 ### Chat sessions
 
-A chat session runs the agent without a PTY. Each message starts a **turn**: a process
-that receives the message, prints structured lines, and exits. The server records each
-line and derives the steps, the reply, and the denied actions of the turn from them.
-The chat view shows the turns in place of a terminal.
+A chat session runs the agent without a PTY. Each message is a **turn**. The CLI gets
+the message over pipes and prints structured lines. The server records each line and
+derives the steps, the reply, and the denied actions of the turn from them. The chat
+view shows the turns in place of a terminal.
 
 A turn uses the print mode of the CLI, the Codex app server, or the Agent Client
-Protocol (ACP). The next turn resumes the native session of the CLI when the same tool
-continues. A turn with a different tool starts fresh and gets the handoff folder.
+Protocol (ACP). With ACP, one process can serve several turns. The next turn resumes the
+native session of the CLI when the same tool continues and has a session to resume.
+Otherwise the turn starts a new native session and gets the handoff folder.
 The user can queue one follow-up, which starts only after the current turn succeeds.
 When an agent asks for approval, any view can answer once.
 
@@ -270,7 +271,7 @@ the same change updates this section.
 - bbflow does not inject prompts. The first message and the handoff prompt are text
   that the user sees and sends. bbflow sends nothing to a running terminal after a
   wait for the agent.
-- A queued chat message starts only after the previous turn exited with a successful
+- A queued chat message starts only after the previous turn ended with a successful
   result, and only when the same tool resumes the native session.
 - bbflow accepts a permission decision only for a live request, and only once.
 - Silence is not proof that an agent finished or is ready for input.
@@ -328,7 +329,7 @@ the same change updates this section.
 - A recording of bytes does not hold the hidden state of an agent, and it does not
   guarantee complete semantic messages.
 - A fork starts at the moment of the action. The user cannot select an earlier point.
-- Imports from other applications and native attachments of an agent are absent.
+- Imports from other applications are absent.
 - A session has at most one live terminal and one live side shell.
 - A host crash or a kill of the server can lose bytes that were not committed.
 - bbflow stops the process group that it launched and the foreground job of the shell.

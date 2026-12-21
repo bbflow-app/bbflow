@@ -124,7 +124,6 @@ ordered tools, profiles, prompt groups, prompts and external manifests in one tr
 A save checks the revision before it updates preferences and replaces changed lists.
 The first tool check changes `check_tools` and enables installed tools without advancing
 the revision.
-SQL that read `settings.data` must use the columns and tables listed in `bbflow skill search`.
 
 - SQLite uses WAL, full synchronization, and a busy timeout. Concurrent opens serialize
   schema creation and upgrades. A switch of the journal mode retries for up to five

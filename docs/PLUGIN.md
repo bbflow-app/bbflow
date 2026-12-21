@@ -11,7 +11,7 @@ If you ship one executable for several tools, start with
 
 Other documents cover the rest of the plugin system:
 
-- [CLI plugins](notes/tools.md#cli-plugins) in SPEC.md has the server rules: the built-in
+- The note [CLI plugins](notes/tools.md#cli-plugins) has the server rules: the built-in
   manifests, the storage, and the effects of an install, an update, and a removal.
 - [Add a CLI plugin](GUIDE.md#add-a-cli-plugin) shows how to install a plugin and find its tools.
 - [Manage plugins](COMMANDS.md#manage-plugins) has the `bbflow plugin` command.

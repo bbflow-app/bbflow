@@ -217,21 +217,23 @@ Event kinds:
 | `kind` | `data` | `text` |
 | --- | --- | --- |
 | `output` | Bytes that the terminal wrote. | The output without terminal escapes. |
-| `input` | Bytes that a view sent to the terminal. A send of the message editor is two events: the text, and then its carriage return. | Empty. |
+| `input` | Bytes that a view sent to the terminal. A send of the message editor is two events: the text, and then its carriage return. An earlier bbflow recorded one event for a send. | Empty. |
 | `start` | JSON with `command`, `startupCommand`, `workspace`, `cols`, `rows`, and optional `tool`, `toolId` (empty for Shell), `choices` (`model`, `effort`, and `permission`, each empty for the default of the CLI), `inputs` (launch inputs by ID), `continues` (the previous run), and `handoff` (the handoff folder). A chat turn has `chat` (`print` or `acp`) and the `command` of its process in place of `startupCommand`, `cols`, and `rows`. | Empty. |
 | `run` | JSON copy of the `runs` row after a status change. | Empty. |
 | `resize` | JSON with the new terminal size. | Empty. |
 | `notice` | Text that reports an interrupted terminal. | Empty. |
 | `draft` | JSON with `text`, `attachments`, and `pending` for one message editor revision. | Empty. |
 | `attachment` | Bytes of an attached file. | JSON with `name`, `mediaType`, and `size`. |
-| `title` | JSON for the first send of the message editor that reached the terminal: `revision` (the `draft` event of the send), `tool` (the title tool), and `requested`. A session has at most one. | Empty. |
+| `title` | JSON for the first send of the message editor with text that reached the terminal: `revision` (the `draft` event of the send), `tool` (the title tool), and `requested`. A session has at most one. | Empty. |
 | `terminal-response`, `terminal-screen` | Internal terminal state. `terminal-screen` is compressed. | Empty. |
 | `stdout`, `stderr` | One line that the CLI of a chat turn wrote to its standard output or standard error, with its line end. | Empty. |
 | `stdin` | One line that bbflow sent to the CLI. Claude Code receives a user message or a permission response. Codex and ACP agents receive protocol messages. | Empty. |
 
 Only `input` and `output` events can be quiet. A quiet `input` is a focus or mouse
-report of a view. A quiet `output` changed nothing that stays on the screen. The server
-sets the flag up to 2 seconds after it records an output.
+report of a view. A quiet `output` changed nothing that stays on the screen, or it came
+in the 300 milliseconds after an input, a size change, or a signal from a view. Thus a
+quiet `output` can hold visible text. The server sets the flag up to 2 seconds after it
+records an output.
 
 ### `search_rows`
 

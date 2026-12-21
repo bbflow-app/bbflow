@@ -569,8 +569,8 @@ These descriptor fields need a note:
 The `plugin` field of `plugin-check` and `plugin-add` holds the JSON bytes of a manifest. The server
 parses it with the rules of a manifest file of `bbflow plugin add`. An unknown field,
 trailing data, and a manifest above 128 KiB are errors. See
-[Manifest reference](PLUGIN.md#manifest-reference). The manifest has `apiVersion` 2 or 3. Settings returns
-version 3, including `tools`, `executable`, `version` and `update` for an executable
+[Manifest reference](PLUGIN.md#manifest-reference). The manifest has `apiVersion` 3. Settings returns
+`tools`, `executable`, `version` and `update` for an executable
 plugin. The preview returns each tool descriptor in `tools` for an executable plugin.
 It lists the commands for each tool and the optional `updates`
 command for the plugin.
@@ -697,7 +697,7 @@ can use the local tracking ref of a remote-tracking base, because the fetch fail
 fetch refspec maps to it. Then the `session` message has a `notice` with the reason and
 the commit of the worktree record. `worktree-remove` rejects active bbflow workspaces
 and modified, untracked, or ignored files. See
-[SPEC.md](notes/settings.md#session-preparation-settings-and-worktrees).
+[Managed worktrees](notes/launch.md#managed-worktrees).
 
 ## New terminals in ended sessions
 

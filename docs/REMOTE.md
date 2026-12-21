@@ -7,7 +7,7 @@ your tailnet can open. bbflow does not start, change, or stop Tailscale Serve.
 
 Remote access is off by default. While it is on, each device where your Tailscale user
 is signed in can run commands on the computer of the server as you. See
-[Remote access](notes/server.md#remote-access) in `SPEC.md` for the exact rules and the limits.
+the note [Remote access](notes/server.md#remote-access) for the exact rules and the limits.
 
 ## Requirements
 

@@ -218,7 +218,7 @@ bbflow [--dir DIR] update [--yes]
 The command reads the latest macOS release. When the invoked executable is current or
 newer, it changes nothing. A development build cannot update.
 
-Before updating from v0.0.41 or earlier, use the old executable to run
+Before updating from v0.0.60 or earlier, use the old executable to run
 `bbflow server stop`. If the update already replaced the executable and left the
 old server running, choose **Quit bbflow** in the old server's macOS menu.
 If the menu is unavailable, run `server stop` with a separate copy of the old

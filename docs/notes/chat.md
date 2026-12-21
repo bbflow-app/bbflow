@@ -357,8 +357,8 @@ and suggest asking for an [HTML artifact](artifacts.md#html-artifacts) once per 
   other line breaks, and trailing spaces. The button reports clipboard errors.
 - When the tool of a turn differs from the tool of the turn before, a rule names the
   tool and **new session**, or **new session with the handoff prompt** when the message
-  starts with that prompt. The view recognizes both the earlier terminal wording
-  and the current chat wording. It shows the exact prompt from each message.
+  starts with that prompt. The view recognizes the current handoff prompt of the
+  session. A message that starts with another wording shows that text as written.
 - Progress messages use the Markdown renderer of the reply. They stay visible
   after the turn ends. If the result repeats the last agent message, the view
   shows that message once as the reply. Plans and media keep their own views.
