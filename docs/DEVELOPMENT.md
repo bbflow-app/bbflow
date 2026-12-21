@@ -65,12 +65,16 @@ For the full local checks, [install the frontend dependencies](#build-and-run) a
 this command from the repository root on a clean checkout of the commit under review.
 
 ```sh
-GOFLAGS=-count=1 CI=true make -k test race check web-check skill-check
+make local-checks
 ```
 
+`make local-checks` runs `test`, `race`, `check`, and `skill-check` with up to four
+parallel jobs. It then runs `web-check`, which regenerates files that the Go checks
+read. If a target fails, Make continues with independent checks and returns a failure.
+
+The command sets `GOFLAGS=-count=1` and `CI=true` for both steps.
 `-count=1` makes Go run the tests even if another session cached a passing result.
 `CI=true` makes the [screenshot test](#screenshots) fail if it lacks a required program.
-With `-k`, a failed target does not stop independent targets. All targets must pass.
 
 | Command | Check |
 | --- | --- |
@@ -109,8 +113,9 @@ With `-k`, a failed target does not stop independent targets. All targets must p
   test changes the process environment or a package variable, do not call
   `t.Parallel()`. Go does not permit `t.Setenv` in a parallel test.
 - The `cmd/bbflow` tests set `BBFLOW_DIR` to a path that cannot hold an instance. Thus
-  a CLI command without `--dir` cannot reach an instance of the computer. If a test
-  runs a CLI command without `--dir`, set `BBFLOW_DIR` in that test with `t.Setenv`.
+  a CLI command without `--dir` cannot reach an instance of the computer. Use
+  `instanceCommand` to set `BBFLOW_DIR` for one command. Pass other environment
+  variables to `startTestServer` or `commandWithEnv` to keep them local to the subprocess.
 - A test server of `cmd/bbflow` stops after its test process is gone, as after an
   interrupt or a test timeout. Its temporary folder stays.
 - A test server of `cmd/bbflow` shows `idle` after 3 seconds without application

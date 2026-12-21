@@ -13,6 +13,7 @@ import (
 )
 
 func TestSubSessionDraftsAndWorkspaces(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := composerServer(t)
 	repo := fixtureRepository(t)

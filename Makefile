@@ -1,4 +1,4 @@
-.PHONY: build release release-assets test race check skill-check web-build web-check screenshots
+.PHONY: build release release-assets local-checks test race check skill-check web-build web-check screenshots
 
 VERSION ?= dev
 
@@ -14,6 +14,14 @@ release: web-build
 
 release-assets: web-build
 	sh scripts/package-release.sh '$(VERSION)'
+
+# web-check regenerates files that the Go checks read.
+local-checks:
+	@export GOFLAGS=-count=1 CI=true; \
+	status=0; \
+	$(MAKE) -k -j4 test race check skill-check || status=1; \
+	$(MAKE) web-check || status=1; \
+	exit $$status
 
 test: web-build
 	CGO_ENABLED=0 go test ./...

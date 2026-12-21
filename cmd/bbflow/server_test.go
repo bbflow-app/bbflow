@@ -105,10 +105,18 @@ func testTarget(t *testing.T) client.Target {
 	return client.Target{Dir: directory.(string)}
 }
 
-// startTestServer starts a server in the directory and selects it as the instance of
-// the test. It does not set BBFLOW_DIR, so the test can call t.Parallel. A test that
-// runs a CLI command without --dir sets BBFLOW_DIR itself.
-func startTestServer(t *testing.T, directory string) string {
+func instanceCommand(dir string, args ...string) *exec.Cmd {
+	return commandWithEnv([]string{"BBFLOW_DIR=" + dir}, args...)
+}
+
+func commandWithEnv(env []string, args ...string) *exec.Cmd {
+	cmd := testCommand(args...)
+	cmd.Env = append(cmd.Env, env...)
+	return cmd
+}
+
+// startTestServer runs a server with the given environment and selects it for this test.
+func startTestServer(t *testing.T, directory string, env ...string) string {
 	t.Helper()
 	useInstance(t, directory)
 	t.Cleanup(func() {
@@ -117,7 +125,7 @@ func startTestServer(t *testing.T, directory string) string {
 			t.Errorf("test server cleanup: %v: %s", err, output)
 		}
 	})
-	output, err := testCommand("--dir", directory, "server", "start").CombinedOutput()
+	output, err := commandWithEnv(env, "--dir", directory, "server", "start").CombinedOutput()
 	if err != nil {
 		log, _ := os.ReadFile(filepath.Join(directory, "server.log"))
 		t.Fatalf("server startup: %v: %s\n%s", err, output, log)

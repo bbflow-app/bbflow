@@ -74,6 +74,7 @@ func waitProcess(t *testing.T, pid string, running bool) {
 }
 
 func TestRPCConcurrentCancellation(t *testing.T) {
+	t.Parallel()
 	for _, stop := range []bool{false, true} {
 		s, pid := slowUsage(t)
 		client, open := testRPC(t, s, false)

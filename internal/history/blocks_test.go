@@ -218,6 +218,7 @@ func TestEventsThatBlocksCannotHold(t *testing.T) {
 // recording before and after: the replay, terminal_events with its derived text, the
 // terminal list, the session order, the saved screen, and the time of a search result.
 func TestCompactionKeepsTheRecording(t *testing.T) {
+	t.Parallel()
 	s := testStore(t)
 	session := create(t, s)
 	run := recordedRun(t, s, session.ID, 3000)
@@ -488,6 +489,7 @@ func TestTerminalEventsBounds(t *testing.T) {
 // The first shrink of an earlier archive rewrites the file once and turns on
 // incremental vacuum. Later compactions return their pages in steps.
 func TestShrinkReturnsFreePages(t *testing.T) {
+	t.Parallel()
 	s := testStore(t)
 	session := create(t, s)
 	run := recordedRun(t, s, session.ID, 2000)

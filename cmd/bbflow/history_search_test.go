@@ -14,9 +14,9 @@ import (
 )
 
 func TestHistorySearchEarlierTerminalsWhileLatestKeepsRunning(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	startTestServer(t, directory)
-	t.Setenv("BBFLOW_DIR", directory)
 	target := client.Target{Dir: directory}
 	start := shellStartRequest(t, t.TempDir(), "History search fixture", protocol.Size{Cols: 80, Rows: 24})
 	first := openSessionView(t, start)
@@ -60,7 +60,7 @@ func TestHistorySearchEarlierTerminalsWhileLatestKeepsRunning(t *testing.T) {
 	waitFor(t, func() bool { return strings.Contains(second.text(), "STILL_running") })
 	stopTestSession(t, sid)
 	testRPC(t, target, rpc.WorkspaceServiceClient.SessionArchive, &pb.SessionArchiveRequest{Session: string(sid), Archived: true})
-	if output, err := testCommand("server", "restart").CombinedOutput(); err != nil {
+	if output, err := instanceCommand(directory, "server", "restart").CombinedOutput(); err != nil {
 		t.Fatalf("restart: %s %v", output, err)
 	}
 	filter = history.SearchFilter{Query: "find ", Scope: "all"}

@@ -74,13 +74,13 @@ func TestMenuFollowsServerLifecycle(t *testing.T) {
 }
 
 func TestMenuQuitFinalizesActiveSession(t *testing.T) {
+	t.Parallel()
 	if !menuBarSupported {
 		t.Skip("automatic menu is macOS only")
 	}
 	path := filepath.Join(t.TempDir(), "menu-events")
-	t.Setenv("BBFLOW_TEST_MENU_HELPER", path)
 	directory := t.TempDir()
-	startTestServer(t, directory)
+	startTestServer(t, directory, "BBFLOW_TEST_MENU_HELPER="+path)
 	c := launchAgent(t, t.TempDir(), "wait")
 	waitFor(t, func() bool {
 		return strings.Contains(c.text(), "READY") && strings.HasPrefix(menuEvents(t, path), "start ")
@@ -196,19 +196,19 @@ func TestMenuQuitLabelNamesInstance(t *testing.T) {
 // The server keeps server.json until the last shutdown step. Lifecycle commands must
 // wait for that server. They must not fail on a missing descriptor.
 func TestLifecycleWaitsForSlowMenuShutdown(t *testing.T) {
+	t.Parallel()
 	if !menuBarSupported {
 		t.Skip("automatic menu is macOS only")
 	}
 	for _, action := range []string{"stop", "start"} {
 		t.Run(action, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "menu-events")
-			t.Setenv("BBFLOW_TEST_MENU_HELPER", path)
-			t.Setenv("BBFLOW_TEST_MENU_EXIT_DELAY", "2s")
 			directory, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
 				t.Fatal(err)
 			}
-			startTestServer(t, directory)
+			env := []string{"BBFLOW_TEST_MENU_HELPER=" + path, "BBFLOW_TEST_MENU_EXIT_DELAY=2s"}
+			startTestServer(t, directory, env...)
 			waitFor(t, func() bool { return strings.HasPrefix(menuEvents(t, path), "start ") })
 			target := client.Target{Dir: directory}
 			info, err := target.Health()
@@ -220,7 +220,7 @@ func TestLifecycleWaitsForSlowMenuShutdown(t *testing.T) {
 				t.Fatal(err)
 			}
 			waitFor(t, func() bool { _, err := target.Identify(); return shuttingDown(err) })
-			output, err := testCommand("--dir", directory, "server", action).CombinedOutput()
+			output, err := commandWithEnv(env, "--dir", directory, "server", action).CombinedOutput()
 			if err != nil {
 				t.Fatalf("%s during the menu shutdown: %s %v", action, output, err)
 			}

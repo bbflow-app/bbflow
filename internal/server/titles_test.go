@@ -849,6 +849,7 @@ func TestTitleToolChangeSavesTheModel(t *testing.T) {
 }
 
 func TestTitleSaveStopsWhenTheCLIPathChangesDuringTheTest(t *testing.T) {
+	t.Parallel()
 	slow, dir := writeTitleScript(t, "sleep 1; echo 'bbflow-title: Fix login redirect'")
 	s, _ := titleServer(t, slow)
 	pickTitleTool(t, s.store, "none")

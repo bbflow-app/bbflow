@@ -32,6 +32,7 @@ func TestAttachmentCopyAndRollback(t *testing.T) {
 }
 
 func TestUpgradeManyLargeAttachments(t *testing.T) {
+	t.Parallel()
 	for _, version := range []int{37, 45} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) {
 			path, db := oldDatabase(t, version)

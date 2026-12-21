@@ -523,6 +523,7 @@ func TestInFlightModelListDoesNotOverwriteAfterPluginUpdate(t *testing.T) {
 // A view learns about a plugin change from status-watch. The first message has the
 // current plugin revision, and each change sends the next one.
 func TestStatusWatchPublishesThePluginRevision(t *testing.T) {
+	t.Parallel()
 	u := serveReleases(t, nil)
 	revision := func(reason string, want int64) {
 		t.Helper()

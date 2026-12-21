@@ -4326,8 +4326,8 @@ that apply to bbflow as a whole.
 
 ## Validation
 
-Fixtures are automated tests. The fixtures and the lint tools run with `make test`,
-`make check`, `make race`, and `make web-check`; see [Checks](DEVELOPMENT.md#checks).
+Fixtures are automated tests. Run the fixtures and lint tools with
+[`make local-checks`](DEVELOPMENT.md#checks).
 Fixtures use stand-in programs in place of agent CLIs, so a group also names each manual
 check that a later change must repeat, such as a check with an installed agent CLI.
 

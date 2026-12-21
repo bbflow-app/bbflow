@@ -15,9 +15,9 @@ import (
 )
 
 func TestProjectsLaunchAndRemovalThroughServer(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	startTestServer(t, directory)
-	t.Setenv("BBFLOW_DIR", directory)
 	target := client.Target{Dir: directory}
 	projects := projectRows(testRPC(t, target, rpc.WorkspaceServiceClient.ProjectList, &pb.ProjectListRequest{}))
 	if len(projects) != 0 {
@@ -103,7 +103,7 @@ func TestProjectsLaunchAndRemovalThroughServer(t *testing.T) {
 	if replacement.Name != filepath.Base(custom.Workspace) {
 		t.Fatal("folder basename was not the default name")
 	}
-	if output, err := testCommand("server", "restart").CombinedOutput(); err != nil {
+	if output, err := instanceCommand(directory, "server", "restart").CombinedOutput(); err != nil {
 		t.Fatalf("restart: %s %v", output, err)
 	}
 	projects = projectRows(testRPC(t, target, rpc.WorkspaceServiceClient.ProjectList, &pb.ProjectListRequest{}))
