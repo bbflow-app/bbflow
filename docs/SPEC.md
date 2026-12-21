@@ -1171,7 +1171,8 @@ icons.
 The chat transcript and Markdown preview each have a Tab stop before their
 controls and links. A subtle tint marks the content when keyboard navigation
 moves focus there. A click clears the tint. Pressing Space after a click
-leaves the tint off. Switching browser tabs keeps the tint in its current state.
+leaves the tint off. The tint hides while the window or tab is inactive.
+It returns only if the same view still has keyboard focus.
 Scrollable code, output, tables, handoff text, chat details and status
 messages use a line along the left edge. Links and expandable summaries use an
 underline. Links that already have an underline also get a background tint.

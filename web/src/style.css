@@ -126,11 +126,11 @@ button.text-button { padding: 4px 8px; border-color: transparent; background: tr
 @media (forced-colors: none) {
   dialog:focus-visible, .switch:focus-visible, #diff-editor .cm-focused { outline: none; }
   :is(#chat-view, #preview-body):focus-visible { outline: none; }
-  #chat-view.keyboard-focus .chat-turns, #preview-body.keyboard-focus {
+  #chat-view.keyboard-focus:focus .chat-turns, #preview-body.keyboard-focus:focus {
     --reading-tint: color-mix(in srgb, var(--accent) 8%, transparent);
     background-color: var(--reading-tint);
   }
-  #chat-view.keyboard-focus .chat-turns {
+  #chat-view.keyboard-focus:focus .chat-turns {
     border-radius: 8px;
     box-shadow: 0 0 0 4px var(--reading-tint);
   }
@@ -168,6 +168,7 @@ input, textarea, select { width: 100%; border: 1px solid var(--border); backgrou
 :is(input:not([type="checkbox"], [type="radio"]), textarea, select):focus-visible { outline: none; border-color: var(--accent); }
 @media (forced-colors: active) {
   :focus-visible { outline-color: Highlight; }
+  :is(#chat-view, #preview-body):focus-visible { outline-offset: -2px; }
   :is(input:not([type="checkbox"], [type="radio"]), textarea, select):focus-visible { border-color: Highlight; outline: 1px solid Highlight; outline-offset: 0; }
 }
 .sidebar { width: var(--sidebar-width, clamp(278px, 20vw, 360px)); flex-shrink: 0; padding: 16px 8px 8px; background: var(--sidebar); border-right: 1px solid var(--divider); display: flex; flex-direction: column; gap: 12px; }

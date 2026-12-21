@@ -2590,12 +2590,14 @@ async function initialize() {
       view.classList.toggle('keyboard-focus', view.matches(':focus-visible'));
     });
     view.addEventListener('pointerdown', () => view.classList.remove('keyboard-focus'));
-    view.addEventListener('blur', () => {
-      // Switching tabs blurs the view but leaves it active in this document.
+    const clearIfInactive = () => {
       if (document.activeElement === view) return;
       focused = false;
       view.classList.remove('keyboard-focus');
-    });
+    };
+    // A tab switch can blur the view before focus moves in the background.
+    view.addEventListener('blur', clearIfInactive);
+    window.addEventListener('focus', clearIfInactive);
   }
   followKeyboard();
   window.addEventListener('pagehide', () => connection?.close());
