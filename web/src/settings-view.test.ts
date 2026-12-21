@@ -13,7 +13,7 @@ import type { call, PluginDescriptor, Profile, ServerInfo, Settings, TitleTool, 
 
 const fixturePlugins: PluginDescriptor[] = [
   {
-    inputs: [], id: 'codex', name: 'Codex', origin: 'builtin' as const, program: 'codex', hasSession: true,
+    inputs: [], id: 'codex', name: 'Codex', origin: 'builtin' as const, program: 'codex', hasSession: true, chat: true,
     models: { source: 'command', effort: { style: 'separate', defaultChoices: ['low', 'medium', 'high', 'xhigh', 'max'] } },
     permissions: [
       { value: 'ask', label: 'Ask for approval' },
@@ -967,6 +967,17 @@ test('Default session mode saves both choices independently of the default tool'
     assert.equal(settings.defaultTool, saved.defaultTool);
     assert.equal(field('settings-mode').value, mode);
   }
+});
+
+test('Settings explains the Terminal fallback only when Chat has no enabled tool', async () => {
+  const { view } = await setup();
+  const notice = () => node('settings-mode').parentElement!.querySelector('small');
+  assert.equal(notice(), null);
+  const codex = { ...agent, type: 'codex', enabled: false };
+  updateSettings(view, { ...current(view), revision: 5, chat: true, tools: [codex, other] });
+  assert.match(notice()!.textContent, /New drafts use Terminal/);
+  updateSettings(view, { ...current(view), revision: 6, tools: [{ ...codex, enabled: true }, other] });
+  assert.equal(notice(), null);
 });
 
 test('Shell has a switch in the built-in tools, and turning it off removes it from Default tool', async () => {

@@ -3199,8 +3199,8 @@ the screen.
 ### Smart search
 
 **Smart search** on a project and **Search prompt** in a draft select Chat and add
-the same [prompt block](#add-to-message-menu). This choice keeps the default
-mode for new drafts. Without a chat tool the draft reports the problem and adds no prompt.
+the same [prompt block](#add-to-message-menu). Without a chat tool the draft reports
+the problem and adds no prompt.
 In an existing session, **Search prompt** keeps the session mode and tool.
 The editor asks what to find in the session history.
 
