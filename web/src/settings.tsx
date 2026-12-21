@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { NotificationSettings } from './notifications.js';
 import { SettingsList } from './settings-list.js';
 import { toolItems, ToolEditor } from './tool-settings.js';
-import { element } from './dom.js';
+import { element, onBackdropClick } from './dom.js';
 import { ProfileSettings } from './profile-settings.js';
 import { PromptSettings } from './prompt-settings.js';
 import { toolChoices } from './tool-menu.js';
@@ -147,12 +147,8 @@ export class SettingsView {
     this.panel.onclose = () => {
       if (!this.panel.hidden && !this.panel.open) close.click();
     };
-    // A drag from a field to the backdrop also sends a click to the dialog.
-    let pressedBackdrop = false;
-    this.panel.onpointerdown = event => { pressedBackdrop = event.target === this.panel; };
+    onBackdropClick([this.panel], () => close.click());
     this.panel.onclick = event => {
-      if (pressedBackdrop && event.target === this.panel) close.click();
-      pressedBackdrop = false;
       if (event.target instanceof Element && event.target.closest('.editor-back')) this.leaveEditor();
     };
     this.panel.addEventListener('scroll', () => {

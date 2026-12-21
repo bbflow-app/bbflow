@@ -518,6 +518,21 @@ uncertain. The tab never resends a command or input after a lost reply. The
 has its own stream and heartbeat. An upload has 12 seconds plus the time that
 its data needs at 1 Mbit/s.
 
+### Closing dialogs
+
+An outside click closes **Usage**, Markdown preview, **Settings**, or the tool options
+dialog. If a bbflow confirmation is open, the click dismisses only that confirmation.
+It never confirms an action. For example, clicking outside **Discard changes?** keeps
+the editor open with its edits. The browser controls the plugin update confirmation.
+
+The page uses `closedby="any"` for native dismissal. Browsers that lack `closedby`
+use `requestClose()` when available. The click must start and end outside the dialog.
+Settings handles outside clicks itself so it can check for unsaved edits.
+
+**Add project**, **Edit project**, **Rename session**, both reorder dialogs, and
+**Unsaved message** ignore outside clicks because closing them can discard work.
+Use the close or cancel button or press Escape.
+
 ### Page messages
 
 The page has no general message banner. Each message shows next to the item that it is

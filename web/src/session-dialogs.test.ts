@@ -1,9 +1,38 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { onBackdropClick } from './dom.js';
 import { SessionDialogs } from './session-dialogs.js';
 import { mountPage, node } from './test/page.js';
 
 const project = { id: 'orbit', name: 'Orbit', workspace: '/fixture/orbit', created: '' };
+
+test('native dialogs allow outside clicks unless closing can discard work', () => {
+  mountPage();
+  // Settings handles outside clicks itself. Its editors share the Settings window.
+  const dialogs = document.querySelectorAll('dialog:not(#settings-view, .tool-editor-dialog)');
+  const protectedDialogs = [...dialogs].filter(dialog => dialog.getAttribute('closedby') !== 'any');
+  assert.deepEqual(protectedDialogs.map(dialog => dialog.id).sort(), [
+    'project-dialog', 'rename-dialog', 'reorder-dialog', 'unsaved-message-dialog',
+  ]);
+});
+
+test('the fallback ignores dialog padding and drags across the edge', () => {
+  mountPage();
+  const dialog = node<HTMLDialogElement>('usage-dialog');
+  dialog.getBoundingClientRect = () => new window.DOMRect(20, 40, 300, 200);
+  dialog.showModal();
+  onBackdropClick([dialog], () => dialog.close());
+  const click = (start: number, end: number) => {
+    dialog.dispatchEvent(new window.PointerEvent('pointerdown', { clientX: start, clientY: 50 }));
+    dialog.dispatchEvent(new window.MouseEvent('click', { clientX: end, clientY: 50 }));
+  };
+  click(22, 22);
+  click(22, 10);
+  click(10, 22);
+  assert.ok(dialog.open);
+  click(10, 10);
+  assert.ok(!dialog.open);
+});
 
 test('a failed draft keeps the unsaved message in a dialog until dismissal', () => {
   mountPage();
