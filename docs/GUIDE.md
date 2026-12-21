@@ -533,8 +533,9 @@ check the output and file changes before you retry.
 Click **Expand** below a long message you sent to read the full text.
 Click **Collapse** to return to the preview.
 
-When the chat is longer than the pane, click **Message navigation** on the
-right edge above the editor.
+When the chat is longer than the pane, use the buttons on the right edge above the
+editor. In a narrow or short pane, click **Message navigation** to show the buttons.
+Scroll, click outside the buttons, or press Escape to close them in this layout.
 
 - Click **Earlier message** to return to the message above the reply you are reading.
   Click again to go to the previous message.
@@ -542,7 +543,6 @@ right edge above the editor.
 - With the chat in focus, press Command+Up or Command+Down to step between messages.
   On other systems, press Ctrl+Shift+Up or Ctrl+Shift+Down.
 
-Scroll, click outside the buttons, or press Escape to close them.
 **Earlier message** loads older turns as needed. You can also click **Earlier turns**
 at the top.
 
