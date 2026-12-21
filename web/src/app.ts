@@ -2581,6 +2581,24 @@ async function initialize() {
   new ResizeObserver(() => requestFit(true)).observe($('terminal'));
   stopGlide = touchScroll($('terminal'), () => terminal);
   wheelScroll($('terminal'));
+  // Check focus on entry. After a click, Space can also make :focus-visible match.
+  for (const view of [$('chat-view'), element('preview-body', HTMLElement)]) {
+    let focused = false;
+    view.addEventListener('focus', () => {
+      if (focused) return;
+      focused = true;
+      view.classList.toggle('keyboard-focus', view.matches(':focus-visible'));
+    });
+    view.addEventListener('pointerdown', () => view.classList.remove('keyboard-focus'));
+    const clearIfInactive = () => {
+      if (document.activeElement === view) return;
+      focused = false;
+      view.classList.remove('keyboard-focus');
+    };
+    // A tab switch can blur the view before focus moves in the background.
+    view.addEventListener('blur', clearIfInactive);
+    window.addEventListener('focus', clearIfInactive);
+  }
   followKeyboard();
   window.addEventListener('pagehide', () => connection?.close());
   try {
