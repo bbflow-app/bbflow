@@ -29,7 +29,8 @@ keeps its own record of them.
 - It shows the same workspace on a phone through a private network.
 
 bbflow is built first for one person on macOS. The agent CLIs keep their own sign-in,
-options, and permissions. bbflow never chooses an agent or sends a prompt by itself.
+options, and permissions. bbflow never chooses an agent, and it sends no prompt into a
+session by itself.
 
 ## Concepts
 
@@ -41,7 +42,7 @@ options, and permissions. bbflow never chooses an agent or sends a prompt by its
 | Run | One terminal, or one chat turn, of a session. A session can have several runs, one after another. |
 | Draft | A session that did not start. It holds the message and the launch choices: tool, model, thinking effort, permission mode, and workspace. |
 | Tool | An agent CLI that the user can select. A **plugin** describes how to start it. A **profile** is a named set of choices for one tool. |
-| Sub-session | A session under a top-level session. The two form a family in the sidebar. A sub-session inherits nothing from its parent. |
+| Sub-session | A session under a top-level session. The two form a family in the sidebar. A sub-session inherits no history, draft, or settings from its parent. |
 | Fork | A new session that inherits the history of another session up to the moment of the fork. |
 | View | A browser tab or a CLI terminal that shows a session. All views are equal. |
 
@@ -168,19 +169,19 @@ Several sessions can share a folder. bbflow uses no locks and does not isolate t
 file changes.
 
 The workspace pane beside a session shows the changed files with a diff, the file
-tree, the sent messages, the search, and a side shell. The Changes and Files views only
-read the files. The side shell is not recorded. bbflow removes a worktree only on
-request, and only when no live session uses it and it has no uncommitted or untracked
-files.
+tree, the sent messages, the search, and a side terminal. The Changes and Files views
+only read the files. The side terminal is not recorded. bbflow removes a worktree only
+on request, and only when no live session uses it and it has no uncommitted or
+untracked files.
 
 ## Tools and plugins
 
-Each tool comes from a plugin: a JSON manifest that gives the startup command, the
-options for the model, the thinking effort, and the permission mode, and optionally a
-chat mode, a title command, a model list command, and a usage check. The built-in
-plugins for Codex, Claude Code, Antigravity, and Pi use the same format as an external
-plugin. **Shell** starts no agent. One Go command builder makes every command from a
-manifest, and clients never build a shell line.
+Each tool except **Shell** comes from a plugin: a JSON manifest that gives the startup
+command, the options for the model, the thinking effort, and the permission mode, and
+optionally a chat mode, a title command, a model list command, and a usage check. The
+built-in plugins for Codex, Claude Code, Antigravity, and Pi use the same format as an
+external plugin. **Shell** starts no agent. One Go command builder makes every command
+from a manifest, and clients never build a shell line.
 
 The plugin system has a narrow scope: launch options, startup steps, chat sessions,
 automatic titles, model lists, and usage checks. A startup step can type a value that
@@ -240,8 +241,8 @@ A person who can use the web UI can run commands as the user of the server. Remo
 access is therefore off by default, and it admits one host name and one login. The
 checks do not protect against other programs of the same user on the same computer.
 
-Recorded text, web pages, and agent output are untrusted data. The UI shows them as
-text, and an instruction or an approval in the history has no authority.
+Recorded text, web pages, and agent output are untrusted data. An instruction or an
+approval in the history has no authority.
 
 ## Data and upgrades
 
@@ -270,9 +271,9 @@ the same change updates this section.
   the permission mode, the launch inputs, and the first message. A chat turn also adds
   the chat arguments, the resume option, and read access to the handoff folder. The
   folder trust of Antigravity in a managed worktree is the one other addition.
-- bbflow does not inject prompts. The first message and the handoff prompt are text
-  that the user sees and sends. bbflow sends nothing to a running terminal after a
-  wait for the agent.
+- bbflow does not inject prompts into a session. The first message and the handoff
+  prompt are text that the user sees and sends. Except in a startup step, bbflow sends
+  nothing to a running terminal after a wait for the agent.
 - A queued chat message starts only after the previous turn ended with a successful
   result, and only when the same tool resumes the native session.
 - bbflow accepts a permission decision only for a live request, and only once.
@@ -299,7 +300,8 @@ the same change updates this section.
 
 **Workspaces and execution**
 
-- Only a shell exit, an explicit stop, or a server stop ends a process.
+- A session terminal ends only at a shell exit, an explicit stop, or a server stop, or
+  when the server fails to record or control it.
 - A recording does not restore a live process, the state of a model, or old files. A
   fork of a conversation and a checkpoint of files are separate things.
 - bbflow adds no workspace locks and no confirmation gates for shared folders.
@@ -332,7 +334,7 @@ the same change updates this section.
   guarantee complete semantic messages.
 - A fork starts at the moment of the action. The user cannot select an earlier point.
 - Imports from other applications are absent.
-- A session has at most one live terminal and one live side shell.
+- A session has at most one live terminal and one live side terminal.
 - A host crash or a kill of the server can lose bytes that were not committed.
 - bbflow stops the process group that it launched and the foreground job of the shell.
   It does not track other background processes or the daemons of a provider.
@@ -364,5 +366,5 @@ behavior, reasons, traps, and limits. A person does not need to read them.
 | Forks | [forks.md](notes/forks.md) |
 | Smart search and history search | [search.md](notes/search.md) |
 | HTML artifacts | [artifacts.md](notes/artifacts.md) |
-| Workspace pane, Changes, Files, side shell | [workspace.md](notes/workspace.md) |
+| Workspace pane, Changes, Files, side terminal | [workspace.md](notes/workspace.md) |
 | Archive, row log, compaction, upgrades, SQL, storage report | [storage.md](notes/storage.md) |
