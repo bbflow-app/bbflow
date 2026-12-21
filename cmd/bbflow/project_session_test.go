@@ -209,6 +209,7 @@ func chatCLIFixture(t *testing.T) client.Target {
 	target := testTarget(t)
 	program := filepath.Join(t.TempDir(), "fixture")
 	if err := os.WriteFile(program, []byte(`#!/bin/sh
+IFS= read -r message || exit 1
 echo '{"type":"system","subtype":"init","session_id":"c-1"}'
 echo '{"type":"result","is_error":false,"result":"Fixture reply","session_id":"c-1"}'
 `), 0700); err != nil {
