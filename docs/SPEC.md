@@ -102,9 +102,9 @@ second time.
 ### Chat sessions
 
 A chat session runs the agent without a PTY. Each message is a **turn**. The CLI gets
-the message over pipes and prints structured lines. The server records each line and
-derives the steps, the reply, and the denied actions of the turn from them. The chat
-view shows the turns in place of a terminal.
+the message and prints structured lines. The server records each line and derives the
+steps, the reply, and the denied actions of the turn from them. The chat view shows the
+turns in place of a terminal.
 
 A turn uses the print mode of the CLI, the Codex app server, or the Agent Client
 Protocol (ACP). With ACP, one process can serve several turns. The next turn resumes the
@@ -143,7 +143,8 @@ Events are append-only.
 
 - For a terminal, the server records the original bytes of the output and the input,
   each resize, and the start with its exact command. It records before it shows.
-- For a chat turn, it records each line of standard input, output, and error.
+- For a chat turn, it records each line that the CLI writes to standard output and
+  standard error, and each line that bbflow writes to its standard input.
 - Drafts, attachments, and run states are events too.
 
 Readable text is derived from these records and can be built again. The **row log**
@@ -167,9 +168,10 @@ Several sessions can share a folder. bbflow uses no locks and does not isolate t
 file changes.
 
 The workspace pane beside a session shows the changed files with a diff, the file
-tree, the sent messages, the search, and a side shell. These views only read the
-files. The side shell is not recorded. bbflow removes a worktree only on request, and
-only when no live session uses it and it has no uncommitted or untracked files.
+tree, the sent messages, the search, and a side shell. The Changes and Files views only
+read the files. The side shell is not recorded. bbflow removes a worktree only on
+request, and only when no live session uses it and it has no uncommitted or untracked
+files.
 
 ## Tools and plugins
 
@@ -201,7 +203,7 @@ carries no title, prompt, or reply.
 
 The page shows titles, errors, and recorded output as text, never as HTML. A session
 can publish a private HTML page, an **artifact**, which opens in a sandboxed frame
-without network access.
+that blocks HTTP requests.
 
 ## CLI
 
@@ -220,9 +222,9 @@ never stops a process that it did not identify. A server stop ends every live se
 On macOS, the server adds a menu bar item with **Open UI** and **Quit bbflow**.
 
 Releases are macOS archives for Apple Silicon on GitHub. One shell installer does the
-first installation and each `bbflow update`. A release build checks once a day for a
-newer release and offers the update in Settings. An update restarts the server. There
-is no automatic update.
+first installation and each `bbflow update`. While the Updates setting is on, a release
+build checks once a day for a newer release and offers the update in Settings. An update
+restarts the server. There is no automatic update.
 
 ## Remote access and security
 
@@ -324,8 +326,8 @@ the same change updates this section.
 
 ## Limitations
 
-- bbflow runs on macOS with Apple Silicon. Linux behavior and very large archives are
-  not verified. There is no Windows support.
+- Releases support macOS on Apple Silicon only. Linux behavior and very large archives
+  are not verified. There is no Windows support.
 - A recording of bytes does not hold the hidden state of an agent, and it does not
   guarantee complete semantic messages.
 - A fork starts at the moment of the action. The user cannot select an earlier point.
