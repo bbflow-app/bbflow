@@ -22,7 +22,7 @@ import './tool-panel.css';
 import './draft.css';
 import './chat.css';
 import './settings.css';
-import { darkScheme, element, showCommand } from './dom.js';
+import { darkScheme, element, onBackdropClick, showCommand } from './dom.js';
 import { Composer } from './composer.js';
 import { ActionMenu } from './action-menu.js';
 import { RowMenus } from './row-menu.js';
@@ -63,6 +63,13 @@ import { SessionDialogs } from './session-dialogs.js';
 import { lastReload, onServerReplaced, recordReload, reloadPlan, restartedMessage } from './restart.js';
 
 mountToolPanels();
+
+// Safari supports requestClose but ignores closedby. Keep the cancel event
+// so a pending stop can prevent dismissal.
+if (!('closedBy' in HTMLDialogElement.prototype) && 'requestClose' in HTMLDialogElement.prototype) {
+  const dialogs = document.querySelectorAll<HTMLDialogElement>('dialog[closedby="any"]');
+  onBackdropClick(dialogs, dialog => dialog.requestClose());
+}
 
 const elements = {
   'home-link': element('home-link', HTMLAnchorElement),

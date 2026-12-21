@@ -225,9 +225,9 @@
   </main>
   <dialog id="project-dialog" aria-labelledby="project-title"></dialog>
   <dialog id="reorder-dialog" aria-labelledby="reorder-title"></dialog>
-  <dialog id="remove-project-dialog" aria-labelledby="remove-project-title" aria-describedby="remove-project-summary remove-project-keep"></dialog>
-  <dialog id="archive-dialog" aria-labelledby="archive-title"></dialog>
-  <dialog id="stop-dialog" aria-labelledby="stop-title" aria-describedby="stop-summary stop-help"></dialog>
+  <dialog id="remove-project-dialog" aria-labelledby="remove-project-title" aria-describedby="remove-project-summary remove-project-keep" closedby="any"></dialog>
+  <dialog id="archive-dialog" aria-labelledby="archive-title" closedby="any"></dialog>
+  <dialog id="stop-dialog" aria-labelledby="stop-title" aria-describedby="stop-summary stop-help" closedby="any"></dialog>
   <dialog id="settings-view" aria-labelledby="settings-title" hidden>
     <div class="settings-shell">
       <header class="settings-bar">
@@ -308,19 +308,19 @@
       </div>
     </div>
   </dialog>
-  <dialog id="settings-discard" aria-labelledby="settings-discard-title">
+  <dialog id="settings-discard" aria-labelledby="settings-discard-title" closedby="any">
     <div class="dialog-heading"><h2 id="settings-discard-title">Discard changes?</h2></div>
     <div class="tool-editor-actions">
       <button id="settings-keep" type="button">Keep editing</button>
       <button id="settings-discard-confirm" type="button" class="primary danger-action">Discard changes</button>
     </div>
   </dialog>
-  <dialog id="profile-remove-dialog" aria-labelledby="profile-remove-title"></dialog>
-  <dialog id="prompt-remove-dialog" aria-labelledby="prompt-remove-title"></dialog>
-  <dialog id="prompt-group-remove-dialog" aria-labelledby="prompt-group-remove-title"></dialog>
+  <dialog id="profile-remove-dialog" aria-labelledby="profile-remove-title" closedby="any"></dialog>
+  <dialog id="prompt-remove-dialog" aria-labelledby="prompt-remove-title" closedby="any"></dialog>
+  <dialog id="prompt-group-remove-dialog" aria-labelledby="prompt-group-remove-title" closedby="any"></dialog>
   <dialog id="unsaved-message-dialog" aria-labelledby="unsaved-message-title"></dialog>
   <dialog id="rename-dialog" aria-labelledby="rename-title"></dialog>
-  <dialog id="update-dialog" class="update-dialog" aria-labelledby="update-title">
+  <dialog id="update-dialog" class="update-dialog" aria-labelledby="update-title" closedby="any">
     <form id="update-form">
       <div class="dialog-heading"><h2 id="update-title">Update bbflow</h2><button type="button" id="update-cancel" class="text-button" aria-label="Close update">✕</button></div>
       <p id="update-versions" class="update-versions"></p>
@@ -330,8 +330,8 @@
       <div class="dialog-actions"><button id="update-close" type="button">Cancel</button><button id="update-submit" type="submit" class="primary">Update and restart</button></div>
     </form>
   </dialog>
-  <dialog id="usage-dialog" class="usage-dialog" aria-labelledby="usage-title"></dialog>
-  <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title">
+  <dialog id="usage-dialog" class="usage-dialog" aria-labelledby="usage-title" closedby="any"></dialog>
+  <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title" closedby="any">
     <div class="dialog-heading"><h2 id="preview-title"></h2><button type="button" id="preview-close" class="text-button" aria-label="Close preview">✕</button></div>
     <article id="preview-body" class="markdown-body" tabindex="0"></article>
   </dialog>
