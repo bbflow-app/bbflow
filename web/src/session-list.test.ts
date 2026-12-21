@@ -90,7 +90,7 @@ test('drafts stay with their projects before and after launch and leave pinned f
   state.collapsed.add('p');
   render();
   assert.deepEqual([...root.querySelectorAll('.session-section h2')].map(h => h.textContent), ['Pinned 1']);
-  assert.equal(button('session:a').closest('.project-group'), null);
+  assert.ok(button('session:a').closest('.project-group') === null);
   assert.equal(button('session:a').querySelector('small')?.textContent, 'Example');
   assert.ok(button('session:d').closest('#project-sessions-p'));
   assert.equal(button('add:p').getAttribute('aria-label'), 'New draft in Example');
@@ -102,13 +102,13 @@ test('drafts stay with their projects before and after launch and leave pinned f
     const row = button('session:d');
     assert.ok(row.querySelector('.status-icon.draft'));
     assert.ok(row.querySelector('.status-icon.draft svg'));
-    assert.equal(row.querySelector('small'), null);
+    assert.ok(row.querySelector('small') === null);
   }
   draft.status = 'running';
   render();
   assert.ok(button('session:d').querySelector('.status-icon.running'));
   assert.ok(button('session:d').closest('#project-sessions-p'));
-  assert.equal(root.querySelector('section[aria-label="Drafts"]'), null);
+  assert.ok(root.querySelector('section[aria-label="Drafts"]') === null);
 });
 
 test('a top-level draft has Pin or Unpin and its children follow it', () => {
@@ -146,7 +146,7 @@ test('each project creates drafts from its own heading, even when empty or colla
   assert.deepEqual(actions, ['q', 'p']);
   state.archived = true;
   render();
-  assert.equal(root.querySelector('.project-add'), null);
+  assert.ok(root.querySelector('.project-add') === null);
 });
 
 test('both search actions use the project of the open menu', () => {
@@ -177,9 +177,9 @@ test('Projects keeps the selected folder visible when collapsed and leaves pins 
   assert.equal(button('toggle:p').textContent, 'Example');
   assert.ok(button('toggle:p').querySelector('svg'));
   assert.ok(button('toggle:p').closest('.current-project'));
-  assert.equal(button('toggle:q').closest('.current-project'), null);
+  assert.ok(button('toggle:q').closest('.current-project') === null);
   assert.equal(button('toggle:q').getAttribute('aria-expanded'), 'false');
-  assert.equal(button('session:b').closest('[hidden]'), null);
+  assert.ok(button('session:b').closest('[hidden]') === null);
   const closed = items();
   assert.equal(closed[1]!.textContent, 'Expand all');
   closed[1]!.click();

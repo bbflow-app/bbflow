@@ -712,7 +712,7 @@ test('each tool has a switch, a built-in tool has no Remove, and turning off the
   assert.deepEqual(savedTools, [saved.tools]);
   updateSettings(view, { ...current(view), revision: 9, tools: [builtin, agent], defaultTool: 'builtin-codex' });
   assert.deepEqual(savedTools.at(-1)!, [builtin, agent]);
-  assert.equal(document.getElementById('tool-remove-builtin-codex'), null);
+  assert.ok(document.getElementById('tool-remove-builtin-codex') === null);
   assert.equal(node('tool-list').querySelector('.setting-label')!.textContent, 'Title only');
   assert.deepEqual(Array.from(node('settings-tools').children, entry => entry.getAttribute('aria-label') ?? entry.textContent),
     ['Agent', 'Codex', 'Shell', 'Apple Foundation Models']);
@@ -972,12 +972,12 @@ test('Default session mode saves both choices independently of the default tool'
 test('Settings explains the Terminal fallback only when Chat has no enabled tool', async () => {
   const { view } = await setup();
   const notice = () => node('settings-mode').parentElement!.querySelector('small');
-  assert.equal(notice(), null);
+  assert.ok(notice() === null);
   const codex = { ...agent, type: 'codex', enabled: false };
   updateSettings(view, { ...current(view), revision: 5, chat: true, tools: [codex, other] });
   assert.match(notice()!.textContent, /New drafts use Terminal/);
   updateSettings(view, { ...current(view), revision: 6, tools: [{ ...codex, enabled: true }, other] });
-  assert.equal(notice(), null);
+  assert.ok(notice() === null);
 });
 
 test('Shell has a switch in the built-in tools, and turning it off removes it from Default tool', async () => {
@@ -985,7 +985,7 @@ test('Shell has a switch in the built-in tools, and turning it off removes it fr
   updateSettings(view, { ...current(view), revision: 9, defaultTool: '' });
   const toggle = button('tool-switch-shell');
   assert.equal(toggle.getAttribute('aria-checked'), 'true');
-  assert.equal(document.getElementById('tool-edit-'), null, 'Shell has nothing to edit');
+  assert.ok(document.getElementById('tool-edit-') === null, 'Shell has nothing to edit');
   assert.deepEqual(options('settings-tool').map(option => option.value), ['a', 'b', '']);
   toggle.click();
   await tick();
@@ -1287,7 +1287,7 @@ test('Add prompt saves a new prompt at the end, and an edit saves only the chang
   assert.ok(node<HTMLDialogElement>('prompt-editor-dialog').open);
   assert.equal(node('prompt-editor-title').textContent, 'New prompt');
   assert.equal(field('prompt-group').value, '');
-  assert.equal(document.activeElement, node('prompt-name'));
+  assert.ok(document.activeElement === node('prompt-name'));
   // An empty entry does not save, and a name that differs only in case is taken.
   submit('prompt-editor');
   assert.equal(node('prompt-editor-error').textContent, 'Enter a name.');
@@ -1296,7 +1296,7 @@ test('Add prompt saves a new prompt at the end, and an edit saves only the chang
   assert.equal(node('settings-status').textContent, 'Not saved: New prompt');
   submit('prompt-editor');
   assert.match(node('prompt-editor-error').textContent, /Another prompt has this name/);
-  assert.equal(document.activeElement, node('prompt-name'));
+  assert.ok(document.activeElement === node('prompt-name'));
   type('prompt-name', ' Summarize ');
   type('prompt-text', 'Summarize the branch.\r\nList the risks.');
   submit('prompt-editor');
@@ -1431,11 +1431,11 @@ test('the prompt editor can add a group, and a rename keeps the prompts of the g
   field('prompt-group').value = '\u0000new';
   change('prompt-group');
   assert.ok(!node('prompt-new-group-field').hidden);
-  assert.equal(document.activeElement, node('prompt-new-group'));
+  assert.ok(document.activeElement === node('prompt-new-group'));
   // The new group needs a name.
   submit('prompt-editor');
   assert.equal(node('prompt-editor-error').textContent, 'Enter a name.');
-  assert.equal(document.activeElement, node('prompt-new-group'));
+  assert.ok(document.activeElement === node('prompt-new-group'));
   type('prompt-new-group', 'Reviews');
   submit('prompt-editor');
   await tick();
@@ -1474,7 +1474,7 @@ test('a group removal keeps the prompts first, and the other choice names and re
   assert.ok(node<HTMLDialogElement>('prompt-group-remove-dialog').open);
   assert.equal(node('prompt-group-remove-title').textContent, 'Remove “Git”?');
   assert.ok(node<HTMLInputElement>('prompt-group-keep').checked && !node<HTMLInputElement>('prompt-group-drop').checked);
-  assert.equal(document.activeElement, node('prompt-group-keep'));
+  assert.ok(document.activeElement === node('prompt-group-keep'));
   assert.equal(node('prompt-group-keep-text').textContent, 'Move its 2 prompts to');
   assert.deepEqual(options('prompt-group-destination').map(option => option.text), ['Top level', 'Tests']);
   assert.equal(node('prompt-group-drop-names').textContent, 'Commit, Rebase');
@@ -1601,9 +1601,9 @@ test('closing Settings returns focus to the previous workspace control', async (
   entry.disabled = false;
   entry.focus();
   await reopen();
-  assert.equal(document.activeElement, node('settings-title'));
+  assert.ok(document.activeElement === node('settings-title'));
   view.close();
-  assert.equal(document.activeElement, entry);
+  assert.ok(document.activeElement === entry);
 });
 
 test('each row button toggles its own native menu', async () => {
@@ -1615,7 +1615,7 @@ test('each row button toggles its own native menu', async () => {
     const menu = button.nextElementSibling!;
     assert.equal(button.getAttribute('popovertarget'), menu.id);
     assert.equal(menu.getAttribute('popover'), 'auto');
-    assert.equal(document.getElementById(menu.id), menu);
+    assert.ok(document.getElementById(menu.id) === menu);
   }
 });
 
@@ -1632,7 +1632,7 @@ test('the categories show one pane each, and Manage prompts opens Prompts', asyn
   // The ＋ menu of the message editor opens the Prompts tab.
   view.revealPrompts();
   assert.deepEqual(panes(), ['prompts']);
-  assert.equal(document.activeElement, node('settings-prompts-title'));
+  assert.ok(document.activeElement === node('settings-prompts-title'));
   node('settings-cat-general').click();
   assert.deepEqual(panes(), ['general']);
   view.close();
@@ -1681,8 +1681,8 @@ test('General sets the default tool and automatic titles, and Tools & profiles s
   // Apple makes only titles. Its row has no switch, and its name is the name of the
   // title tool.
   assert.match(rows, /AppleTITLESNOT FOUND\/usr\/bin\/fm/);
-  assert.equal(document.getElementById('tool-switch-title-apple'), null);
-  assert.equal(document.querySelector('[id^="tool-default-"], [id^="tool-titles-"]'), null);
+  assert.ok(document.getElementById('tool-switch-title-apple') === null);
+  assert.ok(document.querySelector('[id^="tool-default-"], [id^="tool-titles-"]') === null);
   field('settings-tool').value = 'a';
   change('settings-tool');
   await tick();
@@ -1734,12 +1734,12 @@ test('Tools & profiles lets users edit session settings and shows title-only plu
   const list = node('settings-tools');
   assert.match(list.textContent, /Acme DemoPLUGINDEFAULT/);
   assert.match(list.textContent, /Acme TitlerPLUGINTITLES/);
-  assert.equal(list.querySelector('[data-detail="title-acme/titler"] button'), null);
-  assert.equal(document.querySelector('[id^="tool-remove-"]'), null);
+  assert.ok(list.querySelector('[data-detail="title-acme/titler"] button') === null);
+  assert.ok(document.querySelector('[id^="tool-remove-"]') === null);
   assert.ok(button('tool-switch-plugin-acme/demo'));
   button('tool-edit-plugin-acme/demo').click();
   assert.ok(!field('tool-path').disabled);
-  assert.equal(document.querySelector('#tool-manifest, #tool-plugin-remove, #plugin-editor, #tool-remove-dialog'), null);
+  assert.ok(document.querySelector('#tool-manifest, #tool-plugin-remove, #plugin-editor, #tool-remove-dialog') === null);
 });
 
 // The groups in Tools & profiles, as the name of the tool, the default profile, and the
@@ -1764,7 +1764,7 @@ test('Tools & profiles has a group for each tool with options, and it adds, edit
 
   assert.equal(node('profile-default-builtin-claude').closest('[data-tool-id]')?.getAttribute('data-tool-id'), claude.id);
   assert.equal(node('profile-default-builtin-codex').closest('[data-tool-id]')?.getAttribute('data-tool-id'), codex.id);
-  assert.equal(node('session-defaults').querySelector('select[id^="profile-default-"]'), null);
+  assert.ok(node('session-defaults').querySelector('select[id^="profile-default-"]') === null);
 
   // Add profile of Codex opens the editor with the CLI defaults and the command.
   button('profile-add-builtin-codex').click();
@@ -1842,7 +1842,7 @@ test('Tools & profiles has a group for each tool with options, and it adds, edit
   // Manage… of a draft opens Tools & profiles at the group of the tool.
   view.revealProfiles('builtin-codex');
   assert.equal(node('settings-cat-tools').getAttribute('aria-current'), 'page');
-  assert.equal(document.activeElement, node('profile-default-builtin-codex'));
+  assert.ok(document.activeElement === node('profile-default-builtin-codex'));
   assert.equal(node('settings-tools').querySelector('[data-current]')?.getAttribute('data-tool-id'), 'builtin-codex');
   view.close();
   await reopen();
@@ -1900,17 +1900,17 @@ test('Settings shows the categories, session defaults, tools and profiles in ord
   assert.deepEqual(ids('#settings-pane-general :is(#settings-mode, #settings-tool, #title-tool, #settings-worktree, #release-version, #instance-dir)'),
     ['settings-mode', 'settings-tool', 'title-tool', 'settings-worktree', 'release-version', 'instance-dir']);
   assert.equal(node('session-defaults-title').textContent, 'New sessions');
-  assert.equal(node('session-defaults').querySelector('.profile-default'), null);
+  assert.ok(node('session-defaults').querySelector('.profile-default') === null);
   node('settings-cat-tools').click();
   assert.ok(!node('settings-pane-tools').hidden);
-  assert.equal(document.getElementById('tool-add'), null);
+  assert.ok(document.getElementById('tool-add') === null);
   assert.ok(button('title-test').hidden && button('title-test').disabled);
   button('tool-edit-a').click();
   assert.ok(node('tool-editor-dialog').matches('dialog.tool-editor-dialog[aria-labelledby="tool-editor-title"]'));
   assert.ok(node('tool-editor').matches('form.tool-editor:not([hidden])'));
-  assert.equal(document.getElementById('plugin-editor'), null);
-  assert.equal(document.getElementById('plugin-submit'), null);
-  assert.equal(document.querySelector('#tool-tabs, #tool-models'), null);
+  assert.ok(document.getElementById('plugin-editor') === null);
+  assert.ok(document.getElementById('plugin-submit') === null);
+  assert.ok(document.querySelector('#tool-tabs, #tool-models') === null);
   assert.doesNotMatch(node('tool-editor-dialog').textContent, /Custom|Default model|Default thinking effort|Default permissions/);
   for (const id of ['profile-editor-dialog', 'profile-remove-dialog']) assert.ok(node(id) instanceof HTMLDialogElement);
 });
@@ -1954,6 +1954,6 @@ test('a save in General preserves an unfinished branch and the focused tool butt
   assert.equal(request.settings.appearance, 'light');
   assert.equal(request.settings.base, 'HEAD');
   assert.equal(field('settings-base').value, 'feature/wip');
-  assert.equal(document.activeElement, toggle);
-  assert.equal(button('tool-switch-a'), toggle);
+  assert.ok(document.activeElement === toggle);
+  assert.ok(button('tool-switch-a') === toggle);
 });

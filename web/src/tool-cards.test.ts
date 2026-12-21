@@ -105,7 +105,7 @@ test('a live model appears only in the selected card tooltip and stays out of la
   picker.setAgent(undefined);
   assert.equal(show(demo.id), '');
   assert.deepEqual(picker.config, {});
-  assert.equal(document.getElementById('continue-option-0'), null);
+  assert.ok(document.getElementById('continue-option-0') === null);
 });
 
 test('Done and browser dismissal keep the tool and report only the final change', () => {

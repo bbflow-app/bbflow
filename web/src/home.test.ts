@@ -436,13 +436,15 @@ test('Home keeps the button of each row when the rows change', async () => {
   const { view, $, rows, opened, take, settled } = page();
   const list = (...items: [string, string][]) => items.map(([id, status]) => session(id, { status }));
   view.update(repo, list(['a', 'idle'], ['b', 'idle'], ['c', 'idle']), { a: 'idle', b: 'idle', c: 'idle' });
+  const sameButtons = (actual: HTMLButtonElement[], expected: HTMLButtonElement[]) =>
+    actual.length === expected.length && actual.every((button, i) => button === expected[i]);
   const [a, b, c] = rows();
   assert.ok(a && b && c);
   b.focus();
   assert.equal(visible($('home-groups')), 'Active chats and recent output | 0 | No recent output | 3 | a | Orbit API | b | Orbit API | c | Orbit API');
   view.update(repo, list(['a', 'idle'], ['b', 'idle'], ['c', 'idle']), { a: 'idle', b: 'running', c: 'idle' });
-  assert.equal(document.activeElement, b);
-  assert.deepEqual(rows(), [b, a, c], 'a status change moves the button to the other group');
+  assert.ok(document.activeElement === b);
+  assert.ok(sameButtons(rows(), [b, a, c]), 'a status change moves the button to the other group');
   assert.equal(visible($('home-groups')), 'Active chats and recent output | 1 | b | Orbit API | No recent output | 2 | a | Orbit API | c | Orbit API');
   assert.deepEqual([b.children[0]!.className, a.children[0]!.className], ['status-icon running', 'status-icon idle']);
   // The status change replaced the first read of the row. Its reply shows nothing.
@@ -452,12 +454,12 @@ test('Home keeps the button of each row when the rows change', async () => {
     take('terminals', 'b').resolve([]);
   }
   await settled();
-  assert.deepEqual(rows(), [b, a, c]);
+  assert.ok(sameButtons(rows(), [b, a, c]));
   assert.equal(visible(b), 'b | Orbit API | Run the tests. | Unsent message', 'new data of a row shows in its button');
   view.update(repo, list(['a0', 'idle'], ['b', 'idle'], ['c', 'idle']), { a0: 'idle', b: 'idle', c: 'idle' });
   assert.deepEqual(rows().map(row => row.dataset.session), ['a0', 'b', 'c']);
-  assert.deepEqual(rows().slice(1), [b, c], 'a session that ends removes only its button, and a new session adds one');
-  assert.equal(a.parentNode, null);
+  assert.ok(sameButtons(rows().slice(1), [b, c]), 'a session that ends removes only its button, and a new session adds one');
+  assert.ok(a.parentNode === null);
   b.click();
   assert.deepEqual(opened, ['b']);
   // One row moves to the end, and one moves to the start. The other rows stay.

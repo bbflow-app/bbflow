@@ -575,7 +575,7 @@ test('an upload is not an action of the page, and the open of another session st
   await composer.select('two');
   await settle();
   uploads[1]!.progress(2);
-  assert.equal(progress(), null);
+  assert.ok(progress() === null);
   assert.equal(uploads[1]!.signal.aborted, true, 'the open of another session stops the upload');
   assert.equal(nodes['composer-attach'].disabled, false);
   assert.doesNotMatch(nodes['composer-status'].textContent, /canceled/i);
@@ -1392,5 +1392,5 @@ test('Tab completes an advertised command without sending the draft', async t =>
   assert.equal(text.value, '/review ');
   assert.deepEqual(writes, []);
   composer.commands([]);
-  assert.equal(document.querySelector('.chat-commands button'), null);
+  assert.ok(document.querySelector('.chat-commands button') === null);
 });

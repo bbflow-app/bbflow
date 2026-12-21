@@ -89,7 +89,7 @@ test('a file reply without the selected commit reads the list again, and a faile
   assert.equal(get('diff-scope-menu').hidden, false);
   row(1).click();
   assert.equal(get('diff-scope-menu').hidden, true);
-  assert.equal(document.activeElement, get<HTMLButtonElement>('diff-scope'));
+  assert.ok(document.activeElement === get<HTMLButtonElement>('diff-scope'));
   assert.deepEqual(pending[2]!.request.diff, { baseline: 'commit', from: commit, to: commit });
   assert.equal(get('diff-scope-id').textContent, '0123456');
   assert.equal(get('diff-scope-label').textContent, 'Fix');
@@ -749,7 +749,7 @@ test('Markdown preview shows local images once per path and keeps other sources 
   assert.equal(pending.length, 4);
   assert.deepEqual([...body.querySelectorAll('img')].map(img => img.alt), ['A', 'B', '<b>']);
   for (const img of body.querySelectorAll('img')) assert.equal(img.src, 'data:image/png;base64,AA==');
-  assert.equal(body.querySelector('script, [onerror], [srcset]'), null);
+  assert.ok(body.querySelector('script, [onerror], [srcset]') === null);
   assert.match(body.textContent, /Image not loaded: x \(https:/);
   body.querySelector('img')!.dispatchEvent(new window.Event('error'));
   assert.match(body.textContent, /Image not loaded: A/);
@@ -807,7 +807,7 @@ test('Base filters branches, validates a commit and refreshes the session defaul
   get('diff-scope').click();
   menu.querySelector<HTMLButtonElement>('.scope-base')!.click();
   const input = menu.querySelector('input')!;
-  assert.equal(document.activeElement, input);
+  assert.ok(document.activeElement === input);
   assert.deepEqual(pending[1]!.request, { operation: 'workspace-bases', session: 'session' });
   pending[1]!.resolve({ selected: '', worktreeCommit: commit, truncated: false, branches: [
     { ref: 'refs/heads/main', commit }, { ref: 'refs/remotes/origin/main', commit },

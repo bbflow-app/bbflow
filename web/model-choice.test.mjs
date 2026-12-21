@@ -237,7 +237,7 @@ test('ModelPicker hides controls per capability and refreshes open pickers on pl
   // the user scrolled it. A model that leaves the list loses its option.
   const shown = model.children[1];
   picker.disabled = false;
-  assert.equal(model.children[1], shown);
+  assert.ok(model.children[1] === shown);
   picker.set('acme/minimal', 'm1', '', '');
-  assert.notEqual(model.children[1], shown);
+  assert.ok(model.children[1] !== shown);
 });
