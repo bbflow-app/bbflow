@@ -28,9 +28,9 @@ keeps its own record of them.
 - It can give a session its own Git worktree, so that tasks do not mix.
 - It shows the same workspace on a phone through a private network.
 
-bbflow is built first for one person on macOS. The agent CLIs keep their own sign-in,
-options, and permissions. bbflow never chooses an agent, and it sends no prompt into a
-session by itself.
+bbflow is built first for macOS, and one instance serves one person. The agent CLIs
+keep their own sign-in, options, and permissions. bbflow never chooses an agent, and it
+sends no prompt into a session by itself.
 
 ## Concepts
 
@@ -252,10 +252,8 @@ transaction. A failed upgrade changes nothing and stops the start. The server re
 a database with a newer format without a change, and there is no downgrade.
 
 An upgrade keeps the history, the original bytes, the IDs, the event sequences, the
-settings, the drafts, and the attachments. bbflow has one user today, so only the
-database carries this promise. The client protocol, the CLI, and the plugin manifest
-format can change at any time. The server and both clients change together, and the
-CLI of a new release can stop the server of the release before it.
+settings, the drafts, and the attachments. The server and both clients change together,
+and the CLI of a new release can stop the server of the release before it.
 
 ## Design rules
 

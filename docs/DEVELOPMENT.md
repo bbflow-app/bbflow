@@ -333,7 +333,7 @@ After `SIGKILL`, do these steps. Replace `NAME` with the name of the
 
 ## Database migrations
 
-The database of the user must stay usable after every upgrade. The server applies the
+An existing database must stay usable after every upgrade. The server applies the
 missing migrations one at a time, from any format since 3. `PRAGMA user_version` holds
 the last applied format, so no migration runs twice.
 

@@ -1,6 +1,6 @@
 # Working on bbflow
 
-bbflow is a desktop workspace for agent CLI tools. It has one user today.
+bbflow is a desktop workspace for agent CLI tools.
 
 - Read [docs/SPEC.md](docs/SPEC.md) before you change behavior. It is short.
 - Read the note of your area in [docs/notes/](docs/notes/). Notes hold details for
@@ -17,7 +17,6 @@ bbflow is a desktop workspace for agent CLI tools. It has one user today.
 - When two designs meet the need, choose the one with less code and fewer concepts.
   Propose the removal of a feature that has a simpler replacement.
 - Remove unused code, old paths, mockups, and temporary files before a pull request.
-- Do not keep code for older clients, protocols, or plugin formats.
 
 ## Rules and requests
 
