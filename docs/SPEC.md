@@ -2880,9 +2880,13 @@ or absolute within it. The link must name a file without a query or fragment.
 The server checks the file when the user clicks. Remote views show these paths as text
 and suggest asking for an [HTML artifact](#html-artifacts) once per reply.
 
-- **Message navigation** appears on the right edge when the transcript overflows.
-  The tab overlays the transcript. It stays open across jumps and closes on a manual
-  scroll, an outside click, or Escape.
+- When the transcript overflows, the navigation buttons appear on the right edge.
+  They stay visible without a toggle when the transcript container is at least
+  864 CSS pixels wide and 210 CSS pixels tall. In smaller panes, the
+  **Message navigation** tab opens the buttons over the transcript. The tab stays
+  open across jumps and closes on a manual scroll, an outside click, or Escape.
+  The fixed buttons and the closed tab use 72% opacity until they receive focus
+  or the pointer hovers over them.
 - **Earlier message** and **Later message** step between turn starts. A step back
   from inside a reply first returns to its message. A step before the first loaded
   turn reads the previous page. A step past the last message goes to **Latest output**.
@@ -4670,7 +4674,8 @@ scroll position, open groups and outputs, and **Change permissions** after a ref
 They check the **Message navigation** buttons and shortcuts, loading older turns
 on a step back, and returning to the question after the view follows a growing reply.
 They check that rounding a jump to a physical pixel does not repeat a message.
-The buttons stay open as the pane shrinks or the chat follows output.
+They check that the buttons stay visible in a wide pane and collapse when the pane
+switches to the tab.
 They check the compact token count and the exact usage in **Details**.
 A fixture of the draft checks that the command preview of a chat draft
 asks for the command of a chat turn. Composer fixtures check **Queue** and **Edit queued message**,

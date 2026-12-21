@@ -18,7 +18,7 @@
   border-radius: 21px 0 0 21px; box-shadow: 0 2px 10px var(--shadow-overlay);
 }
 #page-row:has(> #workspace-divider:not([hidden])) #chat-nav { right: calc(4px - var(--session-side)); }
-#chat-nav:has([aria-expanded=false]):not(:hover, :focus-within) { opacity: .72; }
+#chat-nav:has(#chat-nav-toggle:is([hidden], [aria-expanded=false])):not(:hover, :focus-within) { opacity: .72; }
 #chat-nav button {
   width: 38px; height: 38px; align-items: center; justify-content: center; color: var(--primary);
   border: none; border-radius: 0; outline-offset: -3px;
@@ -28,6 +28,10 @@
 #chat-nav-toggle[aria-expanded=true] svg:first-child, #chat-nav-toggle[aria-expanded=false] svg:last-child { display: none; }
 @media (pointer: coarse) {
   #chat-nav button { width: 44px; height: 44px; }
+}
+/* Leave room beside the 800px message column for the buttons and their shadow. */
+@container transcript (width >= 864px) and (height >= 210px) {
+  #chat-nav { --fixed-nav: 1; }
 }
 @container transcript (height < 210px) {
   #chat-nav:not([hidden]) { flex-direction: row-reverse; bottom: 0; }

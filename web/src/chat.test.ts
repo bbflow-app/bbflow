@@ -796,7 +796,39 @@ function transcript(t: TestContext, root: HTMLElement, height: number, turnHeigh
   });
 }
 
-test('chat navigation stays open for jumps and closes on manual scroll, an outside click or Escape', async t => {
+test('wide chat navigation stays visible until the pane needs the tab again', async t => {
+  const { root, view } = fixture(t, page([1, 2, 3], false), page([1, 2, 3], false), page([1, 2, 3], false));
+  transcript(t, root, 400);
+  const nav = node('chat-nav'), toggle = node('chat-nav-toggle'), steps = node('chat-nav-steps');
+  const latest = node<HTMLButtonElement>('chat-latest');
+  nav.style.setProperty('--fixed-nav', '1');
+  await Promise.resolve();
+  assert.equal(toggle.hidden, true);
+  assert.equal(steps.hidden, false);
+  assert.equal(latest.disabled, true);
+  root.scrollTop = 100;
+  root.dispatchEvent(new window.Event('scroll'));
+  assert.equal(latest.disabled, false);
+  root.click();
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
+  assert.equal(steps.hidden, false);
+  latest.click();
+  assert.equal(root.scrollTop, 500);
+  assert.equal(latest.disabled, true);
+
+  nav.style.removeProperty('--fixed-nav');
+  await view.refresh();
+  assert.equal(toggle.hidden, false);
+  assert.equal(steps.hidden, true);
+  toggle.click();
+  assert.equal(steps.hidden, false);
+  nav.style.setProperty('--fixed-nav', '1');
+  await view.refresh();
+  assert.equal(toggle.hidden, true);
+  assert.equal(steps.hidden, false);
+});
+
+test('compact chat navigation stays open for jumps and closes on manual scroll, an outside click or Escape', async t => {
   const { root, view } = fixture(t, page([1, 2, 3], false));
   transcript(t, root, 200);
   const toggle = node('chat-nav-toggle'), steps = node('chat-nav-steps');

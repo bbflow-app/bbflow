@@ -30,7 +30,7 @@ export class ChatNav {
     });
     document.addEventListener('keydown', event => {
       if (this.tab.hidden || event.defaultPrevented || event.isComposing) return;
-      if (event.key === 'Escape' && !this.steps.hidden) {
+      if (event.key === 'Escape' && !this.toggle.hidden && !this.steps.hidden) {
         if (this.tab.contains(document.activeElement)) this.toggle.focus({ preventScroll: true });
         this.expand(false);
         return;
@@ -73,6 +73,7 @@ export class ChatNav {
   }
 
   private expand(open: boolean): void {
+    if (this.toggle.hidden) return;
     this.steps.hidden = !open;
     this.toggle.setAttribute('aria-expanded', String(open));
     if (open) this.update();
@@ -102,6 +103,12 @@ export class ChatNav {
     if (this.tab.hidden) {
       this.reset();
       return;
+    }
+    const fixed = getComputedStyle(this.tab).getPropertyValue('--fixed-nav').trim() === '1';
+    if (fixed !== this.toggle.hidden) {
+      this.toggle.hidden = fixed;
+      this.steps.hidden = !fixed;
+      this.toggle.setAttribute('aria-expanded', String(fixed));
     }
     if (this.steps.hidden) return;
     const { rows, pinned } = this.position();
