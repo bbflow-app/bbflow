@@ -387,6 +387,11 @@ func TestPluginReadsTheFormatOfItsCommands(t *testing.T) {
 	if err != nil || report.Groups[0].Windows[0].Used != 40 {
 		t.Fatalf("claude-usage: %+v %v", report, err)
 	}
+	stream := `{"type":"assistant","usage_report":{"rate_limits":{"limits":[{"kind":"session","percent":97}]}}}`
+	report, err = formatManifest(t, FormatClaudeModels, FormatClaudeUsageJSON).CheckUsage(ctx, reply(stream, nil), "")
+	if err != nil || report.Groups[0].Windows[0].Used != 97 {
+		t.Fatalf("claude-usage-json: %+v %v", report, err)
+	}
 	plain := `{"groups":[{"windows":[{"label":"Daily","used":10}]}],"resetCredits":{"availableCount":1}}`
 	report, err = formatManifest(t, "", "").CheckUsage(ctx, reply(plain, nil), "")
 	if err != nil || report.ResetCredits != nil {

@@ -56,6 +56,6 @@
   },
   "usage": {
     "command": "\"$BBFLOW_PROGRAM\" -p /usage --no-session-persistence --output-format stream-json --verbose",
-    "format": "claude-usage"
+    "format": "claude-usage-json"
   }
 }

@@ -40,7 +40,7 @@ the plugin tool. See [Commands that bbflow runs](../PLUGIN.md#commands-that-bbfl
   including zero. It shows the expiration times of available resets in local time.
   Codex can omit some or all dates. The check never uses a reset.
 - An output without any limit is an error.
-- For Claude Code, read `percent` and `resets_at` from the `session`, `weekly_all`,
+- For `claude-usage-json`, read `percent` and `resets_at` from the `session`, `weekly_all`,
   and named `weekly_scoped` limits. Keep an explicit zero. Ignore the text result
   because Claude can print cached values even when the structured list is empty.
   External plugins with `claude-usage` still use the text format.
@@ -63,10 +63,11 @@ the plugin tool. See [Commands that bbflow runs](../PLUGIN.md#commands-that-bbfl
 
 ## Claude Code readings
 
-- In a live chat, `rate_limit_event` can give a fraction in `utilization` for
-  `five_hour` or `seven_day`. A rejection means 100% used. An allowed turn without
-  a fraction gives no reading. Never read these events from history.
-  Require a future reset within the length of the window.
+- In a live chat, `rate_limit_event` can report `five_hour` and `seven_day`
+  in `unifiedWindows` and the limiting window in `rate_limit_info` itself.
+  A rejection or a utilization fraction above one means 100% used. An allowed
+  window without a fraction gives no reading. Require a future reset within
+  the length of the window. Never read these events from history.
 - Terminal sessions rely on the structured `/usage` check.
 - Keep each account limit separately. For the same reset, ignore a lower reading.
   A check without a reset keeps the known reset while it is in the future.

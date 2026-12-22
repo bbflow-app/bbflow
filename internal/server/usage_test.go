@@ -133,9 +133,16 @@ func TestClaudeChatRejectionOverridesStaleUsage(t *testing.T) {
   exit
 fi
 read message
+case "$*" in
+  *"--resume usage-test"*) ;;
+  *)
+    echo '{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","unifiedWindows":{"five_hour":{"status":"allowed","utilization":0.27,"resetsAt":%d}}}}'
+    echo '{"type":"result","is_error":false,"result":"OK","session_id":"usage-test"}'
+    exit ;;
+esac
 echo '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","rateLimitType":"five_hour","resetsAt":%d}}'
 echo '{"type":"result","is_error":true,"result":"Limit reached"}'
-`, reset.Format(time.RFC3339), reset.Add(24*time.Hour).Format(time.RFC3339), reset.Unix())
+`, reset.Format(time.RFC3339), reset.Add(24*time.Hour).Format(time.RFC3339), reset.Unix(), reset.Unix())
 	kind := string(builtin.ClaudeID)
 	program := usageScript(t, "claude", script)
 	s := usageServer(t, map[string]string{kind: program}, kind)
@@ -172,6 +179,28 @@ echo '{"type":"result","is_error":true,"result":"Limit reached"}'
 		t.Fatal(err)
 	}
 	session, run, err := s.launchPrepared(t.Context(), draft.ID, draft.Preparation.Revision, message.Draft.Revision, protocol.Size{Rows: 24, Cols: 80}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runTurn(t, s, session, run)
+	check(false, 27)
+
+	current, err := s.store.Session(draft.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest, err := s.composer(draft.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	message, err = s.composer(draft.ID, &protocol.Draft{Revision: latest.Draft.Revision, Text: "Continue"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, run, err = s.prepareContinue(&protocol.Continue{
+		Session: draft.ID, LatestRun: current.Run.ID, Tool: tool.ID, Message: message.Draft.Revision,
+		Size: protocol.Size{Rows: 24, Cols: 80},
+	}, true)
 	if err != nil {
 		t.Fatal(err)
 	}

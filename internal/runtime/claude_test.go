@@ -50,7 +50,9 @@ func TestClaudeLimitReadings(t *testing.T) {
 	c.Receive([]byte(`{"type":"assistant","rate_limit_info":{"status":"rejected","rateLimitType":"five_hour","resetsAt":1}}`))
 	for _, info := range []string{
 		`"status":"allowed","rateLimitType":"five_hour","resetsAt":1`,
-		`"status":"allowed_warning","rateLimitType":"five_hour","resetsAt":1,"utilization":97`,
+		`"status":"allowed_warning","rateLimitType":"five_hour","resetsAt":1,"utilization":-1`,
+		`"status":"allowed","unifiedWindows":{"five_hour":{"status":"allowed","resetsAt":1,"utilization":0.02},"seven_day":{"resetsAt":2,"utilization":0.21},"seven_day_opus":{"resetsAt":2,"utilization":0.9}}`,
+		`"status":"allowed_warning","rateLimitType":"five_hour","resetsAt":1,"utilization":1.02`,
 		`"status":"rejected","rateLimitType":"seven_day_sonnet","resetsAt":1`,
 		`"status":"rejected","rateLimitType":"five_hour"`,
 		`"status":"allowed","rateLimitType":"seven_day","resetsAt":2,"utilization":0`,
@@ -60,7 +62,7 @@ func TestClaudeLimitReadings(t *testing.T) {
 	} {
 		c.Receive([]byte(`{"type":"rate_limit_event","rate_limit_info":{` + info + `}}`))
 	}
-	if strings.Join(got, ",") != "seven_day 0 2,five_hour 97 3,five_hour 100 3,seven_day 100 4" {
+	if strings.Join(got, ",") != "five_hour 2 1,seven_day 21 2,five_hour 100 1,seven_day 0 2,five_hour 97 3,five_hour 100 3,seven_day 100 4" {
 		t.Fatalf("Claude limits: %v", got)
 	}
 }

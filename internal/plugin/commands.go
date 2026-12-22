@@ -86,12 +86,7 @@ func (p *Plugin) CheckUsage(ctx context.Context, run Runner, program string) (Us
 		return UsageReport{}, fmt.Errorf("%s did not read its usage: %w", p.manifest.Name, err)
 	}
 	var raw UsageReport
-	parse := usageFormats[spec.Format]
-	// External manifests using claude-usage still run the text command.
-	if spec.Format == FormatClaudeUsage && p.Origin() == OriginBuiltin {
-		parse = parseClaudeReport
-	}
-	if parse != nil {
+	if parse := usageFormats[spec.Format]; parse != nil {
 		if raw, err = parse([]byte(output), now); err != nil {
 			return UsageReport{}, err
 		}
