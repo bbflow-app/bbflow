@@ -3,15 +3,12 @@ package client
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -93,12 +90,15 @@ func service(ctx context.Context, saved protocol.ServerInfo) (rpc.WorkspaceServi
 		}
 		return conn, nil
 	}}
-	httpClient := localHTTP(transport)
-	client := workspaceClient(httpClient, saved)
+	client := workspaceClient(localHTTP(transport), saved)
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	info, err = greeting(ctx, saved, client, httpClient)
-	if err == nil {
+	// A server of another protocol version also answers, so an update can stop it.
+	reply, err := client.GetServerInfo(ctx, &pb.GetServerInfoRequest{})
+	if err != nil {
+		err = fmt.Errorf("%w: %w", ErrServerVerification, err)
+	} else {
+		info = bridge.FromServerInfo(reply)
 		err = verify(saved, info)
 	}
 	if err != nil {
@@ -109,38 +109,6 @@ func service(ctx context.Context, saved protocol.ServerInfo) (rpc.WorkspaceServi
 }
 
 const maxGreeting = 64 << 10
-
-func greeting(ctx context.Context, saved protocol.ServerInfo, client rpc.WorkspaceServiceClient, httpClient *http.Client) (protocol.ServerInfo, error) {
-	// During an upgrade, identify the running server before calling Stop.
-	// Protocols 69 through 87 support Stop but lack GetServerInfo.
-	version, ok := strings.CutPrefix(saved.Protocol, "bbflow/")
-	n, err := strconv.Atoi(version)
-	if ok && err == nil && n < 69 {
-		return protocol.ServerInfo{}, fmt.Errorf("%w: protocol %s requires the previous bbflow executable to stop the server. Run bbflow --dir %q server stop with that executable", ErrServerVerification, saved.Protocol, saved.DataDir)
-	}
-	if ok && err == nil && n <= 87 {
-		var info protocol.ServerInfo
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address(saved)+"/client-config", nil)
-		if err != nil {
-			return info, err
-		}
-		res, err := httpClient.Do(req)
-		if err != nil {
-			return info, err
-		}
-		defer res.Body.Close()
-		data, err := io.ReadAll(io.LimitReader(res.Body, maxGreeting+1))
-		if err != nil || res.StatusCode != http.StatusOK || len(data) > maxGreeting || json.Unmarshal(data, &info) != nil {
-			return info, fmt.Errorf("%w: invalid server greeting", ErrServerVerification)
-		}
-		return info, nil
-	}
-	reply, err := client.GetServerInfo(ctx, &pb.GetServerInfoRequest{})
-	if err != nil {
-		return protocol.ServerInfo{}, fmt.Errorf("%w: %w", ErrServerVerification, err)
-	}
-	return bridge.FromServerInfo(reply), nil
-}
 
 func (t Target) current() (protocol.ServerInfo, error) {
 	saved, err := t.descriptor()

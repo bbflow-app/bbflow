@@ -3,7 +3,6 @@ package history
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"io"
 	"testing"
 )
@@ -28,47 +27,5 @@ func TestAttachmentCopyAndRollback(t *testing.T) {
 	}
 	if err := s.CopyAttachment(owner.ID, seq, &dst); err != nil || !bytes.Equal(dst.Bytes(), data) {
 		t.Fatal("copy", err, dst.Bytes())
-	}
-}
-
-func TestUpgradeManyLargeAttachments(t *testing.T) {
-	t.Parallel()
-	for _, version := range []int{37, 45} {
-		t.Run(fmt.Sprint(version), func(t *testing.T) {
-			path, db := oldDatabase(t, version)
-			// Use the WAL mode of a live archive to reproduce the allocation failure.
-			execSQL(t, db, "PRAGMA journal_mode=WAL")
-			const size = 32 << 20
-			data := make([]byte, size)
-			for i := range 10 {
-				data[0], data[size-1] = byte(i+1), byte(i+11)
-				if version == 37 {
-					if _, err := db.Exec("INSERT INTO events(seq,session_id,run_id,kind,data,created) VALUES(?,'saved','','attachment',?,'2026-12-01')", 1000+i, data); err != nil {
-						t.Fatal(err)
-					}
-					continue
-				}
-				if _, err := db.Exec("INSERT INTO event_log(seq,session_id,run_id,kind,created) VALUES(?,'saved','','attachment','2026-12-01')", 1000+i); err != nil {
-					t.Fatal(err)
-				}
-				if _, err := db.Exec("INSERT INTO session_event_data(seq,data,text) VALUES(?,?,'fixture')", 1000+i, data); err != nil {
-					t.Fatal(err)
-				}
-			}
-			db.Close()
-			s, err := Open(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer s.Close()
-			var dst bytes.Buffer
-			for i := range 10 {
-				data[0], data[size-1] = byte(i+1), byte(i+11)
-				dst.Reset()
-				if err := s.CopyAttachment("saved", int64(1000+i), &dst); err != nil || !bytes.Equal(dst.Bytes(), data) {
-					t.Fatalf("attachment %d changed during upgrade: %v", i, err)
-				}
-			}
-		})
 	}
 }

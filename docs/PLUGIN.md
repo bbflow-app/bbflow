@@ -11,7 +11,7 @@ If you ship one executable for several tools, start with
 
 Other documents cover the rest of the plugin system:
 
-- [CLI plugins](SPEC.md#cli-plugins) in SPEC.md has the server rules: the built-in
+- The note [CLI plugins](notes/tools.md#cli-plugins) has the server rules: the built-in
   manifests, the storage, and the effects of an install, an update, and a removal.
 - [Add a CLI plugin](GUIDE.md#add-a-cli-plugin) shows how to install a plugin and find its tools.
 - [Manage plugins](COMMANDS.md#manage-plugins) has the `bbflow plugin` command.
@@ -22,7 +22,7 @@ bbflow runs each agent through its ordinary interactive CLI in a terminal. It do
 use a software development kit (SDK), an app server, or a structured output mode. A
 [chat session](#chat-sessions) is the one exception. It runs the print mode of the CLI
 with structured output, the Agent Client Protocol (ACP), or the Codex app server.
-See [Agents and launches](../AGENTS.md#agents-and-launches).
+See the [design rules](SPEC.md#design-rules).
 
 Each CLI spells the same choices in its own way. For example, Codex takes a thinking
 effort as `-c model_reasoning_effort=EFFORT`, Claude Code as `--effort EFFORT`, and
@@ -59,7 +59,7 @@ command one time, type it in a Shell session.
   script.
 - The plugin system stays small. It covers launch options, launch inputs, startup
   steps, chat sessions, automatic titles, model lists, and usage checks. See
-  [Code and durable data](../AGENTS.md#code-and-durable-data).
+  [Tools and plugins](SPEC.md#tools-and-plugins).
 - Only the built-in `agy` plugin gets the folder trust option of a managed worktree.
   Only the built-in print mode plugins get [native attachments](#chat-sessions).
   External print mode plugins receive quoted paths.
@@ -84,7 +84,7 @@ Each tool has sessions, automatic titles, or both.
 | Usage check | `usage` | The tool in the **Usage** dialog. |
 
 A profile holds a choice of the model, the effort, and the permission mode. See
-[Profiles](SPEC.md#profiles).
+[Profiles](notes/settings.md#profiles).
 
 ## Manifest reference
 
@@ -94,11 +94,11 @@ use these fields directly. Each tool needs `terminal`, `title`, or both.
 
 | Field | Rule |
 | --- | --- |
-| `apiVersion` | `3`. bbflow also reads [version 2 manifests](#version-2-manifests). |
+| `apiVersion` | `3`. bbflow reads no other version. |
 | `id` | `<namespace>/<name>`. The namespace has 1 to 32 characters and the name 1 to 60, of `a` to `z`, `0` to `9`, and `-`. Each starts with a letter or a digit. So `plugin-<id>` fits the 100-byte tool ID limit. The namespaces `bbflow` and `builtin` are reserved. |
 | `name` | A display name of 1 to 200 characters, without control characters, and without a space at the start or the end. The other names of a manifest have the same rule. |
 | `icon` | Optional square PNG data URL starting with `data:image/png;base64,`. The decoded file can have at most 16 KiB and each side at most 128 pixels. |
-| `program` | The default program: a name on the PATH, or a path that starts with `/` or `~/`. It follows the [CLI path](SPEC.md#tool-program) rules. |
+| `program` | The default program: a name on the PATH, or a path that starts with `/` or `~/`. It follows the [CLI path](notes/tools.md#tool-program) rules. |
 | `models` | Optional `{ source, items, command, format, efforts }`: the model list, for sessions and automatic titles. `source` is `static` or `command`. A `static` list needs `items`, a list of `{ id, name, efforts, default }` with the fields of the [model list format](#output-formats). Unlike a list command, each item needs a `name`, and a second item with the same `id` is an error. A `command` list needs `command`, and it can name the output `format` of the command. `efforts` lists the thinking efforts that the CLI accepts with any model. It needs `effort` in the modes. A repeated effort in an item or in `efforts` is an error. |
 | `permissions` | Optional list of `{ id, label }`: the permission modes, with `terminal` only. `id` is a lowercase ASCII slug of 1 to 50 bytes, unique in the list. `label` follows the rules of `name`. |
 | `inputs` | Optional list of at most 8 [launch inputs](#launch-inputs), `{ id, label }`, with `terminal` only. `id` has the rules of a permission `id` and is unique in the list. `label` follows the rules of `name`. |
@@ -193,10 +193,10 @@ The startup command of a session is the command of `terminal`. After parts 1 to 
 has these parts:
 
 1. Only for the built-in `agy` plugin in a managed worktree: the trust option. See
-   [Tool types and models](SPEC.md#tool-types-and-models).
+   [Tool types and models](notes/tools.md#tool-types-and-models).
 2. Only with a first message: `FLAG="$(cat FILE)"` or `-- "$(cat FILE)"`, with the style
    of `terminal.message`. FILE is a private file with the message. See [Message at the
-   start](SPEC.md#message-at-the-start).
+   start](notes/launch.md#message-at-the-start).
 
 bbflow types this command into the shell of the session. The command preview of a
 draft shows parts 1 to 7 before the start. For a chat draft, it shows these parts of
@@ -215,7 +215,7 @@ inputs, so parts 5 and 6 are empty. After part 7, it has this part:
 The program is the CLI path of the tool for a plugin with sessions, or `program` for a
 title-only plugin. bbflow sends the request on standard input. It reads the title from a
 line of standard output that starts with `bbflow-title:`. See
-[Session titles](SPEC.md#session-titles) for the request and the time limit.
+[Session titles](notes/titles.md#session-titles) for the request and the time limit.
 
 ### Environment variables
 
@@ -239,9 +239,9 @@ bbflow adds these variables to model list and usage commands.
 
 | Variable | Value |
 | --- | --- |
-| `BBFLOW_PLUGIN_API` | `3`, the latest `apiVersion` that this bbflow reads. |
+| `BBFLOW_PLUGIN_API` | `3`, the `apiVersion` that this bbflow reads. |
 | `BBFLOW_PLUGIN_ID` | The tool ID. |
-| `BBFLOW_PROGRAM` | The [program](SPEC.md#tool-program) of the plugin, with a leading `~/` expanded. |
+| `BBFLOW_PROGRAM` | The [program](notes/tools.md#tool-program) of the plugin, with a leading `~/` expanded. |
 | `BBFLOW_NOW` | Only usage commands receive the time of the check in UTC RFC 3339 format. |
 
 A model list command has 30 seconds and 4 MiB of output. A usage command has 20 seconds
@@ -270,13 +270,13 @@ manifests use these formats, and an external manifest can use them too:
 
 | `format` | Field | Output |
 | --- | --- | --- |
-| `codex-models` | `models` | `codex debug models`. See [Model lists](SPEC.md#model-lists). |
-| `claude-models` | `models` | The stream-json output of `claude -p` for an `initialize` control request. See [Model lists](SPEC.md#model-lists). |
-| `agy-models` | `models` | `agy models`. See [Model lists](SPEC.md#model-lists). |
-| `pi-models` | `models` | `pi --list-models`. See [Model lists](SPEC.md#model-lists). |
-| `codex-usage` | `usage` | A JSON-RPC session with `codex app-server`. See [Checks of each CLI](SPEC.md#checks-of-each-cli). |
-| `claude-usage` | `usage` | `claude -p /usage --no-session-persistence`. See [Checks of each CLI](SPEC.md#checks-of-each-cli). |
-| `agy-usage` | `usage` | `agy -p /usage --output-format json`. See [Checks of each CLI](SPEC.md#checks-of-each-cli). |
+| `codex-models` | `models` | `codex debug models`. See [Model lists](notes/tools.md#model-lists). |
+| `claude-models` | `models` | The stream-json output of `claude -p` for an `initialize` control request. See [Model lists](notes/tools.md#model-lists). |
+| `agy-models` | `models` | `agy models`. See [Model lists](notes/tools.md#model-lists). |
+| `pi-models` | `models` | `pi --list-models`. See [Model lists](notes/tools.md#model-lists). |
+| `codex-usage` | `usage` | A JSON-RPC session with `codex app-server`. See [Checks of each CLI](notes/usage.md#checks-of-each-cli). |
+| `claude-usage` | `usage` | `claude -p /usage --no-session-persistence`. See [Checks of each CLI](notes/usage.md#checks-of-each-cli). |
+| `agy-usage` | `usage` | `agy -p /usage --output-format json`. See [Checks of each CLI](notes/usage.md#checks-of-each-cli). |
 
 ## Launch inputs
 
@@ -303,7 +303,7 @@ and the tool options dialog show a field for each input of the selected tool. Se
 - A plugin update can remove an input. The draft keeps the value until its next save,
   and a start before that save fails.
 - The start event records the values in `inputs`. The tool options dialog fills
-  them in. See [Continue in a new terminal](SPEC.md#continue-in-a-new-terminal). A new
+  them in. See [Continue in a new terminal](notes/continue.md#continue-in-a-new-terminal). A new
   draft, a sub-session, and a fork start with empty fields.
 - Shell has no inputs. A profile holds no input values. The title,
   model list, and usage commands get no input values.
@@ -358,7 +358,7 @@ The placeholder of `send` selects what the step types:
   a server restart never run them again.
 - The steps run in the order of the manifest. bbflow leaves out a step without a value:
   the `{model}` step when the user chose no model, and the `{message}` step when the
-  start has no message. See [Message at the start](SPEC.md#message-at-the-start).
+  start has no message. See [Message at the start](notes/launch.md#message-at-the-start).
 - A pattern reads the text of the terminal output without its control sequences. In
   this text, each carriage return is a line feed. The pattern of a `confirm` reads only
   output that comes after bbflow started to type the line. The pattern of an `expect`
@@ -366,8 +366,8 @@ The placeholder of `send` selects what the step types:
 - bbflow types a line only while a program other than the shell is the foreground job
   of the terminal. Thus a value for the CLI does not go to the shell as a command.
 - bbflow writes the carriage return of each line alone, after a pause, as
-  [Send](SPEC.md#send) does.
-- The `{message}` step sends the message as [Send](SPEC.md#send) does, with the paths of
+  [Send](notes/message-editor.md#send) does.
+- The `{message}` step sends the message as [Send](notes/message-editor.md#send) does, with the paths of
   the attached files. It uses bracketed paste when the CLI turned it on.
 - A stop ends all steps. bbflow then types nothing more, and it never runs a step
   again. The table gives the causes of a stop.
@@ -419,14 +419,14 @@ message. The manifest also has `inputs` with `issue`, and `models`:
   ends between them leaves that write to the shell.
 - A written message is not proof that the CLI accepted it. A failed write of the
   message leaves the draft pending. See
-  [Pending draft and receipt](SPEC.md#pending-draft-and-receipt).
+  [Pending draft and receipt](notes/message-editor.md#pending-draft-and-receipt).
 - The command preview does not show the lines that the steps type. The recording has
   them as input.
 - A step cannot type the thinking effort alone or the permission mode.
 
 ## Chat sessions
 
-A plugin with `chat` has [chat sessions](SPEC.md#chat-sessions). Each message starts a turn
+A plugin with `chat` has [chat sessions](notes/chat.md#chat-sessions). Each message starts a turn
 without a terminal. A chat turn talks to the CLI in one of three ways:
 
 - Without `protocol`, the turn runs the print mode of the CLI. The CLI prints its steps
@@ -435,7 +435,7 @@ without a terminal. A chat turn talks to the CLI in one of three ways:
 - With `"protocol": "acp"`, the bbflow server opens or reuses a connection to the ACP
   server of the CLI. See [ACP chat](#acp-chat).
 
-See [Turn process](SPEC.md#turn-process) for the shell, the environment, and the
+See [Turn process](notes/chat.md#turn-process) for the shell, the environment, and the
 standard input of a turn. `chat` is a [mode](#modes) with these other fields:
 
 | Field | Rule |
@@ -474,7 +474,7 @@ The built-in plugins have these values:
 | `pi` | The events of `--mode json` | `--tui-mode regular` | `-p --mode json` | `--session {id}` | None | `positional-after-dash` |
 | `agy` | ACP | `acp` | None | None | None | None |
 
-For [supported attachments](SPEC.md#turn-process), the built-in plugins use these
+For [supported attachments](notes/chat.md#turn-process), the built-in plugins use these
 forms on the first turn and on resume.
 
 - Codex receives each image as a `localImage` input with its path.
@@ -486,13 +486,13 @@ forms on the first turn and on resume.
 Use `"protocol": "codex"` and the arguments that start the Codex app server
 over standard input and output. Omit `model`, `effort`, `message`, `resume` and
 `handoff`. Bind each supported permission ID to `{}`. The IDs are `ask`,
-`read-only`, `approve-for-me` and `full-access`. See [Codex turns](SPEC.md#codex-turns).
+`read-only`, `approve-for-me` and `full-access`. See [Codex turns](notes/chat.md#codex-turns).
 
 ### ACP chat
 
 An ACP chat needs `"protocol": "acp"` and the arguments that start the ACP server of
 the CLI on its standard input and output, such as `"args": ["acp"]`. The bbflow server
-starts the command of `chat` on the first turn. See [ACP turns](SPEC.md#acp-turns)
+starts the command of `chat` on the first turn. See [ACP turns](notes/chat.md#acp-turns)
 for connection reuse and attachment limits. The client sends these choices over ACP.
 
 | Choice | Way to the CLI |
@@ -568,7 +568,7 @@ bbflow session start --project "My project" --mode chat --tool "Code Puppy" --me
 
 Code Puppy 0.0.969 with `agent-client-protocol` 0.11.1 advertises `session/resume`
 but returns `Method not found`. Reconnecting needs the
-[`session/load` fallback](SPEC.md#acp-turns) in bbflow.
+[`session/load` fallback](notes/chat.md#acp-turns) in bbflow.
 
 ## Example
 
@@ -693,7 +693,7 @@ subcommands, so you can ship just one file.
   `tools` list. Only `update` is optional. It defaults to false.
 - Use three decimal integers for `version`, with no leading zeros. Each must fit an
   unsigned 32-bit integer. bbflow compares them in order.
-- `executable` names the plugin on the server PATH or gives its [CLI path](SPEC.md#tool-program).
+- `executable` names the plugin on the server PATH or gives its [CLI path](notes/tools.md#tool-program).
   Set each tool's `program` to the CLI that runs sessions and titles. If you manage
   three existing CLIs, use their program names and omit the example subcommands.
 - Each tool uses the [manifest fields](#manifest-reference) except `apiVersion`.
@@ -787,7 +787,7 @@ manifest uses API 3.
 
 Test an upgrade from the previous release with saved profiles. If the update
 would remove a tool or reset a saved choice, plan a manual manifest update.
-See [Plugin install, update, and removal](SPEC.md#plugin-install-update-and-removal).
+See [Plugin install, update, and removal](notes/tools.md#plugin-install-update-and-removal).
 If registration fails after you replace the executable, bbflow keeps the old
 settings. Provide a way to restore the previous executable or register a corrected
 manifest.
@@ -798,7 +798,7 @@ The `release.json` asset of a bbflow release lists the manifest APIs it reads.
 For example, a bbflow release could publish this file.
 
 ```json
-{"version":"0.2.0","pluginApiVersions":[2,3]}
+{"version":"0.2.0","pluginApiVersions":[3]}
 ```
 
 Here `version` identifies **bbflow**. In `update --check`, `version` identifies
@@ -809,14 +809,8 @@ In this example, the bbflow release accepts the plugin's API 3 manifest.
 If your next plugin release needs API 4, report `"apiVersion":4` even to older
 bbflow installations. bbflow can then warn users before running your updater.
 When both updates are available, it can compare both future releases.
-See [Release check](SPEC.md#release-check) for the schedule and how bbflow
+See [Release check](notes/install-update.md#release-check) for the schedule and how bbflow
 handles missing metadata.
-
-## Version 2 manifests
-
-bbflow reads a version 2 manifest with the same single-tool command bindings.
-Version 2 has no `icon` or executable plugin fields. bbflow converts the manifest
-to version 3 in memory. The next settings save writes version 3.
 
 ## Limits
 
@@ -831,8 +825,8 @@ to version 3 in memory. The next settings save writes version 3.
   input in one mode only.
 - A manifest declares only fixed environment variables, and no settings of its own. A
   CLI that needs a variable from a choice of the user needs a wrapper.
-- External plugins need `acp` or `codex` for [permission requests](SPEC.md#approvals-in-a-chat).
+- External plugins need `acp` or `codex` for [permission requests](notes/chat.md#approvals-in-a-chat).
 - The first message and `title.message` need a shell that accepts `"$(command)"`. See
-  [Limits of the message at the start](SPEC.md#limits-of-the-message-at-the-start).
+  [Limits of the message at the start](notes/launch.md#limits-of-the-message-at-the-start).
 - An older database upgrade can expand a saved manifest beyond 128 KiB. The tool
   still works. Use a smaller manifest to edit it or install an update.

@@ -84,17 +84,6 @@ func (s *Server) handoffInfo(sid history.SessionID) (protocol.Handoff, error) {
 		handoff.Offer = draft.Revision == 0 && !session.Archived
 		return handoff, nil
 	}
-	prompts := []string{handoff.Prompt}
-	if isChat(session) && session.ForkSource == "" {
-		// Use the exact wording of a saved draft. Both versions can appear
-		// in the same chat, regardless of which prompt the editor uses now.
-		earlier := handoffPrompt(sid, handoff.Folder, false)
-		prompts = append(prompts, earlier)
-		handoff.AlternatePrompt = earlier
-		if draft.Text == earlier || strings.HasPrefix(draft.Text, earlier+"\n\n") {
-			handoff.Prompt, handoff.AlternatePrompt = earlier, handoff.Prompt
-		}
-	}
 	if session.Archived || session.Run == nil || !session.Run.Status.Ended() {
 		return handoff, nil
 	}
@@ -112,7 +101,7 @@ func (s *Server) handoffInfo(sid history.SessionID) (protocol.Handoff, error) {
 	if isChat(session) {
 		// The next turn of a chat needs the prompt also when the user wrote the message
 		// first. Only a removal of the block after the turn stops the offer.
-		had, err := s.store.DraftHadPrefix(sid, latest.Last, prompts...)
+		had, err := s.store.DraftHadPrefix(sid, latest.Last, handoff.Prompt)
 		handoff.Offer = !had
 		return handoff, err
 	}

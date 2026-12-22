@@ -36,7 +36,11 @@ check: web-build
 	$(LINT) staticcheck ./...
 	$(LINT) exhaustive -d ./...
 	$(LINT) nilaway -include-pkgs=bbflow -test=false ./...
-	@if grep -nE '^[[:space:]]*go ' internal/server/*.go internal/runtime/*.go | grep -v '_test\.go:'; then echo 'Start each goroutine of the server process with guard.Go. See "Panics" in docs/SPEC.md.'; exit 1; fi
+	@if grep -nE '^[[:space:]]*go ' internal/server/*.go internal/runtime/*.go | grep -v '_test\.go:'; then echo 'Start each goroutine of the server process with guard.Go. See "Panics" in docs/notes/architecture.md.'; exit 1; fi
+	@for limit in AGENTS.md:4000 docs/SPEC.md:30000; do \
+		file=$${limit%%:*}; max=$${limit##*:}; size=$$(($$(wc -c < "$$file"))); \
+		if [ "$$size" -gt "$$max" ]; then echo "$$file has $$size bytes. The limit is $$max bytes. Move a detail to docs/notes/ or remove text."; exit 1; fi; \
+	done
 	for script in internal/install/install.sh scripts/package-release.sh scripts/smoke-release.sh .agents/skills/review-loop/scripts/wait-for-pr.sh .agents/skills/review-loop/scripts/wait-for-pr.test.sh cmd/bbflow-demo/demo-agent.sh; do sh -n "$$script" || exit 1; done
 
 skill-check:

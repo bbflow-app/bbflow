@@ -42,7 +42,7 @@ func TestPluginValidateOffline(t *testing.T) {
 	}
 	// A manifest with several errors gives each of them, one on each line.
 	several := filepath.Join(dir, "several.json")
-	if err := os.WriteFile(several, []byte(`{"apiVersion":2,"id":"acme/several","name":"","program":"bad","terminal":{"args":["it's"],"flags":[]},"unknownField":true}`), 0o600); err != nil {
+	if err := os.WriteFile(several, []byte(`{"apiVersion":3,"id":"acme/several","name":"","program":"bad","terminal":{"args":["it's"],"flags":[]},"unknownField":true}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	want := "the manifest has 4 errors:\n" +

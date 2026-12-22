@@ -120,7 +120,8 @@ titles.
 
 The seed never starts a real agent CLI. A real CLI can use the user's account to
 call a model over the network. Start one only when the user asks or when the
-[validation rules](../../../AGENTS.md#implementation-and-validation) call for a real CLI.
+[checks of changed behavior](../../../docs/DEVELOPMENT.md#checks-of-changed-behavior)
+call for a real CLI.
 If a CLI is not installed, its session shows the error of the shell.
 
 | Session | Project | State |
@@ -143,7 +144,7 @@ The Demo agent accepts these commands in its terminal:
 - `/edit` adds one line to `demo-agent-notes.md` in the workspace.
 - `/choose` shows a list of three choices. Up and Down move the mark, Enter selects,
   and Escape or Ctrl+C cancels. The line below the list names the last key. Use it to
-  try the [terminal keys](../../../docs/SPEC.md#terminal-keys) of a touch device.
+  try the [terminal keys](../../../docs/notes/web-client.md#terminal-keys) of a touch device.
 - `/exit` ends the tool. The shell stays open.
 
 After the seed, use the first command for a local HTML link. Use the second

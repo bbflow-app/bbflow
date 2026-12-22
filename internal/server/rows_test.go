@@ -79,7 +79,7 @@ func (f *rowsFixture) logged() []string {
 	rows := []string{}
 	// A query gives at most 1,000 rows. Read the log in parts.
 	for last := int64(-1); ; {
-		result, err := f.s.store.Query(context.Background(), fmt.Sprintf("SELECT row,seq,wrapped,text FROM terminal_rows WHERE run_id='%s' AND row>%d ORDER BY row LIMIT 1000", f.run.ID, last))
+		result, err := f.s.store.Query(context.Background(), fmt.Sprintf("SELECT row,seq,wrapped,text FROM search_rows WHERE run_id='%s' AND row>%d ORDER BY row LIMIT 1000", f.run.ID, last))
 		if err != nil {
 			f.t.Fatal(err)
 		}

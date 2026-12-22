@@ -1,9 +1,8 @@
 # bbflow plans
 
 This file lists planned work at a high level. [SPEC.md](SPEC.md) describes implemented
-behavior, [GOAL.md](GOAL.md) describes the intent of the project, and
-[AGENTS.md](../AGENTS.md#invariants-to-preserve) lists the invariants that every plan
-must preserve.
+behavior and lists the [design rules](SPEC.md#design-rules) that a plan must keep or
+change on purpose. [GOAL.md](GOAL.md) describes the intent of the project.
 
 Follow these rules when you change this file:
 
@@ -26,7 +25,7 @@ Follow these rules when you change this file:
 
 ## Fork from an earlier point
 
-Status: future possibility. A user can [fork a session](SPEC.md#session-forks) at the
+Status: future possibility. A user can [fork a session](notes/forks.md#session-forks) at the
 current time. Let the user also select an earlier point of a session and continue from
 that point in a new session. For example, a user could fork after an early design
 discussion to try another approach, without carrying the later implementation
@@ -46,7 +45,7 @@ of a fork is also open.
 ## Compaction of long-running terminals
 
 Status: future possibility. Compact the older output of a terminal that stays live for
-days. Today the server [compacts a terminal](SPEC.md#compacted-terminals) only after it
+days. Today the server [compacts a terminal](notes/storage.md#compacted-terminals) only after it
 ends, so a live terminal keeps one row for each event.
 
 - Compaction stays lossless, as for an ended terminal.
@@ -92,14 +91,14 @@ In a check, 6.1.0-beta.340 drew full rows to their last cell without the correct
   ([xterm.js issue 5893](https://github.com/xtermjs/xterm.js/issues/5893)). The issue
   was open in December 2026.
 - The fit and the frames of a view depend on private state and behavior of 6.0.0. See
-  the limits of [Viewport of each view](SPEC.md#viewport-of-each-view).
+  the limits of [Viewport of each view](notes/terminal.md#viewport-of-each-view).
 
 Still open: whether the upgrade waits for a fix of issue 5893.
 
 ## Turn ends in the session order
 
 Status: planned. Move a session up in the sidebar when its agent ends a turn. Today
-only the start of a terminal and input give the [recency](SPEC.md#recency) of a
+only the start of a terminal and input give the [recency](notes/sidebar.md#recency) of a
 session. The terminal output cannot show the end of a turn, so the agent CLI must
 report it. The hooks of the agent CLIs can report it.
 
@@ -111,8 +110,9 @@ report it. The hooks of the agent CLIs can report it.
 
 Still open:
 
-- How the user turns the hooks on for each tool. [AGENTS.md](../AGENTS.md) allows a
-  launch to add only what the user chose, and it limits the CLI plugins.
+- How the user turns the hooks on for each tool. The [design rules](SPEC.md#design-rules)
+  allow a launch to add only what the user chose, and the plugin system has a
+  [narrow scope](SPEC.md#tools-and-plugins).
 - Codex asks the user to trust a new hook once. Antigravity takes no hooks for one
   launch, so bbflow would change its global hook file.
 - Whether a permission prompt also moves a session up.

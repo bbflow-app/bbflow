@@ -1,7 +1,6 @@
 package client
 
 import (
-	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -9,7 +8,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	pb "bbflow/internal/gen/bbflow/v1"
@@ -92,12 +90,7 @@ func fixtureServer(t *testing.T, version string, change func(*protocol.ServerInf
 	info := protocol.ServerInfo{Protocol: version, Instance: "current", DataDir: directory}
 	stops := 0
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		older := version == "bbflow/69" || version == "bbflow/70" || version == "bbflow/87"
-		if older && r.Method == http.MethodGet && r.URL.Path == "/client-config" {
-			json.NewEncoder(w).Encode(info)
-			return
-		}
-		if !older && r.Method == http.MethodPost && r.URL.Path == rpc.WorkspaceServiceGetServerInfoProcedure {
+		if r.Method == http.MethodPost && r.URL.Path == rpc.WorkspaceServiceGetServerInfoProcedure {
 			if r.Header.Get(protocol.InstanceHeader) != "" || r.Header.Get(protocol.ProtocolHeader) != "" {
 				t.Error("sent identity headers before verification")
 			}
@@ -193,7 +186,7 @@ func TestClientsVerifyGreetingBeforeSendingOperation(t *testing.T) {
 
 func TestQueryAndHealthRequireCurrentProtocol(t *testing.T) {
 	for _, health := range []bool{false, true} {
-		target := fixtureServer(t, "bbflow/70", nil, nil)
+		target := fixtureServer(t, "bbflow/88", nil, nil)
 		var err error
 		if health {
 			_, err = target.Health()
@@ -206,17 +199,26 @@ func TestQueryAndHealthRequireCurrentProtocol(t *testing.T) {
 	}
 }
 
-func TestStopExplainsHowToStopPreConnectServer(t *testing.T) {
-	target := fixtureServer(t, "bbflow/68", nil, nil)
-	err := target.Stop()
-	if !errors.Is(err, ErrServerVerification) || !strings.Contains(err.Error(), "previous bbflow executable") || !strings.Contains(err.Error(), "server stop") {
+// A server without GetServerInfo cannot prove its identity, so no command stops it.
+func TestStopRejectsServerWithoutGetServerInfo(t *testing.T) {
+	directory, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(server.Close)
+	info := protocol.ServerInfo{Protocol: "bbflow/84", Instance: "current", DataDir: directory, Port: server.Listener.Addr().(*net.TCPAddr).Port}
+	if err = instance.Publish(info); err != nil {
+		t.Fatal(err)
+	}
+	if err = (Target{Dir: directory}).Stop(); !errors.Is(err, ErrServerVerification) {
 		t.Fatal(err)
 	}
 }
 
-func TestEarlierConnectServerOnlyAcceptsLifecycleCommands(t *testing.T) {
-	target := fixtureServer(t, "bbflow/70", nil, nil)
-	if info, err := target.Identify(); err != nil || info.Protocol != "bbflow/70" {
+func TestOtherProtocolServerOnlyAcceptsLifecycleCommands(t *testing.T) {
+	target := fixtureServer(t, "bbflow/88", nil, nil)
+	if info, err := target.Identify(); err != nil || info.Protocol != "bbflow/88" {
 		t.Fatal(info, err)
 	}
 	if _, err := Call(target, rpc.WorkspaceServiceClient.ProjectList, &pb.ProjectListRequest{}); !errors.Is(err, ErrServerVerification) {
@@ -225,7 +227,7 @@ func TestEarlierConnectServerOnlyAcceptsLifecycleCommands(t *testing.T) {
 }
 
 func TestStopUsesVerifiedServerProtocol(t *testing.T) {
-	for _, version := range []string{protocol.Version, "bbflow/87", "bbflow/69", "bbflow/999"} {
+	for _, version := range []string{protocol.Version, "bbflow/88", "bbflow/999"} {
 		t.Run(version, func(t *testing.T) {
 			target := fixtureServer(t, version, nil, &pb.StopResult{Stopping: true})
 			if err := target.Stop(); err != nil {

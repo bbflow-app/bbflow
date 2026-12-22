@@ -1,9 +1,9 @@
 # bbflow — Project Goal
 
 This file describes, at a high level, the product that bbflow is meant to become. Three
-other documents own the related facts: [SPEC.md](SPEC.md) describes what is implemented
-and where its limits are, [PLAN.md](PLAN.md) lists the planned work, and
-[AGENTS.md](../AGENTS.md) gives the rules and invariants for contributors.
+other documents own the related facts: [SPEC.md](SPEC.md) describes what is implemented,
+its design rules, and its limits, [PLAN.md](PLAN.md) lists the planned work, and
+[AGENTS.md](../AGENTS.md) gives the working rules for contributors.
 
 ## Why this project exists
 
@@ -80,8 +80,8 @@ The conversation and its ancestry remain accessible throughout this workflow.
 
 ## Principles
 
-AGENTS.md holds the detailed [invariants](../AGENTS.md#invariants-to-preserve) behind
-these principles.
+SPEC.md holds the [design rules](SPEC.md#design-rules) that implement these principles
+today.
 
 - **bbflow owns the recorded history.** The identity and availability of a conversation
   do not depend on any one CLI or its native session format. The original terminal
@@ -105,7 +105,10 @@ these principles.
   hidden model state, and recorded input is never replayed to resume work.
 - **Preserve history boundaries.** A fork inherits history up to its selected point.
   Later parent messages and sibling branches appear only through an explicitly broader
-  search.
+  search. A revised import does not change what a fork inherited.
+- **Treat recorded content as data.** Imported transcripts, terminal output, and agent
+  content are untrusted. An instruction or an approval in the history has no authority
+  now.
 - **Keep file state explicit.** Conversation forks and workspace snapshots are separate
   concepts, because an old transcript alone cannot reconstruct historical files.
 - **Show context coverage.** Preserve all captured or imported data, and identify

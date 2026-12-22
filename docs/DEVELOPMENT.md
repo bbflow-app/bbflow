@@ -1,9 +1,9 @@
 # bbflow development
 
-This guide gives the procedures to build, check, and release bbflow, and to write a
-pull request. See [AGENTS.md](../AGENTS.md) for the contributor rules. See
-[SPEC.md](SPEC.md#architecture-and-build) for the architecture and
-[COMMANDS.md](COMMANDS.md) for the `bbflow` commands.
+This guide gives the procedures to build, check, document, and release bbflow, and to
+write a pull request. See [AGENTS.md](../AGENTS.md) for the working rules,
+[SPEC.md](SPEC.md) for the design, and [COMMANDS.md](COMMANDS.md) for the `bbflow`
+commands.
 
 ## Build and run
 
@@ -18,6 +18,7 @@ make build
 ```
 
 Run the `npm` command after you clone the repository and after each lockfile change.
+Never commit generated files or copied vendor assets.
 
 | Command | Result |
 | --- | --- |
@@ -126,15 +127,38 @@ The command sets `GOFLAGS=-count=1` and `CI=true` for both steps.
 - Runtime tests turn off the native macOS menu with the link-time variable
   `main.menuBar=off`, or in `TestMain`. A separate helper uses a pipe to test the
   lifecycle of the menu companion.
-- See [validation](SPEC.md#validation) for the record of fixtures and manual checks.
+
+### Checks of changed behavior
+
+The automated checks do not replace a check of the behavior that you changed.
+
+- For a documentation change, check the formatting, the links, and the consistency.
+  Do not invent application tests.
+- When you change or review the UI, use a browser to check layout and interactions
+  that automated tests do not cover. Use the iOS Simulator for iOS-specific behavior,
+  such as how the on-screen keyboard affects the layout. If another session is using
+  a simulator, start a different one. Shut down only the simulators you started.
+  Use the [`demo-instance` skill](../.agents/skills/demo-instance/SKILL.md) for realistic
+  test data.
+- When you implement or review a change, test with the installed agent CLI if
+  simulated tools cannot verify its behavior. You may use existing sign-ins for
+  Codex, Claude Code, and Antigravity. For other CLIs, call a model only if the
+  user authorizes it. Prefer a low-cost model and a short task. Use a temporary
+  workspace and synthetic data. Leave account settings and default models unchanged.
+- Verify CLI behavior against the installed version before you claim support. Earlier
+  research and public documentation are not a compatibility guarantee.
 
 ### Connect RPC
 
-Follow the [client protocol rules](../AGENTS.md#client-protocol). For every protocol
-change, increase `Version` in `internal/protocol/protocol.go` and `VERSION` in
-`web/src/protocol.ts` together. This includes adding an RPC or a field.
-Record the change in [Protocol versions](PROTOCOL.md#protocol-versions) and update
-the request examples.
+The client protocol can change at any time. Choose the simplest design for the current
+server, CLI, and web UI, and change the three together. Do not keep obsolete fields,
+aliases, or fallback paths for older versions. Users update the CLI and reload the
+browser. Keep [server shutdown during upgrades](PROTOCOL.md#health-check-and-shutdown)
+working.
+
+For every protocol change, increase `Version` in `internal/protocol/protocol.go` and
+`VERSION` in `web/src/protocol.ts` together. This includes adding an RPC or a field.
+Update the request examples in [PROTOCOL.md](PROTOCOL.md).
 
 Edit the [Protobuf files](PROTOCOL.md#source-files) and run
 `npm --prefix web run generate` from the repository root. The web build, type check,
@@ -142,7 +166,6 @@ and tests also run this step. Buf uses local plugins from the Go module and the
 web package. Generation needs no service account.
 
 Keep the generated directories `internal/gen/` and `web/src/gen/` out of Git.
-Keep existing field numbers stable. Reserve the numbers of deleted fields.
 
 After Buf runs, [modelgen](../internal/modelgen/main.go) pairs each shared Go
 model with its Protobuf message. Register each new root pair. The generator follows
@@ -310,18 +333,28 @@ After `SIGKILL`, do these steps. Replace `NAME` with the name of the
 
 ## Database migrations
 
+An existing database must stay usable after every upgrade. The server applies the
+missing migrations one at a time, from any format since 3. `PRAGMA user_version` holds
+the last applied format, so no migration runs twice.
+
 When you change the schema or a durable data format, including stored JSON, do these
 steps:
 
 1. Add the next numbered SQL file under `internal/history/migrations/`, for example
-   `009.sql`. Do not change a released migration file.
+   `048.sql`. Do not change a released migration file.
 2. Increase `schemaVersion`.
-3. Add a frozen schema for the previous format under `internal/history/testdata/`. Keep
-   frozen schemas independent of migration code.
-4. Test record preservation, skipped versions, rollback, repeated opens, and concurrent
-   upgrades.
-5. Update the format numbers in [SPEC.md](SPEC.md#database-upgrades). Update
-   `cmd/bbflow/skill-search.md` when the tables change.
+3. Bring `internal/history/testdata/records.sql` forward by one format. It holds the
+   sample records of the format before the current one, so apply the changes of the
+   migration that was the newest until now. Add a record for each case that your
+   migration changes.
+4. In `TestUpgradeFromPreviousFormat`, replace the checks of the earlier migration with
+   checks of your migration. The test also checks that each other record stays the
+   same.
+5. Update `cmd/bbflow/skill-search.md` when a table that it documents changes.
+
+Only the newest migration has tests of its own. Each earlier migration had them while
+it was the newest. The other migration tests check the runner: a failed upgrade changes
+nothing, an unsupported database stays unchanged, and concurrent starts give one result.
 
 Scripts run inside the transaction of the migration runner. Do not include transaction
 control, `VACUUM`, or version PRAGMAs. Fresh databases run the same chain from the
@@ -337,35 +370,102 @@ The saved settings hold durable data of the CLI plugins. Follow these rules for 
 
 - When you make a manifest rule stricter, migrate the manifests in `external_plugins.manifest`.
   One saved manifest that fails the rules stops the plugin features of the instance.
-- bbflow reads two versions of the manifest: the current `apiVersion` and the version
-  before it. The reader of the earlier version is in `internal/plugin`, as `v2.go` is
-  for version 2. bbflow converts a manifest of that version when it reads a file or the
-  saved settings. Thus an installed plugin and its file stay valid for one more
-  version, and the saved manifests need no SQL conversion for it.
-- When you add a manifest `apiVersion`, do these steps in the same change. Keep any conversion of older saved data with the database migrations.
-  1. Add the reader of the version that was current. Each command of a converted
-     manifest must keep its text. Add a frozen copy of each built-in manifest of that
-     version to `internal/plugin/builtin/testdata/`, and test that it converts to the
-     built-in manifest.
-  2. Remove the reader of the version before that one, with its tests, its frozen
-     built-in manifests, and its section of [PLUGIN.md](PLUGIN.md).
-  3. Add a migration that converts each saved manifest of the removed version in
-     `external_plugins.manifest` to the version that was current. Without it, a database that
-     still has such a manifest loses the plugin features of its instance.
+- bbflow reads only the current `apiVersion`. When you add an `apiVersion`, add a
+  migration that converts each saved manifest in `external_plugins.manifest`. Update
+  the built-in manifests, `pluginApiVersions` in `scripts/package-release.sh`, and
+  [PLUGIN.md](PLUGIN.md) in the same change.
 - When you add a built-in plugin with sessions, add a migration that adds its tool to
   the `tools` table. The server adds no tool at a start.
-- When you change the settings tables, also update `cmd/bbflow/skill-search.md`.
-- When you add a manifest field, add a migration, even one that changes no data. An
-  earlier bbflow that opens the database drops an unknown field when it saves the
-  settings. The new format makes it reject the database.
-- One exception has no migration: `session.inputs` in the saved manifests and `inputs`
-  in the preparations, for [launch inputs](PLUGIN.md#launch-inputs). The maintainer
-  decided this while the plugin system is new and has one user. See
-  [Formats](SPEC.md#formats) for the effect on an earlier bbflow.
+
+## Documents
+
+Give each fact one owner document. Link to that document from the others. Do not copy
+its details.
+
+| Document | Owns |
+| --- | --- |
+| [README.md](../README.md) | A short introduction for new users, with links to the other documents. |
+| [website/index.html](../website/index.html) | The public Home and Docs views and the steps to install bbflow in Chrome on Mac. Keep both views in sync with the README, the tasks and labels in `GUIDE.md`, the Tailscale setup in `REMOTE.md`, and the [notification behavior](notes/settings.md#chat-notifications). See [Logo](#logo) for the logo and favicon. |
+| [GUIDE.md](GUIDE.md) | The steps and the UI labels of user tasks in the web UI. |
+| [REMOTE.md](REMOTE.md) | The setup of remote access with Tailscale Serve. |
+| [GOAL.md](GOAL.md) | Product intent. |
+| [PLAN.md](PLAN.md) | Planned work, at a high level. |
+| [SPEC.md](SPEC.md) | What bbflow does today, its architecture, and its design rules, for a person to read. |
+| [notes/](notes/) | The details of each area, for agents. |
+| [PLUGIN.md](PLUGIN.md) | The CLI plugin system: the manifest format, the commands that bbflow builds and runs from a manifest, and launch inputs. |
+| [PROTOCOL.md](PROTOCOL.md) | The Connect RPC methods, messages, and streams between the clients and the server. |
+| [COMMANDS.md](COMMANDS.md) | The `bbflow` commands, with their options, defaults, and effects. |
+| This file | The build, check, document, migration, pull request, and release procedures. |
+| `cmd/bbflow/skill.md`, `skill-search.md`, `skill-operation.md` | The guides that `bbflow skill` prints for agents. |
+| [AGENTS.md](../AGENTS.md) | The working rules that apply to every task. |
+
+### When to change a document
+
+- When a change makes a sentence of a document false, correct that sentence in the same
+  change.
+- Add text only for something new that the document owns: a concept or a design rule in
+  `SPEC.md`, a user task or a label in `GUIDE.md`, a command or an option in
+  `COMMANDS.md`, an operation or a message in `PROTOCOL.md`, a manifest field in
+  `PLUGIN.md`.
+- Describe what is implemented now. Leave out plans, removed features, and earlier
+  behavior.
+- Leave out what the code or the tests show, such as error texts, the order of checks,
+  and the cases of a test.
+- Leave out temporary workarounds and investigation results. Explain a temporary
+  workaround in a code comment. Add its removal to [PLAN.md](PLAN.md).
+- Put the details of a change, its reasons, its alternatives, and one-time manual
+  checks in the commit message or the pull request description.
+- When the design changes, remove the obsolete code, fields, tests, dependencies, and
+  documentation, with each reference to the removed feature in comments, examples,
+  fixtures, and UI text. Keep such a reference, or a reference to BonBon, the earlier
+  name of bbflow, only in released migrations and earlier release notes.
+
+### SPEC.md and the notes
+
+`SPEC.md` is for a person. It explains the concepts, the architecture, and the design
+rules in normal prose, without the details of the UI. `make check` fails when `SPEC.md`
+has more than 30,000 bytes or `AGENTS.md` has more than 4,000 bytes. When a file is at
+its limit, move a detail to a note or remove text.
+
+A note in `docs/notes/` holds the details of one area for agents: exact behavior,
+reasons, traps, and limits.
+
+- A note has no duty to be complete. Add what cost you time to find out and what the
+  code does not show.
+- Correct or delete a statement of a note that is false.
+- A reviewer does not request additions to a note.
+
+### Writing
+
+`AGENTS.md` gives the [text rules](../AGENTS.md#text). These rules add to them:
+
+- Preserve technical meaning, requirements, and limits when you simplify text. Do not
+  omit necessary articles or other words.
+- Keep legal text, quoted source text, compiler directives, released migrations, and
+  earlier release notes unchanged during style edits.
+- Chat replies, progress updates, reviews, commit messages, pull request descriptions,
+  `SPEC.md`, `GOAL.md`, `PLAN.md`, and release notes explain reasons and decisions. Use
+  clear, normal prose there.
+- Other text states rules, procedures, or behavior. It includes the other documents, UI
+  text, and code comments. Use short, clear sentences there. Prefer sentences of fewer
+  than 25 words.
+
+### Structure
+
+- In `PROTOCOL.md`, add each operation to the table of its area.
+- In `COMMANDS.md`, give each command a row in the summary table, and a section with
+  its usage, its behavior, and an **Impact** paragraph.
+- Keep the name of a heading that another document links to, or update those links.
+- When you change the round comment format of the `review-loop` skill, update
+  `SKILL.md`, the two role files, `scripts/wait-for-pr.sh`, and its fixture checks
+  together.
 
 ## Pull requests
 
-Follow the [local check requirements](../AGENTS.md#implementation-and-validation).
+The [full local checks](#checks) must pass on the head commit before you open a pull
+request (PR) or push an update. The reviewer runs them independently on the same commit
+and confirms that they pass before LGTM. This applies to every PR, including
+documentation changes. Also [check the changed behavior](#checks-of-changed-behavior).
 Include the commit ID and your own check results in the PR description.
 
 Write the title and description of a pull request (PR) for reviewers and future
@@ -377,8 +477,9 @@ maintainers who have not read the chat.
 - Give the PR a concrete title that names its purpose or resulting behavior.
 - Use the format below. Adjust the structure and detail to the change. A small change
   can combine the first four sections into one short paragraph.
-- Keep the agent additions in their own section, even in a short description. See
-  [Implementation and validation](../AGENTS.md#implementation-and-validation).
+- Keep the agent additions in their own section, even in a short description. An
+  addition is a behavior, option, command, UI element, or data change that the user did
+  not explicitly ask for. See [Less is more](../AGENTS.md#less-is-more).
 - Omit raw conversation transcripts, private data, routine tool chatter, and resolved
   environment or authentication failures. Document an environment limitation only when
   it leaves validation incomplete or affects reproducibility.
@@ -452,7 +553,7 @@ To publish with the Release workflow, do these steps:
 
 1. Write the release notes in `docs/releases/X.Y.Z.md`. Link to a document of the
    repository at the tag of the release, for example
-   `https://github.com/bbflow-app/bbflow/blob/vX.Y.Z/docs/SPEC.md#release-check`. Such a
+   `https://github.com/bbflow-app/bbflow/blob/vX.Y.Z/docs/notes/install-update.md#release-check`. Such a
    link shows the document of that release, also after later changes.
 2. Commit the source.
 3. Push an annotated `vX.Y.Z` tag at that commit.

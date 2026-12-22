@@ -42,7 +42,7 @@ func TestExecutableManifest(t *testing.T) {
 			t.Fatal("lost icon")
 		}
 	}
-	if Compatibility([]Manifest{m}, "[2,3]") != "" || Compatibility([]Manifest{m}, "") == "" || !strings.Contains(Compatibility([]Manifest{m}, "[4]"), m.Name) {
+	if Compatibility([]Manifest{m}, "[3]") != "" || Compatibility([]Manifest{m}, "") == "" || !strings.Contains(Compatibility([]Manifest{m}, "[4]"), m.Name) {
 		t.Fatal("incorrect API warning")
 	}
 }

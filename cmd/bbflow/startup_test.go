@@ -46,7 +46,7 @@ sleep 60
 	if err := os.WriteFile(program, []byte(script), 0755); err != nil {
 		t.Fatal(err)
 	}
-	manifest := `{"apiVersion":2,"id":"test/steps","name":"Steps","program":"` + program + `",` +
+	manifest := `{"apiVersion":3,"id":"test/steps","name":"Steps","program":"` + program + `",` +
 		`"inputs":[{"id":"ticket","label":"Ticket"}],"terminal":{"env":{"STEPS_MODE":"on"},"startup":[` +
 		`{"expect":"Ticket ID \\(required\\):","send":"{input.ticket}","confirm":"Tracking ticket: {input.ticket}\\s"},` +
 		`{"expect":"> Type your message","send":"{message}"}]}}`

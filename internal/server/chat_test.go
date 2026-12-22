@@ -745,19 +745,6 @@ cat >/dev/null
 	if info, err := s.handoffInfo(draft.ID); err != nil || info.Offer {
 		t.Fatalf("the handoff after a removal: %+v, %v", info, err)
 	}
-	// Existing drafts keep the original prompt and can still remove it.
-	legacy := handoffPrompt(draft.ID, info.Folder, false)
-	if info.AlternatePrompt != legacy {
-		t.Fatalf("missing earlier prompt for sent messages: %+v", info)
-	}
-	message(legacy + "\n\nolder request")
-	if h, err := s.handoffInfo(draft.ID); err != nil || h.Prompt != legacy || h.AlternatePrompt != info.Prompt || h.Offer {
-		t.Fatalf("the handoff of an older chat draft: %+v, %v", h, err)
-	}
-	message("")
-	if h, err := s.handoffInfo(draft.ID); err != nil || h.Prompt != info.Prompt || h.AlternatePrompt != legacy || h.Offer {
-		t.Fatalf("the handoff after clearing the older draft: %+v, %v", h, err)
-	}
 	// Both agents receive the message on standard input.
 	for file, want := range map[string]string{claudeArgs: "--resume|c-new|\n", codexArgs: "app-server|--stdio|\n"} {
 		if got, err := os.ReadFile(file); err != nil || !strings.HasSuffix(string(got), want) {
@@ -1038,7 +1025,7 @@ func TestChatAndTerminalHaveTheirOwnCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err = s.addPlugin(&pb.PluginAddRequest{Enable: true, Plugin: json.RawMessage(`{
-		"apiVersion": 2, "id": "acme/modes", "name": "Acme Modes", "program": "modes",
+		"apiVersion": 3, "id": "acme/modes", "name": "Acme Modes", "program": "modes",
 		"models": {"source": "static", "items": [{"id": "m1", "name": "M1"}]},
 		"permissions": [{"id": "auto", "label": "Auto"}],
 		"inputs": [{"id": "issue", "label": "Issue"}],

@@ -96,7 +96,6 @@ test('a group counts calls, lists each tool once and measures overlapping calls 
 });
 
 const prompt = 'Read the handoff.';
-const earlierPrompt = 'Read the earlier terminals.';
 const message: SentMessage = {
   revision: 1, created: at(0), text: `${prompt}\n\nRun the tests`, confirmed: false,
   attachments: [{ id: 1, name: 'log.txt', mediaType: 'text/plain', path: '/log.txt', size: 1 }],
@@ -137,7 +136,7 @@ function fixture(t: TestContext, ...pages: (ChatTurns | Error)[]) {
   const openError = t.mock.fn();
   const view = new ChatView(root, {
     workspace: () => '/work', openError,
-    server: () => server, running() {}, change, changeable: () => true, handoffPrompts: () => [prompt, earlierPrompt],
+    server: () => server, running() {}, change, changeable: () => true, handoffPrompt: () => prompt,
     permission: (_, value) => value === 'read-only' ? 'Read Only' : undefined,
   });
   t.after(() => view.hide());
@@ -281,14 +280,14 @@ test('Chat keeps the preview while hidden and measures messages first shown afte
   assert.equal(button.hidden, true);
 });
 
-test('each sent message and tool switch recognize the prompt used for that turn', async t => {
+test('each sent message and tool switch recognize the handoff prompt', async t => {
   const claude = chatTurn({ tool: 'Claude Code', toolId: 'claude', toolType: 'claude' });
-  const earlier = { ...message, text: `${earlierPrompt}\n\nFirst request`, confirmed: true };
+  const first = { ...message, text: `${prompt}\n\nFirst request`, confirmed: true };
   const { root } = fixture(t, { through: 3, more: false, turns: [
-    claude, chatTurn({ ...turn(2), message: earlier }), { ...claude, number: 3, run: 'run-3', message },
+    claude, chatTurn({ ...turn(2), message: first }), { ...claude, number: 3, run: 'run-3', message },
   ] });
   await Promise.resolve();
-  assert.deepEqual([...root.querySelectorAll('.chat-handoff div')].map(el => el.textContent), [earlierPrompt, prompt]);
+  assert.deepEqual([...root.querySelectorAll('.chat-handoff div')].map(el => el.textContent), [prompt, prompt]);
   assert.deepEqual([...root.querySelectorAll('.chat-handoff + div')].map(el => el.textContent), ['First request', 'Run the tests']);
   assert.deepEqual([...root.querySelectorAll('.chat-switch strong + span')].map(el => el.textContent),
     ['· new session with the handoff prompt', '· new session with the handoff prompt']);
