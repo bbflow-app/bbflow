@@ -63,6 +63,10 @@ func (c *claudeUsage) check(report plugin.UsageReport, now time.Time) {
 // or a rejection for the same window.
 func (c *claudeUsage) record(w plugin.UsageWindow, now time.Time) {
 	w.Observed = now.UTC().Format(time.RFC3339)
+	// A window can expire while /usage runs.
+	if w.Resets != "" && w.Resets <= w.Observed {
+		return
+	}
 	if w.Model != "" {
 		c.scoped = append(c.scoped, w)
 		return
@@ -71,11 +75,13 @@ func (c *claudeUsage) record(w plugin.UsageWindow, now time.Time) {
 	if w.Label == "Weekly" {
 		prev = &c.week
 	}
-	if w.Resets == "" && prev.Resets > w.Observed {
-		w.Resets = prev.Resets
-	}
-	if w.Resets == prev.Resets && prev.Resets > w.Observed && w.Used < prev.Used {
-		return
+	if prev.Resets > w.Observed {
+		if w.Resets == "" {
+			w.Resets = prev.Resets
+		}
+		if w.Resets < prev.Resets || (w.Resets == prev.Resets && w.Used < prev.Used) {
+			return
+		}
 	}
 	*prev = w
 }

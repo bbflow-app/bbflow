@@ -41,8 +41,9 @@ the plugin tool. See [Commands that bbflow runs](../PLUGIN.md#commands-that-bbfl
   Codex can omit some or all dates. The check never uses a reset.
 - An output without any limit is an error.
 - For `claude-usage-json`, read `percent` and `resets_at` from the `session`, `weekly_all`,
-  and named `weekly_scoped` limits. Keep an explicit zero. Ignore the text result
-  because Claude can print cached values even when the structured list is empty.
+  and named `weekly_scoped` limits. Keep an explicit zero. Cap usage at 100%.
+  Ignore the text result because Claude can print cached values even when the
+  structured list is empty.
   External plugins with `claude-usage` still use the text format.
 - A check fails after 20 seconds. The browser waits 25 seconds for the reply.
 
@@ -69,7 +70,8 @@ the plugin tool. See [Commands that bbflow runs](../PLUGIN.md#commands-that-bbfl
   window without a fraction gives no reading. Require a future reset within
   the length of the window. Never read these events from history.
 - Terminal sessions rely on the structured `/usage` check.
-- Keep each account limit separately. For the same reset, ignore a lower reading.
+- Keep each account limit separately. Ignore readings with an earlier reset
+  and readings that expire during a check. For the same reset, ignore a lower reading.
   A check without a reset keeps the known reset while it is in the future.
 - **As of** gives the time bbflow received the reading. **Last known** marks
   readings at least one minute old, readings from before the latest successful

@@ -407,6 +407,25 @@ func TestClaudeUsageStoresIndependentReadings(t *testing.T) {
 	}
 }
 
+func TestClaudeUsageSlowCheckKeepsNewerWindow(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	reset := now.Add(4 * time.Hour)
+	// A check starts before a chat rejection and finishes after the old reset.
+	finished := now.Add(3 * time.Second)
+	for _, older := range []time.Time{now.Add(time.Second), finished, now.Add(time.Hour)} {
+		var c claudeUsage
+		c.live("five_hour", 100, reset.Unix())
+		c.check(plugin.UsageReport{Groups: []plugin.UsageGroup{{Windows: []plugin.UsageWindow{
+			{Label: "5-hour", Used: 40, Resets: older.Format(time.RFC3339)},
+			{Label: "Weekly", Used: 20},
+		}}}}, finished)
+		w := c.groups(finished)[0].Windows
+		if len(w) != 2 || w[0].Used != 100 || w[0].Resets != reset.Format(time.RFC3339) || w[1].Used != 20 {
+			t.Errorf("check with reset %v replaced a newer reading: %+v", older, w)
+		}
+	}
+}
+
 func TestClaudeUsageNewWindow(t *testing.T) {
 	var c claudeUsage
 	now := time.Now().UTC().Truncate(time.Second)

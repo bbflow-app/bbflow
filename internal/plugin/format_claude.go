@@ -179,10 +179,10 @@ func parseClaudeReport(output []byte, now time.Time) (UsageReport, error) {
 		}
 		var windows []UsageWindow
 		for _, row := range event.Report.Rates.Limits {
-			if row.Percent == nil || *row.Percent < 0 || *row.Percent > 100 {
+			if row.Percent == nil || *row.Percent < 0 {
 				continue
 			}
-			w := UsageWindow{Used: *row.Percent}
+			w := UsageWindow{Used: percent(*row.Percent)}
 			switch row.Kind {
 			case "session":
 				w.Label = "5-hour"
