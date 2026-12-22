@@ -70,27 +70,57 @@ interface Check {
   failure?: string;
 }
 
-function LimitRow({ window, now }: { window: UsageWindow, now: Date }) {
+function LimitRow({ window, now, stale = false }: { window: UsageWindow, now: Date, stale?: boolean }) {
   const name = windowName(window);
   const part = left(window);
+  const details = [resetText(window.resets, now)];
+  if (window.observed) {
+    const date = new Date(window.observed);
+    const day = date.toDateString() === now.toDateString() ? '' : date.toLocaleDateString() + ' ';
+    details.unshift(`${stale ? 'Last known' : 'As of'} ${day}${clock(date)}`);
+  }
   return (
-    <div class={`usage-window ${level(window)}`}>
+    <div class={`usage-window ${level(window)}${stale ? ' stale' : ''}`}>
       <span class="usage-name">{name}</span>
       <span class="usage-bar" role="meter" aria-label={`${name} limit left`}
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={part}>
         <span style={{ width: `${part}%` }} />
       </span>
       <span class="usage-left">{part}% left</span>
-      <span class="usage-reset">{resetText(window.resets, now)}</span>
+      <span class="usage-reset">{details.filter(Boolean).join(' · ')}</span>
     </div>
   );
+}
+
+const fresh = 60000;
+
+function ClaudeLimits({ check, now }: { check: Check, now: Date }) {
+  const { report, failure } = check;
+  const windows = report?.groups.flatMap(group => group.windows).filter(w =>
+    w.observed && (w.resets ? Date.parse(w.resets) : Date.parse(w.observed) + fresh) > now.getTime()) ?? [];
+  function row(w: UsageWindow) {
+    const stale = !!(failure || report?.error) || now.getTime() - Date.parse(w.observed!) >= fresh ||
+      !!(report?.checked && w.observed! < report.checked);
+    return <LimitRow window={w} now={now} stale={stale} />;
+  }
+  return <>
+    {['5-hour', 'Weekly'].map(label => {
+      const w = windows.find(item => item.label === label && !item.model);
+      return w ? row(w) : <div class="usage-window">
+        <span class="usage-name">{label}</span>
+        <span class="usage-unavailable">Unavailable</span>
+      </div>;
+    })}
+    {windows.filter(w => w.model).map(row)}
+  </>;
 }
 
 function ToolSection({ check, now }: { check: Check, now: Date }) {
   const { tool, pending, report, failure } = check;
   const groups = report?.groups ?? [];
   const resets = report?.resetCredits;
-  const state = pending ? 'Checking…' : report?.checked ? `Checked ${checkedText(report.checked)}` : '';
+  const claude = tool.type === 'claude';
+  const state = pending ? 'Checking…' : !claude && report?.checked ? `Checked ${checkedText(report.checked)}` : '';
   const error = failure || report?.error;
   return (
     <section class="usage-tool" aria-busy={pending}>
@@ -99,7 +129,8 @@ function ToolSection({ check, now }: { check: Check, now: Date }) {
         {report?.plan && <span class="usage-plan">{report.plan.toUpperCase()}</span>}
         {state && <span class="usage-state">{state}</span>}
       </div>
-      {groups.map(group => <>
+      {claude && (report || !pending) && <ClaudeLimits check={check} now={now} />}
+      {!claude && groups.map(group => <>
         {group.name && groups.length > 1 && <h4 class="usage-group">{group.name}</h4>}
         {group.windows.map(window => <LimitRow window={window} now={now} />)}
       </>)}
@@ -112,7 +143,7 @@ function ToolSection({ check, now }: { check: Check, now: Date }) {
         </div>
         <span class="usage-left">{resets.availableCount} left</span>
       </div>}
-      {error && (!failure && groups.length > 0
+      {error && (claude ? <p class="form-warning">{error}</p> : !failure && groups.length > 0
         ? <p class="form-warning">The last check failed. These values are from {checkedText(report?.checked)}. {error}</p>
         : <p class="form-error">{error}</p>)}
       {!error && !report && !pending && <p class="form-help">No check yet.</p>}
@@ -146,7 +177,11 @@ export class UsageDialog {
   private readonly dialog = element('usage-dialog', HTMLDialogElement);
   private checks: Check[] = [];
 
-  constructor(private readonly host: { server(): ServerInfo | null, settings(settings: Settings): void }) {}
+  private timer?: number;
+
+  constructor(private readonly host: { server(): ServerInfo | null, settings(settings: Settings): void }) {
+    this.dialog.addEventListener('close', () => this.dialog.ownerDocument.defaultView?.clearTimeout(this.timer));
+  }
 
   async open(): Promise<void> {
     const server = this.host.server();
@@ -194,6 +229,23 @@ export class UsageDialog {
   }
 
   private render(): void {
+    // Age or expire a reading while the dialog stays open without polling the CLI.
+    this.dialog.ownerDocument.defaultView?.clearTimeout(this.timer);
+    const now = Date.now();
+    let next = Infinity;
+    for (const check of this.checks) {
+      for (const group of check.report?.groups ?? []) {
+        for (const w of group.windows) {
+          if (!w.observed) continue;
+          const stale = Date.parse(w.observed) + fresh;
+          if (stale > now) next = Math.min(next, stale);
+          if (w.resets && Date.parse(w.resets) > now) next = Math.min(next, Date.parse(w.resets));
+        }
+      }
+    }
+    if (Number.isFinite(next)) this.timer = this.dialog.ownerDocument.defaultView!.setTimeout(() => {
+      if (this.dialog.open) this.render();
+    }, next - now);
     render(<Usage checks={this.checks} close={() => this.dialog.close()} refresh={() => this.load(true)} />, this.dialog);
   }
 }

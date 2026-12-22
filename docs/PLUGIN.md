@@ -275,7 +275,7 @@ manifests use these formats, and an external manifest can use them too:
 | `agy-models` | `models` | `agy models`. See [Model lists](notes/tools.md#model-lists). |
 | `pi-models` | `models` | `pi --list-models`. See [Model lists](notes/tools.md#model-lists). |
 | `codex-usage` | `usage` | A JSON-RPC session with `codex app-server`. See [Checks of each CLI](notes/usage.md#checks-of-each-cli). |
-| `claude-usage` | `usage` | `claude -p /usage --no-session-persistence`. See [Checks of each CLI](notes/usage.md#checks-of-each-cli). |
+| `claude-usage` | `usage` | External plugins use the text of `claude -p /usage --no-session-persistence`. The built-in plugin reads the structured report. See [Checks of each CLI](notes/usage.md#checks-of-each-cli). |
 | `agy-usage` | `usage` | `agy -p /usage --output-format json`. See [Checks of each CLI](notes/usage.md#checks-of-each-cli). |
 
 ## Launch inputs

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,8 +10,17 @@ import (
 	"testing"
 	"time"
 
+	"bbflow/internal/history"
+	"bbflow/internal/plugin"
 	"bbflow/internal/plugin/builtin"
+	"bbflow/internal/protocol"
 )
+
+func (u *usageReports) entry(kind string) usageEntry {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.entries[kind]
+}
 
 // usageServer returns a server whose built-in tools of the types are on, and the others
 // off. programs sets the CLI path of each built-in plugin to a test script.
@@ -115,9 +125,75 @@ func TestToolUsageReusesARecentCheckUntilARefresh(t *testing.T) {
 	}
 }
 
+func TestClaudeChatRejectionOverridesStaleUsage(t *testing.T) {
+	t.Setenv("SHELL", "/bin/sh")
+	reset := time.Now().UTC().Add(time.Hour).Truncate(time.Minute)
+	script := fmt.Sprintf(`if [ "$2" = /usage ]; then
+  echo '{"type":"assistant","usage_report":{"rate_limits":{"limits":[{"kind":"session","percent":0,"resets_at":"%s"},{"kind":"weekly_all","percent":12,"resets_at":"%s"}]}}}'
+  exit
+fi
+read message
+echo '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","rateLimitType":"five_hour","resetsAt":%d}}'
+echo '{"type":"result","is_error":true,"result":"Limit reached"}'
+`, reset.Format(time.RFC3339), reset.Add(24*time.Hour).Format(time.RFC3339), reset.Unix())
+	kind := string(builtin.ClaudeID)
+	program := usageScript(t, "claude", script)
+	s := usageServer(t, map[string]string{kind: program}, kind)
+	s.ctx = t.Context()
+	t.Cleanup(s.jobs.Wait)
+	check := func(refresh bool, used float64) {
+		t.Helper()
+		reply, err := s.toolUsage(t.Context(), kind, refresh)
+		if err != nil || reply.Error != "" || len(reply.Groups) != 1 || len(reply.Groups[0].Windows) != 2 {
+			t.Fatalf("usage: %+v, %v", reply, err)
+		}
+		windows := reply.Groups[0].Windows
+		if windows[0].Used != used || windows[0].Resets != reset.Format(time.RFC3339) || windows[1].Used != 12 {
+			t.Fatalf("want %v%% used and 12%% weekly, got %+v", used, windows)
+		}
+	}
+	check(false, 0)
+	settings, err := s.store.Settings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tool, _ := pluginTool(settings, kind)
+	dir := t.TempDir()
+	project, err := s.addProject("Chat", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft, err := s.store.CreatePreparation("Chat", dir, project.ID, history.Preparation{Chat: true, ToolID: tool.ID, ToolType: kind, Command: program})
+	if err != nil {
+		t.Fatal(err)
+	}
+	message, err := s.composer(draft.ID, &protocol.Draft{Text: "Hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, run, err := s.launchPrepared(t.Context(), draft.ID, draft.Preparation.Revision, message.Draft.Revision, protocol.Size{Rows: 24, Cols: 80}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runTurn(t, s, session, run)
+	check(false, 100)
+	check(true, 100)
+
+	// The correction belongs only to this program and reset. It must
+	// expire even if the next check reuses the report.
+	entry := s.usage.entry(kind)
+	if got := entry.reply(kind, reset); len(got.Groups) != 1 || len(got.Groups[0].Windows) != 1 || got.Groups[0].Windows[0].Label != "Weekly" {
+		t.Fatalf("retained expired session: %+v", got)
+	}
+	other := s.usage.forProgram(kind, "another-claude", entry.gen)
+	if got := other.reply(kind, time.Now()); len(got.Groups) != 0 {
+		t.Fatalf("applied rejection to another program: %+v", got)
+	}
+}
+
 func TestToolUsageKeepsTheLastReportAfterAFailure(t *testing.T) {
 	fail := filepath.Join(t.TempDir(), "fail")
-	claude := usageScript(t, "claude", "if [ -e '"+fail+"' ]; then echo 'Not logged in' >&2; exit 1; fi\necho 'Current session: 40% used · resets 4pm (America/Los_Angeles)'\n")
+	claude := usageScript(t, "claude", "if [ -e '"+fail+"' ]; then echo 'Not logged in' >&2; exit 1; fi\necho '{\"type\":\"assistant\",\"usage_report\":{\"rate_limits\":{\"limits\":[{\"kind\":\"session\",\"percent\":40}]}}}'\n")
 	claudeID := string(builtin.ClaudeID)
 	s := usageServer(t, map[string]string{claudeID: claude}, claudeID)
 	ctx := context.Background()
@@ -262,5 +338,64 @@ func TestLineWatchFindsALineAcrossWrites(t *testing.T) {
 	long.Write([]byte("d yes\nyes\n"))
 	if line, ok := long.answer(); !ok || line != "yes" {
 		t.Fatalf("got %q %v", line, ok)
+	}
+}
+
+func TestClaudeUsageStoresIndependentReadings(t *testing.T) {
+	var c claudeUsage
+	now := time.Now().UTC().Truncate(time.Second)
+	reset := now.Add(time.Hour)
+	week := now.Add(48 * time.Hour)
+	c.live("five_hour", 97, reset.Unix())
+	c.live("seven_day", 11, week.Unix())
+	c.live("five_hour", 0, reset.Unix())
+	c.live("five_hour", 100, now.Unix())
+	c.live("seven_day", 140, week.Unix())
+	c.live("five_hour", 100, week.Unix())
+	first := c.groups(now)[0].Windows
+	if first[0].Used != 97 || first[1].Used != 11 {
+		t.Fatal(first)
+	}
+	later := now.Add(time.Minute * 2)
+	c.check(plugin.UsageReport{Groups: []plugin.UsageGroup{{Windows: []plugin.UsageWindow{
+		{Label: "5-hour", Used: 0, Resets: reset.Format(time.RFC3339)},
+		{Label: "Weekly", Used: 20, Resets: week.Format(time.RFC3339)},
+		{Label: "Weekly", Model: "Sonnet", Used: 90, Resets: week.Format(time.RFC3339)},
+	}}}}, later)
+	got := c.groups(later)[0].Windows
+	if len(got) != 3 || got[0] != first[0] || got[1].Used != 20 || got[1].Observed != later.Format(time.RFC3339) || got[2].Model != "Sonnet" {
+		t.Fatal(got)
+	}
+	c.live("five_hour", 100, reset.Unix())
+	if w := c.groups(later)[0].Windows; w[0].Used != 100 || got[0].Used != 97 {
+		t.Fatal(w)
+	}
+	if w := c.groups(reset)[0].Windows; len(w) != 2 || w[0].Label != "Weekly" {
+		t.Fatal(w)
+	}
+	if w := c.groups(week); len(w) != 0 {
+		t.Fatal(w)
+	}
+}
+
+func TestClaudeUsageNewWindow(t *testing.T) {
+	var c claudeUsage
+	now := time.Now().UTC().Truncate(time.Second)
+	c.live("five_hour", 100, now.Add(time.Hour).Unix())
+	c.check(plugin.UsageReport{Groups: []plugin.UsageGroup{{Windows: []plugin.UsageWindow{
+		{Label: "5-hour", Used: 100},
+	}}}}, now)
+	if w := c.groups(now.Add(usageFresh))[0].Windows; w[0].Resets != now.Add(time.Hour).Format(time.RFC3339) {
+		t.Fatal(w)
+	}
+	c.check(plugin.UsageReport{Groups: []plugin.UsageGroup{{Windows: []plugin.UsageWindow{
+		{Label: "5-hour", Used: 0, Resets: now.Add(4 * time.Hour).Format(time.RFC3339)},
+		{Label: "Weekly", Used: 7},
+	}}}}, now)
+	if w := c.groups(now)[0].Windows; len(w) != 2 || w[0].Used != 0 {
+		t.Fatal(w)
+	}
+	if w := c.groups(now.Add(usageFresh))[0].Windows; len(w) != 1 || w[0].Label != "5-hour" {
+		t.Fatal(w)
 	}
 }

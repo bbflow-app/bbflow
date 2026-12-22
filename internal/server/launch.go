@@ -319,6 +319,7 @@ func (s *Server) launchPrepared(ctx context.Context, id history.SessionID, revis
 		if command, chat, err = s.chatLaunch(m, command, choices, "", folder, message); err != nil {
 			return session, nil, err
 		}
+		s.trackClaudeUsage(chat, m, settings)
 	}
 	// Check the message, the length of its command, and the startup steps before the
 	// claim. A failure then keeps the draft.

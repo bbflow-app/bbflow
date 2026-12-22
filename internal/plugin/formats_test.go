@@ -442,3 +442,32 @@ func TestManifestFormatsAreChecked(t *testing.T) {
 		}
 	}
 }
+
+func TestClaudeStructuredUsage(t *testing.T) {
+	now := time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
+	const stream = `{"type":"assistant","usage_report":{"rate_limits":{"limits":[
+{"kind":"session","percent":97,"resets_at":"2026-11-25T06:00:00-08:00"},
+{"kind":"weekly_all","percent":0,"resets_at":null},
+{"kind":"weekly_scoped","percent":28.5,"scope":{"model":{"display_name":"Sonnet"}}},
+{"kind":"weekly_scoped","percent":5,"scope":{"surface":{"display_name":"Claude Code"}}},
+{"kind":"weekly_scoped","percent":50},
+{"kind":"session","percent":0,"resets_at":"2026-11-25T10:00:00Z"}
+]}}}`
+	output := `{"type":"system","subtype":"init"}` + "\n" + strings.ReplaceAll(stream, "\n", "") + "\n" + `{"type":"result","result":"Current session: 0% used"}`
+	report, err := parseClaudeReport([]byte(output), now)
+	want := []UsageWindow{
+		{Label: "5-hour", Used: 97, Resets: "2026-11-25T14:00:00Z"},
+		{Label: "Weekly"},
+		{Label: "Weekly", Model: "Sonnet", Used: 28.5},
+		{Label: "Weekly", Model: "Claude Code", Used: 5},
+	}
+	if err != nil || len(report.Groups) != 1 || !reflect.DeepEqual(report.Groups[0].Windows, want) {
+		t.Fatalf("got %+v, %v", report, err)
+	}
+	for _, limits := range []string{"null", "[]", `[{"kind":"session","percent":null}]`, `[{"kind":"session"}]`, `[{"kind":"session","percent":-1}]`, `[{"kind":"unknown","percent":10}]`, `[{"kind":"session","percent":90,"resets_at":"bad"}]`} {
+		raw := `{"type":"assistant","usage_report":{"rate_limits":{"limits":` + limits + `}}}` + "\nCurrent session: 0% used\n"
+		if _, err := parseClaudeReport([]byte(raw), now); err == nil {
+			t.Errorf("accepted missing or invalid limits %s", limits)
+		}
+	}
+}

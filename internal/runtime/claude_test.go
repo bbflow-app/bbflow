@@ -42,6 +42,29 @@ func TestClaudeExitsBeforeReadingMessage(t *testing.T) {
 	}
 }
 
+func TestClaudeLimitReadings(t *testing.T) {
+	var got []string
+	c := &claudeChat{limit: func(kind string, used float64, reset int64) {
+		got = append(got, fmt.Sprintf("%s %g %d", kind, used, reset))
+	}}
+	c.Receive([]byte(`{"type":"assistant","rate_limit_info":{"status":"rejected","rateLimitType":"five_hour","resetsAt":1}}`))
+	for _, info := range []string{
+		`"status":"allowed","rateLimitType":"five_hour","resetsAt":1`,
+		`"status":"allowed_warning","rateLimitType":"five_hour","resetsAt":1,"utilization":97`,
+		`"status":"rejected","rateLimitType":"seven_day_sonnet","resetsAt":1`,
+		`"status":"rejected","rateLimitType":"five_hour"`,
+		`"status":"allowed","rateLimitType":"seven_day","resetsAt":2,"utilization":0`,
+		`"status":"allowed_warning","rateLimitType":"five_hour","resetsAt":3,"utilization":0.97`,
+		`"status":"rejected","rateLimitType":"five_hour","resetsAt":3`,
+		`"status":"rejected","rateLimitType":"seven_day","resetsAt":4`,
+	} {
+		c.Receive([]byte(`{"type":"rate_limit_event","rate_limit_info":{` + info + `}}`))
+	}
+	if strings.Join(got, ",") != "seven_day 0 2,five_hour 97 3,five_hour 100 3,seven_day 100 4" {
+		t.Fatalf("Claude limits: %v", got)
+	}
+}
+
 func TestClaudePermissionTurn(t *testing.T) {
 	store, s := chatStore(t)
 	c := &Connection{}
@@ -89,7 +112,7 @@ cat >/dev/null`
 
 func TestClaudeQuestionAndPlan(t *testing.T) {
 	var replies []string
-	c := &claudeChat{&pipeApprovals{ctx: context.Background(), write: func(b []byte) error {
+	c := &claudeChat{pipeApprovals: &pipeApprovals{ctx: context.Background(), write: func(b []byte) error {
 		replies = append(replies, string(b))
 		return nil
 	}, closeInput: func() error { return nil }}}
@@ -112,7 +135,7 @@ func TestClaudeRequestLifetime(t *testing.T) {
 	var replies []string
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	c := &claudeChat{&pipeApprovals{ctx: ctx, write: func(p []byte) error { replies = append(replies, string(p)); return nil }, closeInput: func() error { return nil }}}
+	c := &claudeChat{pipeApprovals: &pipeApprovals{ctx: ctx, write: func(p []byte) error { replies = append(replies, string(p)); return nil }, closeInput: func() error { return nil }}}
 	ask := func(id int, command string) {
 		c.Receive([]byte(fmt.Sprintf(`{"type":"control_request","request_id":"%d","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":%q}}}`, id, command)))
 	}

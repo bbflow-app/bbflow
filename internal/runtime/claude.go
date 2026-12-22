@@ -8,18 +8,41 @@ import (
 
 // Claude Code waits for another input line after the result. Close stdin at
 // that point so that it saves its session and exits before any queued turn.
-type claudeChat struct{ *pipeApprovals }
+type claudeChat struct {
+	*pipeApprovals
+	limit func(string, float64, int64)
+}
 
 func (c *claudeChat) Receive(line []byte) {
 	var event struct {
 		Type    string
 		ID      pipeRequestID `json:"request_id"`
 		Request json.RawMessage
+		Limit   struct {
+			Status, RateLimitType string
+			ResetsAt              int64
+			Utilization           *float64
+		} `json:"rate_limit_info"`
 	}
 	if json.Unmarshal(line, &event) != nil {
 		return
 	}
 	switch event.Type {
+	case "rate_limit_event":
+		l := event.Limit
+		if c.limit == nil || (l.RateLimitType != "five_hour" && l.RateLimitType != "seven_day") || l.ResetsAt <= 0 {
+			return
+		}
+		switch l.Status {
+		case "rejected":
+			c.limit(l.RateLimitType, 100, l.ResetsAt)
+		case "allowed", "allowed_warning":
+			// Claude reports a fraction here. An allowed request often has no reading.
+			if l.Utilization != nil && *l.Utilization >= 0 && *l.Utilization <= 1 {
+				c.limit(l.RateLimitType, *l.Utilization*100, l.ResetsAt)
+			}
+		}
+		return
 	case "result":
 		c.End()
 		return

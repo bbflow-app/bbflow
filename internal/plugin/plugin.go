@@ -111,10 +111,11 @@ type Catalog struct {
 
 // UsageWindow is one usage limit of a plan, such as the 5-hour limit.
 type UsageWindow struct {
-	Label  string  `json:"label"`
-	Model  string  `json:"model,omitempty"`
-	Used   float64 `json:"used"`
-	Resets string  `json:"resets,omitempty"`
+	Label    string  `json:"label"`
+	Model    string  `json:"model,omitempty"`
+	Used     float64 `json:"used"`
+	Resets   string  `json:"resets,omitempty"`
+	Observed string  `json:"observed,omitempty"` // Set by the server when readings have separate times.
 }
 
 // UnmarshalJSON requires a number in used. A missing used or null would read as 0, which

@@ -33,6 +33,8 @@ type Chat struct {
 	ACP   *acp.Turn
 	// Claude is one stream-json user message, without the line ending.
 	Claude string
+	// ClaudeLimit receives usage in percent and a reset time in Unix seconds.
+	ClaudeLimit func(kind string, used float64, reset int64)
 	// Version is the version of bbflow, which a chat client sends to the CLI.
 	Version string
 	// Started runs after the start of the process, with its error. It can be nil.
@@ -206,7 +208,7 @@ func RunChat(ctx context.Context, store *history.Store, session history.Session,
 			if request.Chat.Codex != nil {
 				proc.live = newCodexChat(approvals)
 			} else {
-				proc.live = &claudeChat{approvals}
+				proc.live = &claudeChat{pipeApprovals: approvals, limit: request.Chat.ClaudeLimit}
 			}
 		}
 		proc.start(task, stdout, stderr)

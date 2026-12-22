@@ -32,7 +32,7 @@ The `protocol`, `instance`, `pid`, and `port` must match `server.json`.
 The CLI rejects redirects and never opens another connection for the verified call.
 
 `GetServerInfo` needs no identity headers. All other unary requests carry
-`Bbflow-Protocol: bbflow/91` and `Bbflow-Instance` with the verified instance ID.
+`Bbflow-Protocol: bbflow/92` and `Bbflow-Instance` with the verified instance ID.
 A missing or mismatched header returns HTTP 409 with Connect code `aborted`
 before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -64,7 +64,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/91' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/92' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -186,7 +186,7 @@ nulls, and 64-bit integers.
 | `tool-preview` | Build the exact startup, chat, or title command with the command builder of the server. |
 | `tool-check` | Report in `installed` the plugin IDs whose [program](notes/tools.md#tool-program) the server finds, such as `{"codex": true}`. It finds only the CLI. |
 | `tool-models` | Read the model list of an active plugin. See [Model lists and usage limits](#model-lists-and-usage-limits). |
-| `tool-usage` | Read the last usage check of an active plugin. |
+| `tool-usage` | Read the usage limits of an active plugin. |
 | `title-tools` | List the title tools of the built-in and installed external plugins, and the `sample` message of a title test. The `command` of a tool has the default model and the [program](notes/tools.md#tool-program) of its plugin. |
 | `title-test` | Run a title tool once with the sample message. It saves nothing. |
 | `title-tool-set` | Test and save a title tool. See [Title tool change](#title-tool-change). |
@@ -614,10 +614,14 @@ the [program](notes/tools.md#tool-program) of its plugin tool, which must be on.
 that cannot read the settings. A disconnect stops a running check.
 
 In a usage reply, `plan` is absent when the CLI does not tell it. `groups` is empty
-without a report. `used` is a percent from 0 to 100, with at most one decimal.
+without readings. `used` is a percent from 0 to 100, with at most one decimal.
 The reply includes `resetCredits` when Codex reports a count, including zero.
 `availableCount` gives the total number of available manual resets.
 `expirations` lists known expiration times in RFC 3339 format, earliest first.
+
+Claude Code windows include `observed`, the RFC 3339 time bbflow received the
+reading. The reply's `checked` is the time of the last successful command.
+Live readings can arrive before any command succeeds.
 
 ### Title tool change
 
