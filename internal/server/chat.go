@@ -542,7 +542,7 @@ func (r *runningSession) liveChat(ctx context.Context, store *history.Store, run
 	if a := &p.acp; a.open && a.chunk >= 0 {
 		t.Steps[a.chunk].Text = cut(strings.TrimSpace(a.text.String()), chatStepText)
 	}
-	snapshot := chatParser{print: p.print, acp: acpState{context: p.acp.context, usage: p.acp.usage}, turn: t, denied: p.denied, rejected: p.rejected, unknown: p.unknown, links: map[int]int{}}
+	snapshot := chatParser{print: p.print, codex: p.codex, acp: acpState{context: p.acp.context, usage: p.acp.usage}, turn: t, denied: p.denied, rejected: p.rejected, unknown: p.unknown, links: map[int]int{}}
 	snapshot.finish()
 	return nil
 }
@@ -795,8 +795,6 @@ func (p *chatParser) line(kind history.EventKind, line []byte) {
 		var m struct{ Type, UUID string }
 		if json.Unmarshal(line, &m) == nil && m.Type == "user" && m.UUID != "" {
 			p.lastInput = m.UUID
-			p.turn.Result = false
-			p.turn.Reply = ""
 			return
 		}
 		p.acpSent(line)
@@ -821,6 +819,14 @@ func (p *chatParser) output(line []byte) {
 	}
 	turn := p.turn
 	turn.Native = nativeID(event.SessionID, turn.Native)
+	// A follow-up can be recorded after Claude's result even if the pipe
+	// write fails. Keep that result until Claude starts another response.
+	if turn.Result && p.lastInput != "" && (event.Type == "stream_event" || event.Type == "assistant" || event.Type == "result") {
+		if p.reply != strings.TrimSpace(turn.Reply) {
+			p.agentText(turn.Reply)
+		}
+		turn.Result, turn.Reply, turn.ReplyError = false, "", false
+	}
 	if event.Type == "stream_event" {
 		var chunk struct {
 			Type  string
@@ -860,6 +866,7 @@ func (p *chatParser) output(line []byte) {
 			}
 		} else {
 			turn.Result, turn.Reply, turn.ReplyError = true, text, event.IsError
+			p.lastInput = ""
 		}
 		for _, denial := range event.PermissionDenials {
 			if i, ok := p.tools[denial.ToolUseID]; ok && denial.ToolUseID != "" {
@@ -945,6 +952,22 @@ func (p *chatParser) finish() {
 		for denial, step := range p.links {
 			if step > i {
 				p.links[denial]--
+			}
+		}
+	}
+	// Codex reports completion without a reply body. Its last message
+	// cannot answer a follow-up that came after it.
+	if p.codex != nil && turn.Result && !turn.ReplyError {
+		for _, step := range slices.Backward(turn.Steps) {
+			if step.Kind != protocol.ChatText {
+				continue
+			}
+			if step.Name == "User" {
+				turn.Reply = ""
+				break
+			}
+			if step.Name == "" {
+				break
 			}
 		}
 	}

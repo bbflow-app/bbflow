@@ -32,6 +32,11 @@ type turnUsage struct {
 // Claude reports uncached input. Codex includes cache hits in its input
 // and reasoning in its output. The breakdown must not count either twice.
 func (u *turnUsage) result(data json.RawMessage, claude bool, cost float64) {
+	// Claude counts tokens per result. A later error can omit the
+	// cumulative session cost even when an earlier result reported it.
+	if claude && cost > 0 {
+		u.threadCost, u.cost = true, cost
+	}
 	var x struct {
 		Input     int64 `json:"input_tokens"`
 		Output    int64 `json:"output_tokens"`
@@ -51,8 +56,6 @@ func (u *turnUsage) result(data json.RawMessage, claude bool, cost float64) {
 		*u = turnUsage{thread: true, input: x.Input, output: x.Output, read: x.Cached, write: x.Written, reasoning: x.Reasoning}
 		return
 	}
-	// Claude counts tokens per result, but reports a cumulative session cost.
-	u.threadCost, u.cost = true, cost
 	u.input += x.Input + x.Read + x.Created
 	u.output += x.Output
 	u.read += x.Read

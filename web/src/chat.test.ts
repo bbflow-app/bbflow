@@ -189,6 +189,16 @@ test('Send now shows the message between agent steps in the same turn', async t 
   assert.match(root.textContent!, /Before\..*Include <all> tests.*After\./s);
 });
 
+test('a completed turn without a reply after the follow-up shows no extra reply', async t => {
+  const { root } = fixture(t, { through: 1, more: false, turns: [chatTurn({ reply: '', steps: [
+    { kind: 'text', text: 'Already done' },
+    { kind: 'text', name: 'User', message },
+  ] })] });
+  await Promise.resolve();
+  assert.ok(root.querySelector('.chat-progress + .chat-user .unconfirmed'));
+  assert.equal(root.querySelector('.chat-reply, .chat-incomplete'), null);
+});
+
 test('each chat turn folds exact search and operation prompts', async t => {
   const instance = { pid: 1, executable: '', protocol: 'test', instance: 'test', port: 1234, dataDir: '/fixture' };
   const text = `${searchPrompt(instance, 'chat', 'ab12')}\n\n${operationPrompt(instance, 'chat')}\n\nWhy?`;

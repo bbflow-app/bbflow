@@ -342,7 +342,7 @@ export class ChatView {
             </div>)}
             {partial?.text && !turn.result && <AgentText workspace={workspace} text={partial.text} />}
             {!turn.ended && !turn.result && !this.problem && <CodexActivity turn={turn} waiting={requests.length > 0} />}
-            {turn.result && <AgentText workspace={workspace} text={turn.reply} error={!!turn.replyError} />}
+            {turn.result && turn.reply && <AgentText workspace={workspace} text={turn.reply} error={!!turn.replyError} />}
             {turn.problem && <pre class="chat-output">{turn.problem}</pre>}
             {turn.denials.length > 0 && <div class="chat-note chat-denied">
               <strong>Denied actions </strong><span>{turn.denials.join(', ')}</span>

@@ -64,6 +64,36 @@ func TestCodexSteerDuringReply(t *testing.T) {
 	}
 }
 
+func TestCodexCompletionWithoutFollowUpReply(t *testing.T) {
+	for _, rejected := range []bool{false, true} {
+		p := newChatParser(&protocol.ChatTurn{}, "")
+		for _, line := range []acpLine{
+			sent(`{"id":1,"method":"initialize","params":{"clientInfo":{"name":"bbflow"}}}`),
+			sent(`{"id":3,"method":"turn/start","params":{"threadId":"th"}}`),
+			received(`{"id":3,"result":{"turn":{"id":"t"}}}`),
+			received(`{"method":"item/completed","params":{"threadId":"th","turnId":"t","item":{"type":"agentMessage","id":"a","text":"Already done"}}}`),
+		} {
+			p.line(line.kind, []byte(line.text))
+		}
+		p.turn.Steps = append(p.turn.Steps, protocol.ChatStep{Kind: protocol.ChatText, Name: "User", Input: "9"})
+		if rejected {
+			p.rejected = []int{1}
+		}
+		p.line(history.EventStdout, []byte(`{"method":"turn/completed","params":{"threadId":"th","turn":{"id":"t","status":"completed"}}}`))
+		p.finish()
+		if !p.turn.Result {
+			t.Fatal("lost completed status")
+		}
+		if rejected {
+			if p.turn.Reply != "Already done" || len(p.turn.Steps) != 0 {
+				t.Fatalf("lost final reply: %+v", p.turn)
+			}
+		} else if s := p.turn.Steps; p.turn.Reply != "" || len(s) != 2 || s[0].Text != "Already done" || s[1].Name != "User" {
+			t.Fatalf("unexpected answer to the follow-up: %+v", p.turn)
+		}
+	}
+}
+
 func TestCodexActivity(t *testing.T) {
 	p := newChatParser(&protocol.ChatTurn{}, "")
 	for _, line := range []acpLine{

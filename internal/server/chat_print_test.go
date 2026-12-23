@@ -35,6 +35,30 @@ func TestPrintStreams(t *testing.T) {
 	}
 }
 
+func TestClaudeInputAfterResult(t *testing.T) {
+	input := sent(`{"type":"user","uuid":"next"}`)
+	failed := received(`{"type":"result","is_error":true,"result":"Limit reached","user_message_uuids":["first"]}`)
+	last := received(`{"type":"result","result":"Two","user_message_uuids":["next"]}`)
+	if got := parseLines([]acpLine{failed, input}); !got.Result || !got.ReplyError || got.Reply != "Limit reached" {
+		t.Fatalf("lost the error after a late write: %+v", got)
+	}
+	first := received(`{"type":"result","result":"Context usage","user_message_uuids":["first"]}`)
+	for _, lines := range [][]acpLine{{first, input, last}, {input, first, last}} {
+		got := parseLines(lines)
+		if !got.Result || got.Reply != "Two" || len(got.Steps) != 1 || got.Steps[0].Text != "Context usage" {
+			t.Fatalf("lost the earlier result: %+v", got)
+		}
+	}
+	partial := received(`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Tw"}}}`)
+	if got := parseLines([]acpLine{failed, input, partial}); got.Result || got.ReplyError || got.Reply != "" || len(got.Steps) != 2 || got.Steps[0].Text != "Limit reached" {
+		t.Fatalf("stale error while streaming: %+v", got)
+	}
+	assistant := received(`{"type":"assistant","message":{"content":[{"type":"text","text":"Context usage"}]}}`)
+	if got := parseLines([]acpLine{assistant, first, input, last}); len(got.Steps) != 1 || got.Steps[0].Text != "Context usage" {
+		t.Fatalf("duplicated the previous message: %+v", got)
+	}
+}
+
 func TestClaudeFollowUpUsage(t *testing.T) {
 	lines := []acpLine{
 		sent(`{"type":"user","uuid":"next"}`),
@@ -49,6 +73,12 @@ func TestClaudeFollowUpUsage(t *testing.T) {
 		turn := parseLines(append(lines, received(`{"type":"result","user_message_uuids":["next"],"result":"Two","usage":`+test.last+`,"total_cost_usd":0.02}`)))
 		if got := printUsage(turn); got == nil || got.Text != test.summary || got.Output != test.breakdown {
 			t.Fatalf("usage: %+v", got)
+		}
+	}
+	for _, cost := range []string{"", `,"total_cost_usd":0`} {
+		turn := parseLines(append(lines, received(`{"type":"result","is_error":true,"result":"Error","usage":{"input_tokens":0}`+cost+`}`)))
+		if got := printUsage(turn); got == nil || got.Text != "22 tokens · thread cost $0.012 reported" {
+			t.Fatalf("lost cumulative cost: %+v", got)
 		}
 	}
 }
