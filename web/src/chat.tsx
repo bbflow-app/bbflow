@@ -321,13 +321,17 @@ export class ChatView {
         const value = turn.choices?.permission ?? '';
         const permission = value && (this.host.permission(turn.toolType ?? '', value) ?? value);
         const open = this.details === turn.run;
-        const partial = turn.steps.find(step => step.kind === 'text' && step.name === 'Partial');
+        // Only trailing text is still the reply. A follow-up or a tool can
+        // leave an unfinished Codex message earlier in the timeline.
+        const last = turn.steps.at(-1);
+        const tail = last?.kind === 'text' && last.name === 'Usage' ? turn.steps.at(-2) : last;
+        const partial = tail?.kind === 'text' && tail.name === 'Partial' ? tail : undefined;
         const requests = !turn.ended && this.agent?.run === turn.run ? this.agent.requests : [];
         return <Fragment key={turn.run}>
           {switched && <ToolSwitch turn={turn} prompt={prompt} />}
           <article class="chat-turn" data-turn={turn.run}>
             {turn.message && <Message message={turn.message} prompt={prompt} session={this.session} server={this.host.server()} />}
-            <Timeline turn={turn} session={this.session} server={this.host.server()} />
+            <Timeline turn={turn} partial={partial} session={this.session} server={this.host.server()} />
             {requests.map(req => <div key={req.id} class="chat-permission" role="group" aria-label="Permission request">
               <strong>{req.title || 'Permission request'}</strong>
               <PermissionInput input={req.input} />
@@ -673,7 +677,7 @@ function repeatedReply(turn: ChatTurn): ChatStep | undefined {
   }
 }
 
-function Timeline({ turn, session, server }: { turn: ChatTurn; session: string; server: ServerInfo | null }) {
+function Timeline({ turn, partial, session, server }: { turn: ChatTurn; partial: ChatStep | undefined; session: string; server: ServerInfo | null }) {
   // A large turn can lose its first steps between reads. Keep the key of a
   // group if any of its steps remain, even when its first step is gone.
   const previous = useRef(new Map<number, number>());
@@ -686,7 +690,7 @@ function Timeline({ turn, session, server }: { turn: ChatTurn; session: string; 
     const index = offset + i;
     if (step.kind === 'text') {
       if (step.message) items.push(<Message key={index} message={step.message} session={session} server={server} prompt={undefined} />);
-      else if (step !== repeated && step.name !== 'Usage' && step.name !== 'Partial') items.push(<Progress key={index} step={step} />);
+      else if (step !== repeated && step !== partial && step.name !== 'Usage') items.push(<Progress key={index} step={step} />);
       i++;
       continue;
     }

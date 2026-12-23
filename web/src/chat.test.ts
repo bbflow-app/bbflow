@@ -1223,6 +1223,28 @@ test('only live requests have permission controls, including on an empty refresh
   assert.ok(root.querySelector('.chat-permission') === null);
 });
 
+test('interrupted text stays before a follow-up and tool while running and after Stop', async t => {
+  const live = chatTurn({ status: 'running', ended: '', result: false, reply: '', steps: [
+    { kind: 'text', name: 'Partial', text: 'Tides rise' },
+    { kind: 'text', name: 'User', message: { ...message, text: 'Run a command', confirmed: true } },
+    call(1),
+    { kind: 'text', name: 'Usage', text: '10 tokens' },
+  ] });
+  const stopped = { ...live, status: 'stopped', ended: at(2) };
+  const { root, view } = fixture(t, { turns: [live], through: 1, more: false }, { turns: [stopped], through: 2, more: false });
+  await Promise.resolve();
+  const checkOrder = () => {
+    assert.equal(root.querySelector('.chat-progress')?.textContent?.trim(), 'Tides rise');
+    assert.ok(root.querySelector('.chat-progress + .chat-user + .chat-work'));
+    assert.equal(root.querySelector('.chat-reply'), null);
+  };
+  checkOrder();
+  assert.ok(root.querySelector('.chat-time-running'));
+  await view.refresh();
+  checkOrder();
+  assert.ok(root.querySelector('.chat-work + .chat-stopped'));
+});
+
 test('a final reply replaces partial text and exposes the token breakdown and tool arguments', async t => {
   const partial = chatTurn({ ended: '', result: false, reply: '', steps: [
     { kind: 'text', name: 'Partial', text: '**First** <script>bad</script>' },
