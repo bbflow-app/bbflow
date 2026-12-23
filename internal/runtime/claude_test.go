@@ -10,6 +10,22 @@ import (
 	"bbflow/internal/history"
 )
 
+func TestClaudeFollowUpResult(t *testing.T) {
+	closed := false
+	c := &claudeChat{pipeApprovals: &pipeApprovals{closeInput: func() error { closed = true; return nil }}, lastInput: "second"}
+	c.Receive([]byte(`{"type":"result","user_message_uuids":["first"]}`))
+	if closed {
+		t.Fatal("closed before follow-up")
+	}
+	c.Receive([]byte(`{"type":"result","user_message_uuids":["second"]}`))
+	if !closed {
+		t.Fatal("stdin left open after the last reply")
+	}
+	if ClaudePending("second", nil, false) || ClaudePending("second", []string{"first"}, true) {
+		t.Fatal("waited for more output after a result without IDs or an error")
+	}
+}
+
 func TestClaudeExitsBeforeReadingMessage(t *testing.T) {
 	// The message cannot fit in the pipe, even if the write starts before the shell exits.
 	message := `{"type":"user","message":{"role":"user","content":"` + strings.Repeat("x", 2<<20) + `"}}`

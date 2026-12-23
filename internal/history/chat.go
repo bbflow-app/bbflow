@@ -12,6 +12,22 @@ import (
 // Claude Code or the thread ID of Codex. It is independent of the bbflow session ID.
 type NativeSessionID string
 
+type Attachment struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	MediaType string `json:"mediaType"`
+	Size      int    `json:"size"`
+	Path      string `json:"path"`
+}
+
+type SentMessage struct {
+	Revision    int64        `json:"revision"`
+	Created     string       `json:"created"`
+	Text        string       `json:"text"`
+	Attachments []Attachment `json:"attachments"`
+	Confirmed   bool         `json:"confirmed"`
+}
+
 // ChatStepKind is the kind of a step of a chat turn.
 type ChatStepKind string
 
@@ -21,13 +37,15 @@ const (
 	ChatTool     ChatStepKind = "tool"
 )
 
-// ChatStep is one step of a chat turn, derived from the recorded output of the turn. A
+// ChatStep is one step of a chat turn, derived from the recorded events of the turn. A
 // tool step has the name and a short form of the input of the call, and the output of
 // its result when the result arrived. Text and Output are cut at a length limit. Started
 // and Ended are the times when the server recorded the line that started the call and
 // the line that ended it. A call whose first line already ends it has no times.
 // DurationMS is the duration that the CLI reported for the call, or zero.
 type ChatStep struct {
+	// The server fills Message from the draft revision of a User step for display.
+	Message    *SentMessage `json:"message,omitempty"`
 	Kind       ChatStepKind `json:"kind"`
 	Text       string       `json:"text,omitempty"`
 	Name       string       `json:"name,omitempty"`
@@ -47,7 +65,7 @@ const (
 	ChatPrint ChatProtocol = "print"
 	ChatACP   ChatProtocol = "acp"
 	// Bump this when the parser changes the derived result.
-	ChatParserVersion = 5
+	ChatParserVersion = 6
 )
 
 // NewChatRun records the launch choices even if the process fails before its start event.
@@ -73,7 +91,7 @@ func (s *Store) SaveChatDraft(sid SessionID, run RunID, base int64, data []byte)
 	if run == "" || !pending(data) {
 		return 0, errors.New("a chat send needs a run and a pending message")
 	}
-	return s.saveDraft(sid, base, data, true, run)
+	return s.saveDraft(sid, base, data, true, run, "")
 }
 
 // RunRecord reads the recording bounds of a single run.

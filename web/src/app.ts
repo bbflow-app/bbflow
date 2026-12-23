@@ -266,6 +266,10 @@ const composer = new Composer({
   // A send of this view reached the terminal, so a note about a message that the
   // startup steps did not send is over.
   delivered: () => { closeEditor(); startupHint(); },
+  canSteer: () => {
+    const turn = chatView.current;
+    return !!turn && !turn.result && (turn.toolType === 'codex' || turn.toolType === 'claude');
+  },
   turn: revision => chatActive() && live(selected?.status) ? queueRun(chatView.current, revision) : undefined,
 });
 let chatAgent: ChatTurns['agent'];

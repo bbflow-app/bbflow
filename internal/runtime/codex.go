@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -20,11 +21,23 @@ type CodexTurn struct {
 	Images []string
 }
 
+func (t *CodexTurn) input() []map[string]string {
+	var input []map[string]string
+	if t.Text != "" {
+		input = append(input, map[string]string{"type": "text", "text": t.Text})
+	}
+	for _, path := range t.Images {
+		input = append(input, map[string]string{"type": "localImage", "path": path})
+	}
+	return input
+}
+
 // The run loop owns the protocol state. Receive hands it each recorded
 // line in order. Closing closed releases the reader during shutdown.
 type codexChat struct {
 	*pipeApprovals
 	lines   chan []byte
+	steers  chan codexSteer
 	closed  chan struct{}
 	once    sync.Once
 	thread  history.NativeSessionID
@@ -37,7 +50,7 @@ type CodexTurnID string
 type CodexItemID string
 
 func newCodexChat(a *pipeApprovals) *codexChat {
-	return &codexChat{pipeApprovals: a, lines: make(chan []byte), closed: make(chan struct{}), changes: make(map[CodexItemID]json.RawMessage)}
+	return &codexChat{pipeApprovals: a, lines: make(chan []byte), steers: make(chan codexSteer), closed: make(chan struct{}), changes: make(map[CodexItemID]json.RawMessage)}
 }
 
 func (c *codexChat) Receive(line []byte) {
@@ -96,8 +109,27 @@ func (c *codexChat) run(r Launch, dir string) error {
 	expected := codexRequestID("1")
 	stop := c.ctx.Done()
 	var timeout <-chan time.Time
+	steerID := 4 // initialize, thread, turn and interrupt use IDs 1 to 4.
+	var reply chan error
+	var steers <-chan codexSteer
+	defer func() {
+		if reply != nil {
+			reply <- errors.New("Codex ended before confirming the message")
+		}
+	}()
 	for {
 		select {
+		case req := <-steers:
+			if reply != nil {
+				req.reply <- ErrSteerRejected
+				continue
+			}
+			steerID++
+			if err := c.writeSteer(req, steerID); err != nil {
+				req.reply <- err
+				continue
+			}
+			reply = req.reply
 		case <-stop:
 			if c.turn == "" {
 				return c.ctx.Err()
@@ -119,6 +151,7 @@ func (c *codexChat) run(r Launch, dir string) error {
 				Result     struct {
 					Thread            struct{ ID history.NativeSessionID }
 					Turn              struct{ ID CodexTurnID }
+					TurnID            CodexTurnID
 					ApprovalPolicy    json.RawMessage
 					ApprovalsReviewer string
 					Sandbox           struct{ Type string }
@@ -132,6 +165,18 @@ func (c *codexChat) run(r Launch, dir string) error {
 				if finished || err != nil {
 					return err
 				}
+				continue
+			}
+			if reply != nil && string(m.ID) == strconv.Itoa(steerID) {
+				switch {
+				case m.Error != nil:
+					reply <- fmt.Errorf("%w: %s", ErrSteerRejected, m.Error.Message)
+				case m.Result.TurnID != c.turn:
+					reply <- errors.New("Codex did not confirm the active turn")
+				default:
+					reply <- nil
+				}
+				reply = nil
 				continue
 			}
 			if codexRequestID(m.ID) != expected || expected == "" {
@@ -178,14 +223,7 @@ func (c *codexChat) run(r Launch, dir string) error {
 				if policy.sandbox != "" && (got.Sandbox.Type != policy.resultType || string(got.ApprovalPolicy) != fmt.Sprintf("%q", policy.approval) || policy.reviewer != "" && got.ApprovalsReviewer != policy.reviewer) {
 					return errors.New("Codex did not apply the selected permissions")
 				}
-				var input []map[string]string
-				if t.Text != "" {
-					input = append(input, map[string]string{"type": "text", "text": t.Text})
-				}
-				for _, path := range t.Images {
-					input = append(input, map[string]string{"type": "localImage", "path": path})
-				}
-				params := map[string]any{"threadId": c.thread, "input": input}
+				params := map[string]any{"threadId": c.thread, "input": t.input()}
 				if r.Choices.Effort != "" {
 					params["effort"] = r.Choices.Effort
 				}
@@ -207,6 +245,7 @@ func (c *codexChat) run(r Launch, dir string) error {
 				if c.turn == "" {
 					return errors.New("Codex returned no turn ID")
 				}
+				steers = c.steers
 				expected = ""
 			}
 		}

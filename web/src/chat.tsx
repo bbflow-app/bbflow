@@ -327,7 +327,7 @@ export class ChatView {
           {switched && <ToolSwitch turn={turn} prompt={prompt} />}
           <article class="chat-turn" data-turn={turn.run}>
             {turn.message && <Message message={turn.message} prompt={prompt} session={this.session} server={this.host.server()} />}
-            <Timeline turn={turn} />
+            <Timeline turn={turn} session={this.session} server={this.host.server()} />
             {requests.map(req => <div key={req.id} class="chat-permission" role="group" aria-label="Permission request">
               <strong>{req.title || 'Permission request'}</strong>
               <PermissionInput input={req.input} />
@@ -668,11 +668,12 @@ function repeatedReply(turn: ChatTurn): ChatStep | undefined {
   if (!turn.result) return;
   for (let i = turn.steps.length - 1; i >= 0; i--) {
     const step = turn.steps[i]!;
+    if (step.message) return;
     if (step.kind === 'text' && !step.name) return step.text === turn.reply.trim() ? step : undefined;
   }
 }
 
-function Timeline({ turn }: { turn: ChatTurn }) {
+function Timeline({ turn, session, server }: { turn: ChatTurn; session: string; server: ServerInfo | null }) {
   // A large turn can lose its first steps between reads. Keep the key of a
   // group if any of its steps remain, even when its first step is gone.
   const previous = useRef(new Map<number, number>());
@@ -684,7 +685,8 @@ function Timeline({ turn }: { turn: ChatTurn }) {
     const step = turn.steps[i]!;
     const index = offset + i;
     if (step.kind === 'text') {
-      if (step !== repeated && step.name !== 'Usage' && step.name !== 'Partial') items.push(<Progress key={index} step={step} />);
+      if (step.message) items.push(<Message key={index} message={step.message} session={session} server={server} prompt={undefined} />);
+      else if (step !== repeated && step.name !== 'Usage' && step.name !== 'Partial') items.push(<Progress key={index} step={step} />);
       i++;
       continue;
     }

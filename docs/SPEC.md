@@ -102,8 +102,8 @@ second time.
 
 ### Chat sessions
 
-A chat session runs the agent without a PTY. Each message is a **turn**. The CLI gets
-the message and prints structured lines. The server records each line and derives the
+A chat session runs the agent without a PTY. Each run is a **turn**. The CLI reads
+the opening message and prints structured lines. The server records each line and derives the
 steps, the reply, and the denied actions of the turn from them. The chat view shows the
 turns in place of a terminal.
 
@@ -111,7 +111,9 @@ A turn uses the print mode of the CLI, the Codex app server, or the Agent Client
 Protocol (ACP). With ACP, one process can serve several turns. The next turn resumes the
 native session of the CLI when the same tool continues and has a session to resume.
 Otherwise the turn starts a new native session and gets the handoff folder.
-The user can queue one follow-up, which starts only after the current turn succeeds.
+The user can queue one follow-up for the next turn. It starts after the current turn
+succeeds. With built-in Codex and Claude Code, the user can also send the queued
+message into the running turn without interrupting the agent.
 When an agent asks for approval, any view can answer once.
 
 ### Status and titles
@@ -272,8 +274,9 @@ the same change updates this section.
 - bbflow does not inject prompts into a session. The first message and the handoff
   prompt are text that the user sees and sends. Except in a startup step, bbflow sends
   nothing to a running terminal after a wait for the agent.
-- A queued chat message starts only after the previous turn ended with a successful
-  result, and only when the same tool resumes the native session.
+- Automatic delivery of a queued message requires a successful turn and the same
+  tool resuming the native session. **Send now** delivers the message to the running
+  turn once and removes it from the queue.
 - bbflow accepts a permission decision only for a live request, and only once.
 - Silence is not proof that an agent finished or is ready for input.
 

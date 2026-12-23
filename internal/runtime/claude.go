@@ -2,15 +2,23 @@ package runtime
 
 import (
 	"encoding/json"
+	"slices"
 
 	"bbflow/internal/protocol"
 )
 
-// Claude Code waits for another input line after the result. Close stdin at
-// that point so that it saves its session and exits before any queued turn.
+// Claude may process input sent during the final answer in a second
+// response. Close stdin after the result that covers the latest input.
 type claudeChat struct {
 	*pipeApprovals
-	limit func(string, float64, int64)
+	lastInput string // protected by writeMu
+	limit     func(string, float64, int64)
+}
+
+// ClaudePending is shared with replay. Older CLIs that omit the list
+// still need EOF to exit. A failed result cannot promise another reply.
+func ClaudePending(last string, ids []string, failed bool) bool {
+	return last != "" && !failed && len(ids) > 0 && !slices.Contains(ids, last)
 }
 
 type claudeWindow struct {
@@ -37,6 +45,8 @@ func (c *claudeChat) readLimit(kind string, w claudeWindow) {
 func (c *claudeChat) Receive(line []byte) {
 	var event struct {
 		Type    string
+		IsError bool          `json:"is_error"`
+		Inputs  []string      `json:"user_message_uuids"`
 		ID      pipeRequestID `json:"request_id"`
 		Request json.RawMessage
 		Limit   struct {
@@ -58,7 +68,11 @@ func (c *claudeChat) Receive(line []byte) {
 		c.readLimit(l.RateLimitType, l.claudeWindow)
 		return
 	case "result":
-		c.End()
+		c.writeMu.Lock()
+		if !ClaudePending(c.lastInput, event.Inputs, event.IsError) {
+			c.End()
+		}
+		c.writeMu.Unlock()
 		return
 	case "control_cancel_request":
 		c.cancel(event.ID)

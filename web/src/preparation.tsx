@@ -35,7 +35,7 @@ export class PreparationEditor {
   private readonly startIcon = document.createElement('span');
   private readonly status = element('composer-status', HTMLElement);
   private readonly review = element('composer-review', HTMLButtonElement);
-  private readonly actions = element('composer-actions', HTMLElement);
+  private readonly working = element('chat-working', HTMLElement);
   private readonly submit = element('composer-submit', HTMLButtonElement);
   private readonly back = element('draft-back', HTMLElement);
   private readonly settings = element('draft-settings', HTMLElement);
@@ -586,14 +586,16 @@ export class PreparationEditor {
 
   // Keep a single submit action for mouse, keyboard and touch in every session.
   private placeSubmit(): void {
-    const options = this.visible && !this.writing;
-    const info = options ? this.startInfo : this.actions;
-    if (this.status.parentElement !== info) info.append(this.status, this.review);
-    if (!options) {
+    if (!this.visible || this.writing) {
       this.startIcon.remove();
-      if (this.submit.parentElement !== this.actions) this.actions.append(this.submit);
+      if (this.submit.parentElement === this.startButtons) {
+        // Restore the original tab order and keep Unqueue next to Send now.
+        this.working.before(this.status, this.review);
+        this.working.after(this.submit);
+      }
       return;
     }
+    if (this.status.parentElement !== this.startInfo) this.startInfo.append(this.status, this.review);
     if (this.startIcon.parentElement !== this.submit) this.submit.prepend(this.startIcon);
     // The composer owns the selected action. Keep the disabled button on the other side.
     if (this.startButtons.children[this.chat ? 1 : 0] !== this.submit) {

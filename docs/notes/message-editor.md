@@ -116,8 +116,9 @@ read.
 ## Draft save and sync
 
 The editor saves the draft 400 milliseconds after an editing pause and before a session
-switch. Each save is an immutable `draft` event in SQLite, without a run ID, and its
-event sequence is the revision. Drafts never appear in terminal frames. The server
+switch. Each save is an immutable `draft` event in SQLite. Its event sequence is the
+revision. Only a send attempt and receipt for **Send now** carry the running turn's
+ID. Drafts never appear in terminal frames. The server
 pushes each saved draft to every view of the session. A view without unsaved edits
 applies a newer draft. A view with unsaved edits keeps them. Its next save wins
 unless another view sent or [queued](chat.md#chat-sessions) the message.

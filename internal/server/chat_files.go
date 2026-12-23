@@ -1,7 +1,9 @@
 package server
 
 import (
+	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"bbflow/internal/plugin"
@@ -73,7 +75,12 @@ func (s *Server) printFiles(m plugin.Manifest, command string, first *firstMessa
 		if text != "" {
 			images = append([]any{map[string]string{"type": "text", "text": text}}, images...)
 		}
-		line, err := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": images}})
+		var id [16]byte
+		rand.Read(id[:])
+		id[6] = id[6]&0x0f | 0x40
+		id[8] = id[8]&0x3f | 0x80
+		uuid := fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
+		line, err := json.Marshal(map[string]any{"type": "user", "uuid": uuid, "message": map[string]any{"role": "user", "content": images}})
 		if err != nil {
 			return "", "", err
 		}

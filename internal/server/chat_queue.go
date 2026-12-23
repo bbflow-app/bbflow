@@ -3,11 +3,13 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"strings"
 
 	"bbflow/internal/history"
 	"bbflow/internal/plugin"
+	"bbflow/internal/plugin/builtin"
 	"bbflow/internal/protocol"
 	agent "bbflow/internal/runtime"
 )
@@ -25,7 +27,7 @@ func (s *Server) queueChat(sid history.SessionID, run history.RunID, revision in
 		return protocol.Composer{}, errors.New("the chat turn has changed")
 	}
 	if r.delivering {
-		return protocol.Composer{}, errors.New("the agent is still starting this turn")
+		return protocol.Composer{}, errors.New("a message is being delivered")
 	}
 	if (r.queued != 0) == queued || (!queued && r.queued != revision) {
 		return protocol.Composer{}, errors.New("the queue has changed")
@@ -114,4 +116,76 @@ func (s *Server) sendQueued(ctx context.Context, r *runningSession, previous *ag
 		return err
 	}
 	return s.startChat(session, run, r.queued)
+}
+
+// steerChat consumes the same revision that automatic delivery would use.
+// Build attachments before claiming it, then recheck both run and revision.
+func (s *Server) steerChat(sid history.SessionID, run history.RunID, revision int64) (protocol.Composer, error) {
+	var empty protocol.Composer
+	r := s.running(sid)
+	if r == nil || !r.chat || run == "" || revision <= 0 || (r.toolType != builtin.ClaudeID && r.toolType != builtin.CodexID) {
+		return empty, errors.New("this chat cannot accept a message during a turn")
+	}
+	connection := s.connection(sid)
+	state, _, err := s.messageDraft(sid, revision)
+	if err != nil {
+		return empty, err
+	}
+	if !state.Queued {
+		return empty, errors.New("the queue has changed")
+	}
+	first := &firstMessage{session: sid, draft: state.Draft, attachments: state.Attachments}
+	var codex *agent.CodexTurn
+	var claude string
+	if r.toolType == builtin.CodexID {
+		codex = &agent.CodexTurn{}
+		codexFiles(codex, first)
+	} else {
+		_, claude, err = s.printFiles(plugin.Manifest{ID: builtin.ClaudeID}, "", first)
+		if err != nil {
+			return empty, err
+		}
+	}
+	// Keep finish from starting the queued turn until the write has settled.
+	// Do not hold the session mutex during pipe I/O or the agent's reply.
+	r.controlMu.Lock()
+	defer r.controlMu.Unlock()
+	r.mu.Lock()
+	if r.ended || r.runID != run || r.delivering || r.queued != revision {
+		r.mu.Unlock()
+		return empty, errors.New("the turn or its queued message has changed")
+	}
+	r.delivering = true
+	r.mu.Unlock()
+	claimed := false
+	defer func() {
+		r.mu.Lock()
+		r.delivering = false
+		if claimed {
+			r.queued = 0
+		}
+		r.mu.Unlock()
+	}()
+	save := func(id history.SessionID, base int64, data []byte) (int64, error) {
+		return s.store.SaveChatFollowUp(id, run, base, data)
+	}
+	draft := state.Draft
+	draft.Pending = true
+	pending, err := s.saveComposer(sid, &draft, save)
+	if err != nil {
+		return empty, err
+	}
+	claimed = true
+	err = connection.Steer(run, codex, claude)
+	if err != nil && !errors.Is(err, agent.ErrSteerRejected) {
+		return empty, fmt.Errorf("message delivery is uncertain: %w", err)
+	}
+	// A definite rejection returns the message to the editor, never the queue.
+	next := protocol.Draft{Revision: pending.Draft.Revision}
+	if err != nil {
+		next.Text = state.Draft.Text
+		next.Attachments = state.Draft.Attachments
+	}
+	result, saveErr := s.saveComposer(sid, &next, save)
+	return result, errors.Join(err, saveErr)
 }

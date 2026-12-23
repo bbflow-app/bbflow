@@ -44,6 +44,7 @@ service WorkspaceService {
   rpc PushSubscribe(PushSubscribeRequest) returns (PushState);
   rpc PushUnsubscribe(PushEndpoint) returns (PushState);
   rpc PushTest(PushEndpoint) returns (PushTestResult);
+  rpc ChatSteer(ChatSteerRequest) returns (.bbflow.v1.Composer);
   rpc ChatQueue(ChatQueueRequest) returns (.bbflow.v1.Composer);
   rpc ChatPermission(ChatPermissionRequest) returns (.bbflow.v1.ChatAnswer);
   rpc ChatTurns(ChatTurnsRequest) returns (.bbflow.v1.ChatTurns);
@@ -288,6 +289,12 @@ message ChatPermissionRequest {
 
 message ChatAnswer {
   bool answered = 1;
+}
+
+message ChatSteerRequest {
+  string session = 1;
+  string run = 2;
+  int64 revision = 3;
 }
 
 message ChatQueueRequest {

@@ -173,6 +173,22 @@ test('a remote chat keeps HTML paths as text and web links active', async t => {
   assert.equal(root.querySelector('a')?.textContent, 'Web');
 });
 
+test('Send now shows the message between agent steps in the same turn', async t => {
+  const { root } = fixture(t, { through: 1, more: false, turns: [chatTurn({ message, steps: [
+    { kind: 'text', text: 'Before.' },
+    { kind: 'text', name: 'User', message: { ...message, revision: 3, text: 'Include <all> tests', confirmed: true } },
+    { kind: 'text', text: 'After.' },
+  ] })] });
+  await Promise.resolve();
+  assert.equal(root.querySelectorAll('.chat-turn').length, 1);
+  const users = root.querySelectorAll('.chat-user');
+  assert.equal(users.length, 2);
+  assert.equal(users[1]!.querySelector('.chat-text')?.textContent, 'Include <all> tests');
+  assert.equal(users[1]!.querySelector('.chat-file')?.textContent, 'log.txt');
+  assert.equal(users[1]!.querySelector('.unconfirmed'), null);
+  assert.match(root.textContent!, /Before\..*Include <all> tests.*After\./s);
+});
+
 test('each chat turn folds exact search and operation prompts', async t => {
   const instance = { pid: 1, executable: '', protocol: 'test', instance: 'test', port: 1234, dataDir: '/fixture' };
   const text = `${searchPrompt(instance, 'chat', 'ab12')}\n\n${operationPrompt(instance, 'chat')}\n\nWhy?`;

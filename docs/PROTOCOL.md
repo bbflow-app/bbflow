@@ -32,7 +32,7 @@ The `protocol`, `instance`, `pid`, and `port` must match `server.json`.
 The CLI rejects redirects and never opens another connection for the verified call.
 
 `GetServerInfo` needs no identity headers. All other unary requests carry
-`Bbflow-Protocol: bbflow/92` and `Bbflow-Instance` with the verified instance ID.
+`Bbflow-Protocol: bbflow/93` and `Bbflow-Instance` with the verified instance ID.
 A missing or mismatched header returns HTTP 409 with Connect code `aborted`
 before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -64,7 +64,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/92' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/93' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -133,6 +133,7 @@ nulls, and 64-bit integers.
 | `chat-send` | Start the next turn of an ended chat. See [chat-start and chat-send](#chat-start-and-chat-send). |
 | `input-viewed` | Send `session` and the `wait` ID from [status-watch](#status-watch) when the web view shows the prompt. A matching wait returns `viewed: true` and cancels its pending alert. |
 | `chat-viewed` | Report the visible result of `run` in `session`. The server cancels a pending [chat notification](notes/settings.md#chat-notifications) for that turn and returns `viewed`. |
+| `chat-steer` | Send a queued draft to the running agent. See [chat-steer](#chat-steer). |
 | `chat-queue` | Queue or unqueue the current draft for a running chat turn. See [chat-queue](#chat-queue). |
 | `chat-turns` | List the turns of a chat session in start order, with their derived steps and replies. See [chat-turns](#chat-turns). |
 | `session-handoff` | Read the handoff `folder`, `prompt`, `available`, `offer`, and `resume` of a session. It writes no files and starts no process. See [Handoff folder](#handoff-folder). |
@@ -817,6 +818,14 @@ The reply and `composer-watch` carry the new composer revision. The optional `qu
 flag on the composer is true while the live turn holds the message. See
 [Chat sessions](notes/chat.md#chat-sessions) for delivery and recovery.
 
+### chat-steer
+
+Send `session`, the running chat `run`, and the queued draft `revision`. Only built-in
+Codex and Claude Code accept this request. The server claims that revision once and
+sends it to the running agent. Success returns the cleared composer. A rejection
+after the claim restores the draft for editing. Uncertain delivery leaves it pending.
+Read `composer-watch` after a lost reply and never retry automatically.
+
 ### chat-permission
 
 Send `session`, `run`, the live `request` ID from `agent.requests`, and `allow`.
@@ -869,7 +878,7 @@ A disconnect cancels the read.
 | `retry`, `reviewing` | Live Codex turns only. `retry` gives the current retry message and any details. `reviewing` is true while an automatic approval review is open. |
 | `lastUpdate` | For a live Codex turn without a running tool, the recording time of the latest turn notification, permission request or matching answer. It starts at the initial handshake. |
 | `commands` | Print mode commands for the next message, with `name`, `description` and `hint`. Only the latest turn can supply them. |
-| `steps` | The steps of the turn. Each `ChatStep` has a `kind` (`thinking`, `text`, or `tool`). A text step has `text`. A text step can have `name` set to `Partial`, `Plan`, `Usage`, `image` or `audio`. A usage breakdown can appear in `output`. A media preview carries its MIME type in `input` and base64 data in `output`. A tool step has `name`, a short `input` and optional arguments in `text`. It can have partial `output` before the final `output`, `done` and `error`. `started` and `ended` are the times when the server recorded the line that started the call and the line that ended it. A call that is done in its first line has neither, and a running call has no `ended`. `durationMs` is the duration that the CLI reported for the call, when it reported one. |
+| `steps` | The steps of the turn. Each `ChatStep` has a `kind` (`thinking`, `text`, or `tool`). A text step named `User` carries a follow-up in `message` with the same fields as the opening message. Other text steps have `text`. A text step can have `name` set to `Partial`, `Plan`, `Usage`, `image` or `audio`. A usage breakdown can appear in `output`. A media preview carries its MIME type in `input` and base64 data in `output`. A tool step has `name`, a short `input` and optional arguments in `text`. It can have partial `output` before the final `output`, `done` and `error`. `started` and `ended` are the times when the server recorded the line that started the call and the line that ended it. A call that is done in its first line has neither, and a running call has no `ended`. `durationMs` is the duration that the CLI reported for the call, when it reported one. |
 | `reply`, `result`, `replyError` | The reply of the CLI. `result` is true when the CLI printed its result. `replyError` is true when the result is an error. |
 | `denials` | Actions the CLI denied or the user rejected. |
 | `durationMs` | The duration of the turn, when it is known. |

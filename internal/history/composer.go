@@ -13,8 +13,8 @@ import (
 var ErrDraftSent = errors.New("a message was sent from another view after this draft loaded")
 
 // LatestDraft and SaveDraft keep immutable draft revisions in the event archive. Drafts
-// have no run ID. Do not treat them as sent messages or replay input. Only a pending
-// revision records a send attempt. See SentDrafts.
+// for a message added to a live chat carry its run ID. Only a pending revision records
+// a send attempt. Never replay recorded input. See SentDrafts.
 func (s *Store) LatestDraft(sid SessionID) (Event, error) {
 	var event Event
 	err := s.db.QueryRow("SELECT seq,data FROM event_log JOIN session_event_data USING(seq) WHERE session_id=? AND kind='draft' ORDER BY seq DESC LIMIT 1", sid).Scan(&event.Seq, &event.Data)
@@ -30,7 +30,7 @@ func (s *Store) LatestDraft(sid SessionID) (Event, error) {
 // later revision is pending. A pending revision records a send, and another view has
 // already changed the draft after it.
 func (s *Store) SaveDraft(sid SessionID, base int64, data []byte) (int64, error) {
-	return s.saveDraft(sid, base, data, false, "")
+	return s.saveDraft(sid, base, data, false, "", "")
 }
 
 // ErrDraftChanged reports that a save needed its base as the latest revision, and the
@@ -42,10 +42,16 @@ var ErrDraftChanged = errors.New("the draft has a later revision")
 // knows the draft that its revision follows. The start of a session uses it, so that a
 // draft that another view saved at the same time is not lost.
 func (s *Store) SaveLatestDraft(sid SessionID, base int64, data []byte) (int64, error) {
-	return s.saveDraft(sid, base, data, true, "")
+	return s.saveDraft(sid, base, data, true, "", "")
 }
 
-func (s *Store) saveDraft(sid SessionID, base int64, data []byte, latest bool, chat RunID) (int64, error) {
+// SaveChatFollowUp links a send attempt and its receipt to the live run.
+// The opening message keeps its own link in chat_turns.
+func (s *Store) SaveChatFollowUp(sid SessionID, run RunID, base int64, data []byte) (int64, error) {
+	return s.saveDraft(sid, base, data, true, "", run)
+}
+
+func (s *Store) saveDraft(sid SessionID, base int64, data []byte, latest bool, chat, followUp RunID) (int64, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return 0, err
@@ -70,7 +76,7 @@ func (s *Store) saveDraft(sid SessionID, base int64, data []byte, latest bool, c
 			return 0, ErrDraftSent
 		}
 	}
-	e := Event{SessionID: sid, Kind: EventDraft, Data: data, Created: Now()}
+	e := Event{SessionID: sid, RunID: followUp, Kind: EventDraft, Data: data, Created: Now()}
 	if err = s.insertEvent(tx, &e, false); err != nil {
 		return 0, err
 	}

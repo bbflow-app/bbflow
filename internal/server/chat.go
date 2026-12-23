@@ -11,6 +11,7 @@ import (
 	"math"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -208,6 +209,19 @@ func addTurn(page *protocol.ChatTurns, size *int, turn protocol.ChatTurn) bool {
 	return true
 }
 
+// Opening messages and follow-ups use the same draft and receipt format.
+func (s *Server) readChatMessage(r history.ChatRecord) (*protocol.SentMessage, error) {
+	sent, err := s.store.ChatMessage(r)
+	if err != nil || sent == nil {
+		return nil, err
+	}
+	m, err := s.sentMessage(r.SessionID, *sent, false)
+	if err != nil {
+		return nil, err
+	}
+	return &m, nil
+}
+
 func (s *Server) readChatTurn(ctx context.Context, session history.Session, r history.ChatRecord, number int, cached *history.ChatResult) (protocol.ChatTurn, error) {
 	turn := protocol.ChatTurn{
 		Number: number, Run: r.ID, Status: r.Status, Started: r.Started, Ended: r.Ended,
@@ -224,19 +238,30 @@ func (s *Server) readChatTurn(ctx context.Context, session history.Session, r hi
 	if turn.ToolType == "" && number == 1 && session.Preparation != nil {
 		turn.ToolType = session.Preparation.ToolType
 	}
-	sent, err := s.store.ChatMessage(r)
+	var err error
+	turn.Message, err = s.readChatMessage(r)
 	if err != nil {
 		return turn, err
 	}
-	if sent != nil {
-		m, err := s.sentMessage(session.ID, *sent, false)
+	if err = s.readResult(ctx, r.RunRecord, cached, &turn); err != nil {
+		return turn, err
+	}
+	// User steps cache only the revision. Reuse the original draft and
+	// attachment metadata, even when the native input contained inline images.
+	for i := range turn.Steps {
+		step := &turn.Steps[i]
+		if step.Kind != protocol.ChatText || step.Name != "User" {
+			continue
+		}
+		revision, err := strconv.ParseInt(step.Input, 10, 64)
 		if err != nil {
 			return turn, err
 		}
-		turn.Message = &m
-	}
-	if err = s.readResult(ctx, r.RunRecord, cached, &turn); err != nil {
-		return turn, err
+		step.Message, err = s.readChatMessage(history.ChatRecord{RunRecord: r.RunRecord, MessageSeq: revision})
+		if err != nil {
+			return turn, err
+		}
+		step.Input = ""
 	}
 	if !r.Status.Ended() {
 		turn.Problem = ""
@@ -456,6 +481,17 @@ func (r *chatReplay) read(ctx context.Context, store *history.Store, sid history
 		}
 		for _, event := range events {
 			r.after = event.Seq
+			if event.Kind == history.EventDraft {
+				var draft protocol.Draft
+				if err := json.Unmarshal(event.Data, &draft); err != nil {
+					return err
+				}
+				if draft.Pending {
+					t := r.parser.turn
+					t.Steps = append(t.Steps, protocol.ChatStep{Kind: protocol.ChatText, Name: "User", Input: strconv.FormatInt(event.Seq, 10)})
+				}
+				continue
+			}
 			stream := chatStream(event.Kind)
 			if stream < 0 {
 				continue
@@ -557,6 +593,7 @@ var terminalEscape = regexp.MustCompile(`\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*
 // messages. See acpReceived.
 type streamEvent struct {
 	Type           string          `json:"type"`
+	Inputs         []string        `json:"user_message_uuids"`
 	Subtype        string          `json:"subtype"`
 	Event          json.RawMessage `json:"event"`
 	ID             string          `json:"id"`
@@ -675,6 +712,7 @@ type chatParser struct {
 	acp       acpState
 	print     printState
 	planIndex int
+	lastInput string
 }
 
 // unknownDenial is a denial whose command the parser cannot tell. Codex prints its
@@ -744,6 +782,13 @@ func (p *chatParser) line(kind history.EventKind, line []byte) {
 	}
 	switch kind {
 	case history.EventStdin:
+		var m struct{ Type, UUID string }
+		if json.Unmarshal(line, &m) == nil && m.Type == "user" && m.UUID != "" {
+			p.lastInput = m.UUID
+			p.turn.Result = false
+			p.turn.Reply = ""
+			return
+		}
 		p.acpSent(line)
 	case history.EventStdout:
 		p.output(line)
@@ -798,10 +843,14 @@ func (p *chatParser) output(line []byte) {
 		p.print.usage.result(event.Usage, true, event.TotalCost)
 		var text string
 		json.Unmarshal(event.Result, &text)
-		turn.Result, turn.Reply, turn.ReplyError = true, text, event.IsError
-		turn.DurationMS = event.DurationMS
-		turn.Denials = nil
-		clear(p.links)
+		turn.DurationMS += event.DurationMS
+		if agent.ClaudePending(p.lastInput, event.Inputs, event.IsError) {
+			if p.reply != strings.TrimSpace(text) {
+				p.agentText(text)
+			}
+		} else {
+			turn.Result, turn.Reply, turn.ReplyError = true, text, event.IsError
+		}
 		for _, denial := range event.PermissionDenials {
 			if i, ok := p.tools[denial.ToolUseID]; ok && denial.ToolUseID != "" {
 				p.links[len(turn.Denials)] = i
@@ -1217,7 +1266,7 @@ func cut(text string, limit int) string {
 func chatRows(turn *protocol.ChatTurn, seq int64) []history.LoggedRow {
 	var parts []string
 	for _, step := range turn.Steps {
-		if step.Kind == protocol.ChatText && step.Name == "Usage" {
+		if step.Kind == protocol.ChatText && (step.Name == "Usage" || step.Name == "User") {
 			continue
 		}
 		if step.Kind == protocol.ChatTool {
@@ -1246,7 +1295,7 @@ func chatTranscript(turn protocol.ChatTurn, cut bool) string {
 	b.WriteString("bbflow derived this text from its recorded output, and it cut long text.\n\n## Steps\n\n")
 	hasSteps := false
 	for _, step := range turn.Steps {
-		if step.Kind == protocol.ChatText && step.Name == "Usage" {
+		if step.Kind == protocol.ChatText && (step.Name == "Usage" || step.Name == "User") {
 			continue
 		}
 		hasSteps = true

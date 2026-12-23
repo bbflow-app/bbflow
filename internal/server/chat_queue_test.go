@@ -20,6 +20,10 @@ func TestChatQueue(t *testing.T) {
 		name, script string
 	}{
 		{"send", success},
+		{"Claude steer", success},
+		{"Codex steer", `{"id":5,"result":{"turnId":"t"}}`},
+		{"Codex reject", `{"id":5,"error":{"message":"no active turn"}}`},
+		{"Codex uncertain", `{"id":5,"result":{"turnId":"other"}}`},
 		{"ACP", ""},
 		{"ACP without resume", ""},
 		{"ACP setup failure", ""},
@@ -64,6 +68,31 @@ func TestChatQueue(t *testing.T) {
 				if test.name == "ACP without resume" {
 					script = strings.Replace(script, `"resume":{},`, "", 1)
 				}
+			}
+			if test.name == "Claude steer" {
+				script = `IFS= read -r second || exit 1
+case "$second" in *second*test.txt*) ;; *) exit 1;; esac
+uuid=$(printf '%s' "$second" | sed 's/.*"uuid":"\([^"]*\)".*/\1/')
+echo '{"type":"result","session_id":"chat-1","result":"First reply","user_message_uuids":["first"]}'
+` + wait + `
+printf '{"type":"result","session_id":"chat-1","result":"Done","user_message_uuids":["%s"]}\n' "$uuid"
+`
+			}
+			if strings.HasPrefix(test.name, "Codex ") {
+				kind = builtin.CodexID
+				script = `IFS= read -r init
+echo '{"id":1,"result":{}}'
+IFS= read -r initialized
+IFS= read -r thread
+echo '{"id":2,"result":{"thread":{"id":"th"}}}'
+IFS= read -r turn
+echo '{"id":3,"result":{"turn":{"id":"t"}}}'
+IFS= read -r steer || exit 1
+case "$steer" in *turn/steer*expectedTurnId*'"t"'*second*test.txt*threadId*'"th"'*) ;; *) exit 1;; esac
+echo '` + test.script + `'
+` + wait + `
+echo '{"method":"turn/completed","params":{"threadId":"th","turn":{"id":"t","status":"completed"}}}'
+`
 			}
 			tool, args := standInChatTool(t, s, kind, script)
 			draft, err := s.prepareProject(ctx, project.ID, "")
@@ -149,6 +178,46 @@ func TestChatQueue(t *testing.T) {
 			if read, err := s.composer(id, nil); err != nil || !read.Queued || read.Draft.Revision != queued.Draft.Revision {
 				t.Fatal("other view", read, err)
 			}
+			steer := strings.HasSuffix(test.name, " steer")
+			reject, uncertain := test.name == "Codex reject", test.name == "Codex uncertain"
+			if _, err := s.steerChat(id, "earlier", queued.Draft.Revision); err == nil {
+				t.Fatal("accepted a stale run")
+			}
+			if _, err := s.steerChat(id, run, second.Draft.Revision); err == nil {
+				t.Fatal("accepted a stale draft")
+			}
+			if steer || reject || uncertain || kind == builtin.AgyID {
+				req := &pb.ChatSteerRequest{Session: string(id), Run: string(run), Revision: queued.Draft.Revision}
+				// Two views can send the same revision at the same time.
+				type reply struct {
+					state *pb.Composer
+					err   error
+				}
+				replies := make(chan reply, 2)
+				for range 2 {
+					go func() {
+						got, err := api.ChatSteer(ctx, req)
+						replies <- reply{got, err}
+					}()
+				}
+				first, second := <-replies, <-replies
+				if first.err != nil {
+					first, second = second, first
+				}
+				if (first.err == nil) != steer || second.err == nil {
+					t.Fatalf("steer results: %v, %v", first.err, second.err)
+				}
+				if steer {
+					if got := first.state; got.GetQueued() || got.Draft.Pending || got.Draft.Text != "" {
+						t.Fatalf("steer: %+v", got)
+					}
+					turns, err := s.chatTurns(ctx, id)
+					if err != nil || len(turns) != 1 || turns[0].Ended != "" {
+						t.Fatalf("live chat: %+v %v", turns, err)
+					}
+					checkFollowUp(t, turns[0])
+				}
+			}
 			switch test.name {
 			case "stop":
 				if stopped, err := s.stopRun(id, nil, run); err != nil || !stopped {
@@ -167,10 +236,21 @@ func TestChatQueue(t *testing.T) {
 				t.Fatal(err)
 			}
 			state, err = s.composer(id, nil)
-			if err != nil || state.Queued || state.Draft.Pending {
+			if err != nil || state.Queued || state.Draft.Pending != uncertain {
 				t.Fatalf("final draft: %+v %v", state, err)
 			}
-			if test.name == "send" || test.name == "ACP" {
+			if (reject || uncertain) && (len(turns) != 1 || !turns[0].Result || turns[0].ReplyError) {
+				t.Fatalf("steer failure interrupted the turn: %+v", turns)
+			}
+			if steer {
+				if len(turns) != 1 || !turns[0].Result || state.Draft.Text != "" || len(state.Attachments) != 0 {
+					t.Fatalf("steer: %+v, %+v", turns, state)
+				}
+				checkFollowUp(t, turns[0])
+				if kind == builtin.ClaudeID && turns[0].Reply != "Done" {
+					t.Fatalf("lost second response: %+v", turns[0])
+				}
+			} else if test.name == "send" || test.name == "ACP" {
 				if len(turns) != 2 || turns[1].Message == nil || turns[1].Message.Text != "second" || len(turns[1].Message.Attachments) != 1 || state.Draft.Text != "" || len(state.Attachments) != 0 {
 					t.Fatalf("send: %+v, %+v", turns, state)
 				}
@@ -200,5 +280,21 @@ func TestChatQueue(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func checkFollowUp(t *testing.T, turn protocol.ChatTurn) {
+	t.Helper()
+	count := 0
+	for _, step := range turn.Steps {
+		if m := step.Message; m != nil {
+			count++
+			if m.Text != "second" || !m.Confirmed || len(m.Attachments) != 1 || m.Attachments[0].Name != "test.txt" {
+				t.Fatalf("follow-up: %+v", m)
+			}
+		}
+	}
+	if turn.Message == nil || turn.Message.Text != "first" || count != 1 {
+		t.Fatalf("wrong messages: %+v", turn)
 	}
 }

@@ -240,6 +240,21 @@ test('a draft keeps its branch and base across a worktree toggle and saves both 
   assert.equal(prepared.at(-1)?.base, 'main');
 });
 
+test('leaving launch options restores Unqueue immediately before Send now', async t => {
+  const { editor, reads } = fixture(t);
+  const opened = editor.open(draft('a', 'First draft'));
+  await settle();
+  reads.shift()!();
+  await opened;
+  const order = () => [...node('composer-actions').children].map(child => child.id);
+  const initial = order();
+  editor.next();
+  assert.equal(node('composer-submit').parentElement?.id, 'draft-buttons');
+  await editor.close();
+  assert.equal(node('composer-submit').nextElementSibling?.id, 'composer-send-now');
+  assert.deepEqual(order(), initial);
+});
+
 test('a close during an open keeps the draft editor hidden', async t => {
   const { editor, reads } = fixture(t);
   const opened = editor.open(draft('a', 'First draft'));
