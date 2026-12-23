@@ -65,7 +65,7 @@ const (
 	ChatPrint ChatProtocol = "print"
 	ChatACP   ChatProtocol = "acp"
 	// Bump this when the parser changes the derived result.
-	ChatParserVersion = 7
+	ChatParserVersion = 8
 )
 
 // NewChatRun records the launch choices even if the process fails before its start event.

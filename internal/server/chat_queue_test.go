@@ -250,6 +250,12 @@ echo '{"method":"turn/completed","params":{"threadId":"th","turn":{"id":"t","sta
 			if (reject || uncertain) && (len(turns) != 1 || !turns[0].Result || turns[0].ReplyError) {
 				t.Fatalf("steer failure interrupted the turn: %+v", turns)
 			}
+			if reject && len(turns[0].Steps) != 0 {
+				t.Fatalf("rejected follow-up in chat: %+v", turns[0].Steps)
+			}
+			if uncertain && (len(turns[0].Steps) != 1 || turns[0].Steps[0].Message == nil || turns[0].Steps[0].Message.Confirmed) {
+				t.Fatalf("lost unconfirmed follow-up: %+v", turns[0].Steps)
+			}
 			if steer {
 				if len(turns) != 1 || !turns[0].Result || state.Draft.Text != "" || len(state.Attachments) != 0 {
 					t.Fatalf("steer: %+v, %+v", turns, state)
@@ -288,6 +294,46 @@ echo '{"method":"turn/completed","params":{"threadId":"th","turn":{"id":"t","sta
 				}
 			}
 		})
+	}
+}
+
+func TestRejectedFollowUpAfterReply(t *testing.T) {
+	s, sid := composerServer(t)
+	run, err := s.store.NewChatRun(sid, history.ChatPrint, "claude", "Claude Code", history.Choices{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		`{"type":"assistant","message":{"content":[{"type":"text","text":"Final reply"}]}}`,
+		`{"type":"result","result":"Final reply"}`,
+	} {
+		if _, err := s.store.Append(sid, run.ID, history.EventStdout, []byte(line+"\n"), ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pending, err := s.store.SaveChatFollowUp(sid, run.ID, 0, []byte(`{"text":"Too late","pending":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.store.SaveChatFollowUp(sid, run.ID, pending, []byte(`{"text":"Too late","pending":false}`)); err != nil {
+		t.Fatal(err)
+	}
+	record, err := s.store.RunRecord(sid, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &runningSession{id: sid, chat: true}
+	var live, replay protocol.ChatTurn
+	if err := r.liveChat(t.Context(), s.store, record, &live); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.parseTurn(t.Context(), sid, record, record.Last, &replay, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, turn := range []protocol.ChatTurn{live, replay} {
+		if turn.Reply != "Final reply" || len(turn.Steps) != 0 {
+			t.Fatalf("expected the reply only, got %+v", turn)
+		}
 	}
 }
 

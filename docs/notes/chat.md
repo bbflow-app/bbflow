@@ -445,7 +445,8 @@ and suggest asking for an [HTML artifact](artifacts.md#html-artifacts) once per 
   takes another stream JSON user message. Its receipt confirms the pipe write.
   The pending draft and its receipt carry the run ID. A `User` step links the
   pending revision to its place among the agent steps. The opening message keeps
-  its own link. A rejected write returns the draft to the editor. An uncertain
+  its own link. A definite rejection returns the draft to the editor and leaves
+  the attempt out of the chat timeline. The archive keeps the attempt. An uncertain
   send stays pending for review. Neither case starts another turn automatically.
 - The live turn holds the queued revision. The server keeps the draft and its files
   in history. Closing a view leaves the queue active. A server restart leaves the

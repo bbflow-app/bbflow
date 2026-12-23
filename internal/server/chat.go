@@ -461,10 +461,11 @@ func (s *Server) parseTurn(ctx context.Context, sid history.SessionID, run histo
 // chatReplay keeps incomplete lines separate for each pipe. A live read leaves
 // them open. The final replay consumes any line without a trailing newline.
 type chatReplay struct {
-	run    history.RunID
-	parser *chatParser
-	after  int64
-	lines  [3][]byte
+	run      history.RunID
+	parser   *chatParser
+	after    int64
+	lines    [3][]byte
+	followUp int // One-based position of the attempt awaiting a receipt.
 }
 
 func (r *chatReplay) read(ctx context.Context, store *history.Store, sid history.SessionID, through int64) error {
@@ -489,6 +490,14 @@ func (r *chatReplay) read(ctx context.Context, store *history.Store, sid history
 				if draft.Pending {
 					t := r.parser.turn
 					t.Steps = append(t.Steps, protocol.ChatStep{Kind: protocol.ChatText, Name: "User", Input: strconv.FormatInt(event.Seq, 10)})
+					r.followUp = len(t.Steps)
+				} else if r.followUp != 0 {
+					// Only a definite rejection restores content in a run-linked
+					// receipt. No receipt means delivery is still uncertain.
+					if draft.Text != "" || len(draft.Attachments) != 0 {
+						r.parser.rejected = append(r.parser.rejected, r.followUp-1)
+					}
+					r.followUp = 0
 				}
 				continue
 			}
@@ -533,7 +542,7 @@ func (r *runningSession) liveChat(ctx context.Context, store *history.Store, run
 	if a := &p.acp; a.open && a.chunk >= 0 {
 		t.Steps[a.chunk].Text = cut(strings.TrimSpace(a.text.String()), chatStepText)
 	}
-	snapshot := chatParser{print: p.print, acp: acpState{context: p.acp.context, usage: p.acp.usage}, turn: t, denied: p.denied, unknown: p.unknown, links: map[int]int{}}
+	snapshot := chatParser{print: p.print, acp: acpState{context: p.acp.context, usage: p.acp.usage}, turn: t, denied: p.denied, rejected: p.rejected, unknown: p.unknown, links: map[int]int{}}
 	snapshot.finish()
 	return nil
 }
@@ -703,6 +712,7 @@ type chatParser struct {
 	texts     map[string]string
 	reply     string
 	denied    []int
+	rejected  []int
 	links     map[int]int
 	unknown   int
 	other     []string
@@ -924,6 +934,19 @@ func (p *chatParser) finish() {
 	}
 	for range p.unknown {
 		turn.Denials = append(turn.Denials, unknownDenial)
+	}
+	// A rejected follow-up belongs in the editor, not below the reply.
+	// Keep step indices stable while parsing, then adjust the surviving links.
+	for _, i := range slices.Backward(p.rejected) {
+		turn.Steps = slices.Delete(turn.Steps, i, i+1)
+		if p.print.partialAt > i+1 {
+			p.print.partialAt--
+		}
+		for denial, step := range p.links {
+			if step > i {
+				p.links[denial]--
+			}
+		}
 	}
 	// The result repeats the last text of the turn.
 	if n := len(turn.Steps); turn.Result && n > 0 && turn.Steps[n-1].Kind == protocol.ChatText && turn.Steps[n-1].Name == "" && turn.Steps[n-1].Text == cut(strings.TrimSpace(turn.Reply), chatStepText) {
