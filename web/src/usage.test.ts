@@ -69,7 +69,7 @@ const a = tool('acme/a', 'A', 'external');
 const b = tool('acme/b', 'B', 'external');
 const settings = (...tools: Tool[]) => ({ ...readSettings(create(SettingsSchema)), tools });
 
-function fixture(t: TestContext) {
+function fixture(t: TestContext, tools = [a, b]) {
   const window = new Window();
   const { document, HTMLDialogElement } = window;
   Object.assign(globalThis, { document, HTMLDialogElement });
@@ -81,13 +81,13 @@ function fixture(t: TestContext) {
   const dialog = document.createElement('dialog');
   dialog.id = 'usage-dialog';
   document.body.append(dialog);
-  setPlugins([a, b].map(tool => ({
+  setPlugins(tools.map(tool => ({
     id: tool.type, name: tool.name, origin: tool.origin, program: tool.command, inputs: [], permissions: [], hasUsage: true,
   })));
   const calls: { request: RequestFor<'tool-usage'>, resolve(report: ToolUsage): void, reject(error: Error): void }[] = [];
   const server: ServerInfo = { instance: 'usage-test', protocol: '', pid: 1, dataDir: '', port: 1, executable: '' };
   t.mock.method(transport, 'unary', (_server: ServerInfo, request: RequestFor<'settings-get' | 'tool-usage'>) => {
-    if (request.operation === 'settings-get') return Promise.resolve(settings(a, b));
+    if (request.operation === 'settings-get') return Promise.resolve(settings(...tools));
     return new Promise<ToolUsage>((resolve, reject) => calls.push({ request, resolve, reject }));
   });
   const usage = new UsageDialog({ server: () => server, settings() {} });
@@ -186,4 +186,35 @@ test('closing Usage ignores late replies and reopening starts fresh checks', asy
   assert.equal(calls.length, 4);
   dialog.querySelector<HTMLButtonElement>('#usage-done')!.click();
   assert.equal(dialog.open, false);
+});
+
+test('Claude distinguishes zero usage, last known readings, missing limits and expired windows', async t => {
+  const { dialog, usage, calls, check } = fixture(t, [tool('claude', 'Claude Code')]);
+  await usage.open();
+  const now = Date.now();
+  const observed = new Date(now - 5 * 60000).toISOString();
+  const resets = new Date(now + 3600000).toISOString();
+  const current = new Date(now).toISOString();
+  calls[0]!.resolve({ type: 'claude', checked: current, groups: [{ windows: [
+    { label: '5-hour', used: 97, observed, resets },
+    { label: 'Weekly', used: 0, observed: current, resets },
+  ] }] });
+  await Promise.resolve();
+  assert.match(dialog.textContent, /3% leftLast known .*Resets/);
+  assert.match(dialog.textContent, /100% leftAs of /);
+  assert.doesNotMatch(dialog.textContent, /Checked/);
+  check().click();
+  calls[1]!.resolve({ type: 'claude', error: 'Offline', groups: [{ windows: [
+    { label: '5-hour', used: 100, observed, resets },
+    { label: 'Weekly', used: 0, observed, resets: new Date(now - 1000).toISOString() },
+  ] }] });
+  await Promise.resolve();
+  assert.equal(dialog.querySelectorAll('[role="meter"]').length, 1);
+  assert.match(dialog.textContent, /0% leftLast known .*WeeklyUnavailableOffline/);
+  check().click();
+  calls[2]!.resolve({ type: 'claude', groups: [], error: 'No current plan limits' });
+  await Promise.resolve();
+  assert.equal(dialog.querySelectorAll('.usage-unavailable').length, 2);
+  assert.equal(dialog.querySelectorAll('[role="meter"]').length, 0);
+  assert.doesNotMatch(dialog.textContent, /100% left/);
 });

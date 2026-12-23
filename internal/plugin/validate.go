@@ -383,7 +383,7 @@ func ManifestErrors(m Manifest, origin Origin) []error {
 			p.addf("usage.command: %w", err)
 		}
 		if _, known := usageFormats[m.Usage.Format]; m.Usage.Format != "" && !known {
-			p.addf("usage.format must be %q, %q, or %q", FormatCodexUsage, FormatClaudeUsage, FormatAgyUsage)
+			p.addf("usage.format must be %q, %q, %q, or %q", FormatCodexUsage, FormatClaudeUsage, FormatClaudeUsageJSON, FormatAgyUsage)
 		}
 	}
 	return p.errs

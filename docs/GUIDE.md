@@ -609,6 +609,12 @@ does not use your limits. A limit with less than 20% left is amber, and an empty
 is red. If a section shows an error, sign in to the agent in a terminal, or set its
 **CLI path** in Settings. See [Usage limits](notes/usage.md#usage-limits) for the rules.
 
+Claude Code also reports limits during chat. **As of** shows when bbflow received
+each reading. **Last known** means the reading is older or the latest check could
+not confirm it. At reset, the 5-hour and weekly account limits show **Unavailable**
+until Claude reports them again. Model limits disappear at reset. In terminal
+sessions, use **Check now** to refresh the limits.
+
 ## Continue with a different agent
 
 Use this procedure after a terminal session ends, for example when an agent reaches a

@@ -153,3 +153,59 @@ func claudeResetTime(text string, now time.Time) (time.Time, error) {
 	}
 	return reset, nil
 }
+
+// parseClaudeReport reads only the structured plan meters. The same stream
+// can include cached percentages in the human-readable result even when
+// the CLI got no meters. It can also contain private session metadata.
+func parseClaudeReport(output []byte, now time.Time) (UsageReport, error) {
+	type scope struct {
+		Name string `json:"display_name"`
+	}
+	type meter struct {
+		Kind    string
+		Percent *float64
+		Reset   *time.Time `json:"resets_at"`
+		Scope   struct{ Model, Surface scope }
+	}
+	for line := range bytes.Lines(output) {
+		var event struct {
+			Type   string
+			Report struct {
+				Rates struct{ Limits []meter } `json:"rate_limits"`
+			} `json:"usage_report"`
+		}
+		if json.Unmarshal(line, &event) != nil || event.Type != "assistant" {
+			continue
+		}
+		var windows []UsageWindow
+		for _, row := range event.Report.Rates.Limits {
+			if row.Percent == nil || *row.Percent < 0 {
+				continue
+			}
+			w := UsageWindow{Used: percent(*row.Percent)}
+			switch row.Kind {
+			case "session":
+				w.Label = "5-hour"
+			case "weekly_all", "weekly_scoped":
+				w.Label = "Weekly"
+			default:
+				continue
+			}
+			w.Model = strings.TrimSpace(strings.Join([]string{row.Scope.Model.Name, row.Scope.Surface.Name}, " "))
+			if row.Kind == "weekly_scoped" && w.Model == "" {
+				continue
+			}
+			if row.Reset != nil {
+				if !row.Reset.After(now) {
+					continue
+				}
+				w.Resets = row.Reset.UTC().Format(time.RFC3339)
+			}
+			windows = append(windows, w)
+		}
+		if len(windows) > 0 {
+			return UsageReport{Groups: []UsageGroup{{Windows: windows}}}, nil
+		}
+	}
+	return UsageReport{}, errors.New("Claude Code returned no current plan limits")
+}

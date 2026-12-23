@@ -48,7 +48,7 @@ func TestManifestErrorsReportsEachMistake(t *testing.T) {
 		`terminal.inputs "ticket" args must contain {value} exactly once`,
 		`terminal.inputs "ticket" args must contain {value} exactly once`,
 		`usage.command is required`,
-		`usage.format must be "codex-usage", "claude-usage", or "agy-usage"`,
+		`usage.format must be "codex-usage", "claude-usage", "claude-usage-json", or "agy-usage"`,
 	}
 	m, errs := CheckManifest([]byte(data))
 	if got := texts(errs); !reflect.DeepEqual(got, want) {

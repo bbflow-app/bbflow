@@ -254,6 +254,7 @@ func (s *Server) prepareNext(request *protocol.Continue, turn, resumeOnly bool) 
 		if command, chat, err = s.chatLaunch(m, command, choices, native, folder, request.Message); err != nil {
 			return session, nil, err
 		}
+		s.trackClaudeUsage(chat, m, settings)
 	}
 	var first *firstMessage
 	if request.Message != 0 {

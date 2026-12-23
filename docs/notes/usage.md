@@ -27,7 +27,7 @@ the plugin tool. See [Commands that bbflow runs](../PLUGIN.md#commands-that-bbfl
 | Type | Command | Output |
 | --- | --- | --- |
 | Codex | `codex app-server`, format `codex-usage`. Standard input gets the JSON-RPC requests `initialize`, `initialized`, and `account/rateLimits/read`. | The plan, the used percent, length and reset time of each window, and any manual reset count and expiration times. |
-| Claude Code | `claude -p /usage --no-session-persistence`, format `claude-usage` | Text. bbflow reads the lines that start with `Current session` and `Current week`. |
+| Claude Code | `claude -p /usage --no-session-persistence --output-format stream-json --verbose` | The assistant event carries `usage_report.rate_limits.limits`. |
 | Antigravity | `agy -p /usage --output-format json`, format `agy-usage` | JSON: the model groups, and the remaining part and the reset time of each limit. |
 | External plugin | `usage.command` | See [Output formats](../PLUGIN.md#output-formats). |
 
@@ -40,13 +40,11 @@ the plugin tool. See [Commands that bbflow runs](../PLUGIN.md#commands-that-bbfl
   including zero. It shows the expiration times of available resets in local time.
   Codex can omit some or all dates. The check never uses a reset.
 - An output without any limit is an error.
-- Claude Code prints its reset times without a year. bbflow uses the first such time
-  after one day ago. A time without a date is today, or tomorrow when it is more than an
-  hour ago.
-- A limit line of Claude Code can show the elapsed part of its window before the reset
-  time, such as `day 2 of 7`. bbflow does not read this part.
-- A line of Claude Code that starts with `Current ` in another format is an error. Thus
-  a change of the output cannot hide a limit or show a guessed number.
+- For `claude-usage-json`, read `percent` and `resets_at` from the `session`, `weekly_all`,
+  and named `weekly_scoped` limits. Keep an explicit zero. Cap usage at 100%.
+  Ignore the text result because Claude can print cached values even when the
+  structured list is empty.
+  External plugins with `claude-usage` still use the text format.
 - A check fails after 20 seconds. The browser waits 25 seconds for the reply.
 
 ## Cache of the server
@@ -64,11 +62,30 @@ the plugin tool. See [Commands that bbflow runs](../PLUGIN.md#commands-that-bbfl
 - `tool-usage` rejects a plugin without a check, an unknown plugin, and a plugin whose
   tool is off.
 
+## Claude Code readings
+
+- In a live chat, `rate_limit_event` can report `five_hour` and `seven_day`
+  in `unifiedWindows` and the limiting window in `rate_limit_info` itself.
+  A rejection or a utilization fraction above one means 100% used. An allowed
+  window without a fraction gives no reading. Require a future reset within
+  the length of the window. Never read these events from history.
+- Terminal sessions rely on the structured `/usage` check.
+- Keep each account limit separately. Ignore readings with an earlier reset
+  and readings that expire during a check. For the same reset, ignore a lower reading.
+  A check without a reset keeps the known reset while it is in the future.
+- **As of** gives the time bbflow received the reading. **Last known** marks
+  readings at least one minute old, readings from before the latest successful
+  check, and readings shown after a failed check. Drop a reading at its reset,
+  or after one minute if the reset is unknown. An account limit without a
+  reading shows **Unavailable**.
+- The cache identifies the program, so a sign-in change at the same path can
+  leave an earlier account's reading until the reset or a server restart.
+
 ## Limits
 
-- The checks were verified with Codex 0.177.3, Claude Code 2.1.345, and agy 1.5.25.
-  `codex app-server` is an experimental interface of Codex. The output of
-  `claude -p /usage` is text for people. A changed output shows as an error.
+- The checks were verified with Codex 0.177.3, Claude Code 2.1.355, and agy 1.5.25.
+  `codex app-server` is an experimental interface of Codex. Older Claude Code
+  versions may omit the structured report.
 - Pi 1.8.0 has no command that reports the limits of a plan, so the Pi tool has no
   check.
 - For Codex usage windows, bbflow reads only the default limit, `rateLimits`.
@@ -79,5 +96,3 @@ the plugin tool. See [Commands that bbflow runs](../PLUGIN.md#commands-that-bbfl
   Settings or the dialog opens.
 - A check uses the installation, authentication, and account of the user. The CLI sends
   its own request to its provider. bbflow adds no history, message, or file to it.
-- When Claude Code cannot read its limits, it can show the last values that it read in
-  the past 60 minutes. The dialog then shows them with the time of the bbflow check.

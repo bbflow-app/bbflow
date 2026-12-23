@@ -825,6 +825,7 @@ message UsageWindow {
   // A zero reading is valid. The plugin rejects a missing reading.
   optional double used = 3;
   optional string resets = 4;
+  optional string observed = 5;
 }
 
 message WorkspaceBases {

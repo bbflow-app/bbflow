@@ -27,6 +27,8 @@ const (
 	FormatCodexUsage Format = "codex-usage"
 	// FormatClaudeUsage is the output of `claude -p /usage`.
 	FormatClaudeUsage Format = "claude-usage"
+	// FormatClaudeUsageJSON is the stream-json report of `claude -p /usage`.
+	FormatClaudeUsageJSON Format = "claude-usage-json"
 	// FormatAgyUsage is the output of `agy -p /usage --output-format json`.
 	FormatAgyUsage Format = "agy-usage"
 )
@@ -42,9 +44,10 @@ var modelFormats = map[Format]func(output []byte) (Catalog, error){
 // usageFormats read the output of a usage.command in each usage format. now resolves a
 // reset time without a date.
 var usageFormats = map[Format]func(output []byte, now time.Time) (UsageReport, error){
-	FormatCodexUsage:  func(output []byte, _ time.Time) (UsageReport, error) { return parseCodexUsage(output) },
-	FormatClaudeUsage: parseClaudeUsage,
-	FormatAgyUsage:    func(output []byte, _ time.Time) (UsageReport, error) { return parseAgyUsage(output) },
+	FormatCodexUsage:      func(output []byte, _ time.Time) (UsageReport, error) { return parseCodexUsage(output) },
+	FormatClaudeUsage:     parseClaudeUsage,
+	FormatClaudeUsageJSON: parseClaudeReport,
+	FormatAgyUsage:        func(output []byte, _ time.Time) (UsageReport, error) { return parseAgyUsage(output) },
 }
 
 // percent rounds a used part to one decimal and keeps it from 0 to 100.

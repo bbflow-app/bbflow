@@ -15,6 +15,7 @@ import (
 	"bbflow/internal/guard"
 	"bbflow/internal/history"
 	"bbflow/internal/plugin"
+	"bbflow/internal/plugin/builtin"
 	"bbflow/internal/protocol"
 )
 
@@ -40,24 +41,19 @@ type usageEntry struct {
 	checked time.Time
 	failure string
 	tried   time.Time
+	claude  *claudeUsage
 }
 
 func (u *usageReports) lock(kind string) *sync.Mutex {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.locks == nil {
-		u.locks, u.entries = map[string]*sync.Mutex{}, map[string]usageEntry{}
+		u.locks = map[string]*sync.Mutex{}
 	}
 	if u.locks[kind] == nil {
 		u.locks[kind] = &sync.Mutex{}
 	}
 	return u.locks[kind]
-}
-
-func (u *usageReports) entry(kind string) usageEntry {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return u.entries[kind]
 }
 
 func (u *usageReports) save(kind string, entry usageEntry) {
@@ -66,14 +62,38 @@ func (u *usageReports) save(kind string, entry usageEntry) {
 	if u.entries == nil {
 		u.entries = map[string]usageEntry{}
 	}
-	u.entries[kind] = entry
+	if entry.claude == nil || entry.claude == u.entries[kind].claude {
+		u.entries[kind] = entry
+	}
 }
 
-func (e usageEntry) reply(kind string) protocol.ToolUsage {
+// Checks and live turns for the same program share observations. A change
+// of program gives new launches a new cache. Older turns keep their own.
+func (u *usageReports) forProgram(kind, program string, gen int64) usageEntry {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	e := u.entries[kind]
+	if e.program != program || e.gen != gen {
+		e = usageEntry{program: program, gen: gen}
+		if kind == string(builtin.ClaudeID) {
+			e.claude = &claudeUsage{}
+			if u.entries == nil {
+				u.entries = make(map[string]usageEntry)
+			}
+			u.entries[kind] = e
+		}
+	}
+	return e
+}
+
+func (e usageEntry) reply(kind string, now time.Time) protocol.ToolUsage {
 	reply := protocol.ToolUsage{Type: kind, UsageReport: plugin.UsageReport{Groups: []plugin.UsageGroup{}}, Error: e.failure}
 	if e.report != nil {
 		reply.UsageReport = *e.report
 		reply.Checked = e.checked.UTC().Format(time.RFC3339)
+	}
+	if e.claude != nil {
+		reply.Groups = e.claude.groups(now)
 	}
 	return reply
 }
@@ -124,12 +144,9 @@ func (s *Server) toolUsage(ctx context.Context, kind string, refresh bool) (prot
 	if err := ctx.Err(); err != nil {
 		return protocol.ToolUsage{}, err
 	}
-	entry := s.usage.entry(kind)
-	if entry.program != program || entry.gen != gen {
-		entry = usageEntry{program: program, gen: gen}
-	}
+	entry := s.usage.forProgram(kind, program, gen)
 	if !entry.tried.IsZero() && (entry.tried.After(asked) || !refresh && time.Since(entry.tried) < usageFresh) {
-		return entry.reply(kind), nil
+		return entry.reply(kind, time.Now()), nil
 	}
 	report, err := plug.CheckUsage(ctx, CLIRunner{}, program)
 	if ctx.Err() != nil {
@@ -140,11 +157,14 @@ func (s *Server) toolUsage(ctx context.Context, kind string, refresh bool) (prot
 		entry.failure = err.Error()
 	} else {
 		entry.report, entry.checked, entry.failure = &report, entry.tried, ""
+		if entry.claude != nil {
+			entry.claude.check(report, entry.tried)
+		}
 	}
 	if s.plugins.Load() == gen {
 		s.usage.save(kind, entry)
 	}
-	return entry.reply(kind), nil
+	return entry.reply(kind, time.Now()), nil
 }
 
 // runUntil runs a command that answers while its standard input stays open, such as a

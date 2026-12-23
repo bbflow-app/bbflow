@@ -6,7 +6,7 @@ import (
 	"bbflow/internal/plugin"
 )
 
-const Version = "bbflow/91"
+const Version = "bbflow/92"
 const MaxMessage = 16 << 20
 
 const MaxAttachment = 128 << 20
@@ -494,9 +494,9 @@ type ToolModels struct {
 	Loaded string `json:"loaded"`
 }
 
-// ToolUsage is the reply of tool-usage: the last usage report of a plugin. Checked is
-// the time of the report in RFC 3339 format, and it is empty without a report. Error is
-// the error of the last check. With a report, the report is then from an earlier check.
+// ToolUsage reports the available readings for a plugin. Checked is the RFC 3339
+// time of the last successful check, or empty if none succeeded. Error describes
+// the last failed attempt. Claude Code windows can also come from live chat turns.
 type ToolUsage struct {
 	Type string `json:"type"`
 	plugin.UsageReport
