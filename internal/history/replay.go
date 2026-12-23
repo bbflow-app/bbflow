@@ -18,12 +18,13 @@ func (s *Store) TerminalPage(sessionID SessionID, runID RunID, after, through in
 	return events, nil
 }
 
-// ChatPage reads the stdin, stdout, and stderr events of a chat turn after the event
+// ChatPage reads pipe events and follow-up drafts of a chat turn after the event
 // sequence after and through the sequence through, in sequence order. A page has at most
 // 64 events. No events means the end.
 func (s *Store) ChatPage(sessionID SessionID, runID RunID, after, through int64) ([]Event, error) {
-	rows, err := s.db.Query(`SELECT seq,kind,created,data,text FROM event_log INDEXED BY events_run JOIN chat_io USING(seq)
-    WHERE session_id=? AND run_id=? AND seq>? AND seq<=? ORDER BY seq LIMIT 64`, sessionID, runID, after, through)
+	rows, err := s.db.Query(`SELECT seq,kind,created,coalesce(c.data,d.data),coalesce(c.text,d.text) FROM event_log INDEXED BY events_run
+    LEFT JOIN chat_io c USING(seq) LEFT JOIN session_event_data d USING(seq)
+    WHERE session_id=? AND run_id=? AND seq>? AND seq<=? AND (c.seq IS NOT NULL OR kind='draft') ORDER BY seq LIMIT 64`, sessionID, runID, after, through)
 	if err != nil {
 		return nil, err
 	}

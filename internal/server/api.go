@@ -226,6 +226,11 @@ func (s *workspaceAPI) ChatSend(ctx context.Context, req *pb.ChatSendRequest) (*
 	return bridge.ToSessionDetail(v), err
 }
 
+func (s *workspaceAPI) ChatSteer(ctx context.Context, req *pb.ChatSteerRequest) (*pb.Composer, error) {
+	v, err := s.steerChat(history.SessionID(req.Session), history.RunID(req.Run), req.Revision)
+	return bridge.ToComposer(v), err
+}
+
 func (s *workspaceAPI) ChatQueue(ctx context.Context, req *pb.ChatQueueRequest) (*pb.Composer, error) {
 	v, err := s.queueChat(history.SessionID(req.Session), history.RunID(req.Run), req.Revision, req.Queued)
 	return bridge.ToComposer(v), err

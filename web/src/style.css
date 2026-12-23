@@ -638,12 +638,13 @@ button.chat-info { font-variant-numeric: tabular-nums; }
 .action-menu button.prompt-group-item.open { background: var(--hover); border-color: var(--border); }
 .action-menu button.prompt-back-item { color: var(--accent-text); font-weight: 500; }
 #composer-status { flex: 1; color: var(--text-muted); font-size: 11px; line-height: 1.5; }
-#composer-submit, #other-start {
+#composer-submit, #composer-send-now, #other-start {
   display: inline-flex; justify-content: center; align-items: center; gap: 8px;
   min-height: var(--action-size); margin-left: auto; padding: 7px 16px;
   border-radius: 10px; font-size: 14px; font-weight: 600;
 }
-#composer-submit:disabled { background: var(--selected); color: var(--text-muted); opacity: 1; border-color: transparent; }
+#composer-send-now { margin-left: 0; white-space: nowrap; }
+#composer-submit:disabled, #composer-send-now:disabled { background: var(--selected); color: var(--text-muted); opacity: 1; border-color: transparent; }
 /* A device without a pointer that hovers has no Command key. */
 @media (hover: none) { .send-keys { display: none; } }
 #composer-status.form-error { color: var(--danger); }

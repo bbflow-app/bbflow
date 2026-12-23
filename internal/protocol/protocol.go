@@ -6,7 +6,7 @@ import (
 	"bbflow/internal/plugin"
 )
 
-const Version = "bbflow/92"
+const Version = "bbflow/93"
 const MaxMessage = 16 << 20
 
 const MaxAttachment = 128 << 20
@@ -285,13 +285,7 @@ type Draft struct {
 	Pending     bool    `json:"pending"`
 }
 
-type Attachment struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	MediaType string `json:"mediaType"`
-	Size      int    `json:"size"`
-	Path      string `json:"path"`
-}
+type Attachment = history.Attachment
 
 // Composer holds a whole draft and its attachment metadata. Rejected is set only in a
 // save reply. It reports that the server kept a send from another view and did not
@@ -307,13 +301,7 @@ type Composer struct {
 // revision that the editor saves before it writes input. Confirmed reports that the
 // editor got an input receipt and then cleared the draft. A receipt does not confirm
 // that the application accepted the message.
-type SentMessage struct {
-	Revision    int64        `json:"revision"`
-	Created     string       `json:"created"`
-	Text        string       `json:"text"`
-	Attachments []Attachment `json:"attachments"`
-	Confirmed   bool         `json:"confirmed"`
-}
+type SentMessage = history.SentMessage
 
 // SentPage lists sent messages, newest first. More reports older messages.
 type SentPage struct {
@@ -417,7 +405,7 @@ type ChatTurns struct {
 	Through int64      `json:"through"`
 }
 
-// ChatTurn is one message and its result in a chat. Tool and ToolID name the
+// ChatTurn holds one run and its result in a chat. Tool and ToolID name the
 // tool of the run. ToolType is its plugin ID when the settings still have the tool, or
 // when the turn is the first one. Message is the sent message of the turn, or nil. Result tells that the
 // CLI printed its result, and Reply is that result. Problem holds the output lines that

@@ -14,6 +14,7 @@ type codexReviewID string
 
 type codexState struct {
 	turn     agent.CodexTurnID
+	message  agent.CodexItemID
 	requests map[string]agent.CodexItemID
 	reviews  map[codexReviewID]bool
 	tokens   *int64
@@ -152,7 +153,13 @@ func (p *chatParser) codexRPC(kind history.EventKind, line []byte) bool {
 		p.codexRPCItem(a.Item, m.Method == "item/completed")
 	case "item/agentMessage/delta":
 		c.retry = ""
+		p.codexMessage(a.ItemID)
 		p.print.delta(a.Delta)
+		if c.message != "" && p.print.partialAt == 0 && len(p.print.partial) > 0 {
+			// Reserve the position before any follow-up or later tool step.
+			t.Steps = append(t.Steps, protocol.ChatStep{Kind: protocol.ChatText, Name: "Partial"})
+			p.print.partialAt = len(t.Steps)
+		}
 	case "item/commandExecution/outputDelta":
 		if i, ok := p.tools[string(a.ItemID)]; ok && !t.Steps[i].Done {
 			step := &t.Steps[i]
@@ -178,6 +185,19 @@ func (p *chatParser) codexRPC(kind history.EventKind, line []byte) bool {
 		p.print.usage = turnUsage{thread: true, input: u.InputTokens, output: u.OutputTokens, read: u.CachedInputTokens, write: u.CacheWriteInputTokens, reasoning: u.ReasoningOutputTokens}
 	}
 	return true
+}
+
+// After steering, Codex can start a new message without completing the
+// previous one. Keep its unfinished text separate from the new reply.
+func (p *chatParser) codexMessage(id agent.CodexItemID) {
+	if id == "" {
+		return
+	}
+	if p.codex.message != "" && p.codex.message != id && p.print.partialAt != 0 {
+		p.turn.Steps[p.print.partialAt-1] = protocol.ChatStep{Kind: protocol.ChatText, Text: cut(string(p.print.partial), chatStepText)}
+		p.print.partial, p.print.partialAt = nil, 0
+	}
+	p.codex.message = id
 }
 
 func (p *chatParser) codexRPCItem(raw json.RawMessage, done bool) {
@@ -207,9 +227,16 @@ func (p *chatParser) codexRPCItem(raw json.RawMessage, done bool) {
 	s := protocol.ChatStep{Kind: protocol.ChatTool, Name: item.Type, Done: done, DurationMS: item.DurationMS, Error: item.Status == "failed" || item.Status == "declined"}
 	switch item.Type {
 	case "agentMessage":
+		p.codexMessage(item.ID)
 		if done {
-			p.print.partial = nil
-			p.agentText(item.Text)
+			if i := p.print.partialAt; i != 0 {
+				p.reply = strings.TrimSpace(item.Text)
+				p.turn.Steps[i-1] = protocol.ChatStep{Kind: protocol.ChatText, Text: cut(p.reply, chatStepText)}
+			} else {
+				p.agentText(item.Text)
+			}
+			p.print.partial, p.print.partialAt = nil, 0
+			p.codex.message = ""
 		}
 		return
 	case "reasoning":

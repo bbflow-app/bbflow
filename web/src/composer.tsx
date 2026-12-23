@@ -96,6 +96,7 @@ interface Host {
   // A send of this view reached the terminal, and the draft is clear.
   delivered?(): void;
   // The run that can accept a follow-up, an empty string during startup, or undefined when idle.
+  canSteer?(): boolean;
   turn?(revision: number): string | undefined;
 }
 
@@ -109,6 +110,8 @@ export class Composer {
   private readonly picker = element('composer-picker', HTMLInputElement);
   private readonly attach = element('composer-attach', HTMLButtonElement);
   private readonly submit = element('composer-submit', HTMLButtonElement);
+  private readonly sendNow = element('composer-send-now', HTMLButtonElement);
+  private queuedAt = -Infinity;
   private readonly submitLabel = element('composer-submit-label', HTMLElement);
   private readonly expandButton = element('chat-expand', HTMLButtonElement);
   private readonly review = element('composer-review', HTMLButtonElement);
@@ -132,7 +135,7 @@ export class Composer {
   private sending = false;
   private syncLost = false;
   // starting tells that a start passes the message in the startup command. The text is
-  // off, as during a send. launching tells that the start request went out. The server
+  // off, as during a send. launching tells that the request went out. The server
   // then records the send, and the draft watch brings its pending draft and then the
   // clear draft.
   private starting = false;
@@ -234,7 +237,18 @@ export class Composer {
       event.preventDefault();
       this.addFiles(Array.from(event.dataTransfer?.files || []));
     };
-    this.submit.onclick = () => this.host.action(() => this.submitted());
+    this.submit.onclick = event => {
+      if (event.detail && this.turn && !this.state.queued) this.queuedAt = performance.now();
+      return this.host.action(() => this.submitted());
+    };
+    this.sendNow.onclick = event => {
+      // A double-click on Queue can land on Send now when the buttons change.
+      if (event.detail && performance.now() - this.queuedAt < 350) return;
+      const run = this.turn;
+      if (run && this.state.queued && !this.sendNow.hidden && !this.sendNow.disabled) {
+        return this.host.action(() => this.queue(run, true));
+      }
+    };
     this.review.onclick = () => {
       this.state.draft.pending = false;
       this.changed();
@@ -323,9 +337,9 @@ export class Composer {
       this.submit.title = this.help.textContent = 'Wait for the current message to appear in the chat.';
     } else if (turn !== undefined || this.state.queued) {
       this.submit.disabled = unavailable || !turn || this.starting || this.state.draft.pending || empty;
-      this.submitLabel.textContent = this.state.queued ? 'Edit queued message' : 'Queue';
+      this.submitLabel.textContent = this.state.queued ? 'Unqueue' : 'Queue';
       this.submit.title = this.state.queued ? 'Move the message back to the editor' : 'Send after this turn finishes (⌘Enter or Ctrl+Enter)';
-      this.help.textContent = this.state.queued ? 'Choose Edit queued message to return it to the editor.' : 'Enter adds a line. Command+Enter or Ctrl+Enter queues the message.';
+      this.help.textContent = this.state.queued ? 'Choose Unqueue to return it to the editor.' : 'Enter adds a line. Command+Enter or Ctrl+Enter queues the message.';
     } else if (draft) this.submit.disabled = unavailable || this.starting || !draft.ready || this.state.draft.pending || this.held > 0 || (empty && (!!draft.chat || (!draft.next && this.hasContext)));
     else this.submit.disabled = history || unavailable || !active || this.state.draft.pending || empty;
     if (turn === undefined && !this.state.queued) {
@@ -340,7 +354,9 @@ export class Composer {
         this.submit.title = draft ? `Start ${draft.target} (⌘Enter or Ctrl+Enter)` : 'Send (⌘Enter or Ctrl+Enter)';
       }
     }
-    this.review.hidden = !this.state.draft.pending || waiting;
+    this.sendNow.hidden = history || !turn || !this.state.queued || !this.host.canSteer?.();
+    this.sendNow.disabled = this.submit.disabled;
+    this.review.hidden = !this.state.draft.pending || waiting || this.starting;
     this.review.textContent = draft?.chat ? 'I checked the chat · edit message' : 'I checked the terminal · edit draft';
     this.review.disabled = unavailable;
     for (const button of this.files.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('button:not(.cancel-upload),select')) button.disabled = this.filesOff;
@@ -382,7 +398,7 @@ export class Composer {
   }
 
   // Keep the turn and message from the click, even if a save takes time.
-  private async queue(run: string): Promise<void> {
+  private async queue(run: string, sendNow = false): Promise<void> {
     const server = this.host.server();
     if (!server || this.empty || this.starting) return;
     const session = this.session, generation = this.generation;
@@ -392,10 +408,14 @@ export class Composer {
     try {
       await this.flush();
       if (session !== this.session || generation !== this.generation) return;
-      const next = await call(server, { operation: 'chat-queue', session, run, revision: this.state.draft.revision, queued });
+      const revision = this.state.draft.revision;
+      this.launching = sendNow;
+      const next = sendNow
+        ? await call(server, { operation: 'chat-steer', session, run, revision })
+        : await call(server, { operation: 'chat-queue', session, run, revision, queued });
       if (session === this.session) this.receive(next);
     } finally {
-      this.starting = false;
+      this.starting = this.launching = false;
       this.reconcile();
       this.controls();
     }
@@ -456,7 +476,7 @@ export class Composer {
   insertBlocked(): string | undefined {
     if (this.turn === '') return 'Wait for the current message to appear in the chat.';
     if (this.state.draft.pending && this.host.draft?.()?.chat) return this.savedMessage();
-    if (this.state.queued) return 'Choose Edit queued message first.';
+    if (this.state.queued) return 'Choose Unqueue first.';
     return this.sending || this.starting ? 'Wait for the current action to finish.' : insertProblem({ loaded: this.loaded, pending: this.state.draft.pending });
   }
 

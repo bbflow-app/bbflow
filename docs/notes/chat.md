@@ -1,7 +1,7 @@
 # Chat sessions
 
 A session is a terminal session or a chat session. A chat session runs the agent CLI
-without a PTY. Each message has its own run, called a turn. A turn uses print mode with
+without a PTY. Each run is a turn. A turn uses print mode with
 structured output, the Codex app server or the Agent Client Protocol (ACP). The server records the lines of the CLI, and it derives the steps and the reply
 of each turn from them. The chat view shows the turns in place of a terminal. Only a
 plugin with [`chat`](../PLUGIN.md#chat-sessions) offers chat. This mode is the exception
@@ -45,14 +45,15 @@ process group of its own.
 - A print mode command includes the choices and the resume or handoff options.
   The limit of 1,000 bytes per startup command applies. See
   [Chat sessions](../PLUGIN.md#chat-sessions) for the command forms.
-- Claude Code reads one message and any permission decisions from standard input.
-  The server closes the input after the result so the process can exit.
+- Claude Code reads messages and permission decisions from standard input.
+  When a result lists user message UUIDs, the server waits for the result covering
+  the latest follow-up before closing standard input. An error ends the wait.
   If the shell closes the input during the first write and exits with a nonzero
   status, the turn shows the shell error and exit status. The draft stays pending.
   Other print mode tools take the [message at the start](launch.md#message-at-the-start)
   in the command and read standard input from the null device.
 - Codex and the built-in print mode chats accept PNG, JPEG, GIF and WebP attachments by MIME type.
-  Pi also accepts `text/*`. Each turn has a 10 MiB budget for native attachments.
+  Pi also accepts `text/*`. Each message has a 10 MiB budget for native attachments.
   Other files, empty files and files that exceed the budget or command limit keep
   their quoted paths in the message. The original attachments stay in SQLite.
 - The archive records the message as a sent message. In the print mode, the draft
@@ -95,6 +96,7 @@ the Codex protocol. The parser also reads earlier `codex exec` recordings.
   A different thread ID on resume or a mismatch in explicit permissions stops
   the turn before the message goes out.
 - `turn/start` carries the thread ID, message, image paths and any selected effort.
+  `turn/steer` carries that thread ID, the expected turn ID and the new input.
   The parser follows the returned turn ID and thread ID. It reads steps, partial
   text, token counts, [approvals](#approvals-in-a-chat) and the turn result.
 - Stop requests `turn/interrupt` for an active turn. The server waits up to two
@@ -198,7 +200,7 @@ The editor shows the problem when the dialog closes.
 lines stay the original record, and a turn is derived content.
 
 - The server creates a `chat_turns` row with the run and its launch choices. It links
-  the pending draft in the transaction that records the send attempt. A failed Codex or ACP
+  the opening draft in the transaction that records the send attempt. A failed Codex or ACP
   setup has no link. A later draft can confirm delivery. For turns from before
   format 38, the first send between the neighboring runs gives the message.
 - The server reads runs in batches of 16, newest first, before the requested run.
@@ -212,7 +214,7 @@ lines stay the original record, and a turn is derived content.
   A failed step alone does not imply a denial. A read rebuilds a missing result or one
   with an old parser version or last sequence. The end of a turn can race with this read.
   A fork that cuts a turn short always reads the original events through its cutoff.
-- A step is thinking, a text of the agent, or a tool call with its input and output.
+- A step can show thinking, agent text, a user follow-up, or a tool call and its result.
   The reply is the result of the CLI. The server cuts long text.
 - Claude Code and Pi can send text before a message ends. A live read shows the
   partial text once. The complete message replaces it. A stop preserves unfinished text.
@@ -220,8 +222,9 @@ lines stay the original record, and a turn is derived content.
   of writes when available. It never reads current files to reconstruct old edits.
   Codex reports file actions and paths. MCP calls can include arguments and results.
   A plan update replaces the earlier list. Pi can update a tool before it ends.
-- Token counts come from the CLI. Claude Code reports turn usage. Pi adds the usage
-  of the assistant messages. Codex reports cumulative thread usage. Input includes
+- Token counts come from the CLI. bbflow adds the usage of each Claude Code result
+  in the turn. Pi adds the usage of the assistant messages. Codex reports
+  cumulative thread usage. Input includes
   cached tokens and output includes reasoning. A reported cost comes from the CLI.
   The server treats `total_cost_usd` in a Claude Code result as the cost of the
   native session, including when a plugin wraps Claude Code. Pi reports turn
@@ -435,8 +438,16 @@ and suggest asking for an [HTML artifact](artifacts.md#html-artifacts) once per 
 - **Queue** and the send shortcut save and queue one draft with text or files for the
   running turn. The editor shows the queued message in place of an editable draft.
   Only screen readers announce **Queued**.
-  The shortcut does nothing with an empty editor or a queued message. **Edit queued message**
+  The shortcut does nothing with an empty editor or a queued message. **Unqueue**
   restores the draft for editing. Each transition saves a revision for all views.
+- **Send now** sends that revision to the running built-in Codex or Claude Code
+  process. Codex must acknowledge `turn/steer` for the expected turn ID. Claude Code
+  takes another stream JSON user message. Its receipt confirms the pipe write.
+  The pending draft and its receipt carry the run ID. A `User` step links the
+  pending revision to its place among the agent steps. The opening message keeps
+  its own link. A definite rejection returns the draft to the editor and leaves
+  the attempt out of the chat timeline. The archive keeps the attempt. An uncertain
+  send stays pending for review. Neither case starts another turn automatically.
 - The live turn holds the queued revision. The server keeps the draft and its files
   in history. Closing a view leaves the queue active. A server restart leaves the
   draft without a queue.
@@ -492,6 +503,9 @@ and suggest asking for an [HTML artifact](artifacts.md#html-artifacts) once per 
   Claude Code edited a file and ran a queued `/context`. Pi read a file in **Read only**.
 - Codex CLI 0.177.3 requested a file change in **Read Only** and a command on resume.
   Claude Code 2.1.353 sent live tool requests over standard input.
+- Codex CLI 0.177.3 with Luna and Claude Code 2.1.355 with Haiku each took two
+  **Send now** messages while a shell command ran. After a page reload, both
+  finished that command and resumed for the queued message.
 - Antigravity 1.5.30 with Gemini 4 Hydrogen at low effort continued two prompts in
   one process. A separate turn wrote a file after a one-time approval in the browser.
   The view showed the diff, commands, model options and token counts.

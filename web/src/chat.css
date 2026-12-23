@@ -80,14 +80,32 @@
       display: grid; grid-template-columns: minmax(0, 1fr); gap: 0;
       text-align: left; padding-block: 1px;
     }
-    #chat-badge { display: none; }
     #chat-permission:not(:empty) { max-width: 100%; }
+  }
+  @container chat (350px <= width < 480px) {
+    #chat-badge { display: none; }
   }
 }
 .chat-mode #composer.waiting #composer-status:not(.form-error),
 .chat-mode #composer:is(.queued, .waiting) :is(#composer-menu-box, .send-keys) { display: none; }
 .chat-mode #composer.queued #composer-submit { color: var(--text); border-color: var(--border); background: var(--raised); }
 .chat-mode #composer.queued #composer-submit:hover:enabled { background: var(--hover); }
+/* Keep the two queued actions together at the right edge. On narrow phones
+   show the tool icon and keep its name available to screen readers. */
+.chat-mode #composer-actions:has(#composer-send-now:not([hidden])) {
+  :is(#composer-submit, #composer-send-now) { padding-inline: 15px; }
+  @container chat (width < 620px) {
+    gap: 5px;
+    :is(#composer-submit, #composer-send-now) { padding-inline: 12px; }
+    #chat-choices { display: flex; padding-inline: 0; }
+    #chat-badge { display: flex; }
+    #chat-permission { display: none; }
+  }
+  @container chat (width < 350px) {
+    :is(#composer-submit, #composer-send-now) { padding-inline: 10px; }
+    #chat-tool { position: absolute; clip-path: inset(50%); }
+  }
+}
 .chat-mode #composer-status { flex: none; }
 .chat-mode #composer:has(#composer-text:placeholder-shown) #composer-status.saved,
 .chat-mode #composer-status:empty { display: none; }
@@ -144,8 +162,6 @@
   :root:not(.keyboard) .chat-mode #composer-actions { padding-inline: 8px 16px; }
 }
 @container (width < 360px) {
-  .chat-mode #composer.queued #composer-actions { flex-wrap: wrap; }
-  .chat-mode #composer.queued #composer-submit { flex-basis: 100%; }
   #chat-badge { display: none; }
   #chat-choices { display: grid; grid-template-columns: minmax(0, 1fr) 16px; gap: 2px; text-align: left; }
   #chat-choices:disabled { grid-template-columns: minmax(0, 1fr); }

@@ -150,7 +150,7 @@ One row per chat run. A replay can rebuild the derived fields. A missing parse l
 | `model` | Model choice at launch. |
 | `effort` | Effort choice at launch. |
 | `permission` | Permission choice at launch. |
-| `message_seq` | Pending draft sequence, or NULL without an exact link. A link alone does not confirm delivery. |
+| `message_seq` | Opening draft sequence, or NULL without an exact link. A link alone does not confirm delivery. |
 | `message_source` | `recorded` for an exact send attempt or a turn with no attempt. `legacy` for an older turn with no exact link. |
 | `parsed_through_seq` | Last run sequence used to derive the result. |
 | `parser_version` | Version of the parser that derived the result. |
@@ -171,8 +171,8 @@ Derived actions and text. A failed action can have no denial.
 | `position` | Step order starting at 0. |
 | `kind` | `thinking`, `text` or `tool`. |
 | `text` | Text of a thinking or text step, or the recorded arguments of a tool. |
-| `name` | Tool name or the text step label `Partial`, `Plan`, `Usage`, `image` or `audio`. |
-| `input` | Short tool input or the MIME type of a media preview. |
+| `name` | Tool name or the text step label `Partial`, `Plan`, `Usage`, `User`, `image` or `audio`. |
+| `input` | Short tool input, media MIME type, or pending draft sequence for a `User` step. |
 | `output` | Tool output, a usage breakdown or a base64 preview. The recording keeps the full bytes. |
 | `started` | Time of the line that started a call. |
 | `ended` | Time of the line that ended a call. |
@@ -205,7 +205,7 @@ The `stdin`, `stdout`, and `stderr` events of a chat turn stay in this view.
 | --- | --- |
 | `seq` | Sequence number. It is stable and increases with time. |
 | `session_id` | Session of the event. |
-| `run_id` | Run ID. Session events such as drafts have an empty ID. |
+| `run_id` | Run ID. Session events have an empty ID. Drafts for **Send now** carry the running turn ID. |
 | `kind` | Event kind. See the list below. |
 | `data` | Original bytes of the event, as a BLOB. |
 | `text` | Derived text. Only some kinds have it. |

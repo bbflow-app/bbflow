@@ -173,6 +173,32 @@ test('a remote chat keeps HTML paths as text and web links active', async t => {
   assert.equal(root.querySelector('a')?.textContent, 'Web');
 });
 
+test('Send now shows the message between agent steps in the same turn', async t => {
+  const { root } = fixture(t, { through: 1, more: false, turns: [chatTurn({ message, steps: [
+    { kind: 'text', text: 'Before.' },
+    { kind: 'text', name: 'User', message: { ...message, revision: 3, text: 'Include <all> tests', confirmed: true } },
+    { kind: 'text', text: 'After.' },
+  ] })] });
+  await Promise.resolve();
+  assert.equal(root.querySelectorAll('.chat-turn').length, 1);
+  const users = root.querySelectorAll('.chat-user');
+  assert.equal(users.length, 2);
+  assert.equal(users[1]!.querySelector('.chat-text')?.textContent, 'Include <all> tests');
+  assert.equal(users[1]!.querySelector('.chat-file')?.textContent, 'log.txt');
+  assert.equal(users[1]!.querySelector('.unconfirmed'), null);
+  assert.match(root.textContent!, /Before\..*Include <all> tests.*After\./s);
+});
+
+test('a completed turn without a reply after the follow-up shows no extra reply', async t => {
+  const { root } = fixture(t, { through: 1, more: false, turns: [chatTurn({ reply: '', steps: [
+    { kind: 'text', text: 'Already done' },
+    { kind: 'text', name: 'User', message },
+  ] })] });
+  await Promise.resolve();
+  assert.ok(root.querySelector('.chat-progress + .chat-user .unconfirmed'));
+  assert.equal(root.querySelector('.chat-reply, .chat-incomplete'), null);
+});
+
 test('each chat turn folds exact search and operation prompts', async t => {
   const instance = { pid: 1, executable: '', protocol: 'test', instance: 'test', port: 1234, dataDir: '/fixture' };
   const text = `${searchPrompt(instance, 'chat', 'ab12')}\n\n${operationPrompt(instance, 'chat')}\n\nWhy?`;
@@ -1205,6 +1231,28 @@ test('only live requests have permission controls, including on an empty refresh
   assert.equal(requests[3]!.querySelector('pre')!.textContent, 'add /x\nhello\nworld');
   await view.refresh();
   assert.ok(root.querySelector('.chat-permission') === null);
+});
+
+test('interrupted text stays before a follow-up and tool while running and after Stop', async t => {
+  const live = chatTurn({ status: 'running', ended: '', result: false, reply: '', steps: [
+    { kind: 'text', name: 'Partial', text: 'Tides rise' },
+    { kind: 'text', name: 'User', message: { ...message, text: 'Run a command', confirmed: true } },
+    call(1),
+    { kind: 'text', name: 'Usage', text: '10 tokens' },
+  ] });
+  const stopped = { ...live, status: 'stopped', ended: at(2) };
+  const { root, view } = fixture(t, { turns: [live], through: 1, more: false }, { turns: [stopped], through: 2, more: false });
+  await Promise.resolve();
+  const checkOrder = () => {
+    assert.equal(root.querySelector('.chat-progress')?.textContent?.trim(), 'Tides rise');
+    assert.ok(root.querySelector('.chat-progress + .chat-user + .chat-work'));
+    assert.equal(root.querySelector('.chat-reply'), null);
+  };
+  checkOrder();
+  assert.ok(root.querySelector('.chat-time-running'));
+  await view.refresh();
+  checkOrder();
+  assert.ok(root.querySelector('.chat-work + .chat-stopped'));
 });
 
 test('a final reply replaces partial text and exposes the token breakdown and tool arguments', async t => {

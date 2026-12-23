@@ -35,12 +35,14 @@ async function fixture(t: TestContext, writeInput: () => Promise<void>, host: Ho
     'composer-help': node('composer-help'),
     'composer-review': node<HTMLButtonElement>('composer-review'),
     'composer-status': node('composer-status'),
+    'composer-send-now': node<HTMLButtonElement>('composer-send-now'),
     'composer-submit': node<HTMLButtonElement>('composer-submit'),
     'composer-submit-label': node('composer-submit-label'),
     'composer-text': node<HTMLTextAreaElement>('composer-text'),
   };
   let revision = 0;
   const saved: Draft[] = [], sockets: Socket[] = [];
+  const steers: RequestFor<'chat-steer'>[] = [];
   const queue: RequestFor<'chat-queue'>[] = [];
   let newer: ComposerState | undefined;
   let files: Attachment[] = [];
@@ -74,7 +76,7 @@ async function fixture(t: TestContext, writeInput: () => Promise<void>, host: Ho
       signal.addEventListener('abort', () => reject(new DOMException('The upload was aborted.', 'AbortError')));
       if (!uploadsHeld) resolve({ id: uploads.length, name: file.name, mediaType: file.type, size: file.size, path: `/fixture/${file.name}` });
     }));
-  t.mock.method(transport, 'unary', (_: unknown, request: RequestFor<'composer-draft' | 'chat-queue'>) => new Promise<unknown>((resolve, reject) => {
+  t.mock.method(transport, 'unary', (_: unknown, request: RequestFor<'composer-draft' | 'chat-queue' | 'chat-steer'>) => new Promise<unknown>((resolve, reject) => {
       const save = () => {
         if (failure) {
           reject(new ConnectionError(failure, false, true));
@@ -85,6 +87,11 @@ async function fixture(t: TestContext, writeInput: () => Promise<void>, host: Ho
           resolve({ ...rejection, rejected: true });
           revision = rejection.draft.revision;
           rejection = null;
+          return;
+        }
+        if (request.operation === 'chat-steer') {
+          steers.push(request);
+          resolve({ draft: { revision: ++revision, text: '', attachments: [], pending: false }, attachments: [] });
           return;
         }
         if (request.operation === 'chat-queue') {
@@ -131,7 +138,7 @@ async function fixture(t: TestContext, writeInput: () => Promise<void>, host: Ho
   };
   const watch = () => [...sockets].reverse().find(socket => socket.operation === 'composer-watch')!;
   // advance adds draft revisions that another view saved.
-  return { composer, nodes, saved, writes, send, watch, queue, reports: () => reports, advance: (count: number) => { revision += count; },
+  return { composer, nodes, saved, writes, send, watch, queue, steers, reports: () => reports, advance: (count: number) => { revision += count; },
     changeBeforeSave: (state: ComposerState) => { newer = state; },
     reject: (state: ComposerState) => { rejection = state; }, fail: (text: string) => { failure = text; },
     uploads, holdUploads: () => { uploadsHeld = true; },
@@ -1232,14 +1239,14 @@ test('a chat follow-up preserves its prompts while queued and locks edits', asyn
   assert.equal(saved[0]!.text, searchPrompt(server, 'one', '') + '\n\nWhy?');
   assert.ok(composer.hasSearch);
   assert.ok(nodes['composer-files'].querySelector('select')!.disabled);
-  assert.equal(composer.addOperation(), 'Choose Edit queued message first.');
+  assert.equal(composer.addOperation(), 'Choose Unqueue first.');
   await submit(nodes);
   assert.equal(composer.addOperation(), undefined);
   await composer.flush();
   assert.equal(saved.at(-1)!.text, [searchPrompt(server, 'one', ''), operationPrompt(server, 'one'), 'Why?'].join('\n\n'));
 });
 
-test('Queue saves and locks one message. Edit queued message restores the draft for editing', async t => {
+test('Queue saves and locks one message. Unqueue restores the draft for editing', async t => {
   const { composer, nodes, saved, queue } = await fixture(t, () => Promise.resolve(), working);
   const button = nodes['composer-submit'];
   const label = nodes['composer-submit-label'];
@@ -1253,10 +1260,11 @@ test('Queue saves and locks one message. Edit queued message restores the draft 
   assert.equal(nodes.composer.classList.contains('expanded'), false);
   assert.equal(nodes['composer-status'].textContent, 'Queued');
   assert.equal(nodes['composer-status'].classList.contains('sr-only'), true);
-  assert.equal(label.textContent, 'Edit queued message');
+  assert.equal(label.textContent, 'Unqueue');
+  assert.equal(nodes['composer-send-now'].hidden, true);
   assert.equal(nodes['composer-text'].readOnly, true);
   assert.equal(nodes['composer-attach'].disabled, true);
-  assert.equal(composer.insert('other'), 'Choose Edit queued message first.');
+  assert.equal(composer.insert('other'), 'Choose Unqueue first.');
   await submit(nodes);
   assert.equal(queue[1]!.queued, false);
   assert.equal(queue[1]!.revision, saved[0]!.revision + 1);
@@ -1266,6 +1274,24 @@ test('Queue saves and locks one message. Edit queued message restores the draft 
   assert.equal(nodes['composer-text'].readOnly, false);
   assert.equal(nodes['composer-text'].value, 'Review the tests');
   assert.equal(nodes['composer-attach'].disabled, false);
+});
+
+test('Send now targets only the queued revision and ignores the second click of a double-click', async t => {
+  const { nodes, queue, steers, saved } = await fixture(t, () => Promise.resolve(), { ...working, canSteer: () => true });
+  const button = nodes['composer-send-now'];
+  assert.equal(button.hidden, true);
+  type(nodes, 'One more thing');
+  const pointer = new window.PointerEvent('click', { detail: 1 });
+  await nodes['composer-submit'].onclick!.call(nodes['composer-submit'], pointer);
+  assert.equal(button.hidden, false);
+  await button.onclick!.call(button, new window.PointerEvent('click', { detail: 2 }));
+  assert.equal(steers.length, 0);
+  await button.onclick!.call(button, new window.PointerEvent('click'));
+  assert.deepEqual(steers, [{ operation: 'chat-steer', session: 'one', run: 'turn-1', revision: saved[0]!.revision + 1 }]);
+  assert.equal(queue.length, 1);
+  assert.equal(button.hidden, true);
+  assert.equal(nodes['composer-text'].value, '');
+  assert.equal(nodes['composer-submit-label'].textContent, 'Queue');
 });
 
 test('the shortcut queues a draft and ignores an empty editor and a queued message', async t => {

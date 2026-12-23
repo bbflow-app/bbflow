@@ -12,8 +12,9 @@ import (
 // Keep deltas separate until the final message replaces them. A snapshot
 // includes unfinished text, including when Stop cuts a message short.
 type printState struct {
-	partial []byte
-	usage   turnUsage
+	partial   []byte
+	partialAt int // One-based step for a streaming Codex message.
+	usage     turnUsage
 }
 
 func (p *printState) delta(text string) {
@@ -31,6 +32,11 @@ type turnUsage struct {
 // Claude reports uncached input. Codex includes cache hits in its input
 // and reasoning in its output. The breakdown must not count either twice.
 func (u *turnUsage) result(data json.RawMessage, claude bool, cost float64) {
+	// Claude counts tokens per result. A later error can omit the
+	// cumulative session cost even when an earlier result reported it.
+	if claude && cost > 0 {
+		u.threadCost, u.cost = true, cost
+	}
 	var x struct {
 		Input     int64 `json:"input_tokens"`
 		Output    int64 `json:"output_tokens"`
@@ -46,12 +52,15 @@ func (u *turnUsage) result(data json.RawMessage, claude bool, cost float64) {
 	if json.Unmarshal(data, &x) != nil {
 		return
 	}
-	*u = turnUsage{thread: !claude, input: x.Input, output: x.Output, read: x.Cached, write: x.Written, reasoning: x.Reasoning}
-	if claude {
-		u.threadCost = true
-		u.input += x.Read + x.Created
-		u.read, u.write, u.reasoning, u.cost = x.Read, x.Created, x.Details.Thinking, cost
+	if !claude {
+		*u = turnUsage{thread: true, input: x.Input, output: x.Output, read: x.Cached, write: x.Written, reasoning: x.Reasoning}
+		return
 	}
+	u.input += x.Input + x.Read + x.Created
+	u.output += x.Output
+	u.read += x.Read
+	u.write += x.Created
+	u.reasoning += x.Details.Thinking
 }
 
 // Count each assistant message once. Pi repeats its usage in updates
@@ -77,7 +86,13 @@ func (u *turnUsage) pi(data json.RawMessage) {
 }
 
 func (s *printState) finish(turn *protocol.ChatTurn) {
-	if len(s.partial) > 0 && !turn.Result {
+	if s.partialAt != 0 {
+		step := &turn.Steps[s.partialAt-1]
+		step.Text = cut(string(s.partial), chatStepText)
+		if turn.Result {
+			step.Name = ""
+		}
+	} else if len(s.partial) > 0 && !turn.Result {
 		turn.Steps = append(turn.Steps, protocol.ChatStep{Kind: protocol.ChatText, Name: "Partial", Text: cut(string(s.partial), chatStepText)})
 	}
 	u := s.usage

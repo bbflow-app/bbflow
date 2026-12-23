@@ -520,7 +520,11 @@ If bbflow cannot confirm delivery, check the chat and file changes before sendin
 
 Once the message appears in the chat and the editor unlocks, write a follow-up or
 attach a file. Click **Queue** or press Command+Enter or Ctrl+Enter. You can queue
-one message. To change it, click **Edit queued message** and queue it again when ready.
+one message. Click **Unqueue** to return it to the editor with its files.
+
+With built-in Codex and Claude Code, click **Send now** on a queued message to add
+information to the running turn. The agent can finish its current action before
+it reads the message. You can then queue another follow-up.
 
 After a successful turn, bbflow sends the queued message with the same tool and
 options, even if you close the page. If the turn fails, the server restarts, or the

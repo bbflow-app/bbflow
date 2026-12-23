@@ -9,7 +9,7 @@ import { methods, readAttachment, readComposer, readRelease, readServerInfo, typ
   type ServerInfo, type Size, type Composer as ComposerState, type Release, type Attachment } from './gen/api.js';
 import { choice, integer, required } from './wire.js';
 
-export const VERSION = 'bbflow/92';
+export const VERSION = 'bbflow/93';
 
 export async function getServerInfo(): Promise<ServerInfo> {
   return readServerInfo(await client(location.origin).getServerInfo({}, { timeoutMs: 12000 }));

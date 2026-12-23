@@ -427,8 +427,9 @@ message. The manifest also has `inputs` with `issue`, and `models`:
 
 ## Chat sessions
 
-A plugin with `chat` has [chat sessions](notes/chat.md#chat-sessions). Each message starts a turn
-without a terminal. A chat turn talks to the CLI in one of three ways:
+A plugin with `chat` has [chat sessions](notes/chat.md#chat-sessions). Each turn runs
+without a terminal. Built-in Codex and Claude Code can accept more messages during
+the turn. A chat turn talks to the CLI in one of three ways:
 
 - Without `protocol`, the turn runs the print mode of the CLI. The CLI prints its steps
   and its result as JSON events, and bbflow reads them.

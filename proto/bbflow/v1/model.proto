@@ -66,6 +66,7 @@ message ChatStep {
   optional string started = 8;
   optional string ended = 9;
   optional int64 durationMs = 10;
+  SentMessage message = 11;
 }
 
 message ChatTurn {

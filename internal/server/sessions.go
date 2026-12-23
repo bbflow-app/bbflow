@@ -40,15 +40,16 @@ type runningSession struct {
 	terminal  *terminal.State
 	revision  int64
 	runID     history.RunID
-	tool      string // The tool of the run. It does not change.
-	toolID    string // The tool ID of the run, or empty for Shell. It does not change.
+	tool      string    // The tool of the run. It does not change.
+	toolID    string    // The tool ID of the run, or empty for Shell. It does not change.
+	toolType  plugin.ID // The plugin that launched this chat. Settings can change during a turn.
 	ended     bool
 	exit      *pb.Exit
 	activity  activity
 	side      bool // A side terminal has no run, no recording, and no session status.
 	chat      bool // A chat turn has no PTY, no terminal, and no views. See startChat.
 	// The chat queue uses mu. While delivering, the revision belongs to
-	// this turn. After the pending save, it can hold the next message.
+	// this turn and other views cannot unqueue or replace it.
 	queued     int64
 	delivering bool
 	// received runs after the PTY accepts an input that has an ID. It gets the input
@@ -447,7 +448,7 @@ func (s *Server) startChat(session history.Session, run *agent.Launch, queued in
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	task := fmt.Sprintf("session %s: chat turn", session.ID)
-	r := &runningSession{id: session.ID, cancel: cancel, done: make(chan struct{}), chat: true, tool: run.Tool, toolID: run.ToolID}
+	r := &runningSession{id: session.ID, cancel: cancel, done: make(chan struct{}), chat: true, tool: run.Tool, toolID: run.ToolID, toolType: run.ToolType}
 	// Codex and ACP can spend time on setup after the process starts. Keep the queued
 	// message locked until the pending revision, or restore it if setup fails.
 	if before := run.Before; before != nil {
@@ -507,7 +508,9 @@ func (s *Server) startChat(session history.Session, run *agent.Launch, queued in
 		if lookupErr == nil && latest != nil {
 			status = latest.Status
 		}
+		r.controlMu.Lock()
 		r.finish(code, status, errors.Join(err, failure))
+		r.controlMu.Unlock()
 		if latest != nil && latest.ID == run.Chat.RunID && ctx.Err() == nil {
 			s.schedulePush(r, *latest, 30*time.Second)
 		}
