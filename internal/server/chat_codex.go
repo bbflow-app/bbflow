@@ -155,7 +155,7 @@ func (p *chatParser) codexRPC(kind history.EventKind, line []byte) bool {
 		c.retry = ""
 		p.codexMessage(a.ItemID)
 		p.print.delta(a.Delta)
-		if p.print.partialAt == 0 && len(p.print.partial) > 0 {
+		if c.message != "" && p.print.partialAt == 0 && len(p.print.partial) > 0 {
 			// Reserve the position before any follow-up or later tool step.
 			t.Steps = append(t.Steps, protocol.ChatStep{Kind: protocol.ChatText, Name: "Partial"})
 			p.print.partialAt = len(t.Steps)
@@ -232,10 +232,11 @@ func (p *chatParser) codexRPCItem(raw json.RawMessage, done bool) {
 			if i := p.print.partialAt; i != 0 {
 				p.reply = strings.TrimSpace(item.Text)
 				p.turn.Steps[i-1] = protocol.ChatStep{Kind: protocol.ChatText, Text: cut(p.reply, chatStepText)}
-				p.print.partial, p.print.partialAt = nil, 0
 			} else {
 				p.agentText(item.Text)
 			}
+			p.print.partial, p.print.partialAt = nil, 0
+			p.codex.message = ""
 		}
 		return
 	case "reasoning":
