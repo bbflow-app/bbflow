@@ -32,17 +32,17 @@ func (c *Connection) Steer(run history.RunID, codex *CodexTurn, claude string) e
 	switch a := p.live.(type) {
 	case *claudeChat:
 		if claude != "" {
-			return a.steer(p, claude)
+			return a.steer(claude)
 		}
 	case *codexChat:
 		if codex != nil {
-			return a.steer(p, codex)
+			return a.steer(codex)
 		}
 	}
 	return ErrSteerRejected
 }
 
-func (c *claudeChat) steer(p *chatProcess, line string) error {
+func (c *claudeChat) steer(line string) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	c.mu.Lock()
@@ -55,7 +55,8 @@ func (c *claudeChat) steer(p *chatProcess, line string) error {
 	if json.Unmarshal([]byte(line), &input) != nil || input.UUID == "" {
 		return ErrSteerRejected
 	}
-	if err := p.write([]byte(line)); err != nil {
+	if err := c.write([]byte(line)); err != nil {
+		c.End()
 		return err
 	}
 	c.lastInput = input.UUID
@@ -63,13 +64,12 @@ func (c *claudeChat) steer(p *chatProcess, line string) error {
 }
 
 type codexSteer struct {
-	process *chatProcess
-	input   *CodexTurn
-	reply   chan error
+	input *CodexTurn
+	reply chan error
 }
 
-func (c *codexChat) steer(p *chatProcess, input *CodexTurn) error {
-	req := codexSteer{p, input, make(chan error, 1)}
+func (c *codexChat) steer(input *CodexTurn) error {
+	req := codexSteer{input, make(chan error, 1)}
 	timer := time.NewTimer(chatWriteWait)
 	defer timer.Stop()
 	select {
@@ -102,5 +102,9 @@ func (c *codexChat) writeSteer(req codexSteer, id int) error {
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrSteerRejected, err)
 	}
-	return req.process.write(data)
+	if err := c.write(data); err != nil {
+		c.End()
+		return err
+	}
+	return nil
 }

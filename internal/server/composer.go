@@ -30,6 +30,10 @@ func (s *Server) composer(sid history.SessionID, draft *protocol.Draft) (protoco
 
 func (s *Server) composerDraft(sid history.SessionID, draft *protocol.Draft, latest bool) (protocol.Composer, error) {
 	if r := s.running(sid); r != nil && r.chat {
+		// A new watcher must see the outcome of Send now, not the pending
+		// revision recorded while the agent is still accepting the message.
+		r.controlMu.Lock()
+		defer r.controlMu.Unlock()
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		if r.queued != 0 {
@@ -58,15 +62,23 @@ func (s *Server) latestDraft(sid history.SessionID) (protocol.Draft, error) {
 	return draft, nil
 }
 
-// saveComposer reads the latest draft of the session, or saves draft with save. save is
-// SaveDraft or SaveLatestDraft of the store.
+// saveComposer reads the latest draft or saves and publishes a new revision.
 func (s *Server) saveComposer(sid history.SessionID, draft *protocol.Draft, save func(sid history.SessionID, base int64, data []byte) (int64, error)) (protocol.Composer, error) {
 	return s.composerState(sid, draft, save, false)
 }
 
 // Queue transitions publish the flag with the new revision. Only the draft goes to disk.
 func (s *Server) composerState(sid history.SessionID, draft *protocol.Draft, save func(history.SessionID, int64, []byte) (int64, error), queued bool) (protocol.Composer, error) {
-	result := protocol.Composer{Queued: queued, Attachments: []protocol.Attachment{}}
+	result, err := s.storeComposer(sid, draft, save)
+	if err == nil && draft != nil && !result.Rejected {
+		result.Queued = queued
+		s.publishDraft(sid, result)
+	}
+	return result, err
+}
+
+func (s *Server) storeComposer(sid history.SessionID, draft *protocol.Draft, save func(history.SessionID, int64, []byte) (int64, error)) (protocol.Composer, error) {
+	result := protocol.Composer{Attachments: []protocol.Attachment{}}
 	if _, err := s.store.Session(sid); err != nil {
 		return result, err
 	}
@@ -104,14 +116,13 @@ func (s *Server) composerState(sid history.SessionID, draft *protocol.Draft, sav
 		}
 		result.Draft.Revision, err = save(sid, draft.Revision, data)
 		if errors.Is(err, history.ErrDraftSent) {
-			latest, err := s.saveComposer(sid, nil, save)
+			latest, err := s.storeComposer(sid, nil, save)
 			latest.Rejected = true
 			return latest, err
 		}
 		if err != nil {
 			return result, err
 		}
-		s.publishDraft(sid, result)
 	}
 	return result, nil
 }

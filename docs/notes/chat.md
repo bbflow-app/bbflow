@@ -222,8 +222,9 @@ lines stay the original record, and a turn is derived content.
   of writes when available. It never reads current files to reconstruct old edits.
   Codex reports file actions and paths. MCP calls can include arguments and results.
   A plan update replaces the earlier list. Pi can update a tool before it ends.
-- Token counts come from the CLI. Claude Code reports turn usage. Pi adds the usage
-  of the assistant messages. Codex reports cumulative thread usage. Input includes
+- Token counts come from the CLI. bbflow adds the usage of each Claude Code result
+  in the turn. Pi adds the usage of the assistant messages. Codex reports
+  cumulative thread usage. Input includes
   cached tokens and output includes reasoning. A reported cost comes from the CLI.
   The server treats `total_cost_usd` in a Claude Code result as the cost of the
   native session, including when a plugin wraps Claude Code. Pi reports turn

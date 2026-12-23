@@ -171,13 +171,16 @@ func (s *Server) steerChat(sid history.SessionID, run history.RunID, revision in
 	}
 	draft := state.Draft
 	draft.Pending = true
-	pending, err := s.saveComposer(sid, &draft, save)
+	// Save before writing for crash recovery. Publish this revision only
+	// if there is no receipt, so a normal send never warns about delivery.
+	pending, err := s.storeComposer(sid, &draft, save)
 	if err != nil {
 		return empty, err
 	}
 	claimed = true
 	err = connection.Steer(run, codex, claude)
 	if err != nil && !errors.Is(err, agent.ErrSteerRejected) {
+		s.publishDraft(sid, pending)
 		return empty, fmt.Errorf("message delivery is uncertain: %w", err)
 	}
 	// A definite rejection returns the message to the editor, never the queue.
@@ -187,5 +190,8 @@ func (s *Server) steerChat(sid history.SessionID, run history.RunID, revision in
 		next.Attachments = state.Draft.Attachments
 	}
 	result, saveErr := s.saveComposer(sid, &next, save)
+	if saveErr != nil {
+		s.publishDraft(sid, pending)
+	}
 	return result, errors.Join(err, saveErr)
 }

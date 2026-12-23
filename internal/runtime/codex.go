@@ -127,6 +127,9 @@ func (c *codexChat) run(r Launch, dir string) error {
 			steerID++
 			if err := c.writeSteer(req, steerID); err != nil {
 				req.reply <- err
+				if !errors.Is(err, ErrSteerRejected) {
+					return err
+				}
 				continue
 			}
 			reply = req.reply

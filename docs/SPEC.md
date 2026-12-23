@@ -113,7 +113,7 @@ native session of the CLI when the same tool continues and has a session to resu
 Otherwise the turn starts a new native session and gets the handoff folder.
 The user can queue one follow-up for the next turn. It starts after the current turn
 succeeds. With built-in Codex and Claude Code, the user can also send the queued
-message into the running turn without interrupting the agent.
+message into the running turn. The agent can change its reply in progress.
 When an agent asks for approval, any view can answer once.
 
 ### Status and titles

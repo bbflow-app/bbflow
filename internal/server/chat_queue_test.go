@@ -187,6 +187,11 @@ echo '{"method":"turn/completed","params":{"threadId":"th","turn":{"id":"t","sta
 				t.Fatal("accepted a stale draft")
 			}
 			if steer || reject || uncertain || kind == builtin.AgyID {
+				// Keep room for both a premature warning and a final receipt.
+				w := &draftWatcher{changed: make(chan struct{}, 2)}
+				s.watchMu.Lock()
+				s.watchers = map[history.SessionID]map[*draftWatcher]struct{}{id: {w: {}}}
+				s.watchMu.Unlock()
 				req := &pb.ChatSteerRequest{Session: string(id), Run: string(run), Revision: queued.Draft.Revision}
 				// Two views can send the same revision at the same time.
 				type reply struct {
@@ -206,6 +211,9 @@ echo '{"method":"turn/completed","params":{"threadId":"th","turn":{"id":"t","sta
 				}
 				if (first.err == nil) != steer || second.err == nil {
 					t.Fatalf("steer results: %v, %v", first.err, second.err)
+				}
+				if (steer || reject || uncertain) && (len(w.changed) != 1 || w.latest.Draft.Pending != uncertain) {
+					t.Fatalf("expected only the delivery outcome, got %d updates, latest %+v", len(w.changed), w.latest)
 				}
 				if steer {
 					if got := first.state; got.GetQueued() || got.Draft.Pending || got.Draft.Text != "" {

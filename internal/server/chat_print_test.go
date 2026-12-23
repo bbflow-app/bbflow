@@ -35,6 +35,24 @@ func TestPrintStreams(t *testing.T) {
 	}
 }
 
+func TestClaudeFollowUpUsage(t *testing.T) {
+	lines := []acpLine{
+		sent(`{"type":"user","uuid":"next"}`),
+		received(`{"type":"result","user_message_uuids":["first"],"result":"One","usage":{"input_tokens":2,"output_tokens":6,"cache_read_input_tokens":10,"cache_creation_input_tokens":4,"output_tokens_details":{"thinking_tokens":3}},"total_cost_usd":0.012}`),
+	}
+	for _, test := range []struct{ last, summary, breakdown string }{
+		{`{"input_tokens":4,"output_tokens":5,"cache_read_input_tokens":1,"cache_creation_input_tokens":2,"output_tokens_details":{"thinking_tokens":2}}`,
+			"34 tokens · thread cost $0.02 reported", "23 input · 11 output · 11 cache read · 6 cache write · 5 reasoning"},
+		{`{"input_tokens":0,"output_tokens":0}`,
+			"22 tokens · thread cost $0.02 reported", "16 input · 6 output · 10 cache read · 4 cache write · 3 reasoning"},
+	} {
+		turn := parseLines(append(lines, received(`{"type":"result","user_message_uuids":["next"],"result":"Two","usage":`+test.last+`,"total_cost_usd":0.02}`)))
+		if got := printUsage(turn); got == nil || got.Text != test.summary || got.Output != test.breakdown {
+			t.Fatalf("usage: %+v", got)
+		}
+	}
+}
+
 func TestPrintTools(t *testing.T) {
 	claude := parseLines([]acpLine{
 		received(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"TodoWrite","id":"a","input":{"todos":[{"content":"Edit","status":"in_progress"}]}},{"type":"tool_use","name":"Edit","id":"b","input":{"file_path":"x","old_string":"red","new_string":"blue"}}]}}`),

@@ -2,13 +2,46 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 	"time"
 
 	"bbflow/internal/history"
+	"bbflow/internal/protocol"
 )
+
+func TestFailedFollowUpClosesInput(t *testing.T) {
+	for _, name := range []string{"Claude", "Codex"} {
+		t.Run(name, func(t *testing.T) {
+			writes, closed := 0, false
+			a := &pipeApprovals{
+				ctx:        t.Context(),
+				write:      func([]byte) error { writes++; return io.ErrShortWrite },
+				closeInput: func() error { closed = true; return nil },
+			}
+			a.ask("one", "", protocol.ChatPermission{Allow: true}, func(bool) error { return a.write(nil) })
+			id := a.Pending()
+			var first, second error
+			if name == "Claude" {
+				c := &claudeChat{pipeApprovals: a}
+				first = c.steer(`{"uuid":"one"}`)
+				second = c.steer(`{"uuid":"two"}`)
+			} else {
+				c := newCodexChat(a)
+				c.turn = "t"
+				first = c.writeSteer(codexSteer{input: &CodexTurn{Text: "one"}}, 5)
+				second = c.steer(&CodexTurn{Text: "two"})
+			}
+			if !errors.Is(first, io.ErrShortWrite) || !errors.Is(second, ErrSteerRejected) || !closed ||
+				id == "" || a.Respond(id, false) == nil || writes != 1 {
+				t.Fatalf("first %v, second %v, closed %v, writes %d", first, second, closed, writes)
+			}
+		})
+	}
+}
 
 func TestClaudeFollowUpResult(t *testing.T) {
 	closed := false
