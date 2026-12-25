@@ -612,6 +612,7 @@ message StorageColumns {
   int64 data = 5;
   int64 text = 6;
   int64 blocks = 7;
+  int64 artifacts = 8;
 }
 
 message StorageCompacted {

@@ -205,8 +205,8 @@ session that waits for input, and for a chat turn whose result nobody saw. The m
 carries no title, prompt, or reply.
 
 The page shows titles, errors, and recorded output as text, never as HTML. A session
-can publish a private HTML page, an **artifact**, which opens in a sandboxed frame
-that blocks HTTP requests.
+can save an HTML file or a static site as an **artifact**. It opens in a sandboxed
+frame that can load files from the same artifact.
 
 ## CLI
 
@@ -317,7 +317,7 @@ the same change updates this section.
 | --- | --- |
 | Message draft | 64 KiB of text and 8 attached files |
 | Attached file | 128 MiB |
-| HTML artifact | 4 MiB |
+| HTML artifact | 64 MiB per file, 256 MiB total, up to 1,000 files |
 | RPC message | 16 MiB |
 | `bbflow query` | 1,000 rows or 8 MiB, 5 seconds, 1 MiB for one value |
 | History search | 256 characters of literal text, pages of 20 results |

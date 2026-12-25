@@ -59,8 +59,8 @@ func (d *demo) addData() {
 	t.close()
 
 	// Keep the path in the demo so that the chat link also works over Tailscale.
-	link := must(client.Call(d.target, rpc.WorkspaceServiceClient.ArtifactCreate, &pb.ArtifactCreateRequest{Session: string(t.session), Html: periodPage}))
-	write(filepath.Dir(d.agent), map[string]string{"orbit.id": filepath.Base(link.Url) + "\n"})
+	link := must(d.target.UploadArtifact(t.session, "", []history.ArtifactFile{{Path: "index.html", Size: uint32(len(periodPage))}}, bytes.NewReader(periodPage)))
+	write(filepath.Dir(d.agent), map[string]string{"orbit.id": filepath.Base(link) + "\n"})
 
 	// A worktree session with two terminals. The first is stopped. The second is live.
 	t = d.launch(d.draft(orbit, "Refactor orbit in a worktree", demoAgent, func(config *protocol.PreparationConfig) {

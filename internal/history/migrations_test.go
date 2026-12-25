@@ -3,15 +3,12 @@ package history
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
-
-	"bbflow/internal/plugin"
 )
 
 func rawDatabase(t *testing.T, path string) *sql.DB {
@@ -115,7 +112,7 @@ func assertSnapshot(t *testing.T, db *sql.DB, snapshot map[string][][]any, schem
 	}
 }
 
-// The upgrade from the previous format keeps each record. The part about migration 47
+// The upgrade from the previous format keeps each record. The part about migration 48
 // is for the newest migration only: replace it when you add a migration.
 func TestUpgradeFromPreviousFormat(t *testing.T) {
 	path, db := previousDatabase(t)
@@ -129,25 +126,13 @@ func TestUpgradeFromPreviousFormat(t *testing.T) {
 		t.Fatal("wrong version", got)
 	}
 
-	// Migration 47 converts the saved manifest of apiVersion 2 and removes terminal_rows.
-	const plugins = "SELECT id,position,manifest FROM external_plugins ORDER BY rowid"
-	var old, converted map[string]any
-	got := sqlRows(t, store.db, plugins)
-	if len(got) != 1 || json.Unmarshal([]byte(before[plugins][0][2].(string)), &old) != nil || json.Unmarshal([]byte(got[0][2].(string)), &converted) != nil {
-		t.Fatal("cannot read the saved manifest", got)
+	// Migration 48 moves each page to the entry file, preserving its bytes and owner.
+	const pages = "SELECT id,session_id,html FROM artifacts ORDER BY rowid"
+	got := sqlRows(t, store.db, "SELECT id,session_id,data FROM artifacts JOIN artifact_files ON artifact_id=id WHERE path='index.html' AND revision=1 ORDER BY artifacts.rowid")
+	if !reflect.DeepEqual(got, before[pages]) {
+		t.Fatalf("changed pages: %v", got)
 	}
-	old["apiVersion"] = float64(plugin.CurrentAPIVersion)
-	if !reflect.DeepEqual(converted, old) {
-		t.Fatalf("the manifest changed:\ngot  %v\nwant %v", converted, old)
-	}
-	settings, err := store.Settings()
-	if err != nil || len(settings.Plugins) != 1 || plugin.ValidateManifest(settings.Plugins[0], plugin.OriginExternal) != nil || settings.Plugins[0].Terminal == nil {
-		t.Fatal("the converted manifest is not valid", settings.Plugins, err)
-	}
-	if got := sqlRows(t, store.db, "SELECT count(*) FROM sqlite_schema WHERE name='terminal_rows'"); got[0][0] != int64(0) {
-		t.Fatal("kept the terminal_rows view")
-	}
-	delete(before, plugins)
+	delete(before, pages)
 
 	assertSnapshot(t, store.db, before, false)
 	session, err := store.Session("saved")

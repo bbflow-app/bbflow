@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -36,7 +37,25 @@ func (s *workspaceAPI) Upload(ctx context.Context, stream rpc.WorkspaceServiceUp
 		return connect.NewError(connect.CodeFailedPrecondition, "server changed; reload the page")
 	}
 	sid := history.SessionID(start.Session)
-	if err := s.checkUpload(sid, start.Name, start.MediaType, int(start.Size)); err != nil {
+	var files []history.ArtifactFile
+	if site := start.Artifact; site != nil {
+		if len(site.Files) > history.MaxArtifactFiles || start.Name != "" || start.MediaType != "" {
+			return errors.New("invalid artifact manifest")
+		}
+		for _, f := range site.Files {
+			files = append(files, history.ArtifactFile{Path: f.GetPath(), Size: f.GetSize()})
+		}
+		size, err := history.ArtifactSize(files)
+		if err != nil {
+			return err
+		}
+		if size != start.Size {
+			return errors.New("invalid artifact size")
+		}
+		if _, err := s.store.Session(sid); err != nil {
+			return err
+		}
+	} else if err := s.checkUpload(sid, start.Name, start.MediaType, int(start.Size)); err != nil {
 		return err
 	}
 	// Unlink the private file immediately. Closing it discards partial data,
@@ -77,6 +96,21 @@ func (s *workspaceAPI) Upload(ctx context.Context, stream rpc.WorkspaceServiceUp
 	conn.SetReadDeadline(time.Time{})
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if site := start.Artifact; site != nil {
+		settings, err := s.store.Preferences()
+		if err != nil {
+			return err
+		}
+		base := fmt.Sprintf("http://localhost:%d", s.info.Port)
+		if settings.RemoteAccess() {
+			base = "https://" + settings.RemoteHost
+		}
+		id, err := s.store.SaveArtifact(ctx, sid, history.ArtifactID(site.Id), files, file)
+		if err != nil {
+			return err
+		}
+		return stream.Send(&pb.UploadResponse{Body: &pb.UploadResponse_ArtifactUrl{ArtifactUrl: base + "/artifacts/" + string(id)}})
 	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return err

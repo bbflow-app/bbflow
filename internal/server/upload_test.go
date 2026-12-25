@@ -121,6 +121,17 @@ func TestUploadChunks(t *testing.T) {
 
 func TestUploadRejectsInvalidStart(t *testing.T) {
 	for name, change := range map[string]func(*pb.UploadStart){
+		"mixed upload": func(h *pb.UploadStart) {
+			h.Artifact = &pb.ArtifactUpload{Files: []*pb.ArtifactFile{{Path: "index.html"}}}
+		},
+		"artifact size": func(h *pb.UploadStart) {
+			h.Name, h.MediaType = "", ""
+			h.Artifact = &pb.ArtifactUpload{Files: []*pb.ArtifactFile{{Path: "index.html", Size: 1}}}
+		},
+		"artifact path": func(h *pb.UploadStart) {
+			h.Name, h.MediaType = "", ""
+			h.Artifact = &pb.ArtifactUpload{Files: []*pb.ArtifactFile{{Path: "index.html"}, {Path: "../outside"}}}
+		},
 		"version":  func(h *pb.UploadStart) { h.Protocol = "wrong" },
 		"instance": func(h *pb.UploadStart) { h.Instance = "wrong" },
 		"session":  func(h *pb.UploadStart) { h.Session = "missing" },

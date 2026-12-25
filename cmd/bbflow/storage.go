@@ -102,6 +102,7 @@ func writeStorageReport(w io.Writer, r history.StorageReport, now time.Time) {
 		{"`session_id`", r.Columns.SessionID}, {"`run_id`", r.Columns.RunID}, {"`kind`", r.Columns.Kind},
 		{"`created`", r.Columns.Created}, {"`data`", r.Columns.Data}, {"`text`", r.Columns.Text},
 		{"`terminal_blocks`: `meta` and `data`", r.Columns.Blocks},
+		{"`artifact_files`: `data`", r.Columns.Artifacts},
 	}
 	rest := r.Used()
 	var rows [][]string
@@ -191,8 +192,9 @@ func writeStorageReport(w io.Writer, r history.StorageReport, now time.Time) {
 	fmt.Fprintln(w, "  of the event rows, plus the row count times the average overhead for each event row.")
 	fmt.Fprintln(w, "- An event of a compacted terminal adds its share of its compressed block, by its data bytes. Its Data is the size")
 	fmt.Fprintln(w, "  before compression.")
-	fmt.Fprintln(w, "- The average overhead is the used space, less the data and text bytes of the rows and the bytes of the blocks,")
-	fmt.Fprintln(w, "  divided by the number of event rows. It includes the other columns, record headers, page space, indexes, and the small tables.")
+	fmt.Fprintln(w, "- Artifact file bytes count toward the owning session and project. They have no event kind or day.")
+	fmt.Fprintln(w, "- To estimate overhead per event row, subtract row data and text, compressed blocks and artifact files from used space.")
+	fmt.Fprintln(w, "  Divide the remainder by the number of event rows. It includes other columns, record headers, page space, indexes and other tables.")
 	fmt.Fprintln(w, "- A share is a share of all estimates, unless the column says otherwise. The estimates add up to about the used space.")
 }
 

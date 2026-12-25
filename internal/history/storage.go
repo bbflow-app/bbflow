@@ -81,7 +81,7 @@ type StorageSession struct {
 }
 
 // StorageColumns has the exact byte count of each events column, and of the compressed
-// meta and data columns of terminal_blocks.
+// meta and data columns of terminal_blocks and the file bytes of artifacts.
 type StorageColumns struct {
 	SessionID int64 `json:"sessionId"`
 	RunID     int64 `json:"runId"`
@@ -90,13 +90,14 @@ type StorageColumns struct {
 	Data      int64 `json:"data"`
 	Text      int64 `json:"text"`
 	Blocks    int64 `json:"blocks"`
+	Artifacts int64 `json:"artifacts"`
 }
 
 // StorageReport describes the storage use of the archive at one read snapshot.
 // SQLite does not record which pages belong to a session. Thus Disk values are
 // estimates. An event row counts its data and text bytes and Overhead. An event in a
 // block counts its share of the compressed block. Overhead is the used space of the
-// database, less the data and text bytes of the rows and the block bytes, divided by
+// database, less event data and text, compressed blocks and artifact files, divided by
 // the number of rows. The estimates add up to about the used space.
 type StorageReport struct {
 	Format    int            `json:"format"`
@@ -119,8 +120,8 @@ type StorageReport struct {
 	Kinds    []StorageKind    `json:"kinds"`    // Largest first.
 	Days     []StorageDay     `json:"days"`     // Oldest first.
 	Projects []StorageProject `json:"projects"` // Largest first.
-	// Sessions has the StorageTopSessions largest sessions with events, and the
-	// StorageProjectSessions largest sessions with events of each of the
+	// Sessions has the StorageTopSessions largest sessions with events or artifacts, and the
+	// StorageProjectSessions largest sessions with events or artifacts of each of the
 	// StorageTopProjects largest projects. Largest first. Thus the first entries are the
 	// largest sessions of the archive. The entries of one project, in order, are the
 	// largest sessions of that project.
@@ -343,14 +344,25 @@ func (s *Store) StorageReport(ctx context.Context) (report StorageReport, err er
 	if err = errors.Join(err, damaged); err != nil {
 		return report, err
 	}
+	// File bytes belong to the owning session, independent of its event count.
+	err = each(conn, `SELECT a.session_id, octet_length(f.data)
+		FROM artifact_files f JOIN artifacts a ON a.id=f.artifact_id`, func(stmt *sqlite3.Stmt) {
+		n := stmt.ColumnInt64(1)
+		session(stmt.ColumnRawText(0)).Disk += n
+		report.Columns.Artifacts += n
+	})
+	if err != nil {
+		return report, err
+	}
 	rows := report.Total.Events - report.Total.Compacted.Events
 	if rows > 0 {
-		report.Overhead = math.Max(float64(report.Used()-report.Columns.Data-report.Columns.Text-report.Columns.Blocks), 0) / float64(rows)
+		report.Overhead = math.Max(float64(report.Used()-report.Columns.Data-report.Columns.Text-report.Columns.Blocks-report.Columns.Artifacts), 0) / float64(rows)
 	}
 	estimate := func(usage *StorageUsage) {
 		c := usage.Compacted
-		usage.Disk = usage.Data - c.Data + usage.Text + c.Stored + int64(math.Round(float64(usage.Events-c.Events)*report.Overhead))
+		usage.Disk += usage.Data - c.Data + usage.Text + c.Stored + int64(math.Round(float64(usage.Events-c.Events)*report.Overhead))
 	}
+	report.Total.Disk = report.Columns.Artifacts
 	estimate(&report.Total)
 
 	for _, item := range kinds {
@@ -365,6 +377,7 @@ func (s *Store) StorageReport(ctx context.Context) (report StorageReport, err er
 	projects := map[string]*StorageProject{}
 	recorded := make([]*storageSession, 0, len(sessions))
 	for _, item := range sessions {
+		artifactBytes := item.Disk
 		estimate(&item.StorageUsage)
 		report.SessionCount++
 		report.Terminals += item.Terminals
@@ -373,7 +386,8 @@ func (s *Store) StorageReport(ctx context.Context) (report StorageReport, err er
 		}
 		if item.Events == 0 {
 			report.EmptySessions++
-		} else {
+		}
+		if item.Events > 0 || artifactBytes > 0 {
 			recorded = append(recorded, item)
 		}
 		if projects[item.ProjectID] == nil {
@@ -383,6 +397,7 @@ func (s *Store) StorageReport(ctx context.Context) (report StorageReport, err er
 		project.Sessions++
 		project.Terminals += item.Terminals
 		project.add(item.StorageUsage)
+		project.Disk += artifactBytes
 	}
 	for _, item := range projects {
 		estimate(&item.StorageUsage)

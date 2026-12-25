@@ -229,9 +229,9 @@ sections.
   per session. Thus a size of a session, project, kind, or day is an estimate: the data
   and text bytes of its rows, a share of the compressed blocks in the ratio of the data
   bytes, and the average overhead of an event row. The overhead includes the
-  [row log](#row-log) and [HTML artifacts](artifacts.md#html-artifacts). The report spreads
-  artifact bytes across all event rows. A large artifact can raise the estimates
-  for other sessions.
+  [row log](#row-log). The report counts [artifact](artifacts.md#html-artifacts)
+  file bytes separately and adds them to the owning session and project. They
+  have no event kind or day.
 
 ## Data handling
 

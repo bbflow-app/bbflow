@@ -1,27 +1,23 @@
 # HTML artifacts
 
-A session can [create](../COMMANDS.md#create-an-artifact) a private HTML page.
-SQLite stores the latest copy under a random ID. An update checks the session
-ID and replaces the page in one statement. Removing a worktree leaves the page
-available. An artifact link always opens the current page, even in an old reply.
-The transcript retains the original link. A fork does not copy the artifact.
+A session can [save](../COMMANDS.md#create-an-artifact) a self-contained static
+site. SQLite stores the latest copy under a random ID. A single HTML file becomes
+`index.html`. An update checks the session ID and replaces all files in one
+transaction. Removing the worktree keeps the site. Even an old reply opens the
+current site. A fork does not copy the artifact.
 
-Use one nonempty UTF-8 HTML file up to 4 MiB without null bytes. Inline styles
-and scripts can run. Embed images, fonts, and media with data URLs.
-The [viewer](../PROTOCOL.md#artifact-viewer) fills the browser tab and does not
-serve other files. In a standalone web app, the viewer includes a link to
-the bbflow home page. A page that depends on other files or a network
-service can appear incomplete.
+Upload only the build output. Use relative URLs for assets, ES modules, fetch
+and page links. A leading slash points outside the site. Use explicit file
+names for page links. The server does not redirect paths or run backend code.
 
-The viewer uses the same local and remote access rules as the web UI.
-The ID is a locator. Anyone with access to the instance can read its artifacts.
-The server escapes the HTML into a sandboxed frame. Both the viewer and the
-frame have opaque origins. The viewer's content security policy blocks HTTP
-requests, WebSockets, external resources and frame navigation to other sites.
-Scripts can still send WebRTC ICE traffic to STUN and TURN servers. Keep
-secrets out of artifacts. The frame cannot open windows or navigate the parent.
-The web UI keeps its own content security policy.
+The [viewer](../PROTOCOL.md#artifact-viewer) fills the tab. A standalone web app
+includes a link back to bbflow. Anyone with access to the instance can open
+the viewer. The viewer embeds the entry page in a frame with an opaque origin.
+Its frame policy limits navigation to this preview. Every file response also
+sets a sandbox and restricts resource loads to the preview. The file URLs
+carry a temporary read token. Share only the viewer URL.
 
-The sandbox blocks form submission. In tests, Chrome suppressed the `submit`
-event while WebKit still fired it. Access to `localStorage` or `sessionStorage`
-throws `SecurityError` because the frame has an opaque origin.
+Keep secrets out of the site. Scripts can still send WebRTC ICE traffic to
+STUN and TURN servers. The sandbox blocks popups, parent navigation and form
+submission. Chrome also suppresses the `submit` event. WebKit can still fire it.
+Access to `localStorage` or `sessionStorage` throws a security error.

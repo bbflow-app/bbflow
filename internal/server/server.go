@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -58,7 +59,8 @@ type Server struct {
 	releases Releases
 	updates  updates
 	// remote admits the requests for the remote host of Settings.
-	remote remoteAccess
+	remote   remoteAccess
+	previews artifactPreviews
 	// models keeps the model lists of the tool types.
 	models modelLists
 	// usage keeps the last usage check of each tool type.
@@ -147,6 +149,11 @@ func Serve(ctx context.Context, listener net.Listener, store *history.Store, ver
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy", fmt.Sprintf("default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' %s; img-src 'self' data:; media-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", connect))
+		// Do not let ServeMux clean or redirect a path under a preview token.
+		if strings.HasPrefix(r.URL.Path, artifactPrefix) {
+			s.artifactContent(w, r)
+			return
+		}
 		mux.ServeHTTP(w, r)
 	})
 	httpServer := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}

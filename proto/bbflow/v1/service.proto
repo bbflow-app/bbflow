@@ -12,8 +12,6 @@ service WorkspaceService {
   rpc Stop(StopRequest) returns (.bbflow.v1.StopResult);
   rpc UpdateCheck(UpdateCheckRequest) returns (.bbflow.v1.Checking);
   rpc UpdateStart(UpdateStartRequest) returns (.bbflow.v1.Updating);
-  rpc ArtifactCreate(ArtifactCreateRequest) returns (ArtifactLink);
-  rpc ArtifactUpdate(ArtifactUpdateRequest) returns (ArtifactLink);
   rpc Query(QueryRequest) returns (.bbflow.v1.QueryResult);
   rpc StorageReport(StorageReportRequest) returns (.bbflow.v1.StorageReport);
   rpc ProjectList(ProjectListRequest) returns (.bbflow.v1.Projects);
@@ -95,6 +93,17 @@ message UploadStart {
   string name = 4;
   string mediaType = 5;
   uint32 size = 6;
+  ArtifactUpload artifact = 7;
+}
+
+message ArtifactUpload {
+  string id = 1;
+  repeated ArtifactFile files = 2;
+}
+
+message ArtifactFile {
+  string path = 1;
+  uint32 size = 2;
 }
 
 message UploadResponse {
@@ -102,20 +111,8 @@ message UploadResponse {
     ServerInfo server = 1;
     uint32 received = 2;
     Attachment attachment = 3;
+    string artifactUrl = 4;
   }
-}
-
-message ArtifactCreateRequest {
-  string session = 1;
-  bytes html = 2;
-}
-message ArtifactUpdateRequest {
-  string session = 1;
-  string id = 2;
-  bytes html = 3;
-}
-message ArtifactLink {
-  string url = 1;
 }
 
 message InputViewedRequest {

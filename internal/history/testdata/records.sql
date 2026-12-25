@@ -1,4 +1,4 @@
--- Synthetic records of format 46, the format before the current one. The upgrade test
+-- Synthetic records of format 47, the format before the current one. The upgrade test
 -- loads them into a database that the migrations made up to that format.
 DELETE FROM settings;
 DELETE FROM tools;
@@ -40,9 +40,9 @@ INSERT INTO tools(id,position,plugin_id,origin,name,enabled,path,command,first_m
     ('claude',1,'claude','builtin','Claude Code',1,'/opt/tools/bin/claude','/opt/tools/bin/claude','argument'),
     ('builtin-agy',2,'agy','builtin','Antigravity',0,'','agy','argument'),
     ('builtin-pi',3,'pi','builtin','Pi',0,'','pi --tui-mode regular','argument');
--- Format 46 also accepted a manifest of apiVersion 2.
+INSERT INTO artifacts(id,session_id,html) VALUES('original','saved',CAST('<p>café</p>' AS BLOB));
 INSERT INTO external_plugins(id,position,manifest) VALUES
-    ('acme/old',0,'{"apiVersion":2,"id":"acme/old","name":"Old Agent","program":"old-agent","models":{"source":"static","items":[{"id":"m1","name":"M1"}]},"terminal":{"args":["--tui"],"model":{"args":["--model","{model}"]}},"title":{"args":["-p"],"model":{"args":["--model","{model}"]}}}');
+    ('acme/old',0,'{"apiVersion":3,"id":"acme/old","name":"Old Agent","program":"old-agent","models":{"source":"static","items":[{"id":"m1","name":"M1"}]},"terminal":{"args":["--tui"],"model":{"args":["--model","{model}"]}},"title":{"args":["-p"],"model":{"args":["--model","{model}"]}}}');
 INSERT INTO settings(id,revision,appearance,default_tool_id,shell_enabled,default_mode,use_worktree,git_base,title_plugin_id,title_model,title_effort,check_tools,check_updates,port,remote_enabled,remote_host,remote_login) VALUES
     (1,9,'dark',NULL,1,'terminal',1,'main','codex','gpt-6-luna','low',0,0,50000,1,'my-mac.example.ts.net','user@example.com');
 INSERT INTO server(id,port) VALUES(1,43117);
