@@ -595,9 +595,9 @@ Use relative paths for scripts, styles, images, data and links between pages.
 Check the folder for private files before you upload it.
 
 Each file can be up to 64 MiB. A site can hold up to 1,000 files and 256 MiB
-in total. The entry page must be nonempty
-UTF-8 HTML without null bytes. The CLI rejects hidden entries, symbolic links
-and special files in a folder.
+in total. The entry page must be nonempty UTF-8 HTML without null bytes.
+Pass the actual file or folder. The CLI rejects a symbolic link as the input
+and rejects hidden entries, symbolic links and special files inside a folder.
 For a file name that starts with a dash, use `bbflow artifact create -- -report.html`.
 Use a [self-contained site](notes/artifacts.md#html-artifacts). The command prints its URL.
 With remote access on, it uses the configured HTTPS host. Otherwise it uses localhost.

@@ -6,7 +6,7 @@ import (
 	"bbflow/internal/plugin"
 )
 
-const Version = "bbflow/94"
+const Version = "bbflow/95"
 const MaxMessage = 16 << 20
 
 const MaxAttachment = 128 << 20

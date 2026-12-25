@@ -105,12 +105,18 @@ func TestArtifactCLI(t *testing.T) {
 		}
 		return string(body), res.Header
 	}
+	frameNames := map[string]bool{}
 	get := func(url, user string, status int, content string) string {
 		t.Helper()
 		body, h := request(url, user, status, nil)
 		if status != 200 {
 			return ""
 		}
+		frame := regexp.MustCompile(`<iframe [^>]*name="([^"]+)"`).FindStringSubmatch(body)
+		if frame == nil || frameNames[frame[1]] {
+			t.Fatal("missing or reused frame name")
+		}
+		frameNames[frame[1]] = true
 		match := regexp.MustCompile(`sandbox="allow-scripts" referrerpolicy="no-referrer" src="(/artifact-content/[a-f0-9]{64}/)index.html"`).FindStringSubmatch(body)
 		if match == nil || strings.Contains(body, "<script>") || h.Get("Access-Control-Allow-Origin") != "" || h.Get("Cache-Control") != "no-store" {
 			t.Fatal("unexpected viewer")
@@ -192,6 +198,7 @@ func TestArtifactCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	fail("regular", "create", site)
+	fail("symbolic link", "create", path)
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
@@ -211,6 +218,10 @@ func TestArtifactCLI(t *testing.T) {
 	data, h := request(root+"assets/large%20file.bin", "", 206, http.Header{"Range": {"bytes=-3"}})
 	if data != "a\x00\xff" || h.Get("Content-Range") != "bytes 4194303-4194305/4194306" {
 		t.Fatal("bad range", data, h)
+	}
+	data, h = request(root+"assets/large%20file.bin", "", 206, http.Header{"Range": {"bytes=0-3,4194303-4194305"}})
+	if !strings.Contains(h.Get("Content-Type"), "multipart/byteranges") || !strings.Contains(data, "aaaa") || !strings.Contains(data, "a\x00\xff") {
+		t.Fatal("bad multipart range")
 	}
 	request(root+"index.html", "", 403, http.Header{"Sec-Fetch-Dest": {"document"}})
 	for _, name := range []string{"../index.html", "%2e%2e/index.html", "assets//missing", "assets/.env", "missing"} {

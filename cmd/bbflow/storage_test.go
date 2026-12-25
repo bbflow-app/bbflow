@@ -40,7 +40,7 @@ func TestStorageCLIPrintsReportAndRedactsNames(t *testing.T) {
 	if err != nil {
 		t.Fatalf("storage: %v\n%s", err, text)
 	}
-	for _, want := range []string{"# bbflow storage report", "## Used space by column", "## Top 10 sessions",
+	for _, want := range []string{"# bbflow storage report", "## Used space by column", "`artifact_files`: `data`", "## Top 10 sessions",
 		"| `" + string(session.ID[:8]) + "` | Secret \\| plan", "Private Orbit", "Codex", "## Growth by day (UTC)", "## Method"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("report has no %q:\n%s", want, text)

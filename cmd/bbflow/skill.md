@@ -26,7 +26,7 @@ prompt. Put `--dir DIR` before the command. Keep the same instance throughout.
 Write a self-contained HTML file or build a static site with a UTF-8 `index.html`
 at the root. Use relative paths for assets, modules, data and links. Run
 `bbflow artifact create ./dist` to upload the entire build folder. Check it for
-secrets first. Omit hidden files and symbolic links. Use up to 64 MiB per file,
+secrets first. Use real paths and omit hidden entries and symlinks. Use up to 64 MiB per file,
 1,000 files and 256 MiB total. The viewer blocks external resources and access to bbflow.
 Scripts can still send WebRTC traffic to STUN and TURN servers.
 Use button clicks and input events. The sandbox blocks form submission.

@@ -32,7 +32,7 @@ The `protocol`, `instance`, `pid`, and `port` must match `server.json`.
 The CLI rejects redirects and never opens another connection for the verified call.
 
 `GetServerInfo` needs no identity headers. All other unary requests carry
-`Bbflow-Protocol: bbflow/94` and `Bbflow-Instance` with the verified instance ID.
+`Bbflow-Protocol: bbflow/95` and `Bbflow-Instance` with the verified instance ID.
 A missing or mismatched header returns HTTP 409 with Connect code `aborted`
 before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -64,7 +64,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/94' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/95' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -95,7 +95,7 @@ nulls, and 64-bit integers.
 | `update-check` | Start a [release check](notes/install-update.md#release-check) at once, also while the daily check setting is off. The reply has `checking`. A running check answers the request. The status watch sends the result. The server rejects a check if neither bbflow nor any plugin supports it. |
 | `update-start` | Install the [release offer](#release-check-state) that the user confirmed. Send its `available` version as `version`, and its `revision`. The reply has `updating`. The server installs the release in the background and then restarts, which ends all live sessions. With `pluginId`, the server updates just that plugin without a restart. It rejects another version, an earlier revision, and a second update. |
 | `query` | Run the read-only SQL of `sql`. The reply has `columns`, `rows`, and `truncated`. |
-| `storage-report` | Read the [storage report](notes/storage.md#storage-report): database facts, `total`, `columns`, session counts, and the `kinds`, `days`, `projects`, and `sessions` lists. `sessions` has only the largest sessions. The other lists have one entry for each kind, day, or project. Each usage has `compacted`, the part in the blocks of compacted terminals. Above 16 MiB, the reply is an `error`. Closing the connection cancels the read. |
+| `storage-report` | Read the [storage report](notes/storage.md#storage-report): database facts, `total`, `columns`, session counts, and the `kinds`, `days`, `projects`, and `sessions` lists. `sessions` has only the largest sessions. The other lists have one entry for each kind, day, or project. `columns.artifacts` counts current file bytes. Each usage has `compacted`, the part in the blocks of compacted terminals. Above 16 MiB, the reply is an `error`. Closing the connection cancels the read. |
 | `status-watch` | Stream the [session status](#session-status) of each live terminal and the [release check state](#release-check-state). |
 
 ### Project operations

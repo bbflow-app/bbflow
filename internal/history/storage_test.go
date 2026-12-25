@@ -252,3 +252,25 @@ func TestStorageReportStopsWhenCancelled(t *testing.T) {
 		t.Fatal("a cancelled report succeeded")
 	}
 }
+
+func TestStorageCountsArtifactsOnlyForOwner(t *testing.T) {
+	s := testStore(t)
+	owner, other := create(t, s), create(t, s)
+	storageEvent(t, s, other.ID, "", "draft", []byte("x"), "")
+	files := []ArtifactFile{{"index.html", 1}, {"media", 2 << 20}}
+	const size = 1 + 2<<20
+	if _, err := s.SaveArtifact(t.Context(), owner.ID, "", files, strings.NewReader(strings.Repeat("x", size))); err != nil {
+		t.Fatal(err)
+	}
+	report, err := s.StorageReport(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Columns.Artifacts != size || report.Total.Events != 1 || report.Total.Data != 1 || report.Total.Disk != report.Used() {
+		t.Fatalf("incorrect totals: %+v", report)
+	}
+	if len(report.Sessions) != 2 || report.Sessions[0].ID != string(owner.ID) || report.Sessions[0].Disk != size || report.Sessions[1].Disk != report.Used()-size ||
+		report.Projects[0].Disk != report.Total.Disk || report.Days[0].Disk != report.Sessions[1].Disk || report.Kinds[0].Disk != report.Sessions[1].Disk {
+		t.Fatalf("incorrect attribution: %+v", report)
+	}
+}

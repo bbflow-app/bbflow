@@ -1,11 +1,13 @@
 package server
 
 import (
+	"bufio"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"path"
@@ -95,6 +97,7 @@ func (s *Server) viewArtifact(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-src "+root+"; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
 	w.Header().Set("X-DNS-Prefetch-Control", "off")
 	w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
+	// A fresh frame name keeps tab restoration from loading a previous token.
 	fmt.Fprintf(w, `<!doctype html>
 <html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -108,7 +111,7 @@ a{display:none}
 iframe{border:0;width:100%%;flex:1;min-height:0}
 </style>
 <a href="/">Back to bbflow</a>
-<iframe title="HTML artifact" sandbox="allow-scripts" referrerpolicy="no-referrer" src="%sindex.html"></iframe></html>`, artifactPrefix+token+"/")
+<iframe title="HTML artifact" name="%s" sandbox="allow-scripts" referrerpolicy="no-referrer" src="%sindex.html"></iframe></html>`, history.ID(), artifactPrefix+token+"/")
 }
 
 // Apply the sandbox to every file, including SVG and direct requests. Never
@@ -145,5 +148,27 @@ func (s *Server) artifactContent(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", fmt.Sprintf(artifactPolicy, preview.origin+artifactPrefix+token+"/"))
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("X-DNS-Prefetch-Control", "off")
-	http.ServeContent(w, r, name, time.Time{}, file)
+	var content io.ReadSeeker = file
+	// ServeContent reads 32 KiB at a time. Each database read walks the
+	// BLOB page chain up to its offset, so read ahead on large files.
+	if file.Size() > 32<<10 && r.Method != http.MethodHead {
+		content = &bufferedArtifact{bufio.NewReaderSize(file, min(int(file.Size()), 1<<20)), file}
+	}
+	http.ServeContent(w, r, name, time.Time{}, content)
+}
+
+type bufferedArtifact struct {
+	*bufio.Reader
+	file *io.SectionReader
+}
+
+func (b *bufferedArtifact) Seek(offset int64, whence int) (int64, error) {
+	if whence == io.SeekCurrent {
+		offset -= int64(b.Buffered())
+	}
+	pos, err := b.file.Seek(offset, whence)
+	if err == nil {
+		b.Reset(b.file)
+	}
+	return pos, err
 }
