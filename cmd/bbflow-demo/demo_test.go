@@ -157,7 +157,7 @@ func TestDemo(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := strings.TrimSpace(string(idBytes))
-	expect("SELECT id FROM artifacts WHERE instr(CAST(html AS TEXT),'Orbit lab')>0", "[["+id+"]]")
+	expect("SELECT artifact_id FROM artifact_files WHERE path='index.html' AND instr(CAST(data AS TEXT),'Orbit lab')>0", "[["+id+"]]")
 	desk = exec.Command("sh", filepath.Join(demo, "demo", "demo-agent.sh"), "--chat", "--issue", "ORBIT-1")
 	if reply, err := desk.CombinedOutput(); err != nil || !strings.Contains(string(reply), "(/artifacts/"+id+")") {
 		t.Fatalf("Desk Agent artifact link: %v\n%s", err, reply)

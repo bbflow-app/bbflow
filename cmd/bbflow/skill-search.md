@@ -103,7 +103,17 @@ One row per HTML artifact. An update keeps the ID and session.
 | --- | --- |
 | `id` | Stable artifact ID in the viewer URL. |
 | `session_id` | Session that created the artifact. |
-| `html` | Current UTF-8 HTML bytes as a BLOB. |
+| `revision` | Increases on each update. |
+
+### `artifact_files`
+
+One row per file in the current site.
+
+| Column | Meaning |
+| --- | --- |
+| `artifact_id` | Join to `artifacts.id`. |
+| `path` | Path from the site root. The entry page is `index.html`. |
+| `data` | File bytes as a BLOB. |
 
 ### `runs`
 

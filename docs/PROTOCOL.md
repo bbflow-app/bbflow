@@ -14,7 +14,7 @@ The CLI reads the port from `<instance>/server.json` and connects to
 - A unary RPC uses HTTP POST at `/bbflow.v1.WorkspaceService/METHOD`.
   The clients use binary Protobuf. Connect also accepts ProtoJSON.
 - Connect carries bidirectional RPCs over WebSocket at `/bbflow.v1.WorkspaceService/METHOD`.
-  Each terminal or subscription uses `View`. Each file uses [`Upload`](#uploads).
+  Each terminal or subscription uses `View`. Each attachment or artifact uses [`Upload`](#uploads).
 - Messages have a 16 MiB limit.
   Protobuf carries input and frame data as bytes.
   ProtoJSON uses base64 for bytes and decimal strings for 64-bit integers.
@@ -32,7 +32,7 @@ The `protocol`, `instance`, `pid`, and `port` must match `server.json`.
 The CLI rejects redirects and never opens another connection for the verified call.
 
 `GetServerInfo` needs no identity headers. All other unary requests carry
-`Bbflow-Protocol: bbflow/93` and `Bbflow-Instance` with the verified instance ID.
+`Bbflow-Protocol: bbflow/94` and `Bbflow-Instance` with the verified instance ID.
 A missing or mismatched header returns HTTP 409 with Connect code `aborted`
 before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -64,7 +64,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/93' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/94' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -126,8 +126,6 @@ nulls, and 64-bit integers.
 | `session-reorder-pins` | Send all pinned top-level session IDs in `sessions` in the new order. The reply has `edited`. |
 | `worktree-remove` | Remove the managed worktree of a session. It keeps the branch and the history. See [Managed worktrees](#managed-worktrees). |
 | `session-terminals` | List the terminals of a session in start order. See [session-terminals](#session-terminals). |
-| `artifact-create` | Save the `html` bytes for `session` and return the viewer `url`. |
-| `artifact-update` | Replace the `html` bytes for `id` in the same `session` and return the viewer `url`. |
 | `chat-start` | Start a chat draft with its preparation `revision` and the first turn. See [chat-start and chat-send](#chat-start-and-chat-send). |
 | `chat-permission` | Answer a live request. See [chat-permission](#chat-permission). |
 | `chat-send` | Start the next turn of an ended chat. See [chat-start and chat-send](#chat-start-and-chat-send). |
@@ -163,7 +161,7 @@ nulls, and 64-bit integers.
 
 | Operation | Purpose |
 | --- | --- |
-| `upload` | Stream one file for a session and return its `Attachment`. See [Uploads](#uploads). |
+| `upload` | Stream an attachment or artifact for a session. See [Uploads](#uploads). |
 | `composer-draft` | Read or save the draft of a session. See [Drafts and file references](#drafts-and-file-references). |
 | `composer-watch` | Stream the latest draft, and then each newer saved draft. |
 | `composer-handoff` | Put the offered handoff prompt at the top of the draft revision that the view shows, and return the latest draft. See [composer-handoff](#composer-handoff). |
@@ -1190,7 +1188,7 @@ seconds and gets `pong`. Closing the stream only removes the watch.
 ### Limits and attachments
 
 Draft text is at most 64 KiB of UTF-8, with at most 8 distinct attachments from that
-session. An upload is at most 128 MiB, and its name must be a single base name without
+session. An attachment is at most 128 MiB, and its name must be a single base name without
 control characters. The attachment `path` points to a private copy in the attachment
 cache of the instance. See [Attachments](notes/message-editor.md#attachments). An upload does not add
 itself to a draft: add the returned ID with `composer-draft`. Uploads are not retried
@@ -1198,7 +1196,8 @@ automatically, and unused uploads stay in the archive.
 
 ### Uploads
 
-The bidirectional `Upload` RPC carries one file in binary Protobuf messages.
+The bidirectional `Upload` RPC carries one attachment or artifact in binary
+Protobuf messages. For an attachment, follow these steps.
 
 1. The server sends `server`. The client verifies its `ServerInfo` before sending
    `start` with `protocol`, `instance`, `session`, `name`, `mediaType`, and `size` in bytes.
@@ -1214,6 +1213,14 @@ The bidirectional `Upload` RPC carries one file in binary Protobuf messages.
 
 The server discards partial transfers. After the request stream ends with the
 declared size, cancellation can leave an unused attachment.
+
+For an artifact, leave `name` and `mediaType` empty. Set `start.artifact.files` to
+an ordered list of relative `path` and byte `size` pairs. Include `index.html`.
+Allow at most 1,000 files of up to 64 MiB each and 256 MiB in total.
+Set `start.size` to the sum of the sizes. Send the files in order as one byte
+stream with the same chunks and acknowledgments. Omit `start.artifact.id` to
+create a site. Supply the ID to replace all files in a site of the same session.
+The final response contains `artifactUrl`. No attachment event is recorded.
 
 ### Pending drafts and sent messages
 
@@ -1233,7 +1240,13 @@ is empty and not pending, which the browser saves only after an input receipt.
 HTTP 404 for an unknown ID. The [browser access](#browser-access) rules apply.
 The URL uses the remote HTTPS host when remote access is on and the local HTTP
 address otherwise. Both addresses use the same path. The ID has 32 lowercase
-hexadecimal digits. The write operations accept bytes, never a server file path.
+hexadecimal digits. Uploads carry file bytes and relative paths within the site.
+
+The viewer opens `/artifact-content/{token}/index.html` in a sandboxed frame.
+`GET` and `HEAD` under this prefix read files of one revision. The random
+token applies to the viewer origin for one hour. Updates and server restarts
+invalidate it. Reload the viewer for a fresh token. Only file responses allow
+cross-origin reads without credentials. Keep the token out of links and logs.
 
 ## Browser access
 
