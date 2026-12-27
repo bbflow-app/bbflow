@@ -110,7 +110,7 @@ func TestBuiltinCommandEquivalence(t *testing.T) {
 		model, effort, permission, native, wantFirst string
 	}{
 		{CodexID, "gpt-6-luna", "low", "ask", "", "codex app-server --stdio"},
-		{ClaudeID, "opus", "high", "auto", "abc", "claude --model opus --effort high --permission-mode auto -p --output-format stream-json --verbose --include-partial-messages"},
+		{ClaudeID, "opus", "high", "auto", "abc", "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1 claude --model opus --effort high --permission-mode auto -p --output-format stream-json --verbose --include-partial-messages"},
 		// Antigravity talks ACP in a chat. Its turn passes the model, the effort, and a
 		// session mode over ACP. Skip permissions is an option of the ACP command.
 		{AgyID, "gemini-4-neon", "high", "plan", "abc", "agy acp"},

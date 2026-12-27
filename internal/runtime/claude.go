@@ -7,18 +7,81 @@ import (
 	"bbflow/internal/protocol"
 )
 
-// Claude may process input sent during the final answer in a second
-// response. Close stdin after the result that covers the latest input.
 type claudeChat struct {
 	*pipeApprovals
-	lastInput string // protected by writeMu
-	limit     func(string, float64, int64)
+	turn  ClaudeTurn // writeMu serializes results with follow-ups.
+	limit func(string, float64, int64)
 }
 
-// ClaudePending is shared with replay. Older CLIs that omit the list
-// still need EOF to exit. A failed result cannot promise another reply.
-func ClaudePending(last string, ids []string, failed bool) bool {
-	return last != "" && !failed && len(ids) > 0 && !slices.Contains(ids, last)
+// ClaudeTurn lets the live process and the transcript agree on which
+// result ends the turn. Claude can reply again when a background task ends.
+type ClaudeTurn struct {
+	LastInput     string
+	background    bool
+	reportsInputs bool
+	waitIdle      bool
+	answered      bool
+}
+
+// ClaudeInput identifies the opening message and each subsequent follow-up.
+func ClaudeInput(line []byte) string {
+	var m struct{ Type, UUID string }
+	if json.Unmarshal(line, &m) == nil && m.Type == "user" {
+		return m.UUID
+	}
+	return ""
+}
+
+// Status reports whether Claude is idle after its last answer. A task can
+// finish during another reply. Claude then emits both results before idle.
+func (t *ClaudeTurn) Status(kind, subtype string, line []byte) bool {
+	if kind == "system" && subtype == "init" {
+		t.answered = false
+	}
+	if kind != "command_lifecycle" && subtype != "session_state_changed" && subtype != "background_tasks_changed" {
+		return false
+	}
+	var event struct {
+		State   string
+		Command string `json:"command_uuid"`
+		Tasks   []struct{ Ambient bool }
+	}
+	if json.Unmarshal(line, &event) != nil {
+		return false
+	}
+	switch {
+	case kind == "command_lifecycle":
+		// A follow-up can replace LastInput before the first queued event.
+		if event.State == "queued" && event.Command != "" {
+			t.reportsInputs = true
+		}
+	case subtype == "background_tasks_changed" && event.Tasks != nil:
+		t.background = slices.ContainsFunc(event.Tasks, func(task struct{ Ambient bool }) bool { return !task.Ambient })
+	case subtype == "session_state_changed":
+		if event.State == "running" {
+			// On resume Claude can report a stopped task's result and
+			// go idle before it even queues the opening message.
+			t.reportsInputs = true
+			t.waitIdle = true
+			t.answered = false
+		}
+		return event.State == "idle" && t.answered && !t.background && t.LastInput == ""
+	}
+	return false
+}
+
+// ResultPending records which input Claude answered. A task reply can
+// omit the UUID list even when a follow-up is pending. Older CLIs never
+// report UUIDs and need EOF to exit. An error ends the wait in either case.
+func (t *ClaudeTurn) ResultPending(ids []string, failed bool) bool {
+	t.answered = false
+	t.reportsInputs = t.reportsInputs || len(ids) > 0
+	if !failed && t.reportsInputs && t.LastInput != "" && !slices.Contains(ids, t.LastInput) {
+		return true
+	}
+	t.LastInput = ""
+	t.answered = !failed && !t.background
+	return !failed && (t.background || t.waitIdle)
 }
 
 type claudeWindow struct {
@@ -45,6 +108,7 @@ func (c *claudeChat) readLimit(kind string, w claudeWindow) {
 func (c *claudeChat) Receive(line []byte) {
 	var event struct {
 		Type    string
+		Subtype string
 		IsError bool          `json:"is_error"`
 		Inputs  []string      `json:"user_message_uuids"`
 		ID      pipeRequestID `json:"request_id"`
@@ -67,12 +131,18 @@ func (c *claudeChat) Receive(line []byte) {
 		}
 		c.readLimit(l.RateLimitType, l.claudeWindow)
 		return
-	case "result":
+	case "system", "command_lifecycle", "result":
 		c.writeMu.Lock()
-		if !ClaudePending(c.lastInput, event.Inputs, event.IsError) {
+		defer c.writeMu.Unlock()
+		var done bool
+		if event.Type == "result" {
+			done = !c.turn.ResultPending(event.Inputs, event.IsError)
+		} else {
+			done = c.turn.Status(event.Type, event.Subtype, line)
+		}
+		if done {
 			c.End()
 		}
-		c.writeMu.Unlock()
 		return
 	case "control_cancel_request":
 		c.cancel(event.ID)

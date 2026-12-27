@@ -51,15 +51,16 @@ func (c *claudeChat) steer(line string) error {
 	if ended || c.ctx.Err() != nil {
 		return ErrSteerRejected
 	}
-	var input struct{ UUID string }
-	if json.Unmarshal([]byte(line), &input) != nil || input.UUID == "" {
+	data := []byte(line)
+	id := ClaudeInput(data)
+	if id == "" {
 		return ErrSteerRejected
 	}
-	if err := c.write([]byte(line)); err != nil {
+	if err := c.write(data); err != nil {
 		c.End()
 		return err
 	}
-	c.lastInput = input.UUID
+	c.turn.LastInput = id
 	return nil
 }
 

@@ -27,8 +27,8 @@ func TestFailedFollowUpClosesInput(t *testing.T) {
 			var first, second error
 			if name == "Claude" {
 				c := &claudeChat{pipeApprovals: a}
-				first = c.steer(`{"uuid":"one"}`)
-				second = c.steer(`{"uuid":"two"}`)
+				first = c.steer(`{"type":"user","uuid":"one"}`)
+				second = c.steer(`{"type":"user","uuid":"two"}`)
 			} else {
 				c := newCodexChat(a)
 				c.turn = "t"
@@ -45,7 +45,7 @@ func TestFailedFollowUpClosesInput(t *testing.T) {
 
 func TestClaudeFollowUpResult(t *testing.T) {
 	closed := false
-	c := &claudeChat{pipeApprovals: &pipeApprovals{closeInput: func() error { closed = true; return nil }}, lastInput: "second"}
+	c := &claudeChat{pipeApprovals: &pipeApprovals{closeInput: func() error { closed = true; return nil }}, turn: ClaudeTurn{LastInput: "second"}}
 	c.Receive([]byte(`{"type":"result","user_message_uuids":["first"]}`))
 	if closed {
 		t.Fatal("closed before follow-up")
@@ -54,8 +54,104 @@ func TestClaudeFollowUpResult(t *testing.T) {
 	if !closed {
 		t.Fatal("stdin left open after the last reply")
 	}
-	if ClaudePending("second", nil, false) || ClaudePending("second", []string{"first"}, true) {
+	legacy := ClaudeTurn{LastInput: "second"}
+	failed := ClaudeTurn{LastInput: "second", background: true}
+	if legacy.ResultPending(nil, false) || failed.ResultPending([]string{"first"}, true) {
 		t.Fatal("waited for more output after a result without IDs or an error")
+	}
+}
+
+func TestClaudeBackgroundResults(t *testing.T) {
+	closed := false
+	c := &claudeChat{pipeApprovals: &pipeApprovals{
+		ctx:        t.Context(),
+		write:      func([]byte) error { return nil },
+		closeInput: func() error { closed = true; return nil },
+	}}
+	c.Receive([]byte(`{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"a"},{"task_id":"b"}]}`))
+	c.Receive([]byte(`{"type":"result","user_message_uuids":["first"]}`))
+	if err := c.steer(`{"type":"user","uuid":"second"}`); err != nil {
+		t.Fatal("cannot send during background work:", err)
+	}
+	c.Receive([]byte(`{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"b"}]}`))
+	c.Receive([]byte(`{"type":"result","user_message_uuids":["second"]}`))
+	c.Receive([]byte(`{"type":"system","subtype":"background_tasks_changed","tasks":[]}`))
+	if err := c.steer(`{"type":"user","uuid":"third"}`); err != nil {
+		t.Fatal("cannot send while Claude replies to the last task:", err)
+	}
+	c.Receive([]byte(`{"type":"result","result":"Task complete"}`))
+	if closed {
+		t.Fatal("the task result did not answer the follow-up")
+	}
+	c.Receive([]byte(`{"type":"result","user_message_uuids":["third"]}`))
+	if !closed || !errors.Is(c.steer(`{"type":"user","uuid":"late"}`), ErrSteerRejected) {
+		t.Fatal("still accepting input after the final result")
+	}
+}
+
+func TestClaudeWaitsForIdle(t *testing.T) {
+	const running = `{"type":"system","subtype":"session_state_changed","state":"running"}`
+	const idle = `{"type":"system","subtype":"session_state_changed","state":"idle"}`
+	const init = `{"type":"system","subtype":"init"}`
+	const tasks = `{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"a"}]}`
+	const both = `{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"a"},{"task_id":"b"}]}`
+	const empty = `{"type":"system","subtype":"background_tasks_changed","tasks":[]}`
+	const queued = `{"type":"command_lifecycle","command_uuid":"first","state":"queued"}`
+	const stopped = `{"type":"result","result":""}`
+	const answer = `{"type":"result","user_message_uuids":["first"],"result":"Answer"}`
+	const done = `{"type":"result","result":"Task complete"}`
+	for name, lines := range map[string][]string{
+		"task ends during reply": {running, tasks, empty, answer, init, done},
+		"two tasks":              {running, both, answer, idle, tasks, running, init, empty, done, init, done},
+		"resumed task":           {running, queued, init, stopped, init, answer},
+		"resume before input":    {running, init, stopped, idle, running, queued, init, answer},
+		"ambient only":           {running, `{"type":"system","subtype":"background_tasks_changed","tasks":[{"ambient":true}]}`, answer},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := &claudeChat{pipeApprovals: &pipeApprovals{closeInput: func() error { return nil }}, turn: ClaudeTurn{LastInput: "first"}}
+			for _, line := range lines {
+				c.Receive([]byte(line))
+				if c.ended {
+					t.Fatalf("closed early at %s", line)
+				}
+			}
+			c.Receive([]byte(idle))
+			if !c.ended {
+				t.Fatal("left stdin open at idle")
+			}
+		})
+	}
+}
+
+func TestClaudeFollowUpBeforeQueued(t *testing.T) {
+	c := &claudeChat{pipeApprovals: &pipeApprovals{closeInput: func() error { return nil }}, turn: ClaudeTurn{LastInput: "second"}}
+	c.Receive([]byte(`{"type":"command_lifecycle","command_uuid":"first","state":"queued"}`))
+	c.Receive([]byte(`{"type":"result","result":""}`))
+	if c.ended || c.turn.LastInput != "second" {
+		t.Fatal("the stopped task cleared a newer follow-up")
+	}
+	c.Receive([]byte(`{"type":"result","user_message_uuids":["first","second"]}`))
+	if !c.ended {
+		t.Fatal("left stdin open after answering the follow-up")
+	}
+}
+
+func TestClaudeResumeBeforeOpeningMessage(t *testing.T) {
+	store, session := chatStore(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	// An unfinished task from the preceding turn produces an empty result
+	// before the new message starts. The CLI must still be able to read.
+	launch := Launch{Shell: "/bin/sh", Chat: &Chat{Claude: `{"type":"user","uuid":"first"}`}, Command: `
+IFS= read -r message || exit 1
+echo '{"type":"command_lifecycle","command_uuid":"first","state":"queued"}'
+echo '{"type":"result","result":""}'
+echo '{"type":"control_request","request_id":"a","request":{"subtype":"can_use_tool","tool_name":"AskUserQuestion","input":{}}}'
+IFS= read -r answer || exit 2
+echo '{"type":"result","user_message_uuids":["first"],"result":"Done"}'
+cat >/dev/null`}
+	if code, err := RunChat(ctx, store, session, launch); code != 0 || err != nil || ctx.Err() != nil {
+		t.Fatalf("resume: exit %d, %v, %v", code, err, ctx.Err())
 	}
 }
 

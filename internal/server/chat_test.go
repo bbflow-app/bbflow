@@ -423,11 +423,11 @@ func TestChatLaunch(t *testing.T) {
 	}
 	sonnet := history.Choices{Model: "sonnet"}
 	first, chat, err := s.chatLaunch(m, turn(m, sonnet), sonnet, "", "", 7)
-	if err != nil || first != "claude --model sonnet -p --output-format stream-json --verbose --include-partial-messages --input-format stream-json --permission-prompt-tool stdio" || chat == nil || chat.UsesACP() {
+	if err != nil || first != "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1 claude --model sonnet -p --output-format stream-json --verbose --include-partial-messages --input-format stream-json --permission-prompt-tool stdio" || chat == nil || chat.UsesACP() {
 		t.Fatalf("first turn = %q, %+v, %v", first, chat, err)
 	}
 	next, _, _ := s.chatLaunch(m, turn(m, none), none, "s-1", "/data/handoff/x", 7)
-	if next != "claude -p --output-format stream-json --verbose --include-partial-messages --input-format stream-json --permission-prompt-tool stdio --resume s-1" {
+	if next != "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1 claude -p --output-format stream-json --verbose --include-partial-messages --input-format stream-json --permission-prompt-tool stdio --resume s-1" {
 		t.Fatalf("next turn = %q", next)
 	}
 	if _, _, err := s.chatLaunch(plugin.Manifest{Terminal: &plugin.TerminalSpec{}}, "pi", none, "", "", 7); err == nil {
@@ -436,12 +436,12 @@ func TestChatLaunch(t *testing.T) {
 	// A new native session after another tool can read the handoff folder. The path is a
 	// quoted shell word, also with a quote in it.
 	switched, _, _ := s.chatLaunch(m, turn(m, none), none, "", "/data/it's/handoff", 7)
-	if switched != `claude -p --output-format stream-json --verbose --include-partial-messages --input-format stream-json --permission-prompt-tool stdio --add-dir '/data/it'\''s/handoff'` {
+	if switched != `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1 claude -p --output-format stream-json --verbose --include-partial-messages --input-format stream-json --permission-prompt-tool stdio --add-dir '/data/it'\''s/handoff'` {
 		t.Fatalf("switched turn = %q", switched)
 	}
 	// An ID that the shell could read as code starts a new native session.
 	unsafe, _, _ := s.chatLaunch(m, turn(m, none), none, "'$(touch MARK)'", "", 7)
-	if unsafe != "claude -p --output-format stream-json --verbose --include-partial-messages --input-format stream-json --permission-prompt-tool stdio" {
+	if unsafe != "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1 claude -p --output-format stream-json --verbose --include-partial-messages --input-format stream-json --permission-prompt-tool stdio" {
 		t.Fatalf("turn with an unsafe ID = %q", unsafe)
 	}
 	codex := builtinManifest("codex")
