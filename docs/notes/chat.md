@@ -46,11 +46,15 @@ process group of its own.
   The limit of 1,000 bytes per startup command applies. See
   [Chat sessions](../PLUGIN.md#chat-sessions) for the command forms.
 - Claude Code reads messages and permission decisions from standard input.
-  Each `background_tasks_changed` event replaces the list of active tasks.
-  A successful result while tasks remain is a progress message. The server keeps
-  standard input open for **Send now** and waits for a result after the list clears.
-  When Claude reports user message UUIDs, the result must also cover the latest
-  follow-up. A task reply can omit the UUIDs. An error ends the wait.
+  The built-in chat requests session state events. Claude can finish a task during
+  another reply and send both results before it reports `idle`. It can also report
+  `idle` while a task runs. The server keeps standard input open for **Send now**
+  until Claude reports a result and goes idle with no active background tasks.
+  The task list comes from `background_tasks_changed` and excludes ambient tasks.
+  A CLI without state events needs only the result and an empty task list.
+  A result must cover the latest user message when Claude reports message IDs.
+  A task reply can omit the IDs, even before the opening message on resume.
+  An error ends the wait.
   If the shell closes the input during the first write and exits with a nonzero
   status, the turn shows the shell error and exit status. The draft stays pending.
   Other print mode tools take the [message at the start](launch.md#message-at-the-start)
@@ -240,7 +244,7 @@ lines stay the original record, and a turn is derived content.
   needed. It omits a derived count if a required report is unavailable or
   if the counters decrease. It never combines reports across an unknown tool ID.
 - The latest completed Claude Code turn can offer `/context` and `/usage` from the
-  `slash_commands` list in its first stdout event. Selection only edits the draft.
+  `slash_commands` list in its initialization event. Selection only edits the draft.
 - A tool step has the times when the server recorded the line that started the call and
   the line that ended it. A line has the time of the event that holds its line end. A
   call that is done in its first line, such as a file change of Codex, has no times.

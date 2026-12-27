@@ -65,7 +65,7 @@ const (
 	ChatPrint ChatProtocol = "print"
 	ChatACP   ChatProtocol = "acp"
 	// Bump this when the parser changes the derived result.
-	ChatParserVersion = 10
+	ChatParserVersion = 11
 )
 
 // NewChatRun records the launch choices even if the process fails before its start event.
@@ -379,12 +379,14 @@ func (s *Store) ChatResume(sid SessionID, upper int64) (next int64, id RunID, to
 	return
 }
 
-// ChatInit reads only the first stdout event. An oversized or incomplete
-// initialization line cannot advertise commands.
+// ChatInit looks past the state and command events before Claude's init.
+// Bound the search even when an older recording has no initialization.
 func (s *Store) ChatInit(sid SessionID, run RunID, through int64) ([]byte, error) {
 	var data []byte
-	err := s.db.QueryRow(`SELECT data FROM event_log INDEXED BY events_run JOIN chat_io USING(seq)
- WHERE session_id=? AND run_id=? AND kind='stdout' AND seq<=? ORDER BY seq LIMIT 1`, sid, run, through).Scan(&data)
+	err := s.db.QueryRow(`SELECT data FROM (
+ SELECT data FROM event_log INDEXED BY events_run JOIN chat_io USING(seq)
+ WHERE session_id=? AND run_id=? AND kind='stdout' AND seq<=? ORDER BY seq LIMIT 16
+) WHERE CASE WHEN json_valid(CAST(data AS TEXT)) THEN CAST(data AS TEXT)->>'subtype'='init' END LIMIT 1`, sid, run, through).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

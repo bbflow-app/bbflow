@@ -282,6 +282,12 @@ func (s *Server) readChatTurn(ctx context.Context, session history.Session, r hi
 // are the only part that can be too large then.
 func fitTurn(turn protocol.ChatTurn) protocol.ChatTurn {
 	turn.Reply = cut(turn.Reply, chatReply)
+	// Intermediate Claude results keep the same text budget as the final reply.
+	for i := range turn.Steps {
+		if step := &turn.Steps[i]; step.Kind == protocol.ChatText && step.Name == "" {
+			step.Text = cut(step.Text, chatReply)
+		}
+	}
 	if len(turn.Denials) > 0 {
 		denials := make([]string, 0, min(len(turn.Denials), chatDenials)+1)
 		for _, denial := range turn.Denials[:min(len(turn.Denials), chatDenials)] {
@@ -792,9 +798,8 @@ func (p *chatParser) line(kind history.EventKind, line []byte) {
 	}
 	switch kind {
 	case history.EventStdin:
-		var m struct{ Type, UUID string }
-		if json.Unmarshal(line, &m) == nil && m.Type == "user" && m.UUID != "" {
-			p.claude.LastInput = m.UUID
+		if id := agent.ClaudeInput(line); id != "" {
+			p.claude.LastInput = id
 			return
 		}
 		p.acpSent(line)
@@ -819,12 +824,11 @@ func (p *chatParser) output(line []byte) {
 	}
 	turn := p.turn
 	turn.Native = nativeID(event.SessionID, turn.Native)
-	// A follow-up can be recorded after Claude's result even if the pipe
-	// write fails. Keep that result until Claude starts another response.
-	if turn.Result && p.claude.LastInput != "" && (event.Type == "stream_event" || event.Type == "assistant" || event.Type == "result") {
-		if p.reply != strings.TrimSpace(turn.Reply) {
-			p.agentText(turn.Reply)
-		}
+	// Older recordings have no idle events. A new init can start a task
+	// reply without another user message. A late write alone proves nothing.
+	if turn.Result && (event.Type == "system" && event.Subtype == "init" ||
+		p.claude.LastInput != "" && (event.Type == "stream_event" || event.Type == "assistant" || event.Type == "result")) {
+		p.claudeProgress(turn.Reply)
 		turn.Result, turn.Reply, turn.ReplyError = false, "", false
 	}
 	if event.Type == "stream_event" {
@@ -849,8 +853,10 @@ func (p *chatParser) output(line []byte) {
 			p.print.partial = nil
 		}
 		p.claudeMessage(event)
-	case "system":
-		p.claude.System(event.Subtype, line[start:])
+	case "system", "command_lifecycle":
+		if p.claude.Status(event.Type, event.Subtype, line[start:]) {
+			turn.Result, turn.Reply = true, p.reply
+		}
 		// Claude Code reports the duration of a Bash call. A call can wait for an earlier
 		// call of the same message, so the time between its lines can be longer.
 		if i, ok := p.tools[event.ToolUseID]; ok && event.Subtype == "task_notification" && event.DurationMS > 0 {
@@ -862,9 +868,7 @@ func (p *chatParser) output(line []byte) {
 		json.Unmarshal(event.Result, &text)
 		turn.DurationMS += event.DurationMS
 		if p.claude.ResultPending(event.Inputs, event.IsError) {
-			if p.reply != strings.TrimSpace(text) {
-				p.agentText(text)
-			}
+			p.claudeProgress(text)
 		} else {
 			turn.Result, turn.Reply, turn.ReplyError = true, text, event.IsError
 		}
@@ -972,8 +976,12 @@ func (p *chatParser) finish() {
 		}
 	}
 	// The result repeats the last text of the turn.
-	if n := len(turn.Steps); turn.Result && n > 0 && turn.Steps[n-1].Kind == protocol.ChatText && turn.Steps[n-1].Name == "" && turn.Steps[n-1].Text == cut(strings.TrimSpace(turn.Reply), chatStepText) {
-		turn.Steps = turn.Steps[:n-1]
+	if n := len(turn.Steps); turn.Result && n > 0 {
+		last := turn.Steps[n-1]
+		text := strings.TrimSpace(turn.Reply)
+		if last.Kind == protocol.ChatText && last.Name == "" && (last.Text == turn.Reply || last.Text == cut(text, chatStepText)) {
+			turn.Steps = turn.Steps[:n-1]
+		}
 	}
 	p.print.finish(turn)
 	if summary := strings.Trim(strings.Join([]string{p.acp.usage, p.acp.context}, " · "), " ·"); summary != "" {
@@ -1035,6 +1043,26 @@ func (p *chatParser) end(i int) {
 	if step := &p.turn.Steps[i]; step.Started != "" && step.Ended == "" {
 		step.Ended = p.at
 	}
+}
+
+// A result may be the last answer before Stop. Keep its full text for
+// history and handoff, including when an assistant step already shows it.
+func (p *chatParser) claudeProgress(result string) {
+	text := strings.TrimSpace(result)
+	previous := p.reply
+	p.reply = result
+	if text == "" {
+		return
+	}
+	if text == previous {
+		for i, step := range slices.Backward(p.turn.Steps) {
+			if step.Kind == protocol.ChatText && step.Name == "" {
+				p.turn.Steps[i].Text = result
+				return
+			}
+		}
+	}
+	p.turn.Steps = append(p.turn.Steps, protocol.ChatStep{Kind: protocol.ChatText, Text: result})
 }
 
 // claudeMessage adds the steps of an assistant or a user message of Claude.

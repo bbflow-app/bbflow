@@ -89,6 +89,63 @@ func TestClaudeBackgroundResults(t *testing.T) {
 	}
 }
 
+func TestClaudeResumedTaskResult(t *testing.T) {
+	lines := []acpLine{
+		sent(`{"type":"user","uuid":"first"}`),
+		received(`{"type":"command_lifecycle","command_uuid":"first","state":"queued"}`),
+		received(`{"type":"result","result":""}`),
+	}
+	if turn := parseLines(lines); turn.Result || len(turn.Steps) != 0 {
+		t.Fatal("the resumed task answered the opening message")
+	}
+	turn := parseLines(append(lines, received(`{"type":"result","result":"Answer","user_message_uuids":["first"]}`)))
+	if !turn.Result || turn.Reply != "Answer" || len(turn.Steps) != 0 {
+		t.Fatalf("unexpected reply after resume: %+v", turn)
+	}
+}
+
+func TestClaudeTaskEndsDuringReply(t *testing.T) {
+	long := strings.Repeat("planet ", 1600) + "last"
+	lines := []acpLine{
+		received(`{"type":"system","subtype":"session_state_changed","state":"running"}`),
+		sent(`{"type":"user","uuid":"first"}`),
+		received(`{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"a"}]}`),
+		received(`{"type":"system","subtype":"background_tasks_changed","tasks":[]}`),
+		received(`{"type":"assistant","message":{"content":[{"type":"text","text":"` + long + `"}]}}`),
+		received(`{"type":"result","result":"` + long + `","user_message_uuids":["first"]}`),
+	}
+	turn := parseLines(lines)
+	if turn.Result || len(turn.Steps) != 1 || turn.Steps[0].Text != long || !strings.Contains(chatTranscript(turn, false), long) {
+		t.Fatal("lost the long answer before the task reply")
+	}
+	lines = append(lines, received(`{"type":"system","subtype":"init"}`), received(`{"type":"result","result":"Done"}`))
+	if parseLines(lines).Result {
+		t.Fatal("accepted a result before idle")
+	}
+	turn = parseLines(append(lines, received(`{"type":"system","subtype":"session_state_changed","state":"idle"}`)))
+	if !turn.Result || turn.Reply != "Done" || len(turn.Steps) != 1 || turn.Steps[0].Text != long {
+		t.Fatal("expected the complete progress message and one final answer")
+	}
+	// An earlier recording has no session state events. The next init
+	// still distinguishes the task reply from the long answer.
+	turn = parseLines(lines[1:])
+	if !turn.Result || turn.Reply != "Done" || len(turn.Steps) != 1 || turn.Steps[0].Text != long {
+		t.Fatal("lost the long answer on replay without state events")
+	}
+}
+
+func TestClaudeLongBackgroundReply(t *testing.T) {
+	long := strings.Repeat("x", chatReply+1)
+	turn := parseLines([]acpLine{
+		received(`{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"a"}]}`),
+		received(`{"type":"assistant","message":{"content":[{"type":"text","text":"` + long + `"}]}}`),
+		received(`{"type":"result","result":"` + long + `"}`),
+	})
+	if turn.Result || len(turn.Steps) != 1 || turn.Steps[0].Text != long || fitTurn(turn).Steps[0].Text != cut(long, chatReply) {
+		t.Fatal("expected full recorded text and the reply limit in the view")
+	}
+}
+
 func TestClaudeFollowUpUsage(t *testing.T) {
 	lines := []acpLine{
 		sent(`{"type":"user","uuid":"next"}`),

@@ -208,7 +208,8 @@ func RunChat(ctx context.Context, store *history.Store, session history.Session,
 			if request.Chat.Codex != nil {
 				proc.live = newCodexChat(approvals)
 			} else {
-				proc.live = &claudeChat{pipeApprovals: approvals, limit: request.Chat.ClaudeLimit}
+				turn := ClaudeTurn{LastInput: ClaudeInput([]byte(request.Chat.Claude))}
+				proc.live = &claudeChat{pipeApprovals: approvals, turn: turn, limit: request.Chat.ClaudeLimit}
 			}
 		}
 		proc.start(task, stdout, stderr)

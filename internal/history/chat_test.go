@@ -31,6 +31,30 @@ func TestChatReadsLegacyTurns(t *testing.T) {
 	}
 }
 
+func TestChatInitAfterState(t *testing.T) {
+	s := testStore(t)
+	sid := create(t, s).ID
+	run, err := s.NewChatRun(sid, ChatPrint, "claude", "Claude Code", Choices{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const init = `{"type":"system","subtype":"init","slash_commands":["context"]}`
+	for _, line := range []string{
+		`{"type":"system","subtype":"session_state_changed","state":"running"}`,
+		`{"type":"command_lifecycle","state":"queued"}`,
+		init,
+	} {
+		e, err := s.Append(sid, run.ID, EventStdout, []byte(line), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.ChatInit(sid, run.ID, e.Seq)
+		if err != nil || (line == init) != (string(got) == init) {
+			t.Fatalf("init after %s: %s, %v", line, got, err)
+		}
+	}
+}
+
 func TestChatWritesAreAtomic(t *testing.T) {
 	s := testStore(t)
 	sid := create(t, s).ID
