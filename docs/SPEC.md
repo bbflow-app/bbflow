@@ -269,8 +269,9 @@ the same change updates this section.
   the CLI with pipes, in print mode, over ACP, or over the Codex app server.
 - bbflow adds to a command only what the user chose: the model, the thinking effort,
   the permission mode, the launch inputs, and the first message. A chat turn also adds
-  the chat arguments, the resume option, and read access to the handoff folder. The
-  folder trust of Antigravity in a managed worktree is the one other addition.
+  the chat arguments and environment variables, the resume option, and read access to
+  the handoff folder. The folder trust of Antigravity in a managed worktree is the
+  one other addition.
 - bbflow does not inject prompts into a session. The first message and the handoff
   prompt are text that the user sees and sends. Except in a startup step, bbflow sends
   nothing to a running terminal after a wait for the agent.
