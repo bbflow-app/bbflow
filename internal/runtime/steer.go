@@ -59,7 +59,7 @@ func (c *claudeChat) steer(line string) error {
 		c.End()
 		return err
 	}
-	c.lastInput = input.UUID
+	c.turn.LastInput = input.UUID
 	return nil
 }
 

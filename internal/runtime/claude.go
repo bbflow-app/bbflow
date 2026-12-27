@@ -7,18 +7,42 @@ import (
 	"bbflow/internal/protocol"
 )
 
-// Claude may process input sent during the final answer in a second
-// response. Close stdin after the result that covers the latest input.
 type claudeChat struct {
 	*pipeApprovals
-	lastInput string // protected by writeMu
-	limit     func(string, float64, int64)
+	turn  ClaudeTurn // writeMu serializes results with follow-ups.
+	limit func(string, float64, int64)
 }
 
-// ClaudePending is shared with replay. Older CLIs that omit the list
-// still need EOF to exit. A failed result cannot promise another reply.
-func ClaudePending(last string, ids []string, failed bool) bool {
-	return last != "" && !failed && len(ids) > 0 && !slices.Contains(ids, last)
+// ClaudeTurn lets the live process and the transcript agree on which
+// result ends the turn. Claude can reply again when a background task ends.
+type ClaudeTurn struct {
+	LastInput     string
+	background    bool
+	reportsInputs bool
+}
+
+// System reads the complete list of background tasks. An empty list
+// precedes Claude's reply to the last task, so wait for the next result.
+func (t *ClaudeTurn) System(subtype string, line []byte) {
+	if subtype != "background_tasks_changed" {
+		return
+	}
+	var event struct{ Tasks []struct{} }
+	if json.Unmarshal(line, &event) == nil && event.Tasks != nil {
+		t.background = len(event.Tasks) > 0
+	}
+}
+
+// ResultPending records which input Claude answered. A task reply can
+// omit the UUID list even when a follow-up is pending. Older CLIs never
+// report UUIDs and need EOF to exit. An error ends the wait in either case.
+func (t *ClaudeTurn) ResultPending(ids []string, failed bool) bool {
+	t.reportsInputs = t.reportsInputs || len(ids) > 0
+	if !failed && t.reportsInputs && t.LastInput != "" && !slices.Contains(ids, t.LastInput) {
+		return true
+	}
+	t.LastInput = ""
+	return !failed && t.background
 }
 
 type claudeWindow struct {
@@ -45,6 +69,7 @@ func (c *claudeChat) readLimit(kind string, w claudeWindow) {
 func (c *claudeChat) Receive(line []byte) {
 	var event struct {
 		Type    string
+		Subtype string
 		IsError bool          `json:"is_error"`
 		Inputs  []string      `json:"user_message_uuids"`
 		ID      pipeRequestID `json:"request_id"`
@@ -67,9 +92,12 @@ func (c *claudeChat) Receive(line []byte) {
 		}
 		c.readLimit(l.RateLimitType, l.claudeWindow)
 		return
+	case "system":
+		c.turn.System(event.Subtype, line)
+		return
 	case "result":
 		c.writeMu.Lock()
-		if !ClaudePending(c.lastInput, event.Inputs, event.IsError) {
+		if !c.turn.ResultPending(event.Inputs, event.IsError) {
 			c.End()
 		}
 		c.writeMu.Unlock()

@@ -32,6 +32,8 @@ func TestChatQueue(t *testing.T) {
 		{"no resume", `echo '{"type":"result","result":"Done"}'`},
 		{"failed", `echo '{"type":"result","session_id":"chat-1","is_error":true,"result":"Error"}'`},
 		{"incomplete", `echo '{"type":"system","subtype":"init","session_id":"chat-1"}'`},
+		{"exit during background work", `echo '{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"a"}]}'
+echo '{"type":"result","session_id":"chat-1","result":"Started"}'`},
 		{"bad exit", success + "\nexit 1"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

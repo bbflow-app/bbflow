@@ -45,7 +45,7 @@ func TestFailedFollowUpClosesInput(t *testing.T) {
 
 func TestClaudeFollowUpResult(t *testing.T) {
 	closed := false
-	c := &claudeChat{pipeApprovals: &pipeApprovals{closeInput: func() error { closed = true; return nil }}, lastInput: "second"}
+	c := &claudeChat{pipeApprovals: &pipeApprovals{closeInput: func() error { closed = true; return nil }}, turn: ClaudeTurn{LastInput: "second"}}
 	c.Receive([]byte(`{"type":"result","user_message_uuids":["first"]}`))
 	if closed {
 		t.Fatal("closed before follow-up")
@@ -54,8 +54,38 @@ func TestClaudeFollowUpResult(t *testing.T) {
 	if !closed {
 		t.Fatal("stdin left open after the last reply")
 	}
-	if ClaudePending("second", nil, false) || ClaudePending("second", []string{"first"}, true) {
+	legacy := ClaudeTurn{LastInput: "second"}
+	failed := ClaudeTurn{LastInput: "second", background: true}
+	if legacy.ResultPending(nil, false) || failed.ResultPending([]string{"first"}, true) {
 		t.Fatal("waited for more output after a result without IDs or an error")
+	}
+}
+
+func TestClaudeBackgroundResults(t *testing.T) {
+	closed := false
+	c := &claudeChat{pipeApprovals: &pipeApprovals{
+		ctx:        t.Context(),
+		write:      func([]byte) error { return nil },
+		closeInput: func() error { closed = true; return nil },
+	}}
+	c.Receive([]byte(`{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"a"},{"task_id":"b"}]}`))
+	c.Receive([]byte(`{"type":"result","user_message_uuids":["first"]}`))
+	if err := c.steer(`{"uuid":"second"}`); err != nil {
+		t.Fatal("cannot send during background work:", err)
+	}
+	c.Receive([]byte(`{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"b"}]}`))
+	c.Receive([]byte(`{"type":"result","user_message_uuids":["second"]}`))
+	c.Receive([]byte(`{"type":"system","subtype":"background_tasks_changed","tasks":[]}`))
+	if err := c.steer(`{"uuid":"third"}`); err != nil {
+		t.Fatal("cannot send while Claude replies to the last task:", err)
+	}
+	c.Receive([]byte(`{"type":"result","result":"Task complete"}`))
+	if closed {
+		t.Fatal("the task result did not answer the follow-up")
+	}
+	c.Receive([]byte(`{"type":"result","user_message_uuids":["third"]}`))
+	if !closed || !errors.Is(c.steer(`{"uuid":"late"}`), ErrSteerRejected) {
+		t.Fatal("still accepting input after the final result")
 	}
 }
 

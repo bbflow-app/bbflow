@@ -722,7 +722,7 @@ type chatParser struct {
 	acp       acpState
 	print     printState
 	planIndex int
-	lastInput string
+	claude    agent.ClaudeTurn
 }
 
 // unknownDenial is a denial whose command the parser cannot tell. Codex prints its
@@ -794,7 +794,7 @@ func (p *chatParser) line(kind history.EventKind, line []byte) {
 	case history.EventStdin:
 		var m struct{ Type, UUID string }
 		if json.Unmarshal(line, &m) == nil && m.Type == "user" && m.UUID != "" {
-			p.lastInput = m.UUID
+			p.claude.LastInput = m.UUID
 			return
 		}
 		p.acpSent(line)
@@ -821,7 +821,7 @@ func (p *chatParser) output(line []byte) {
 	turn.Native = nativeID(event.SessionID, turn.Native)
 	// A follow-up can be recorded after Claude's result even if the pipe
 	// write fails. Keep that result until Claude starts another response.
-	if turn.Result && p.lastInput != "" && (event.Type == "stream_event" || event.Type == "assistant" || event.Type == "result") {
+	if turn.Result && p.claude.LastInput != "" && (event.Type == "stream_event" || event.Type == "assistant" || event.Type == "result") {
 		if p.reply != strings.TrimSpace(turn.Reply) {
 			p.agentText(turn.Reply)
 		}
@@ -850,6 +850,7 @@ func (p *chatParser) output(line []byte) {
 		}
 		p.claudeMessage(event)
 	case "system":
+		p.claude.System(event.Subtype, line[start:])
 		// Claude Code reports the duration of a Bash call. A call can wait for an earlier
 		// call of the same message, so the time between its lines can be longer.
 		if i, ok := p.tools[event.ToolUseID]; ok && event.Subtype == "task_notification" && event.DurationMS > 0 {
@@ -860,13 +861,12 @@ func (p *chatParser) output(line []byte) {
 		var text string
 		json.Unmarshal(event.Result, &text)
 		turn.DurationMS += event.DurationMS
-		if agent.ClaudePending(p.lastInput, event.Inputs, event.IsError) {
+		if p.claude.ResultPending(event.Inputs, event.IsError) {
 			if p.reply != strings.TrimSpace(text) {
 				p.agentText(text)
 			}
 		} else {
 			turn.Result, turn.Reply, turn.ReplyError = true, text, event.IsError
-			p.lastInput = ""
 		}
 		for _, denial := range event.PermissionDenials {
 			if i, ok := p.tools[denial.ToolUseID]; ok && denial.ToolUseID != "" {

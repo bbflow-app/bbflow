@@ -46,8 +46,11 @@ process group of its own.
   The limit of 1,000 bytes per startup command applies. See
   [Chat sessions](../PLUGIN.md#chat-sessions) for the command forms.
 - Claude Code reads messages and permission decisions from standard input.
-  When a result lists user message UUIDs, the server waits for the result covering
-  the latest follow-up before closing standard input. An error ends the wait.
+  Each `background_tasks_changed` event replaces the list of active tasks.
+  A successful result while tasks remain is a progress message. The server keeps
+  standard input open for **Send now** and waits for a result after the list clears.
+  When Claude reports user message UUIDs, the result must also cover the latest
+  follow-up. A task reply can omit the UUIDs. An error ends the wait.
   If the shell closes the input during the first write and exits with a nonzero
   status, the turn shows the shell error and exit status. The draft stays pending.
   Other print mode tools take the [message at the start](launch.md#message-at-the-start)

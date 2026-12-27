@@ -59,6 +59,36 @@ func TestClaudeInputAfterResult(t *testing.T) {
 	}
 }
 
+func TestClaudeBackgroundResults(t *testing.T) {
+	lines := []acpLine{
+		sent(`{"type":"user","uuid":"first"}`),
+		received(`{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"a"}]}`),
+		received(`{"type":"assistant","message":{"content":[{"type":"text","text":"Started"}]}}`),
+		received(`{"type":"result","result":"Started","user_message_uuids":["first"]}`),
+	}
+	if got := parseLines(lines); got.Result || got.Reply != "" || len(got.Steps) != 1 || got.Steps[0].Text != "Started" {
+		t.Fatalf("expected a single progress message while Send now is available: %+v", got)
+	}
+	if got := parseLines(append(lines, received(`{"type":"result","is_error":true,"result":"Failed"}`))); !got.Result || !got.ReplyError || got.Reply != "Failed" {
+		t.Fatalf("lost the error during background work: %+v", got)
+	}
+	lines = append(lines,
+		sent(`{"type":"user","uuid":"second"}`),
+		received(`{"type":"result","result":"Received","user_message_uuids":["second"]}`),
+		received(`{"type":"system","subtype":"background_tasks_changed","tasks":[]}`),
+	)
+	if got := parseLines(lines); got.Result || len(got.Steps) != 2 || got.Steps[1].Text != "Received" {
+		t.Fatalf("lost the follow-up while waiting for the task reply: %+v", got)
+	}
+	done := received(`{"type":"result","result":"Done"}`)
+	if got := parseLines(append(lines, done)); !got.Result || got.Reply != "Done" || len(got.Steps) != 2 {
+		t.Fatalf("missing final task reply: %+v", got)
+	}
+	if got := parseLines(append(lines, sent(`{"type":"user","uuid":"third"}`), done)); got.Result || len(got.Steps) != 3 || got.Steps[2].Text != "Done" {
+		t.Fatalf("task reply hid the pending follow-up: %+v", got)
+	}
+}
+
 func TestClaudeFollowUpUsage(t *testing.T) {
 	lines := []acpLine{
 		sent(`{"type":"user","uuid":"next"}`),
