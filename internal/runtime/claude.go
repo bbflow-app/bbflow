@@ -51,15 +51,17 @@ func (t *ClaudeTurn) Status(kind, subtype string, line []byte) bool {
 	}
 	switch {
 	case kind == "command_lifecycle":
-		// On resume a stopped task can return an empty result before
-		// Claude starts the opening message.
-		if event.State == "queued" && event.Command != "" && event.Command == t.LastInput {
+		// A follow-up can replace LastInput before the first queued event.
+		if event.State == "queued" && event.Command != "" {
 			t.reportsInputs = true
 		}
 	case subtype == "background_tasks_changed" && event.Tasks != nil:
 		t.background = slices.ContainsFunc(event.Tasks, func(task struct{ Ambient bool }) bool { return !task.Ambient })
 	case subtype == "session_state_changed":
 		if event.State == "running" {
+			// On resume Claude can report a stopped task's result and
+			// go idle before it even queues the opening message.
+			t.reportsInputs = true
 			t.waitIdle = true
 			t.answered = false
 		}

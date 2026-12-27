@@ -90,17 +90,24 @@ func TestClaudeBackgroundResults(t *testing.T) {
 }
 
 func TestClaudeResumedTaskResult(t *testing.T) {
-	lines := []acpLine{
-		sent(`{"type":"user","uuid":"first"}`),
-		received(`{"type":"command_lifecycle","command_uuid":"first","state":"queued"}`),
-		received(`{"type":"result","result":""}`),
-	}
-	if turn := parseLines(lines); turn.Result || len(turn.Steps) != 0 {
-		t.Fatal("the resumed task answered the opening message")
-	}
-	turn := parseLines(append(lines, received(`{"type":"result","result":"Answer","user_message_uuids":["first"]}`)))
-	if !turn.Result || turn.Reply != "Answer" || len(turn.Steps) != 0 {
-		t.Fatalf("unexpected reply after resume: %+v", turn)
+	input := sent(`{"type":"user","uuid":"first"}`)
+	queued := received(`{"type":"command_lifecycle","command_uuid":"first","state":"queued"}`)
+	running := received(`{"type":"system","subtype":"session_state_changed","state":"running"}`)
+	idle := received(`{"type":"system","subtype":"session_state_changed","state":"idle"}`)
+	init := received(`{"type":"system","subtype":"init"}`)
+	stopped := received(`{"type":"result","result":""}`)
+	answer := received(`{"type":"result","result":"Answer","user_message_uuids":["first"]}`)
+	for _, tc := range []struct{ before, after []acpLine }{
+		{[]acpLine{input, queued, stopped}, []acpLine{answer}},
+		{[]acpLine{input, running, init, stopped, idle}, []acpLine{running, queued, init, answer, idle}},
+	} {
+		if turn := parseLines(tc.before); turn.Result || len(turn.Steps) != 0 {
+			t.Fatal("the resumed task answered the opening message")
+		}
+		turn := parseLines(append(tc.before, tc.after...))
+		if !turn.Result || turn.Reply != "Answer" || len(turn.Steps) != 0 {
+			t.Fatalf("unexpected reply after resume: %+v", turn)
+		}
 	}
 }
 

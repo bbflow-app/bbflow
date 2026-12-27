@@ -96,12 +96,15 @@ func TestClaudeWaitsForIdle(t *testing.T) {
 	const tasks = `{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"a"}]}`
 	const both = `{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"a"},{"task_id":"b"}]}`
 	const empty = `{"type":"system","subtype":"background_tasks_changed","tasks":[]}`
+	const queued = `{"type":"command_lifecycle","command_uuid":"first","state":"queued"}`
+	const stopped = `{"type":"result","result":""}`
 	const answer = `{"type":"result","user_message_uuids":["first"],"result":"Answer"}`
 	const done = `{"type":"result","result":"Task complete"}`
 	for name, lines := range map[string][]string{
 		"task ends during reply": {running, tasks, empty, answer, init, done},
 		"two tasks":              {running, both, answer, idle, tasks, running, init, empty, done, init, done},
-		"resumed task":           {running, `{"type":"command_lifecycle","command_uuid":"first","state":"queued"}`, init, `{"type":"result","result":""}`, init, answer},
+		"resumed task":           {running, queued, init, stopped, init, answer},
+		"resume before input":    {running, init, stopped, idle, running, queued, init, answer},
 		"ambient only":           {running, `{"type":"system","subtype":"background_tasks_changed","tasks":[{"ambient":true}]}`, answer},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -117,6 +120,19 @@ func TestClaudeWaitsForIdle(t *testing.T) {
 				t.Fatal("left stdin open at idle")
 			}
 		})
+	}
+}
+
+func TestClaudeFollowUpBeforeQueued(t *testing.T) {
+	c := &claudeChat{pipeApprovals: &pipeApprovals{closeInput: func() error { return nil }}, turn: ClaudeTurn{LastInput: "second"}}
+	c.Receive([]byte(`{"type":"command_lifecycle","command_uuid":"first","state":"queued"}`))
+	c.Receive([]byte(`{"type":"result","result":""}`))
+	if c.ended || c.turn.LastInput != "second" {
+		t.Fatal("the stopped task cleared a newer follow-up")
+	}
+	c.Receive([]byte(`{"type":"result","user_message_uuids":["first","second"]}`))
+	if !c.ended {
+		t.Fatal("left stdin open after answering the follow-up")
 	}
 }
 

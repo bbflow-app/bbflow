@@ -51,10 +51,11 @@ process group of its own.
   `idle` while a task runs. The server keeps standard input open for **Send now**
   until Claude reports a result and goes idle with no active background tasks.
   The task list comes from `background_tasks_changed` and excludes ambient tasks.
-  A CLI without state events needs only the result and an empty task list.
-  A result must cover the latest user message when Claude reports message IDs.
-  A task reply can omit the IDs, even before the opening message on resume.
-  An error ends the wait.
+  The server skips the idle check for a CLI without state events.
+  Once Claude reports `running`, a queued command ID or a result with message IDs,
+  the result must include the latest user message ID. On resume Claude can report
+  a stopped task's result without IDs and go idle before it queues the opening
+  message. An error ends the wait.
   If the shell closes the input during the first write and exits with a nonzero
   status, the turn shows the shell error and exit status. The draft stays pending.
   Other print mode tools take the [message at the start](launch.md#message-at-the-start)
