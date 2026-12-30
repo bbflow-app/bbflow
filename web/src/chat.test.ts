@@ -202,6 +202,26 @@ test('visible Markdown images in progress and replies load from the workspace an
   assert.deepEqual(previewImage.mock.calls.map(c => c.arguments), [['chat', 'a b.png'], ['chat', 'docs/chart.jpg']]);
 });
 
+test('inline SVGs keep a width for a viewBox and scale the width of tall plots', async t => {
+  const reply = '![Icon](icon.svg) ![Plot](plot.svg)';
+  const { root, view, visible } = fixture(t, { turns: [chatTurn({ reply })], through: 1, more: false });
+  await view.refresh();
+  Object.assign(globalThis, { DOMParser: window.DOMParser });
+  t.mock.method(transport, 'unary', async (_server: ServerInfo, req: RequestFor<'workspace-file'>) => {
+    const size = req.diff?.path === 'icon.svg' ? 'viewBox="0 0 96 96"' : 'width="768" height="576"';
+    return { new: { state: 'text', text: `<svg xmlns="http://www.w3.org/2000/svg" ${size}/>` } };
+  });
+  t.mock.method(window.HTMLImageElement.prototype, 'decode', async function (this: HTMLImageElement) {
+    const icon = this.alt === 'Icon';
+    Object.defineProperties(this, { naturalWidth: { value: icon ? 150 : 768 }, naturalHeight: { value: icon ? 150 : 576 } });
+  });
+  for (const label of root.querySelectorAll('.md-image')) visible.get(label)!();
+  await new Promise(resolve => setImmediate(resolve));
+  const images = [...root.querySelectorAll<HTMLImageElement>('.chat-image img')];
+  assert.deepEqual(images.map(img => img.getAttribute('width')), ['150', '427']);
+  for (const img of images) assert.match(img.src, /^data:image\/svg\+xml;/);
+});
+
 test('streaming text waits for a stable message before reading its images', async t => {
   const text = '![Map](map.png)';
   const live = (name: string, suffix: string) => chatTurn({ ended: '', result: false, reply: '',

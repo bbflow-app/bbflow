@@ -1242,6 +1242,8 @@ body.resizing-file-list, body.resizing-file-list * { cursor: col-resize !importa
     text-decoration: underline 2px currentColor;
     text-underline-offset: 3px;
   }
+  /* An opaque image hides the focus tint of its button or link. */
+  .chat-turn .markdown-body :is(a, button):focus-visible img { outline: 2px solid var(--text-muted); outline-offset: 3px; }
 }
 .markdown-body .md-link { text-decoration: underline dotted var(--text-muted); text-underline-offset: 2px; }
 .markdown-body img { max-width: 100%; height: auto; vertical-align: middle; }
