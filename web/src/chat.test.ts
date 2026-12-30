@@ -222,6 +222,23 @@ test('streaming text waits for a stable message before reading its images', asyn
   assert.ok(root.querySelector('.chat-reply img'));
 });
 
+test('a Codex message can keep streaming before a follow-up', async t => {
+  const pages = ['One', 'One two', 'One two three'].map((text, i) => ({
+    turns: [chatTurn({ ended: '', result: false, reply: '', steps: [
+      { kind: 'text', name: i === 2 ? '' : 'Partial', text: '![Map](map.png) ' + text },
+      { kind: 'text', name: 'User', message },
+    ] })], through: i + 1, more: false,
+  }));
+  const { root, view } = fixture(t, ...pages);
+  for (const text of ['Map One', 'Map One two']) {
+    await view.refresh();
+    assert.equal(root.querySelector('.chat-progress')?.textContent.trim(), text);
+    assert.ok(!root.querySelector('.md-image'));
+  }
+  await view.refresh();
+  assert.ok(root.querySelector('.chat-progress .md-image[data-src="map.png"]'));
+});
+
 test('a progress image retries a temporary disconnect and keeps its surrounding link', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const steps: ChatStep[] = [{ kind: 'text', text: '[![Tiny](tiny.png)](chart.png) [Chart](chart.png) [Report](report.html)' }, call(1)];

@@ -193,7 +193,11 @@ export class ChatView {
     await img.decode();
     if (signal.aborted || !this.root.contains(label)) return;
     // A viewBox alone gives an SVG no intrinsic width inside a shrink-to-fit button.
-    if (image.format === 'SVG') img.width = img.naturalWidth;
+    // Scale the button with the image at the 320px height limit in style.css.
+    if (image.format === 'SVG') {
+      const scale = Math.min(1, 320 / img.naturalHeight);
+      img.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    }
     const follow = !this.target && this.root.scrollTop + this.root.clientHeight >= this.root.scrollHeight - 40;
     // Preserve the destination of a Markdown link around an image.
     if (label.closest('a, button')) label.replaceWith(img);
@@ -399,7 +403,7 @@ export class ChatView {
           <article class="chat-turn" data-turn={turn.run}>
             {turn.message && <Message message={turn.message} prompt={prompt} session={this.session} server={this.host.server()} />}
             <Timeline turn={turn} partial={partial} session={this.session} server={this.host.server()}
-              workspace={workspace} streaming={!turn.ended && !turn.result ? tail : undefined} />
+              workspace={workspace} tail={tail} />
             {requests.map(req => <div key={req.id} class="chat-permission" role="group" aria-label="Permission request">
               <strong>{req.title || 'Permission request'}</strong>
               <PermissionInput input={req.input} />
@@ -749,9 +753,9 @@ function repeatedReply(turn: ChatTurn): ChatStep | undefined {
   }
 }
 
-function Timeline({ turn, partial, session, server, workspace, streaming }: {
+function Timeline({ turn, partial, session, server, workspace, tail }: {
   turn: ChatTurn; partial: ChatStep | undefined; session: string; server: ServerInfo | null;
-  workspace: string; streaming: ChatStep | undefined;
+  workspace: string; tail: ChatStep | undefined;
 }) {
   // A large turn can lose its first steps between reads. Keep the key of a
   // group if any of its steps remain, even when its first step is gone.
@@ -766,7 +770,9 @@ function Timeline({ turn, partial, session, server, workspace, streaming }: {
     if (step.kind === 'text') {
       if (step.message) items.push(<Message key={index} message={step.message} session={session} server={server} prompt={undefined} />);
       else if (step !== repeated && step !== partial && step.name !== 'Usage') {
-        items.push(<Progress key={index} step={step} workspace={workspace} streaming={step === streaming} />);
+        // Codex can keep adding text to a partial message before a follow-up.
+        const streaming = !turn.ended && !turn.result && (step === tail || step.name === 'Partial');
+        items.push(<Progress key={index} step={step} workspace={workspace} streaming={streaming} />);
       }
       i++;
       continue;

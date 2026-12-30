@@ -315,12 +315,13 @@ run ID and each step by its position in the full turn. A refresh keeps the text
 selection in an unchanged reply. **Earlier turns** keeps the first turn of the
 previous page in place.
 
-Markdown images and links to images or HTML files can use paths relative to the
-session workspace or absolute paths within it. The path must name a file without
-a query or fragment.
+Markdown images and image links in progress messages and replies can use paths
+relative to the session workspace or absolute paths within it. HTML file links
+use the same paths in replies only. The path must name a file without a query
+or fragment.
 
-- While the last message streams, chat shows the image description. Once another
-  step follows or the turn finishes, visible images load from the current workspace.
+- While a message streams, chat shows the image description. Once the text is
+  complete, visible images load from the current workspace.
   This avoids a new file read on every change to the text. Chat retries a temporary
   connection failure. It keeps the label for unavailable files and external URLs.
   It never fetches external images.
