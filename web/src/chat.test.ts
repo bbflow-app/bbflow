@@ -134,15 +134,31 @@ function fixture(t: TestContext, ...pages: (ChatTurns | Error)[]) {
   });
   const change = t.mock.fn();
   const openError = t.mock.fn();
+  const previewImage = t.mock.fn();
   const view = new ChatView(root, {
-    workspace: () => '/work', openError,
+    workspace: () => '/work', openError, previewImage,
     server: () => server, running() {}, change, changeable: () => true, handoffPrompt: () => prompt,
     permission: (_, value) => value === 'read-only' ? 'Read Only' : undefined,
   });
   t.after(() => view.hide());
   view.show('chat');
-  return { view, root, requests, change, openError };
+  return { view, root, requests, change, openError, previewImage };
 }
+
+test('chat previews workspace images only on click and passes the session and decoded path', async t => {
+  const reply = '[**First**](./tmp/one.png) · [Second](tmp/two.png) · [Third](/work/tmp/three%203.PNG)';
+  const { root, view, previewImage, requests } = fixture(t, { turns: [chatTurn({ reply })], through: 1, more: false });
+  await view.refresh();
+  assert.equal(previewImage.mock.callCount(), 0);
+  const links = root.querySelectorAll<HTMLButtonElement>('.chat-reply button');
+  links[0]!.querySelector('strong')!.click();
+  links[1]!.click();
+  links[2]!.click();
+  assert.deepEqual(previewImage.mock.calls.map(call => call.arguments), [
+    ['chat', 'tmp/one.png'], ['chat', 'tmp/two.png'], ['chat', 'tmp/three 3.PNG'],
+  ]);
+  assert.equal(requests.length, 1);
+});
 
 test('only a click on a workspace HTML link asks the server to open it', async t => {
   const reply = '[**Report**](./reports/one%20page.html) [Copy](/private/tmp/copy.html)\n\n| File |\n|---|\n| [Next](/work/next.HTM) |';

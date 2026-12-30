@@ -31,6 +31,21 @@ test('chat only offers local HTML paths within the workspace', () => {
   assert.match(renderMarkdown('[report](/work/a%22b.html)', '/work'), /data-html-path="a&quot;b.html"/);
 });
 
+test('workspace image links work locally and remotely without loading files', () => {
+  for (const ext of ['png', 'JPG', 'jpeg', 'webp', 'gif', 'svg']) {
+    for (const local of [true, false]) {
+      const html = renderMarkdown(`[Photo](./pics/test.${ext})`, '/work', local);
+      assert.ok(html.includes(`data-image-path="pics/test.${ext}"`));
+      assert.doesNotMatch(html, /<img|<aside|data-html-path/);
+    }
+  }
+  for (const href of ['../a.png', '%2E%2E/a.png', '/work2/a.png', 'a.png?b', 'a.png#b', '//host/a.png', 'a.bmp']) {
+    assert.doesNotMatch(renderMarkdown(`[Photo](${href})`, '/work'), /<button|<a\b/);
+  }
+  assert.doesNotMatch(renderMarkdown('[Photo](a.png)'), /<button/);
+  assert.match(renderMarkdown('[Photo](https://example.com/a.png)', '/work'), /<a href=/);
+});
+
 test('chat artifact links stay on the current server', () => {
   const path = '/artifacts/' + 'ab'.repeat(16);
   assert.ok(renderMarkdown(`[Orbit](${path})`).includes(`<a href="${path}" target="_blank" rel="noopener noreferrer">Orbit</a>`));

@@ -1209,6 +1209,7 @@ body.resizing-file-list, body.resizing-file-list * { cursor: col-resize !importa
 #side-screen { flex: 1; min-height: 0; padding: 8px 12px; background: var(--terminal-background); overflow: auto; }
 
 .preview-dialog { width: 880px; padding: 0; }
+.image-preview { height: min(72dvh, 680px); min-height: 0; }
 .preview-dialog[open] { display: flex; flex-direction: column; max-height: calc(100dvh - 40px); }
 .preview-dialog .dialog-heading { align-items: center; gap: 12px; margin: 0; padding: 16px 24px; border-bottom: 1px solid var(--border); }
 .preview-dialog .dialog-heading h2 { display: flex; min-width: 0; margin: 0; font-family: Menlo, Monaco, monospace; font-size: 13px; letter-spacing: 0; }
@@ -1226,15 +1227,15 @@ body.resizing-file-list, body.resizing-file-list * { cursor: col-resize !importa
 .markdown-body li::marker { color: var(--accent); }
 .markdown-body ol > li::marker { font-weight: 650; }
 .markdown-body strong { font-weight: 650; }
-.markdown-body button[data-html-path] { padding: 0; border: 0; background: none; white-space: normal; text-align: inherit; }
-.markdown-body :is(a, button[data-html-path]) { color: var(--link); text-decoration: underline color-mix(in srgb, var(--link) 45%, transparent); text-underline-offset: 2px; }
-.markdown-body :is(a, button[data-html-path]):hover { text-decoration-color: currentColor; }
+.markdown-body button.md-file { padding: 0; border: 0; background: none; white-space: normal; text-align: inherit; }
+.markdown-body :is(a, button.md-file) { color: var(--link); text-decoration: underline color-mix(in srgb, var(--link) 45%, transparent); text-underline-offset: 2px; }
+.markdown-body :is(a, button.md-file):hover { text-decoration-color: currentColor; }
 @media (forced-colors: none) {
   .brand:focus-visible, summary:focus-visible { color: var(--primary); }
-  a:not(.brand):focus-visible, .markdown-body button[data-html-path]:focus-visible {
+  a:not(.brand):focus-visible, .markdown-body button.md-file:focus-visible {
     background-color: color-mix(in srgb, var(--accent) 18%, transparent);
   }
-  a:focus-visible, .markdown-body :is(a, button[data-html-path]):focus-visible, summary:focus-visible {
+  a:focus-visible, .markdown-body :is(a, button.md-file):focus-visible, summary:focus-visible {
     outline: none;
     text-decoration: underline 2px currentColor;
     text-underline-offset: 3px;

@@ -730,6 +730,39 @@ async function openMarkdown(text: string, baseline = baselines.head) {
 
 const pngSide = { state: 'image', mediaType: 'image/png', data: 'AA==', size: 1 };
 
+test('chat image preview reads only the current image and drops a late result after close', async () => {
+  const { pane, pending, shown } = setup();
+  const first = pane.previewImage('chat', 'one.png');
+  assert.deepEqual(pending[1]!.request, { operation: 'workspace-file', session: 'chat', diff: { path: 'one.png' } });
+  get('preview-close').click();
+  const second = pane.previewImage('chat', 'two.png');
+  assert.ok(pending[1]!.signal?.aborted);
+  pending[2]!.resolve({ path: 'two.png', old: { state: 'missing' }, new: pngSide });
+  await second;
+  pending[1]!.resolve({ path: 'one.png', new: { state: 'missing' } });
+  await first;
+  assert.deepEqual(shown, ['unified: PNG']);
+  assert.equal(get('preview-title').title, 'two.png');
+  assert.equal(get('preview-body').textContent, '');
+  get('preview-close').click();
+});
+
+test('image preview explains missing and oversized files and never renders disguised text', async () => {
+  const { pane, pending, shown } = setup();
+  for (const [side, note] of [
+    [{ state: 'missing' }, /not found/],
+    [{ state: 'tooLarge' }, /5 MiB/],
+    [{ state: 'text', text: '<script>bad()</script>' }, /not a supported image/],
+  ] as const) {
+    const preview = pane.previewImage('chat', 'missing.png');
+    pending.at(-1)!.resolve({ path: 'missing.png', old: pngSide, new: side });
+    await preview;
+    assert.match(get('preview-body').textContent!, note);
+    get('preview-close').click();
+  }
+  assert.deepEqual(shown, []);
+});
+
 test('Markdown preview shows local images once per path and keeps other sources inert', async () => {
   const { pending, body } = await openMarkdown([
     '![A](../a%20b.png) ![B](../a%20b.png#icon)',

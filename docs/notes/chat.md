@@ -315,11 +315,16 @@ run ID and each step by its position in the full turn. A refresh keeps the text
 selection in an unchanged reply. **Earlier turns** keeps the first turn of the
 previous page in place.
 
-On a local connection, a Markdown link to an HTML file in a reply uses
-[Open in browser](workspace.md#file-menu). The path can be relative to the session workspace
-or absolute within it. The link must name a file without a query or fragment.
-The server checks the file when the user clicks. Remote views show these paths as text
-and suggest asking for an [HTML artifact](artifacts.md#html-artifacts) once per reply.
+Markdown links to images and HTML files in a reply can use paths relative to the
+session workspace or absolute paths within it. The path must name a file without
+a query or fragment. The server checks the file when the user clicks.
+
+- A link to a PNG, JPEG, GIF, WebP, or SVG file opens the current file in the
+  preview dialog. Local and remote views use the [image view](workspace.md#images-and-markdown-preview)
+  of **Files**, independent of the selected file and commit.
+- On a local connection, a link to an HTML file uses [Open in browser](workspace.md#file-menu).
+  Remote views show HTML paths as text and suggest asking for an
+  [HTML artifact](artifacts.md#html-artifacts) once per reply.
 
 - When the transcript overflows, the navigation buttons appear on the right edge.
   They stay visible without a toggle when the transcript container is at least

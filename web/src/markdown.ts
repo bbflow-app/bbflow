@@ -25,7 +25,7 @@ function fencedCode(code: string, info: string): string {
   return html;
 }
 
-// Only these links open in a new tab. Local chat can also ask the server to open HTML.
+// Only these links open in a new tab. Chat can preview workspace images and open local HTML.
 // The markdown-it link check also keeps javascript:, vbscript:, file:, and most data:
 // links as Markdown source text.
 const linkProtocols = new Set(['http:', 'https:', 'mailto:']);
@@ -40,7 +40,7 @@ function opens(href: string): boolean {
 
 // The server accepts a clean relative path. It checks the file and each parent
 // folder for symlinks when the user clicks.
-function htmlPath(href: string, workspace: unknown): string {
+function workspacePath(href: string, workspace: unknown): string {
   if (typeof workspace !== 'string' || !workspace || /[?#]/.test(href)) return '';
   let path: string;
   try {
@@ -48,7 +48,7 @@ function htmlPath(href: string, workspace: unknown): string {
   } catch {
     return '';
   }
-  if (!/\.html?$/i.test(path) || /[:\\\x00-\x1f]/.test(path) || path.startsWith('//')) return '';
+  if (/[:\\\x00-\x1f]/.test(path) || path.startsWith('//')) return '';
   if (path.startsWith('/')) {
     const prefix = workspace.endsWith('/') ? workspace : workspace + '/';
     if (!path.startsWith(prefix)) return '';
@@ -69,12 +69,13 @@ function links(state: StateCore): void {
           token.attrSet('rel', 'noopener noreferrer');
           open = null;
         } else {
-          const file = htmlPath(href, state.env.workspace);
-          if (file && !state.env.local) state.env.remoteFile = true;
-          const path = state.env.local ? file : '';
-          token.tag = path ? 'button' : 'span';
-          token.attrs = path
-            ? [['type', 'button'], ['data-html-path', path], ['title', path]]
+          const path = workspacePath(href, state.env.workspace);
+          const html = /\.html?$/i.test(path);
+          if (html && !state.env.local) state.env.remoteFile = true;
+          const active = (html && state.env.local) || /\.(png|jpe?g|gif|webp|svg)$/i.test(path);
+          token.tag = active ? 'button' : 'span';
+          token.attrs = active
+            ? [['type', 'button'], ['class', 'md-file'], [html ? 'data-html-path' : 'data-image-path', path], ['title', path]]
             : [['class', 'md-link'], ['title', href]];
           open = token;
         }
