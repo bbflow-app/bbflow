@@ -292,6 +292,7 @@ const chatView = new ChatView($('chat-view'), {
   inputVisible: markInputViewed,
   server: () => server,
   workspace: sessionWorkspace,
+  previewImage: (session, path) => void diffPane.previewImage(session, path),
   openError: (path, reason) => toasts.show(`Cannot open ${path} in the browser.`, reason),
   // The status watch can miss a short turn, so the turns tell the end of a turn too.
   running: running => {

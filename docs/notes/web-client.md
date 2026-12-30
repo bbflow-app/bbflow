@@ -26,7 +26,7 @@ its data needs at 1 Mbit/s.
 
 ## Closing dialogs
 
-An outside click closes **Usage**, Markdown preview, **Settings**, or the tool options
+An outside click closes **Usage**, image or Markdown preview, **Settings**, or the tool options
 dialog. If a bbflow confirmation is open, the click dismisses only that confirmation.
 It never confirms an action. For example, clicking outside **Discard changes?** keeps
 the editor open with its edits. The browser controls the plugin update confirmation.

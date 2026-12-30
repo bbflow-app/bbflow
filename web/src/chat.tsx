@@ -43,6 +43,7 @@ export class ChatView {
     inputVisible?(): void;
     server(): ServerInfo | null;
     workspace(session: string): string;
+    previewImage(session: string, path: string): void;
     openError(path: string, reason: string): void;
     agent?(state: ChatTurns['agent'], latest?: ChatTurn): void;
     // Tell whether the latest turn runs, after each read of the latest turns.
@@ -64,10 +65,13 @@ export class ChatView {
     document.addEventListener('visibilitychange', () => this.markViewed());
     new ResizeObserver(() => this.resize()).observe(root);
     root.addEventListener('click', event => {
-      if (!this.session || !localPage() || !(event.target instanceof Element)) return;
-      const path = event.target.closest<HTMLButtonElement>('.chat-reply button[data-html-path]')?.dataset.htmlPath;
+      if (!this.session || !(event.target instanceof Element)) return;
+      const link = event.target.closest<HTMLButtonElement>('.chat-reply button')?.dataset;
+      if (link?.imagePath) return this.host.previewImage(this.session, link.imagePath);
+      const path = link?.htmlPath;
+      if (!path || !localPage()) return;
       const server = this.host.server();
-      if (!path || !server) return;
+      if (!server) return;
       void call(server, { operation: 'workspace-open', session: this.session, diff: { path } })
         .catch(error => this.host.openError(path, errorMessage(error)));
     });

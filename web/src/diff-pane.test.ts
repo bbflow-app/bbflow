@@ -718,17 +718,64 @@ test('a folder keeps focus while its entries load and a file click updates the s
 });
 
 async function openMarkdown(text: string, baseline = baselines.head) {
-  const { pending } = setup();
+  const { pending, pane } = setup();
   const path = 'docs/readme.md';
   pending[0]!.resolve(changes(baseline, { files: [{ path, status: 'M', added: 1, removed: 1 }] }));
   await settle();
   pending[1]!.resolve({ ...file(baseline), path, new: { state: 'text', size: text.length, text } });
   await settle();
   get('diff-preview').click();
-  return { pending, body: get('preview-body') };
+  return { pending, pane, body: get('preview-body') };
 }
 
 const pngSide = { state: 'image', mediaType: 'image/png', data: 'AA==', size: 1 };
+
+test('only Markdown puts the preview body in the Tab order', async () => {
+  const { pane, pending, body } = await openMarkdown('Read me');
+  assert.equal(body.tabIndex, 0);
+  get('preview-close').click();
+  const image = pane.previewImage('chat', 'photo.png');
+  pending.at(-1)!.resolve({ path: 'photo.png', new: pngSide });
+  await image;
+  assert.ok(!body.hasAttribute('tabindex'));
+  get('preview-close').click();
+  get('diff-preview').click();
+  assert.equal(body.tabIndex, 0);
+  assert.equal(body.textContent.trim(), 'Read me');
+});
+
+test('chat image preview reads only the current image and drops a late result after close', async () => {
+  const { pane, pending, shown } = setup();
+  const first = pane.previewImage('chat', 'one.png');
+  assert.deepEqual(pending[1]!.request, { operation: 'workspace-file', session: 'chat', diff: { path: 'one.png' } });
+  get('preview-close').click();
+  const second = pane.previewImage('chat', 'two.png');
+  assert.ok(pending[1]!.signal?.aborted);
+  pending[2]!.resolve({ path: 'two.png', old: { state: 'missing' }, new: pngSide });
+  await second;
+  pending[1]!.resolve({ path: 'one.png', new: { state: 'missing' } });
+  await first;
+  assert.deepEqual(shown, ['unified: PNG']);
+  assert.equal(get('preview-title').title, 'two.png');
+  assert.equal(get('preview-body').textContent, '');
+  get('preview-close').click();
+});
+
+test('image preview explains missing and oversized files and never renders disguised text', async () => {
+  const { pane, pending, shown } = setup();
+  for (const [side, note] of [
+    [{ state: 'missing' }, /not found/],
+    [{ state: 'tooLarge' }, /5 MiB/],
+    [{ state: 'text', text: '<script>bad()</script>' }, /not a supported image/],
+  ] as const) {
+    const preview = pane.previewImage('chat', 'missing.png');
+    pending.at(-1)!.resolve({ path: 'missing.png', old: pngSide, new: side });
+    await preview;
+    assert.match(get('preview-body').textContent!, note);
+    get('preview-close').click();
+  }
+  assert.deepEqual(shown, []);
+});
 
 test('Markdown preview shows local images once per path and keeps other sources inert', async () => {
   const { pending, body } = await openMarkdown([

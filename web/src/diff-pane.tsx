@@ -858,24 +858,57 @@ export class DiffPane {
     return file && file.path === this.selected && previewable(file) ? file : null;
   }
 
+  private startPreview(path: string): AbortSignal {
+    this.previewAbort?.abort();
+    this.previewAbort = new AbortController();
+    render(<PathLabel path={path} />, this.previewTitle);
+    this.previewTitle.title = path;
+    this.previewBody.className = 'markdown-body';
+    this.previewBody.scrollTop = 0;
+    this.previewDialog.showModal();
+    return this.previewAbort.signal;
+  }
+
+  // Chat links read the current file, independent of the selection in Changes or Files.
+  async previewImage(session: string, path: string): Promise<void> {
+    const server = this.server();
+    if (!server) return;
+    // The image button handles keyboard input. Only Markdown needs a focusable scroll area.
+    this.previewBody.removeAttribute('tabindex');
+    const signal = this.startPreview(path);
+    this.previewBody.textContent = 'Loading image…';
+    try {
+      const file = await this.send(server, { operation: 'workspace-file', session, diff: { path } }, signal);
+      if (signal.aborted) return;
+      const images = imageSides(file, false, true);
+      if (!images) {
+        this.previewBody.textContent = file.new.state === 'missing' ? 'File not found.' :
+          sideNote(file.new) || 'This file is not a supported image.';
+        return;
+      }
+      this.previewBody.className = 'image-preview';
+      this.previewBody.replaceChildren();
+      const view = this.editor.showImages(this.previewBody, images, 'unified');
+      signal.addEventListener('abort', () => view.destroy(), { once: true });
+    } catch (error) {
+      if (!signal.aborted) this.previewBody.textContent = errorMessage(error);
+    }
+  }
+
   // Show the rendered text of the loaded file. The dialog keeps this text until it
   // closes. Refresh reads the file again, and the next Preview shows the new text.
   private openPreview(): void {
     const file = this.previewFile();
     const server = this.server(), session = this.session;
     if (!file || !server) return;
-    render(<PathLabel path={file.path} />, this.previewTitle);
-    this.previewTitle.title = file.path;
-    this.previewAbort?.abort();
-    const { signal } = this.previewAbort = new AbortController();
+    this.previewBody.tabIndex = 0;
+    const signal = this.startPreview(file.path);
     const baseline = file.baseline.to ? baselineRequest(file.baseline) : {};
     void previewMarkdown(this.previewBody, file, async path => {
       const diff = { ...baseline, path };
       const image = await this.send(server, { operation: 'workspace-file', session, diff }, signal);
       return baselineMoved(diff, image.baseline) ? null : image.new;
     }, signal);
-    this.previewBody.scrollTop = 0;
-    this.previewDialog.showModal();
   }
 
   private renderFile(): void {
