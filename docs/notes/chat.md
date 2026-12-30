@@ -315,10 +315,13 @@ run ID and each step by its position in the full turn. A refresh keeps the text
 selection in an unchanged reply. **Earlier turns** keeps the first turn of the
 previous page in place.
 
-Markdown links to images and HTML files in a reply can use paths relative to the
+Markdown images and links to images or HTML files can use paths relative to the
 session workspace or absolute paths within it. The path must name a file without
-a query or fragment. The server checks the file when the user clicks.
+a query or fragment.
 
+- An inline image in a progress message or reply loads when it scrolls into view.
+  The server reads the current workspace file. Chat keeps the label for unavailable
+  files and external URLs. It never fetches external images.
 - A link to a PNG, JPEG, GIF, WebP, or SVG file opens the current file in the
   preview dialog. Local and remote views use the [image view](workspace.md#images-and-markdown-preview)
   of **Files**, independent of the selected file and commit.

@@ -122,6 +122,17 @@ test('a receipt can follow the last CLI event without advancing the poll sequenc
 
 function fixture(t: TestContext, ...pages: (ChatTurns | Error)[]) {
   mountPage();
+  // happy-dom does not report intersections.
+  const visible = new Map<Element, () => void>();
+  window.IntersectionObserver = class extends window.IntersectionObserver {
+    constructor(callback: IntersectionObserverCallback) {
+      super(callback);
+      this.observe = target => visible.set(target, () => {
+        callback([Object.assign(new window.IntersectionObserverEntry(), { target, isIntersecting: true })], this);
+      });
+    }
+    unobserve(target: Element) { visible.delete(target); }
+  };
   const root = node('chat-view');
   const server: ServerInfo = { pid: 1, executable: '', protocol: 'test', instance: 'test', port: 1234, dataDir: '/fixture' };
   const requests: RequestFor<'chat-turns'>[] = [];
@@ -142,10 +153,10 @@ function fixture(t: TestContext, ...pages: (ChatTurns | Error)[]) {
   });
   t.after(() => view.hide());
   view.show('chat');
-  return { view, root, requests, change, openError, previewImage };
+  return { view, root, requests, change, openError, previewImage, visible };
 }
 
-test('chat previews workspace images only on click and passes the session and decoded path', async t => {
+test('chat previews workspace image links only on click and passes the session and decoded path', async t => {
   const reply = '[**First**](./tmp/one.png) · [Second](tmp/two.png) · [Third](/work/tmp/three%203.PNG)';
   const { root, view, previewImage, requests } = fixture(t, { turns: [chatTurn({ reply })], through: 1, more: false });
   await view.refresh();
@@ -158,6 +169,62 @@ test('chat previews workspace images only on click and passes the session and de
     ['chat', 'tmp/one.png'], ['chat', 'tmp/two.png'], ['chat', 'tmp/three 3.PNG'],
   ]);
   assert.equal(requests.length, 1);
+});
+
+test('visible Markdown images in progress and replies load from the workspace and open the preview', async t => {
+  const steps: ChatStep[] = [{ kind: 'text', text: '![Chart](./docs/chart.jpg)' }];
+  const reply = '![Map](/work/a%20b.png) ![External](https://example.org/map.png) ![Outside](../x.png)';
+  const { root, view, visible, previewImage, requests } = fixture(t, { turns: [chatTurn({ steps, reply })], through: 1, more: false });
+  transcript(t, root, 300, 300, () => 300 + 120 * root.querySelectorAll('img').length);
+  await view.refresh();
+  assert.equal(requests.length, 1);
+  const read = t.mock.method(transport, 'unary', async () => ({ new: { state: 'image', mediaType: 'image/png', data: 'AA==' } }));
+  for (const label of root.querySelectorAll('.chat-reply .md-image')) visible.get(label)!();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(read.mock.callCount(), 1);
+  const img = root.querySelector<HTMLImageElement>('.chat-reply img')!;
+  assert.equal(img.src, 'data:image/png;base64,AA==');
+  assert.equal(img.alt, 'Map');
+  assert.equal(root.scrollTop, 120);
+  root.scrollTop = 0;
+  assert.ok(!root.querySelector('.chat-progress img'));
+  visible.get(root.querySelector('.chat-progress .md-image')!)!();
+  await new Promise(resolve => setImmediate(resolve));
+  view.redraw();
+  assert.equal(root.scrollTop, 0);
+  assert.ok(root.querySelector('.chat-reply img') === img);
+  assert.deepEqual(read.mock.calls.map(c => c.arguments[1]), [
+    { operation: 'workspace-file', session: 'chat', diff: { path: 'a b.png' } },
+    { operation: 'workspace-file', session: 'chat', diff: { path: 'docs/chart.jpg' } },
+  ]);
+  img.click();
+  root.querySelector<HTMLImageElement>('.chat-progress img')!.click();
+  assert.deepEqual(previewImage.mock.calls.map(c => c.arguments), [['chat', 'a b.png'], ['chat', 'docs/chart.jpg']]);
+});
+
+test('missing files and symlinks keep their labels and a late image cannot update a hidden chat', async t => {
+  const reply = '![Gone](gone.png) ![Link](link.png) ![Late](late.png)';
+  const { root, view, visible } = fixture(t, { turns: [chatTurn({ reply })], through: 1, more: false });
+  await view.refresh();
+  const image = { state: 'image', mediaType: 'image/png', data: 'AA==' };
+  let finish!: () => void;
+  const late = new Promise<void>(resolve => { finish = resolve; });
+  const read = t.mock.method(transport, 'unary', async (_server: ServerInfo, req: RequestFor<'workspace-file'>) => {
+    if (req.diff?.path === 'gone.png') throw new Error('missing');
+    if (req.diff?.path === 'link.png') return { new: { ...image, symlink: true } };
+    await late;
+    return { new: image };
+  });
+  for (const label of root.querySelectorAll('.md-image')) visible.get(label)!();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(read.mock.callCount(), 3);
+  assert.match(root.textContent, /Image not loaded: Gone/);
+  assert.match(root.textContent, /Image not loaded: Link/);
+  view.hide();
+  finish();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(root.querySelectorAll('.md-image').length, 3);
+  assert.ok(!root.querySelector('img'));
 });
 
 test('only a click on a workspace HTML link asks the server to open it', async t => {

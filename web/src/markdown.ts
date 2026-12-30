@@ -38,8 +38,7 @@ function opens(href: string): boolean {
   }
 }
 
-// The server accepts a clean relative path. It checks the file and each parent
-// folder for symlinks when the user clicks.
+// The server accepts a clean relative path and checks it for symlinks.
 function workspacePath(href: string, workspace: unknown): string {
   if (typeof workspace !== 'string' || !workspace || /[?#]/.test(href)) return '';
   let path: string;
@@ -58,6 +57,13 @@ function workspacePath(href: string, workspace: unknown): string {
   return path.split('/').some(part => !part || part === '.' || part === '..') ? '' : path;
 }
 
+const imageExtension = /\.(png|jpe?g|gif|webp|svg)$/i;
+
+export function chatImagePath(source: string, workspace: string): string {
+  const path = workspacePath(source, workspace);
+  return imageExtension.test(path) ? path : '';
+}
+
 function links(state: StateCore): void {
   for (const block of state.tokens) {
     let open: Token | null = null;
@@ -72,7 +78,7 @@ function links(state: StateCore): void {
           const path = workspacePath(href, state.env.workspace);
           const html = /\.html?$/i.test(path);
           if (html && !state.env.local) state.env.remoteFile = true;
-          const active = (html && state.env.local) || /\.(png|jpe?g|gif|webp|svg)$/i.test(path);
+          const active = (html && state.env.local) || imageExtension.test(path);
           token.tag = active ? 'button' : 'span';
           token.attrs = active
             ? [['type', 'button'], ['class', 'md-file'], [html ? 'data-html-path' : 'data-image-path', path], ['title', path]]
@@ -111,19 +117,18 @@ function taskLists(state: StateCore): void {
 md.core.ruler.push('preview_links', links);
 md.core.ruler.push('preview_task_lists', taskLists);
 
-// Chat shows only the alternative text and source. A file preview can replace this
-// label with an image after the server reads the file.
+// Keep the label until the server supplies a workspace image.
 md.renderer.rules.image = (tokens, index, options, env, self) => {
   const token = tokens[index];
   if (!token) return '';
   const alt = self.renderInlineAsText(token.children ?? [], options, env);
   const source = String(token.attrGet('src') ?? '');
-  return imageLabel(source, alt, !!env?.filePreview);
+  return imageLabel(source, alt);
 };
 
-function imageLabel(source: string, alt: string, preview: boolean, width = ''): string {
+function imageLabel(source: string, alt: string, width = ''): string {
   const label = alt ? `${alt} (${source})` : source;
-  const attrs = preview ? ` data-src="${md.utils.escapeHtml(source)}" data-alt="${md.utils.escapeHtml(alt)}" data-width="${width}"` : '';
+  const attrs = ` data-src="${md.utils.escapeHtml(source)}" data-alt="${md.utils.escapeHtml(alt)}" data-width="${width}"`;
   return `<span class="md-image"${attrs}>Image not loaded: ${md.utils.escapeHtml(label)}</span>`;
 }
 
@@ -159,7 +164,7 @@ function imageBlocks(state: StateCore): void {
       }
     }
     const width = img.getAttribute('width') ?? '';
-    const label = imageLabel(source, img.getAttribute('alt') ?? '', true, /^[1-9]\d*$/.test(width) ? width : '');
+    const label = imageLabel(source, img.getAttribute('alt') ?? '', /^[1-9]\d*$/.test(width) ? width : '');
     if (container === root) open.tag = close.tag = 'h1';
     block.type = 'html_inline';
     block.content = Array.from(container.childNodes, node => {

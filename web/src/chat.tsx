@@ -2,7 +2,8 @@ import { Fragment, render } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ChatNav } from './chat-nav.js';
 import { element, localPage } from './dom.js';
-import { renderMarkdown } from './markdown.js';
+import { sideImage } from './diff-model.js';
+import { chatImagePath, renderMarkdown } from './markdown.js';
 import { readContextPrompts } from './context-prompts.js';
 import { call, ConnectionError, errorMessage, retryLimit } from './protocol.js';
 import type { ChatStep, ChatTurn, ChatTurns, SentMessage, ServerInfo } from './protocol.js';
@@ -20,6 +21,23 @@ export class ChatView {
   private readonly observer = new window.IntersectionObserver(entries => {
     if (entries.some(entry => entry.isIntersecting)) this.markViewed();
   });
+  private readonly images = new window.IntersectionObserver(entries => {
+    if (!this.session) return;
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting || !(target instanceof HTMLElement) || !this.root.contains(target)) continue;
+      this.images.unobserve(target);
+      const path = chatImagePath(target.dataset.src ?? '', this.host.workspace(this.session));
+      // A poll keeps unchanged labels. Try each one only once.
+      delete target.dataset.src;
+      if (!path) continue;
+      const fallback = target.textContent;
+      target.textContent = target.dataset.alt || path;
+      this.imageReads = this.imageReads.then(() => this.loadImage(target, path)).finally(() => {
+        if (target.isConnected) target.textContent = fallback;
+      });
+    }
+  });
+  private imageReads = Promise.resolve();
   private controller = new AbortController();
   private pending: Promise<void> | undefined;
   private changedDuringRead = false;
@@ -66,7 +84,7 @@ export class ChatView {
     new ResizeObserver(() => this.resize()).observe(root);
     root.addEventListener('click', event => {
       if (!this.session || !(event.target instanceof Element)) return;
-      const link = event.target.closest<HTMLButtonElement>('.chat-reply button')?.dataset;
+      const link = event.target.closest<HTMLButtonElement>('.chat-reply button, .chat-progress button')?.dataset;
       if (link?.imagePath) return this.host.previewImage(this.session, link.imagePath);
       const path = link?.htmlPath;
       if (!path || !localPage()) return;
@@ -135,6 +153,8 @@ export class ChatView {
   hide(): void {
     this.nav.hide();
     this.observer.disconnect();
+    this.images.disconnect();
+    this.imageReads = Promise.resolve();
     this.viewed = '';
     this.session = '';
     this.agent = undefined;
@@ -144,6 +164,36 @@ export class ChatView {
     this.pending = undefined;
     this.changedDuringRead = false;
     clearTimeout(this.timer);
+  }
+
+  // Read one file at a time. A streaming reply can replace its labels during a read.
+  private async loadImage(label: HTMLElement, path: string): Promise<void> {
+    const server = this.host.server(), { signal } = this.controller;
+    if (!server || signal.aborted || !this.root.contains(label)) return;
+    const file = await call(server, {
+      operation: 'workspace-file', session: this.session, diff: { path },
+    }, signal).catch(() => null);
+    if (!file || file.new.symlink || signal.aborted || !this.root.contains(label)) return;
+    const image = sideImage(path, file.new, true);
+    if (!image) return;
+    const img = document.createElement('img');
+    img.alt = label.dataset.alt || path;
+    img.src = image.url;
+    try { await img.decode(); } catch { return; }
+    if (signal.aborted || !this.root.contains(label)) return;
+    const follow = !this.target && this.root.scrollTop + this.root.clientHeight >= this.root.scrollHeight - 40;
+    // Preserve the destination of a Markdown link around an image.
+    if (label.closest('a, button')) label.replaceWith(img);
+    else {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'chat-image';
+      button.dataset.imagePath = path;
+      button.title = path;
+      button.append(img);
+      label.replaceWith(button);
+    }
+    if (follow) this.nav.scrollTo(this.root.scrollHeight);
   }
 
   // A status change can arrive after the server took the snapshot for a pending read.
@@ -364,6 +414,8 @@ export class ChatView {
     this.nav.update();
     this.positionDetails();
     this.observer.disconnect();
+    this.images.disconnect();
+    for (const label of this.root.querySelectorAll('.md-image[data-src]')) this.images.observe(label);
     const latest = turns.at(-1);
     for (const prompt of this.root.querySelectorAll('.chat-permission')) this.observer.observe(prompt);
     if (latest?.ended && latest.run !== this.viewed) {

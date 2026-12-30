@@ -541,6 +541,8 @@ button.chat-info { font-variant-numeric: tabular-nums; }
 .chat-args { margin: 3px 0 6px 28px; font-size: 12px; color: var(--text-muted); }
 .chat-args .chat-step-output { margin-left: 0; color: var(--text); }
 .chat-media { max-width: 100%; max-height: 320px; align-self: flex-start; }
+.markdown-body button.chat-image { max-width: 100%; padding: 0; border: 0; background: none; vertical-align: middle; cursor: zoom-in; }
+.chat-turn .markdown-body img { max-height: 320px; object-fit: contain; }
 .chat-added { color: var(--positive); }
 .chat-removed { color: var(--danger); }
 .chat-problem { color: var(--danger); }
@@ -1227,7 +1229,7 @@ body.resizing-file-list, body.resizing-file-list * { cursor: col-resize !importa
 .markdown-body li::marker { color: var(--accent); }
 .markdown-body ol > li::marker { font-weight: 650; }
 .markdown-body strong { font-weight: 650; }
-.markdown-body button.md-file { padding: 0; border: 0; background: none; white-space: normal; text-align: inherit; }
+.markdown-body button.md-file { max-width: 100%; padding: 0; border: 0; background: none; white-space: normal; text-align: inherit; }
 .markdown-body :is(a, button.md-file) { color: var(--link); text-decoration: underline color-mix(in srgb, var(--link) 45%, transparent); text-underline-offset: 2px; }
 .markdown-body :is(a, button.md-file):hover { text-decoration-color: currentColor; }
 @media (forced-colors: none) {

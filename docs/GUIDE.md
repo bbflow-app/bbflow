@@ -501,9 +501,10 @@ Connect through [Tailscale](REMOTE.md) and tap the link. Reload the page after
 the agent updates it. In the Home Screen web app, tap **Back to bbflow** to
 return to the home page.
 
-Click a link to an image in the session workspace to preview it in the chat.
-Click the image to change its size. Press Escape or click **Close preview** to
-return to the reply.
+Chat shows Markdown images from the session workspace in progress messages and
+replies. Click an image or an image link to open the preview. Click the image
+in the preview to change its size. Press Escape or click **Close preview** to
+return to the chat.
 
 On a local connection, click an HTML file link in a reply to open the file in
 your default browser. The file must be in the session workspace. See the
