@@ -873,6 +873,8 @@ export class DiffPane {
   async previewImage(session: string, path: string): Promise<void> {
     const server = this.server();
     if (!server) return;
+    // The image button handles keyboard input. Only Markdown needs a focusable scroll area.
+    this.previewBody.removeAttribute('tabindex');
     const signal = this.startPreview(path);
     this.previewBody.textContent = 'Loading image…';
     try {
@@ -899,6 +901,7 @@ export class DiffPane {
     const file = this.previewFile();
     const server = this.server(), session = this.session;
     if (!file || !server) return;
+    this.previewBody.tabIndex = 0;
     const signal = this.startPreview(file.path);
     const baseline = file.baseline.to ? baselineRequest(file.baseline) : {};
     void previewMarkdown(this.previewBody, file, async path => {

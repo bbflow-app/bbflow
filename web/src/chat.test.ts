@@ -177,13 +177,16 @@ test('only a click on a workspace HTML link asks the server to open it', async t
   assert.deepEqual(send.mock.calls[1]!.arguments[1], { operation: 'workspace-open', session: 'chat', diff: { path: 'next.HTM' } });
 });
 
-test('a remote chat keeps HTML paths as text and web links active', async t => {
-  const reply = '[Report](report.html) [Copy](/work/copy.htm) [Web](https://example.com/report.html)';
-  const { root, view } = fixture(t, { turns: [chatTurn({ reply })], through: 1, more: false });
+test('a remote chat previews images, keeps HTML paths as text and opens web links', async t => {
+  const reply = '[Report](report.html) [Copy](/work/copy.htm) [Web](https://example.com/report.html) [Photo](./my%20photo.png)';
+  const { root, view, previewImage } = fixture(t, { turns: [chatTurn({ reply })], through: 1, more: false });
   Object.assign(globalThis, { location: new URL('https://mac.example.ts.net') });
   await view.refresh();
-  assert.ok(root.querySelector('.chat-reply button') === null);
-  assert.equal(root.querySelector('.md-link')?.textContent, 'Report');
+  assert.deepEqual([...root.querySelectorAll('.md-link')].map(link => link.textContent), ['Report', 'Copy']);
+  const buttons = root.querySelectorAll<HTMLButtonElement>('.chat-reply button');
+  assert.equal(buttons.length, 1);
+  buttons[0]!.click();
+  assert.deepEqual(previewImage.mock.calls[0]!.arguments, ['chat', 'my photo.png']);
   assert.equal(root.querySelectorAll('.chat-reply aside').length, 1);
   assert.match(root.querySelector('.chat-reply .chat-file-note')!.textContent!, /HTML artifact/);
   assert.equal(root.querySelector('a')?.textContent, 'Web');
