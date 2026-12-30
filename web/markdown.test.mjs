@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { previewable, renderMarkdown } from './dist/markdown.js';
+import { chatImagePath, previewable, renderMarkdown } from './dist/markdown.js';
 
 test('raw HTML shows as text', () => {
   const html = renderMarkdown('<script>alert(1)</script>\n\nText <img src=x onerror="alert(1)"> <b onclick="x()">bold</b>\n');
@@ -62,11 +62,17 @@ test('script links stay Markdown source text', () => {
   }
 });
 
-test('chat shows image text and sources without loading images', () => {
+test('chat leaves image sources inert until a workspace image is visible', () => {
   const html = renderMarkdown('![Flow <chart>](images/flow.png) ![](https://example.com/x.png)\n');
   assert.doesNotMatch(html, /<img/);
-  assert.match(html, /<span class="md-image">Image not loaded: Flow &lt;chart&gt; \(images\/flow\.png\)<\/span>/);
-  assert.match(html, /<span class="md-image">Image not loaded: https:\/\/example\.com\/x\.png<\/span>/);
+  assert.match(html, /data-src="images\/flow.png" data-alt="Flow &lt;chart&gt;"/);
+  assert.match(html, /Image not loaded: https:\/\/example\.com\/x\.png<\/span>/);
+  assert.equal(chatImagePath('./images/flow.png', '/work'), 'images/flow.png');
+  assert.equal(chatImagePath('/work/a%20b.JPG', '/work'), 'a b.JPG');
+  for (const source of ['https://example.com/x.png', '//host/x.png', 'data:image/png;base64,AA==', 'file:///work/x.png',
+    '/work2/x.png', '%2e%2e/x.png', '../x.png', 'x.png#x', 'x.png?a', 'x.html']) {
+    assert.equal(chatImagePath(source, '/work'), '', source);
+  }
 });
 
 test('GitHub tables, strikethrough, and task lists render', () => {
