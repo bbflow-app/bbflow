@@ -105,16 +105,19 @@ terminal, and the archive records no events for it.
 Standard input holds a fixed instruction and the message text. The text never enters
 the command line that bbflow writes. The server removes terminal escape sequences from
 the text and cuts it at 2,000 bytes. It replaces each `/` with `∕` (U+2215) and each `~`
-with `∼` (U+223C), so no path, home reference, or link names a file. Then it breaks each
-`bbflow-title:` marker in the text, so a CLI that prints the request back prints no
-marker. The request starts with plain text, so a CLI does not treat it as a `!` or `/`
-command.
+with `∼` (U+223C), so no path, home reference, or link names a file. Then it replaces
+each `bbflow-title` in the message with `bbflow title`. No line of the request starts
+with the marker, so a CLI that prints the request back cannot supply a title that way.
+The request starts with plain text, so a CLI does not treat it as a `!` or `/` command.
 
-The instruction asks for one line that starts with the marker, but does not contain the
-marker. The server reads up to 64 KiB of standard output. It takes the last line that
-starts with the marker, after Markdown marks and spaces. It rejects output without such
-a line, also one line of text, because agent CLIs can print status lines and errors with
-exit status 0. From the title, it removes escape sequences, control characters,
+The instruction asks for one line that starts with `bbflow-title` and a colon. The
+server reads up to 64 KiB of standard output. It takes the last line that starts with
+the marker, after Markdown marks and spaces. The separator can be an ASCII colon
+(`:`), a full-width colon (`：`), or whitespace. Both colons allow spaces on either side.
+The server rejects output without such a line, even a single line of text, because
+agent CLIs can print status lines and errors with exit status 0.
+
+From the title, it removes escape sequences, control characters,
 `Title:` labels, Markdown marks, quotes, and a final period. It changes `∕` and `∼`
 back, and it keeps at most 200 characters.
 

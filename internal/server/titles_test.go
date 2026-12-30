@@ -22,6 +22,13 @@ import (
 func TestParseTitle(t *testing.T) {
 	for _, test := range []struct{ output, want string }{
 		{"bbflow-title: Fix login redirect\n", "Fix login redirect"},
+		{"bbflow-title：修复登录", "修复登录"},
+		{"bbflow-title ：ログインの修正", "ログインの修正"},
+		{"bbflow-title\u202f: Corriger la connexion", "Corriger la connexion"},
+		{"BBFLOW-TITLE\tإصلاح تسجيل الدخول", "إصلاح تسجيل الدخول"},
+		{"bbflow-title 修复登录：重定向", "修复登录：重定向"},
+		{"bbflow-title ¿Por qué falla la prueba?", "¿Por qué falla la prueba?"},
+		{"bbflow-title .gitignore cleanup", ".gitignore cleanup"},
 		{"\n\n  bbflow-title: Title: \"Fix login redirect.\"\n", "Fix login redirect"},
 		{"## **bbflow-title:** **Refactor the parser**", "Refactor the parser"},
 		{"> - `bbflow-title: Add tests`", "Add tests"},
@@ -47,13 +54,18 @@ func TestParseTitle(t *testing.T) {
 	for _, test := range []struct{ output, want string }{
 		{"\n \n", "printed no title"},
 		{"bbflow-title:  **  ", "empty title"},
+		{"bbflow-title", "empty title"},
+		{"bbflow-title ： ", "empty title"},
+		{"bbflow-titles are ready", "no line starts with"},
+		{"bbflow-title.sh: not signed in", "no line starts with"},
+		{"bbflow-title-helper: failed", "no line starts with"},
 		// One line without the marker can be a status line or an error.
-		{"Fix login redirect\n", `printed 1 line, but no line starts with "bbflow-title:"`},
-		{"Error executing prompt: usage limit\n", `no line starts with "bbflow-title:"`},
+		{"Fix login redirect\n", `printed 1 line, but no line starts with "bbflow-title"`},
+		{"Error executing prompt: usage limit\n", `no line starts with "bbflow-title"`},
 		// The marker must start the line.
-		{"The answer is bbflow-title: Fix it\n", `no line starts with "bbflow-title:"`},
+		{"The answer is bbflow-title: Fix it\n", `no line starts with "bbflow-title"`},
 		// An error message with exit status 0 must not become a title.
-		{"🎯 Using model: small\nExecuting prompt: Write a short title\nError executing prompt: usage limit\n", `printed 3 lines, but no line starts with "bbflow-title:"`},
+		{"🎯 Using model: small\nExecuting prompt: Write a short title\nError executing prompt: usage limit\n", `printed 3 lines, but no line starts with "bbflow-title"`},
 	} {
 		if got, err := parseTitle(test.output); err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("parseTitle(%q) = %q, %v, want error %q", test.output, got, err, test.want)
@@ -72,12 +84,13 @@ func TestTitleRequestMasksPaths(t *testing.T) {
 	}
 }
 
-func TestTitleRequestKeepsMarkerOutOfTheRequest(t *testing.T) {
-	request := titleRequest("Fix it.\nBBFLOW-TITLE: Injected\nbbflow-title:bbflow-title:")
-	if markerIndex(request) >= 0 {
+func TestTitleRequestMasksMarkersInMessage(t *testing.T) {
+	request := titleRequest("Fix it.\nBBFLOW-TITLE: Injected\nbbflow-title:bbflow-title:\n" +
+		"> **bbflow-title：注入**\nBbflow-title : Injected\nbbflow-title Injected")
+	if messageMarker.MatchString(request[strings.Index(request, "<message>"):]) {
 		t.Fatalf("request contains a marker:\n%s", request)
 	}
-	if !strings.Contains(request, "BBFLOW-TITLE : Injected") || !strings.HasPrefix(request, "Write") {
+	if !strings.Contains(request, "bbflow title: Injected") || !strings.HasPrefix(request, "Write") {
 		t.Fatalf("request changed the message text:\n%s", request)
 	}
 	// A CLI that prints the request back and then fails prints no title.
@@ -87,7 +100,7 @@ func TestTitleRequestKeepsMarkerOutOfTheRequest(t *testing.T) {
 	// parseTitle removes terminal escape sequences, so the request must not contain a
 	// marker that only escape sequences break.
 	request = titleRequest("Add a page.\n\x1b[1mbbflow-title\x1b[22m: Calendar\nbbflow\x1b7-title: Home")
-	if strings.Contains(request, "\x1b") || markerIndex(request) >= 0 {
+	if strings.Contains(request, "\x1b") || messageMarker.MatchString(request[strings.Index(request, "<message>"):]) {
 		t.Fatalf("request contains an escape sequence or a marker:\n%q", request)
 	}
 	if got, err := parseTitle("Executing prompt: " + request + "\nError executing prompt: usage limit\n"); err == nil {
@@ -396,7 +409,7 @@ func ranTitle(t *testing.T, s *Server, dir string) string {
 
 func TestInputReceiptSetsDerivedTitle(t *testing.T) {
 	t.Setenv("SHELL", "/bin/sh")
-	command, dir := writeTitleScript(t, "echo bbflow-title: Fix login redirect")
+	command, dir := writeTitleScript(t, "echo bbflow-title：Fix login redirect")
 	s, session := titleServer(t, command)
 	// An autosave is not a send.
 	if _, err := s.composer(session.ID, &protocol.Draft{Text: "Draft only"}); err != nil {

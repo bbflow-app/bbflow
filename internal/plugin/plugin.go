@@ -346,7 +346,7 @@ type ChatSpec struct {
 func (c *ChatSpec) ACP() bool { return c != nil && c.Protocol == ChatACP }
 
 // TitleSpec describes the automatic session title command of a plugin. The server sends
-// the request on standard input and parses a line starting with "bbflow-title:" on
+// the request on standard input and parses a line starting with the word "bbflow-title" on
 // standard output. With Message, the command ends with an argument that reads the request
 // from standard input with "$(cat)". A title command has no permission mode and no launch
 // inputs.
