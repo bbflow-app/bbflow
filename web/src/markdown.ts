@@ -76,7 +76,7 @@ function links(state: StateCore): void {
           open = null;
         } else {
           const path = workspacePath(href, state.env.workspace);
-          const html = /\.html?$/i.test(path);
+          const html = !state.env.progress && /\.html?$/i.test(path);
           if (html && !state.env.local) state.env.remoteFile = true;
           const active = (html && state.env.local) || imageExtension.test(path);
           token.tag = active ? 'button' : 'span';
@@ -123,6 +123,8 @@ md.renderer.rules.image = (tokens, index, options, env, self) => {
   if (!token) return '';
   const alt = self.renderInlineAsText(token.children ?? [], options, env);
   const source = String(token.attrGet('src') ?? '');
+  // The view replaces streaming text on every update. Wait for stable text before reading files.
+  if (env?.streaming) return md.utils.escapeHtml(alt || source);
   return imageLabel(source, alt);
 };
 
@@ -219,8 +221,8 @@ export async function previewMarkdown(body: HTMLElement, file: WorkspaceFile, re
   }
 }
 
-export function renderMarkdown(text: string, workspace = '', local = true): string {
-  const env = { workspace, local, remoteFile: false };
+export function renderMarkdown(text: string, workspace = '', local = true, options: { progress?: boolean; streaming?: boolean } = {}): string {
+  const env = { workspace, local, remoteFile: false, ...options };
   const html = md.render(text, env);
   if (!env.remoteFile) return html;
   return html + '<aside class="chat-note chat-file-note">HTML files open only on the host computer. Ask the agent for an HTML artifact to view it here.</aside>';

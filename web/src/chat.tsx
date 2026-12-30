@@ -26,13 +26,24 @@ export class ChatView {
     for (const { target, isIntersecting } of entries) {
       if (!isIntersecting || !(target instanceof HTMLElement) || !this.root.contains(target)) continue;
       this.images.unobserve(target);
-      const path = chatImagePath(target.dataset.src ?? '', this.host.workspace(this.session));
-      // A poll keeps unchanged labels. Try each one only once.
+      const source = target.dataset.src;
+      if (!source) continue;
+      const path = chatImagePath(source, this.host.workspace(this.session));
+      // Polls keep unchanged labels. Only a temporary connection failure needs another read.
       delete target.dataset.src;
       if (!path) continue;
+      const { signal } = this.controller;
       const fallback = target.textContent;
       target.textContent = target.dataset.alt || path;
-      this.imageReads = this.imageReads.then(() => this.loadImage(target, path)).finally(() => {
+      this.imageReads = this.imageReads.then(() => this.loadImage(target, path, signal)).catch(error => {
+        if (error instanceof ConnectionError && error.retryable && !signal.aborted) {
+          setTimeout(() => {
+            if (signal.aborted || !this.root.contains(target)) return;
+            target.dataset.src = source;
+            this.images.observe(target);
+          }, retryLimit);
+        }
+      }).finally(() => {
         if (target.isConnected) target.textContent = fallback;
       });
     }
@@ -167,20 +178,22 @@ export class ChatView {
   }
 
   // Read one file at a time. A streaming reply can replace its labels during a read.
-  private async loadImage(label: HTMLElement, path: string): Promise<void> {
-    const server = this.host.server(), { signal } = this.controller;
+  private async loadImage(label: HTMLElement, path: string, signal: AbortSignal): Promise<void> {
+    const server = this.host.server();
     if (!server || signal.aborted || !this.root.contains(label)) return;
     const file = await call(server, {
       operation: 'workspace-file', session: this.session, diff: { path },
-    }, signal).catch(() => null);
-    if (!file || file.new.symlink || signal.aborted || !this.root.contains(label)) return;
+    }, signal);
+    if (file.new.symlink || signal.aborted || !this.root.contains(label)) return;
     const image = sideImage(path, file.new, true);
     if (!image) return;
     const img = document.createElement('img');
     img.alt = label.dataset.alt || path;
     img.src = image.url;
-    try { await img.decode(); } catch { return; }
+    await img.decode();
     if (signal.aborted || !this.root.contains(label)) return;
+    // A viewBox alone gives an SVG no intrinsic width inside a shrink-to-fit button.
+    if (image.format === 'SVG') img.width = img.naturalWidth;
     const follow = !this.target && this.root.scrollTop + this.root.clientHeight >= this.root.scrollHeight - 40;
     // Preserve the destination of a Markdown link around an image.
     if (label.closest('a, button')) label.replaceWith(img);
@@ -385,7 +398,8 @@ export class ChatView {
           {switched && <ToolSwitch turn={turn} prompt={prompt} />}
           <article class="chat-turn" data-turn={turn.run}>
             {turn.message && <Message message={turn.message} prompt={prompt} session={this.session} server={this.host.server()} />}
-            <Timeline turn={turn} partial={partial} session={this.session} server={this.host.server()} />
+            <Timeline turn={turn} partial={partial} session={this.session} server={this.host.server()}
+              workspace={workspace} streaming={!turn.ended && !turn.result ? tail : undefined} />
             {requests.map(req => <div key={req.id} class="chat-permission" role="group" aria-label="Permission request">
               <strong>{req.title || 'Permission request'}</strong>
               <PermissionInput input={req.input} />
@@ -394,7 +408,7 @@ export class ChatView {
                 {req.allow && <button class="primary" disabled={this.deciding.has(req.id)} onClick={() => void this.decide(turn.run, req.id, true)}>{req.forTurn ? 'Allow for this turn' : 'Allow once'}</button>}
               </div>
             </div>)}
-            {partial?.text && !turn.result && <AgentText workspace={workspace} text={partial.text} />}
+            {partial?.text && !turn.result && <AgentText workspace={workspace} text={partial.text} streaming={!turn.ended} />}
             {!turn.ended && !turn.result && !this.problem && <CodexActivity turn={turn} waiting={requests.length > 0} />}
             {turn.result && turn.reply && <AgentText workspace={workspace} text={turn.reply} error={!!turn.replyError} />}
             {turn.problem && <pre class="chat-output">{turn.problem}</pre>}
@@ -461,9 +475,11 @@ function PermissionInput({ input }: { input: string }) {
   </>;
 }
 
-function AgentText({ text, progress, error, workspace }: { text: string; progress?: boolean; error?: boolean; workspace?: string }) {
+function AgentText({ text, progress = false, streaming = false, error, workspace }: {
+  text: string; progress?: boolean; streaming?: boolean; error?: boolean; workspace: string;
+}) {
   // Only the Markdown renderer supplies HTML. A poll can repeat a long reply.
-  const html = useMemo(() => renderMarkdown(text, workspace, localPage()), [text, workspace]);
+  const html = useMemo(() => renderMarkdown(text, workspace, localPage(), { progress, streaming }), [text, workspace, progress, streaming]);
   const reply = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (progress) return;
@@ -733,7 +749,10 @@ function repeatedReply(turn: ChatTurn): ChatStep | undefined {
   }
 }
 
-function Timeline({ turn, partial, session, server }: { turn: ChatTurn; partial: ChatStep | undefined; session: string; server: ServerInfo | null }) {
+function Timeline({ turn, partial, session, server, workspace, streaming }: {
+  turn: ChatTurn; partial: ChatStep | undefined; session: string; server: ServerInfo | null;
+  workspace: string; streaming: ChatStep | undefined;
+}) {
   // A large turn can lose its first steps between reads. Keep the key of a
   // group if any of its steps remain, even when its first step is gone.
   const previous = useRef(new Map<number, number>());
@@ -746,7 +765,9 @@ function Timeline({ turn, partial, session, server }: { turn: ChatTurn; partial:
     const index = offset + i;
     if (step.kind === 'text') {
       if (step.message) items.push(<Message key={index} message={step.message} session={session} server={server} prompt={undefined} />);
-      else if (step !== repeated && step !== partial && step.name !== 'Usage') items.push(<Progress key={index} step={step} />);
+      else if (step !== repeated && step !== partial && step.name !== 'Usage') {
+        items.push(<Progress key={index} step={step} workspace={workspace} streaming={step === streaming} />);
+      }
       i++;
       continue;
     }
@@ -765,14 +786,14 @@ function Timeline({ turn, partial, session, server }: { turn: ChatTurn; partial:
   </>;
 }
 
-function Progress({ step }: { step: ChatStep }) {
+function Progress({ step, workspace, streaming }: { step: ChatStep; workspace: string; streaming: boolean }) {
   if (step.name === 'Plan') return <div class="chat-plan"><strong>Plan</strong>{step.text}</div>;
   if (step.input && step.output) {
     const url = `data:${step.input};base64,${step.output}`;
     if (step.name === 'image' && /^image\/(png|jpeg|webp|gif)$/.test(step.input)) return <img class="chat-media" src={url} alt="Agent output" />;
     if (step.name === 'audio' && /^audio\/(wav|mpeg|ogg|mp4|webm)$/.test(step.input)) return <audio class="chat-media" controls preload="none" src={url} />;
   }
-  return step.text ? <AgentText text={step.text} progress /> : null;
+  return step.text ? <AgentText text={step.text} workspace={workspace} streaming={streaming} progress /> : null;
 }
 
 function Work({ steps, index, live }: { steps: ChatStep[]; index: number; live: boolean }) {

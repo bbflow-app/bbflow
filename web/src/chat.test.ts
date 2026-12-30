@@ -202,6 +202,47 @@ test('visible Markdown images in progress and replies load from the workspace an
   assert.deepEqual(previewImage.mock.calls.map(c => c.arguments), [['chat', 'a b.png'], ['chat', 'docs/chart.jpg']]);
 });
 
+test('streaming text waits for a stable message before reading its images', async t => {
+  const text = '![Map](map.png)';
+  const live = (name: string, suffix: string) => chatTurn({ ended: '', result: false, reply: '',
+    steps: [{ kind: 'text', name, text: text + suffix }, { kind: 'text', name: 'Usage', text: '10 tokens' }] });
+  const { root, view, visible } = fixture(t, ...[
+    live('Partial', ''), live('Partial', ' part'), live('', ' part two'), chatTurn({ reply: text + ' part two' }),
+  ].map((entry, i) => ({ turns: [entry], through: i + 1, more: false })));
+  for (let i = 0; i < 3; i++) {
+    await view.refresh();
+    assert.match(root.textContent, /Map/);
+    assert.ok(!root.querySelector('.md-image, img'));
+  }
+  await view.refresh();
+  const read = t.mock.method(transport, 'unary', async () => ({ new: { state: 'image', mediaType: 'image/png', data: 'AA==' } }));
+  visible.get(root.querySelector('.md-image')!)!();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(read.mock.callCount(), 1);
+  assert.ok(root.querySelector('.chat-reply img'));
+});
+
+test('a progress image retries a temporary disconnect and keeps its surrounding link', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const steps: ChatStep[] = [{ kind: 'text', text: '[![Tiny](tiny.png)](chart.png) [Chart](chart.png) [Report](report.html)' }, call(1)];
+  const { root, view, visible, previewImage } = fixture(t, { turns: [chatTurn({ steps })], through: 1, more: false });
+  await view.refresh();
+  const read = t.mock.method(transport, 'unary', async () => ({ new: { state: 'image', mediaType: 'image/png', data: 'AA==' } }));
+  read.mock.mockImplementationOnce(async () => { throw new ConnectionError('offline', true); });
+  const label = root.querySelector('.md-image')!;
+  visible.get(label)!();
+  await new Promise(resolve => setImmediate(resolve));
+  view.redraw();
+  assert.ok(!visible.has(label));
+  t.mock.timers.tick(retryLimit);
+  visible.get(label)!();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(read.mock.callCount(), 2);
+  assert.equal(root.querySelectorAll('.chat-progress button').length, 2);
+  root.querySelector<HTMLImageElement>('.chat-progress img')!.click();
+  assert.deepEqual(previewImage.mock.calls[0]!.arguments, ['chat', 'chart.png']);
+});
+
 test('missing files and symlinks keep their labels and a late image cannot update a hidden chat', async t => {
   const reply = '![Gone](gone.png) ![Link](link.png) ![Late](late.png)';
   const { root, view, visible } = fixture(t, { turns: [chatTurn({ reply })], through: 1, more: false });

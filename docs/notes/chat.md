@@ -319,9 +319,11 @@ Markdown images and links to images or HTML files can use paths relative to the
 session workspace or absolute paths within it. The path must name a file without
 a query or fragment.
 
-- An inline image in a progress message or reply loads when it scrolls into view.
-  The server reads the current workspace file. Chat keeps the label for unavailable
-  files and external URLs. It never fetches external images.
+- While the last message streams, chat shows the image description. Once another
+  step follows or the turn finishes, visible images load from the current workspace.
+  This avoids a new file read on every change to the text. Chat retries a temporary
+  connection failure. It keeps the label for unavailable files and external URLs.
+  It never fetches external images.
 - A link to a PNG, JPEG, GIF, WebP, or SVG file opens the current file in the
   preview dialog. Local and remote views use the [image view](workspace.md#images-and-markdown-preview)
   of **Files**, independent of the selected file and commit.
