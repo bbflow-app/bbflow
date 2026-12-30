@@ -214,7 +214,7 @@ inputs, so parts 5 and 6 are empty. After part 7, it has this part:
 
 The program is the CLI path of the tool for a plugin with sessions, or `program` for a
 title-only plugin. bbflow sends the request on standard input. It reads the title from a
-line of standard output that starts with `bbflow-title:`. See
+line of standard output that starts with the word `bbflow-title`. See
 [Session titles](notes/titles.md#session-titles) for the request and the time limit.
 
 ### Environment variables

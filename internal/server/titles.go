@@ -211,9 +211,13 @@ func (s *Server) notConfigured(tool protocol.TitleTool, err error) error {
 
 // titleMarker starts the answer line. Agent CLIs can print status lines, the request,
 // and errors on standard output, also with exit status 0. The marker separates the
-// answer from that output. The instruction describes the marker but does not contain
-// it, so that a CLI that prints the request back does not print a marker.
-const titleMarker = "bbflow-title:"
+// answer from that output.
+const titleMarker = "bbflow-title"
+
+// After whitespace normalization, accept a space or either colon as the separator.
+// The marker alone is an empty answer. Longer words are not markers.
+var titlePrefix = regexp.MustCompile("(?i)^" + titleMarker + "(?: ?[:：]| |$)")
+var messageMarker = regexp.MustCompile("(?i)" + titleMarker)
 
 // Keep plain text at the start of the request. Some CLIs treat a prompt that starts
 // with "!" or "/" as a command.
@@ -240,21 +244,8 @@ func titleRequest(message string) string {
 		}
 		message = message[:cut] + "…"
 	}
-	for i := markerIndex(message); i >= 0; i = markerIndex(message) {
-		message = message[:i+len(titleMarker)-1] + " :" + message[i+len(titleMarker):]
-	}
+	message = messageMarker.ReplaceAllString(message, "bbflow title")
 	return fmt.Sprintf(titleInstruction, message)
-}
-
-// markerIndex returns the byte index of the first title marker in text, in any letter
-// case, or -1.
-func markerIndex(text string) int {
-	for i := 0; i+len(titleMarker) <= len(text); i++ {
-		if strings.EqualFold(text[i:i+len(titleMarker)], titleMarker) {
-			return i
-		}
-	}
-	return -1
 }
 
 // terminalEscapes matches the escape sequences for colors, cursor control, and links. A
@@ -280,10 +271,11 @@ func parseTitle(output string) (string, error) {
 		}
 		lines++
 		answer := strings.TrimLeft(line, "#>*-•`_ ")
-		if len(answer) < len(titleMarker) || !strings.EqualFold(answer[:len(titleMarker)], titleMarker) {
+		prefix := titlePrefix.FindString(answer)
+		if prefix == "" {
 			continue
 		}
-		if answer = cleanTitle(answer[len(titleMarker):]); answer == "" {
+		if answer = cleanTitle(answer[len(prefix):]); answer == "" {
 			return "", errors.New("the command printed an empty title")
 		}
 		return answer, nil
