@@ -22,6 +22,7 @@ func TestChatQueue(t *testing.T) {
 		{"send", success},
 		{"Claude steer", success},
 		{"Codex steer", `{"id":5,"result":{"turnId":"t"}}`},
+		{"Codex direct steer", `{"id":5,"result":{"turnId":"t"}}`},
 		{"Codex reject", `{"id":5,"error":{"message":"no active turn"}}`},
 		{"Codex uncertain", `{"id":5,"result":{"turnId":"other"}}`},
 		{"ACP", ""},
@@ -115,6 +116,9 @@ echo '{"method":"turn/completed","params":{"threadId":"th","turn":{"id":"t","sta
 				t.Fatalf("start: %v %v", detail, err)
 			}
 			run := detail.Run.ID
+			if detail.CanSteer != (kind == builtin.CodexID || kind == builtin.ClaudeID) {
+				t.Fatalf("canSteer for %s: %v", kind, detail.CanSteer)
+			}
 			api := workspaceAPI{s}
 			queue := func(rev int64, queued bool) *pb.Composer {
 				t.Helper()
@@ -173,19 +177,23 @@ echo '{"method":"turn/completed","params":{"threadId":"th","turn":{"id":"t","sta
 			if err != nil {
 				t.Fatal(err)
 			}
-			queued := queue(second.Draft.Revision, true)
+			direct := test.name == "Codex direct steer"
+			revision := second.Draft.Revision
+			if !direct {
+				revision = queue(revision, true).Draft.Revision
+			}
 			if _, err = s.queueChat(id, run, files.Draft.Revision, false); err == nil {
 				t.Fatal("unqueued a different message")
 			}
-			if read, err := s.composer(id, nil); err != nil || !read.Queued || read.Draft.Revision != queued.Draft.Revision {
+			if read, err := s.composer(id, nil); err != nil || read.Queued == direct || read.Draft.Revision != revision {
 				t.Fatal("other view", read, err)
 			}
 			steer := strings.HasSuffix(test.name, " steer")
 			reject, uncertain := test.name == "Codex reject", test.name == "Codex uncertain"
-			if _, err := s.steerChat(id, "earlier", queued.Draft.Revision); err == nil {
+			if _, err := s.steerChat(id, "earlier", revision); err == nil {
 				t.Fatal("accepted a stale run")
 			}
-			if _, err := s.steerChat(id, run, second.Draft.Revision); err == nil {
+			if _, err := s.steerChat(id, run, unqueued.Draft.Revision); err == nil {
 				t.Fatal("accepted a stale draft")
 			}
 			if steer || reject || uncertain || kind == builtin.AgyID {
@@ -194,7 +202,7 @@ echo '{"method":"turn/completed","params":{"threadId":"th","turn":{"id":"t","sta
 				s.watchMu.Lock()
 				s.watchers = map[history.SessionID]map[*draftWatcher]struct{}{id: {w: {}}}
 				s.watchMu.Unlock()
-				req := &pb.ChatSteerRequest{Session: string(id), Run: string(run), Revision: queued.Draft.Revision}
+				req := &pb.ChatSteerRequest{Session: string(id), Run: string(run), Revision: revision}
 				// Two views can send the same revision at the same time.
 				type reply struct {
 					state *pb.Composer
@@ -283,7 +291,7 @@ echo '{"method":"turn/completed","params":{"threadId":"th","turn":{"id":"t","sta
 				if test.name == "ACP setup failure" {
 					count = 2
 				}
-				if len(turns) != count || state.Draft.Text != "second" || len(state.Attachments) != 1 || state.Draft.Revision <= queued.Draft.Revision {
+				if len(turns) != count || state.Draft.Text != "second" || len(state.Attachments) != 1 || state.Draft.Revision <= revision {
 					t.Fatalf("recovery: %+v, %+v", turns, state)
 				}
 				if test.name == "ACP without resume" {

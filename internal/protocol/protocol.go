@@ -6,7 +6,7 @@ import (
 	"bbflow/internal/plugin"
 )
 
-const Version = "bbflow/95"
+const Version = "bbflow/96"
 const MaxMessage = 16 << 20
 
 const MaxAttachment = 128 << 20
@@ -440,7 +440,8 @@ type ChatTurn struct {
 // SessionDetail is a session with its Status.
 type SessionDetail struct {
 	history.Session
-	Status SessionStatus `json:"status"`
+	Status   SessionStatus `json:"status"`
+	CanSteer bool          `json:"canSteer,omitempty"`
 	// Notice is a warning of a chat-start, such as a base that the server could not fetch.
 	Notice string `json:"notice,omitempty"`
 }

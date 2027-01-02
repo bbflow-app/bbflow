@@ -32,7 +32,7 @@ that tells what the command changes. See [README.md](../README.md) for installat
 | [`bbflow session start`](#start-a-session) | Start a session. | Can save a draft, create a worktree, and start a terminal or chat turn. |
 | [`bbflow session fork`](#fork-a-session) | Fork a session. | Saves a new session and starts it unless you use `--draft`. |
 | [`bbflow session continue`](#continue-a-session) | Continue an ended terminal session. | Starts another terminal. |
-| [`bbflow session send`](#send-a-message) | Submit a message. | Writes to a live terminal or starts a chat turn. |
+| [`bbflow session send`](#send-a-message) | Submit a message. | Writes to a live terminal, sends to a chat turn or queues a follow-up. |
 | [`bbflow session attach`](#attach-to-a-terminal) | Join a live terminal. | Shares input and can resize the terminal. |
 | [`bbflow session rename`](#rename-a-session) | Rename a session. | Changes the user title. |
 | [`bbflow session pin`](#pin-a-session) | Pin a session. | Pins the family. |
@@ -361,6 +361,8 @@ bbflow [--dir DIR] session show SESSION
 
 Print the session as JSON, including the project name, status, and any saved launch
 settings, latest run, and managed worktree. This also works for drafts and archived sessions.
+The optional `canSteer` field is true when the current chat tool supports
+[`send --now`](#send-a-message) during the turn.
 
 **Impact:** Reads the session without joining its terminal.
 
@@ -462,17 +464,28 @@ supply a first message.
 ## Send a message
 
 ```sh
-bbflow [--dir DIR] session send [OPTIONS] SESSION [TEXT]
-bbflow [--dir DIR] session send [OPTIONS] --send-draft SESSION
+bbflow [--dir DIR] session send [--now|--queue] [OPTIONS] SESSION [TEXT]
+bbflow [--dir DIR] session send [--now|--queue] [OPTIONS] --send-draft SESSION
 ```
 
 Give text as an argument in place of `--message`. Use `-` for standard input.
-Other message [options](#session-options) apply. A chat also accepts launch options
-for the next turn. Wait for the previous turn to end first.
+Other message [options](#session-options) apply. After a chat turn ends, use
+`send` without either flag to start another turn. You can include launch options.
 A Codex, Claude Code or ACP turn can wait for [approval in the web UI](notes/chat.md#approvals-in-a-chat).
 
-**Impact:** Saves and submits the message. In a chat, returns when the server accepts
-the new turn. In a live terminal, sends the message and Enter to the current prompt.
+During a chat turn, choose one flag. Both keep the launch settings and exclude
+`--handoff`.
+
+- `--now` sends an update to the running built-in Codex or Claude Code turn.
+  It never starts a new turn. Use `--now --send-draft` to send a saved or
+  queued message now.
+- `--queue` saves one follow-up for the next turn. It starts only after a
+  successful turn when the same tool can resume its native session. A stop or
+  failure leaves the message in the editor.
+
+**Impact:** A successful chat command confirms that the server accepted the new turn,
+sent the update or queued the message. Check the chat for the agent's response.
+In a live terminal, plain `send` sends the message and Enter to the current prompt.
 **A shell can execute the message.** Check the prompt before sending. Multiple lines
 and tabs require bracketed paste. A receipt confirms a PTY write. It cannot confirm
 that an agent read the message or finished the task.

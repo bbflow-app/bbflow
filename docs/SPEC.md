@@ -112,8 +112,8 @@ Protocol (ACP). With ACP, one process can serve several turns. The next turn res
 native session of the CLI when the same tool continues and has a session to resume.
 Otherwise the turn starts a new native session and gets the handoff folder.
 The user can queue one follow-up for the next turn. It starts after the current turn
-succeeds. With built-in Codex and Claude Code, the user can also send the queued
-message into the running turn. The agent can change its reply in progress.
+succeeds. With built-in Codex and Claude Code, the user can also send a message
+into the running turn. The agent can change its reply in progress.
 When an agent asks for approval, any view can answer once.
 
 ### Status and titles
@@ -277,7 +277,7 @@ the same change updates this section.
   nothing to a running terminal after a wait for the agent.
 - Automatic delivery of a queued message requires a successful turn and the same
   tool resuming the native session. **Send now** delivers the message to the running
-  turn once and removes it from the queue.
+  turn once and removes it from the queue if it was queued.
 - bbflow accepts a permission decision only for a live request, and only once.
 - Silence is not proof that an agent finished or is ready for input.
 

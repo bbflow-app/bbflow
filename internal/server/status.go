@@ -113,7 +113,15 @@ func (s *Server) sessionStatus(session history.Session, now time.Time) protocol.
 }
 
 func (s *Server) sessionDetail(session history.Session) protocol.SessionDetail {
-	return protocol.SessionDetail{Session: session, Status: s.sessionStatus(session, time.Now())}
+	detail := protocol.SessionDetail{Session: session, Status: s.sessionStatus(session, time.Now())}
+	if run := session.Run; run != nil && !run.Status.Ended() {
+		if r := s.running(session.ID); r != nil && r.canSteer() {
+			r.mu.Lock()
+			detail.CanSteer = !r.ended && r.runID == run.ID
+			r.mu.Unlock()
+		}
+	}
+	return detail
 }
 
 func (s *Server) liveStatuses(now time.Time) (map[history.SessionID]protocol.SessionStatus, map[history.SessionID]waitID) {

@@ -158,7 +158,7 @@ func TestSkillOperationExamples(t *testing.T) {
 	}
 	id := strings.TrimSpace(string(parent))
 	examples := regexp.MustCompile("(?m)^```sh\nbbflow (session .+)\n```$").FindAllStringSubmatch(operationSkill, -1)
-	if len(examples) != 4 {
+	if len(examples) != 6 {
 		t.Fatalf("found %d session examples", len(examples))
 	}
 	run := func(index int, child string) string {
@@ -181,6 +181,10 @@ func TestSkillOperationExamples(t *testing.T) {
 	if !strings.HasPrefix(state.Draft.Text, "Review the tests") || state.Draft.Pending {
 		t.Fatal(state.Draft)
 	}
+	hold := filepath.Join(target.Dir, "hold")
+	if err := os.WriteFile(hold, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
 	if started := run(1, child); started != child {
 		t.Fatal(started)
 	}
@@ -198,8 +202,36 @@ func TestSkillOperationExamples(t *testing.T) {
 			return len(page.Turns) == count && page.Turns[count-1].GetReply() == "Fixture reply"
 		})
 	}
-	check(child, 1)
-	check(other, 1)
-	run(3, child)
+	command := projectCLI(t, target.Dir, t.TempDir())
+	var live protocol.SessionDetail
+	if err := json.Unmarshal([]byte(command("", "session", "show", child)), &live); err != nil || !live.CanSteer || live.Run == nil {
+		t.Fatal(live, err)
+	}
+	command("--queue", "session", "send", child, "too early")
+	if run(3, child) != child || run(4, child) != child {
+		t.Fatal("wrong follow-up session")
+	}
+	command("editor already has", "session", "send", "--now", child, "replace queue")
+	state = testRPC(t, target, rpc.WorkspaceServiceClient.ComposerDraft, &pb.ComposerDraftRequest{Session: child})
+	if !state.GetQueued() || !strings.Contains(state.Draft.Text, "large inputs") {
+		t.Fatal(state)
+	}
+	command("", "session", "send", "--queue", other, "send this now")
+	command("", "session", "send", "--now", "--send-draft", other)
+	if err := os.Remove(hold); err != nil {
+		t.Fatal(err)
+	}
 	check(child, 2)
+	check(other, 1)
+	page := testRPC(t, target, rpc.WorkspaceServiceClient.ChatTurns, &pb.ChatTurnsRequest{Session: child})
+	first, next := page.Turns[0], page.Turns[1]
+	if first.Run != string(live.Run.ID) || len(first.Steps) != 1 || !first.Steps[0].Message.GetConfirmed() ||
+		!strings.Contains(first.Steps[0].Message.Text, "empty input") || next.Message.GetText() != state.Draft.Text {
+		t.Fatal(page)
+	}
+	for _, flag := range []string{"--now", "--queue"} {
+		command("running chat turn", "session", "send", flag, child, "too late")
+	}
+	run(5, child)
+	check(child, 3)
 }

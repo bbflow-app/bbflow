@@ -124,6 +124,9 @@ func TestProjectAndSessionCLI(t *testing.T) {
 	live := strings.TrimSpace(cli("session", "start", "--project", "api"))
 	view := resumeView(t, history.SessionID(live))
 	waitFor(t, func() bool { return strings.Contains(view.text(), "BBFLOW_SHELL_PROMPT> ") })
+	for _, flag := range []string{"--now", "--queue"} {
+		command("running chat turn", "session", "send", flag, live, "wrong mode")
+	}
 	cli("session", "send", live, "printf 'cli-%s\\n' delivered")
 	waitFor(t, func() bool { return strings.Contains(view.text(), "cli-delivered") })
 	command("no saved message", "session", "send", "--send-draft", live)
@@ -184,6 +187,10 @@ func TestProjectSessionUsage(t *testing.T) {
 		{"session", "configure", "--mode", "other", "id"},
 		{"session", "send", "id"},
 		{"session", "send", "--send-draft", "id", "text"},
+		{"session", "send", "--now", "--queue", "id", "text"},
+		{"session", "send", "--now", "--model", "other", "id", "text"},
+		{"session", "send", "--queue", "--handoff", "id", "text"},
+		{"session", "start", "--now", "--send-draft", "id"},
 		{"session", "continue", "--input", "bad", "id"},
 		{"session", "attach"},
 		{"session", "show"},
@@ -211,6 +218,7 @@ func chatCLIFixture(t *testing.T) client.Target {
 	if err := os.WriteFile(program, []byte(`#!/bin/sh
 IFS= read -r message || exit 1
 echo '{"type":"system","subtype":"init","session_id":"c-1"}'
+while [ -e "$BBFLOW_DIR/hold" ]; do sleep 0.05; done
 echo '{"type":"result","is_error":false,"result":"Fixture reply","session_id":"c-1"}'
 `), 0700); err != nil {
 		t.Fatal(err)
@@ -281,6 +289,62 @@ func TestSessionStartChatCLI(t *testing.T) {
 			return len(page.Turns) == 2 && page.Turns[1].GetReply() == "Fixture reply"
 		})
 	}
+}
+
+func TestSessionSendWithoutSteering(t *testing.T) {
+	t.Parallel()
+	dir, folder := t.TempDir(), t.TempDir()
+	startTestServer(t, dir)
+	target := testTarget(t)
+	command := projectCLI(t, dir, folder)
+	program := filepath.Join(folder, "pi")
+	if err := os.WriteFile(program, []byte(`#!/bin/sh
+case "$*" in
+  *" -- First") while [ -e "$BBFLOW_DIR/hold" ]; do sleep 0.05; done ;;
+  *" --session pi-1 -- Next") ;;
+  *) exit 1 ;;
+esac
+echo '{"type":"session","id":"pi-1"}'
+echo '{"type":"agent_end","messages":[]}'
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	_, err := changeSettings(target, func(s *history.Settings) error {
+		tool := &s.Tools[findTool(s.Tools, "Pi")]
+		tool.Enabled, tool.Path = true, program
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hold := filepath.Join(dir, "hold")
+	if err := os.WriteFile(hold, []byte("attachment"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	command("", "project", "add", "Repo", ".")
+	id := strings.TrimSpace(command("", "session", "start", "--project", "Repo", "--mode", "chat", "--tool", "Pi", "--message", "First"))
+	if show := command("", "session", "show", id); strings.Contains(show, `"canSteer"`) {
+		t.Fatal(show)
+	}
+	// Check the recording too. An upload can leave a file outside the draft.
+	events := "SELECT seq,kind FROM event_log WHERE session_id='" + id + "' AND kind IN ('draft','attachment') ORDER BY seq"
+	before := command("", "query", events)
+	command("--now requires", "session", "send", "--now", id, "Update")
+	command("--now requires", "session", "send", "--now", "--attach", hold, id)
+	if got := command("--queue", "session", "send", id, "Update"); strings.Contains(got, "--now") {
+		t.Fatal(got)
+	}
+	if after := command("", "query", events); after != before {
+		t.Fatalf("rejected sends changed the draft or attachments: %s -> %s", before, after)
+	}
+	command("", "session", "send", "--queue", id, "Next")
+	if err := os.Remove(hold); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool {
+		page := testRPC(t, target, rpc.WorkspaceServiceClient.ChatTurns, &pb.ChatTurnsRequest{Session: id})
+		return len(page.Turns) == 2 && page.Turns[1].Result && page.Turns[1].Message.GetText() == "Next"
+	})
 }
 
 func TestSessionListAllPages(t *testing.T) {

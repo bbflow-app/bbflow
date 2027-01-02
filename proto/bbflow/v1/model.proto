@@ -544,6 +544,7 @@ message SessionDetail {
   Worktree worktree = 14;
   string status = 15;
   optional string notice = 16;
+  optional bool canSteer = 17;
 }
 
 message SessionInfo {

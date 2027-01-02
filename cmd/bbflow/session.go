@@ -23,7 +23,7 @@ const sessionUsage = `Usage:
   bbflow [--dir DIR] session start [OPTIONS] (--project NAME | --parent SESSION | SESSION)
   bbflow [--dir DIR] session fork [--draft] [OPTIONS] SESSION
   bbflow [--dir DIR] session continue [OPTIONS] SESSION
-  bbflow [--dir DIR] session send [OPTIONS] SESSION [TEXT]
+  bbflow [--dir DIR] session send [--now|--queue] [OPTIONS] SESSION [TEXT]
   bbflow [--dir DIR] session attach [--fit] SESSION
   bbflow [--dir DIR] session rename SESSION TITLE
   bbflow [--dir DIR] session pin|unpin SESSION
@@ -39,6 +39,9 @@ Launch options: --tool NAME --profile NAME --model MODEL --effort LEVEL
 Message options: --message TEXT --attach FILE (repeatable) --handoff
 Use --send-draft to submit saved content with start, continue or send.
 send takes text as an argument. A live shell can execute that text.
+Use send --now to update a running built-in Codex or Claude Code chat turn.
+send --queue saves one follow-up for the next turn after a successful result.
+Both use the current launch settings and exclude --handoff.
 continue and send keep the session mode and workspace.
 Launches print the ID and leave the session running. Ctrl+] detaches a view.
 --fit resizes the shared terminal to this view.

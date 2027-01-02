@@ -118,21 +118,22 @@ func (s *Server) sendQueued(ctx context.Context, r *runningSession, previous *ag
 	return s.startChat(session, run, r.queued)
 }
 
-// steerChat consumes the same revision that automatic delivery would use.
-// Build attachments before claiming it, then recheck both run and revision.
+func (r *runningSession) canSteer() bool {
+	return r.chat && (r.toolType == builtin.ClaudeID || r.toolType == builtin.CodexID)
+}
+
+// Claim the latest draft directly. Queueing it first could start a new turn
+// if the current one ends between the two requests.
 func (s *Server) steerChat(sid history.SessionID, run history.RunID, revision int64) (protocol.Composer, error) {
 	var empty protocol.Composer
 	r := s.running(sid)
-	if r == nil || !r.chat || run == "" || revision <= 0 || (r.toolType != builtin.ClaudeID && r.toolType != builtin.CodexID) {
+	if r == nil || !r.canSteer() || run == "" || revision <= 0 {
 		return empty, errors.New("this chat cannot accept a message during a turn")
 	}
 	connection := s.connection(sid)
 	state, _, err := s.messageDraft(sid, revision)
 	if err != nil {
 		return empty, err
-	}
-	if !state.Queued {
-		return empty, errors.New("the queue has changed")
 	}
 	first := &firstMessage{session: sid, draft: state.Draft, attachments: state.Attachments}
 	var codex *agent.CodexTurn
@@ -151,9 +152,9 @@ func (s *Server) steerChat(sid history.SessionID, run history.RunID, revision in
 	r.controlMu.Lock()
 	defer r.controlMu.Unlock()
 	r.mu.Lock()
-	if r.ended || r.runID != run || r.delivering || r.queued != revision {
+	if r.ended || r.runID != run || r.delivering || (r.queued != 0 && r.queued != revision) {
 		r.mu.Unlock()
-		return empty, errors.New("the turn or its queued message has changed")
+		return empty, errors.New("the turn or its message has changed")
 	}
 	r.delivering = true
 	r.mu.Unlock()
