@@ -81,6 +81,22 @@ func (o launchOptions) prepareMessage(target client.Target, id, tool string) (in
 	return saveMessage(target, id, d)
 }
 
+func (o launchOptions) sendDuringTurn(target client.Target, id, run string) error {
+	revision, err := o.prepareMessage(target, id, "")
+	if err != nil {
+		return err
+	}
+	if o.now {
+		_, err = client.Call(target, rpc.WorkspaceServiceClient.ChatSteer, &pb.ChatSteerRequest{Session: id, Run: run, Revision: revision})
+	} else {
+		_, err = client.Call(target, rpc.WorkspaceServiceClient.ChatQueue, &pb.ChatQueueRequest{Session: id, Run: run, Revision: revision, Queued: true})
+	}
+	if err != nil {
+		return fmt.Errorf("%w (check the chat and editor before trying again)", err)
+	}
+	return nil
+}
+
 func joinTerminal(target client.Target, id, run string) (*protocol.ClientConn, error) {
 	return target.Connect(&pb.Control{Body: &pb.Control_SessionResume{SessionResume: &pb.Resume{Session: id, Run: run, Size: terminalSize(), ScreenOnly: true}}})
 }

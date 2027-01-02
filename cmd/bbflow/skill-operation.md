@@ -71,7 +71,26 @@ When coordinating several agents, keep their tasks and edits separate.
 - Run `bbflow skill search` for ways to check the relevant session's output.
   Verify the result before reporting success. Silence and an ended process
   alone do not prove success.
-- For a requested follow-up, wait for the preceding chat turn to end. Example:
+- Stop a session only when the user explicitly asks you to stop it.
+  A request to send an update does not authorize a stop.
+
+Choose one command for a requested chat follow-up. Check `bbflow session show CHILD_ID`
+first. For an immediate correction during a turn, use `--now` when `canSteer`
+is true (built-in Codex or Claude Code). The current turn continues.
+
+```sh
+bbflow session send --now CHILD_ID "Focus on the empty input case."
+```
+
+For work that should start after the current turn succeeds, use `--queue`.
+Only one message can wait. Check that the same tool resumed and received it.
+If an immediate update is unsupported, tell the user about the delay.
+
+```sh
+bbflow session send --queue CHILD_ID "Next, check the tests for large inputs."
+```
+
+After the turn ends, send a new message without either flag.
 
 ```sh
 bbflow session send CHILD_ID "Which test covers the empty input?"
@@ -79,8 +98,9 @@ bbflow session send CHILD_ID "Which test covers the empty input?"
 
 A live terminal receives the message and Enter at its current prompt. A shell
 can execute the text. Verify the destination and prompt before sending.
-If a command fails or a reply is lost, a draft, run or pending message may
-already exist. Check the ID in the error, list sessions and inspect the result.
+If a command fails or a reply is lost, the server may already have saved a
+draft, started a run, or queued or sent the message. Check the ID in the error
+and inspect the result.
 Do not repeat a launch or send when delivery is uncertain. Never stop a session
 or restart the server just to check progress.
 

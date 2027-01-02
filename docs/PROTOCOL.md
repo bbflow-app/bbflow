@@ -32,7 +32,7 @@ The `protocol`, `instance`, `pid`, and `port` must match `server.json`.
 The CLI rejects redirects and never opens another connection for the verified call.
 
 `GetServerInfo` needs no identity headers. All other unary requests carry
-`Bbflow-Protocol: bbflow/95` and `Bbflow-Instance` with the verified instance ID.
+`Bbflow-Protocol: bbflow/96` and `Bbflow-Instance` with the verified instance ID.
 A missing or mismatched header returns HTTP 409 with Connect code `aborted`
 before dispatch. A browser uses the instance ID from [client configuration](#client-configuration).
 
@@ -64,7 +64,7 @@ uses the Connect JSON encoding.
 ```sh
 curl --fail-with-body "http://127.0.0.1:$PORT/bbflow.v1.WorkspaceService/ProjectList" \
   -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
-  -H 'Bbflow-Protocol: bbflow/95' -H "Bbflow-Instance: $INSTANCE" --data '{}'
+  -H 'Bbflow-Protocol: bbflow/96' -H "Bbflow-Instance: $INSTANCE" --data '{}'
 ```
 
 ### Replies and retries
@@ -131,7 +131,7 @@ nulls, and 64-bit integers.
 | `chat-send` | Start the next turn of an ended chat. See [chat-start and chat-send](#chat-start-and-chat-send). |
 | `input-viewed` | Send `session` and the `wait` ID from [status-watch](#status-watch) when the web view shows the prompt. A matching wait returns `viewed: true` and cancels its pending alert. |
 | `chat-viewed` | Report the visible result of `run` in `session`. The server cancels a pending [chat notification](notes/settings.md#chat-notifications) for that turn and returns `viewed`. |
-| `chat-steer` | Send a queued draft to the running agent. See [chat-steer](#chat-steer). |
+| `chat-steer` | Send the current draft to the running agent. See [chat-steer](#chat-steer). |
 | `chat-queue` | Queue or unqueue the current draft for a running chat turn. See [chat-queue](#chat-queue). |
 | `chat-turns` | List the turns of a chat session in start order, with their derived steps and replies. See [chat-turns](#chat-turns). |
 | `session-handoff` | Read the handoff `folder`, `prompt`, `available`, `offer`, and `resume` of a session. It writes no files and starts no process. See [Handoff folder](#handoff-folder). |
@@ -818,10 +818,12 @@ flag on the composer is true while the live turn holds the message. See
 
 ### chat-steer
 
-Send `session`, the running chat `run`, and the queued draft `revision`. Only built-in
-Codex and Claude Code accept this request. The server claims that revision once and
-sends it to the running agent. Success returns the cleared composer. A rejection
-after the claim restores the draft for editing. Uncertain delivery leaves it pending.
+Send `session`, the running chat `run`, and the latest draft `revision`. The draft
+can be queued or unqueued. The optional `canSteer` field in `session-config` is
+true for running built-in Codex and Claude Code turns. The server claims the
+revision once and sends it to that turn. It never queues a new turn.
+Success returns the cleared composer. A rejection after the claim restores the
+draft for editing. Uncertain delivery leaves it pending.
 Read `composer-watch` after a lost reply and never retry automatically.
 
 ### chat-permission

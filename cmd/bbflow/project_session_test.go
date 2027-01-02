@@ -124,6 +124,9 @@ func TestProjectAndSessionCLI(t *testing.T) {
 	live := strings.TrimSpace(cli("session", "start", "--project", "api"))
 	view := resumeView(t, history.SessionID(live))
 	waitFor(t, func() bool { return strings.Contains(view.text(), "BBFLOW_SHELL_PROMPT> ") })
+	for _, flag := range []string{"--now", "--queue"} {
+		command("running chat turn", "session", "send", flag, live, "wrong mode")
+	}
 	cli("session", "send", live, "printf 'cli-%s\\n' delivered")
 	waitFor(t, func() bool { return strings.Contains(view.text(), "cli-delivered") })
 	command("no saved message", "session", "send", "--send-draft", live)
@@ -184,6 +187,10 @@ func TestProjectSessionUsage(t *testing.T) {
 		{"session", "configure", "--mode", "other", "id"},
 		{"session", "send", "id"},
 		{"session", "send", "--send-draft", "id", "text"},
+		{"session", "send", "--now", "--queue", "id", "text"},
+		{"session", "send", "--now", "--model", "other", "id", "text"},
+		{"session", "send", "--queue", "--handoff", "id", "text"},
+		{"session", "start", "--now", "--send-draft", "id"},
 		{"session", "continue", "--input", "bad", "id"},
 		{"session", "attach"},
 		{"session", "show"},
@@ -211,6 +218,7 @@ func chatCLIFixture(t *testing.T) client.Target {
 	if err := os.WriteFile(program, []byte(`#!/bin/sh
 IFS= read -r message || exit 1
 echo '{"type":"system","subtype":"init","session_id":"c-1"}'
+while [ -e "$BBFLOW_DIR/hold" ]; do sleep 0.05; done
 echo '{"type":"result","is_error":false,"result":"Fixture reply","session_id":"c-1"}'
 `), 0700); err != nil {
 		t.Fatal(err)

@@ -57,6 +57,7 @@ type launchOptions struct {
 	project, parent, title, mode, base, branch string
 	tool, profile, model, effort, permission   string
 	worktree, draft, sendDraft, handoff        bool
+	now, queue                                 bool
 	message                                    string
 	files                                      []string
 	inputs                                     map[string]string
@@ -98,7 +99,10 @@ func launchCommand(target client.Target, action string, flags *flag.FlagSet, arg
 	if action == "start" || action == "continue" || action == "send" {
 		flags.BoolVar(&o.sendDraft, "send-draft", false, "submit the saved message")
 	}
-	if action != "send" {
+	if action == "send" {
+		flags.BoolVar(&o.now, "now", false, "send to the running chat turn")
+		flags.BoolVar(&o.queue, "queue", false, "queue for the next chat turn")
+	} else {
 		flags.StringVar(&o.message, "message", "", "message text")
 	}
 	flags.BoolVar(&o.handoff, "handoff", false, "include the handoff prompt")
@@ -125,6 +129,12 @@ func launchCommand(target client.Target, action string, flags *flag.FlagSet, arg
 	}
 	if o.set["mode"] && o.mode != "terminal" && o.mode != "chat" {
 		return errors.New("use --mode terminal or --mode chat")
+	}
+	if o.now && o.queue {
+		return errors.New("choose either --now or --queue")
+	}
+	if (o.now || o.queue) && (o.choicesChanged() || o.handoff) {
+		return errors.New("--now and --queue cannot change launch settings or include --handoff")
 	}
 	if (o.branch != "" || o.base != "") && o.set["worktree"] && !o.worktree {
 		return errors.New("a base or branch needs a worktree")
@@ -323,6 +333,15 @@ func (o launchOptions) followup(target client.Target, action string, session pro
 	if session.Archived || run == nil {
 		return errors.New("choose a started, unarchived session")
 	}
+	if o.now || o.queue {
+		if !chat || run.Status.Ended() {
+			return errors.New("--now and --queue require a running chat turn")
+		}
+		if o.now && !session.CanSteer {
+			return errors.New("--now requires a running built-in Codex or Claude Code chat turn")
+		}
+		return o.sendDuringTurn(target, id, string(run.ID))
+	}
 	if !chat && action == "send" {
 		if run.Status.Ended() {
 			return errors.New("terminal ended, use session continue")
@@ -340,6 +359,12 @@ func (o launchOptions) followup(target client.Target, action string, session pro
 		return errors.New("use session send for a chat")
 	}
 	if !run.Status.Ended() {
+		if session.CanSteer {
+			return errors.New("use --now for the running turn or --queue for the next turn")
+		}
+		if chat {
+			return errors.New("wait for the current turn to end or use --queue for the next turn")
+		}
 		return errors.New("the current run must end first")
 	}
 	list, err := client.Call(target, rpc.WorkspaceServiceClient.SessionTerminals, &pb.SessionTerminalsRequest{Session: id})
