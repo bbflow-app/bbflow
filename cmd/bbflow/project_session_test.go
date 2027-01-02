@@ -291,6 +291,62 @@ func TestSessionStartChatCLI(t *testing.T) {
 	}
 }
 
+func TestSessionSendWithoutSteering(t *testing.T) {
+	t.Parallel()
+	dir, folder := t.TempDir(), t.TempDir()
+	startTestServer(t, dir)
+	target := testTarget(t)
+	command := projectCLI(t, dir, folder)
+	program := filepath.Join(folder, "pi")
+	if err := os.WriteFile(program, []byte(`#!/bin/sh
+case "$*" in
+  *" -- First") while [ -e "$BBFLOW_DIR/hold" ]; do sleep 0.05; done ;;
+  *" --session pi-1 -- Next") ;;
+  *) exit 1 ;;
+esac
+echo '{"type":"session","id":"pi-1"}'
+echo '{"type":"agent_end","messages":[]}'
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	_, err := changeSettings(target, func(s *history.Settings) error {
+		tool := &s.Tools[findTool(s.Tools, "Pi")]
+		tool.Enabled, tool.Path = true, program
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hold := filepath.Join(dir, "hold")
+	if err := os.WriteFile(hold, []byte("attachment"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	command("", "project", "add", "Repo", ".")
+	id := strings.TrimSpace(command("", "session", "start", "--project", "Repo", "--mode", "chat", "--tool", "Pi", "--message", "First"))
+	if show := command("", "session", "show", id); strings.Contains(show, `"canSteer"`) {
+		t.Fatal(show)
+	}
+	// Check the recording too. An upload can leave a file outside the draft.
+	events := "SELECT seq,kind FROM event_log WHERE session_id='" + id + "' AND kind IN ('draft','attachment') ORDER BY seq"
+	before := command("", "query", events)
+	command("--now requires", "session", "send", "--now", id, "Update")
+	command("--now requires", "session", "send", "--now", "--attach", hold, id)
+	if got := command("--queue", "session", "send", id, "Update"); strings.Contains(got, "--now") {
+		t.Fatal(got)
+	}
+	if after := command("", "query", events); after != before {
+		t.Fatalf("rejected sends changed the draft or attachments: %s -> %s", before, after)
+	}
+	command("", "session", "send", "--queue", id, "Next")
+	if err := os.Remove(hold); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool {
+		page := testRPC(t, target, rpc.WorkspaceServiceClient.ChatTurns, &pb.ChatTurnsRequest{Session: id})
+		return len(page.Turns) == 2 && page.Turns[1].Result && page.Turns[1].Message.GetText() == "Next"
+	})
+}
+
 func TestSessionListAllPages(t *testing.T) {
 	t.Parallel()
 	dir, folder := t.TempDir(), t.TempDir()
